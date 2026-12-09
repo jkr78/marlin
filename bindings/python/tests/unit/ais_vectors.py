@@ -81,11 +81,15 @@ AIVDM_TYPE1_EDITION_6 = aivdm(1, 1, None, "A", b"11mg=5K000000000000000004000", 
 # Type 2 and Type 3 position reports and a Type 4 base station report:
 # gpsd test/sample.aivdm (BSD-2-Clause), one sentence each, from the
 # sections "Type 2", "Type 3" and "Type 4". Its decodes give MMSI
-# 356302000, 563808000 and 3669702. Type 4 is a message type that is not
-# decoded.
+# 356302000, 563808000 and 3669702. Type 4 decodes to a
+# `BaseStationReport`.
 AIVDM_TYPE2_GPSD = b"!AIVDM,1,1,,B,25Cjtd0Oj;Jp7ilG7=UkKBoB0<06,0*60\r\n"
 AIVDM_TYPE3_GPSD = b"!AIVDM,1,1,,A,38Id705000rRVJhE7cl9n;160000,0*40\r\n"
 AIVDM_TYPE4_GPSD = b"!AIVDM,1,1,,A,403OviQuMGCqWrRO9>E6fE700@GO,0*4D\r\n"
+
+# Synthetic Type 8 binary broadcast: MMSI 366999712, DAC 1, FI 31 and 40
+# zero data bits. Type 8 is a message type that is not decoded.
+AIVDM_TYPE8 = aivdm(1, 1, None, "A", b"85Mwp`00Gh000000", 0)
 
 # Synthetic Type 18 payload (MMSI 123456789, every other field zero) with
 # the transmit power bit set. Pinned by the Rust BitWriter test
@@ -135,6 +139,11 @@ AIVDM_TYPE24B_MANUFACTURER_ID = b"!AIVDM,1,1,,B,H5O<UmTUC=D5m07G4=qplq0p8440,0*6
 # Type 27 with known fields, also decoded by libais 0.17: mmsi 577305000,
 # accuracy 1, raim 0, nav status 5, lon -6.6667, lat 5.0, sog 12, cog 223,
 # wire GNSS bit 1.
+# Types 4 and 11 with the same bits, decoded by libais 0.17: mmsi 2576189,
+# 2020-06-01 00:00:00, accuracy 0, lon 10.487328, lat 59.422543, fix type 15,
+# raim 1.
+AIVDM_TYPE4 = aivdm(1, 1, None, "A", b"402M??AvAPP000h0MJR07Ug02H0I", 0)
+AIVDM_TYPE11 = aivdm(1, 1, None, "A", b";02M??AvAPP000h0MJR07Ug02H0I", 0)
 AIVDM_TYPE27 = aivdm(1, 1, None, "A", b"K8VSqb9OhH0GL6=v", 0)
 AIVDM_TYPE24B_AUXILIARY_CRAFT = b"!AIVDM,1,1,,A,H>eq`dDUF>4ijkl3Chhi00<Tqds4,0*3A\r\n"
 

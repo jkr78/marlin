@@ -19,6 +19,7 @@ from marlin.ais import (
     AisVersion,
     AltitudeSensor,
     AtonType,
+    BaseStationReport,
     BitReader,
     ClockMode,
     Dimensions,
@@ -68,6 +69,7 @@ from .ais_vectors import (
     AIVDM_TYPE2_GPSD,
     AIVDM_TYPE3_GPSD,
     AIVDM_TYPE4_GPSD,
+    AIVDM_TYPE4,
     AIVDM_TYPE5_FRAG1,
     AIVDM_TYPE5_FRAG2,
     AIVDM_TYPE9_GPSD_T9_2,
@@ -81,6 +83,8 @@ from .ais_vectors import (
     AIVDM_TYPE24B_EDITION_6,
     AIVDM_TYPE24B_MANUFACTURER_ID,
     AIVDM_TYPE24B_SHIP_TYPE_100,
+    AIVDM_TYPE8,
+    AIVDM_TYPE11,
     AIVDM_TYPE27,
     aivdm,
     tag_block,
@@ -962,6 +966,8 @@ BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
     "type1": PositionReportA(mmsi=1),
     "type2": PositionReportA(mmsi=2),
     "type3": PositionReportA(mmsi=3),
+    "type4": BaseStationReport(mmsi=4),
+    "type11": BaseStationReport(mmsi=11),
     "type5": StaticAndVoyageA(mmsi=5),
     "type9": SarAircraftPositionReport(mmsi=9),
     "type18": PositionReportB(mmsi=18),
@@ -975,11 +981,13 @@ BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
 
 
 # Each type tag with the sentences of one message a parser yields under
-# it. Type 4 is a message type that is not decoded, which yields `"other"`.
+# it. Type 8 is a message type that is not decoded, which yields `"other"`.
 SENTENCES_OF_TYPE_TAG: dict[TypeTag, bytes] = {
     "type1": AIVDM_TYPE1,
     "type2": AIVDM_TYPE2_GPSD,
     "type3": AIVDM_TYPE3_GPSD,
+    "type4": AIVDM_TYPE4,
+    "type11": AIVDM_TYPE11,
     "type5": AIVDM_TYPE5_FRAG1 + AIVDM_TYPE5_FRAG2,
     "type9": AIVDM_TYPE9_GPSD_T9_2,
     "type18": AIVDM_TYPE18_LOW_POWER,
@@ -988,7 +996,7 @@ SENTENCES_OF_TYPE_TAG: dict[TypeTag, bytes] = {
     "type24a": AIVDM_TYPE24A_GPSD,
     "type24b": AIVDM_TYPE24B_MANUFACTURER_ID,
     "type27": AIVDM_TYPE27,
-    "other": AIVDM_TYPE4_GPSD,
+    "other": AIVDM_TYPE8,
 }
 
 
@@ -1033,7 +1041,7 @@ def test_ais_message_takes_each_type_tag(type_tag: TypeTag) -> None:
     assert read_back == type_tag
 
 
-@pytest.mark.parametrize("type_tag", ["type4", "Type1", ""])
+@pytest.mark.parametrize("type_tag", ["type6", "Type1", ""])
 def test_ais_message_raises_for_a_string_that_is_no_type_tag(type_tag: str) -> None:
     """The message lists every type tag the bindings have: one list in
     their source declares the type tags a parser returns and the strings
@@ -1301,53 +1309,45 @@ def test_bit_reader_reads_a_field_above_64_bits_in_parts() -> None:
 
 
 def test_bit_reader_reads_the_body_of_a_message_type_that_is_not_decoded() -> None:
-    # The reads of the `BitReader` example in GUIDE.md, on the Type 4
-    # sample of gpsd, whose decode gives 2007-05-14 19:57:39 at
-    # -76.3523617°, 36.8837667°. When Type 4 gets a body class, this
-    # test and that example move to a message type that still arrives
-    # as `Other`.
+    # The reads of the `BitReader` example in GUIDE.md, on a Type 8. When
+    # Type 8 gets a body class, this test and that example move to a
+    # message type that still arrives as `Other`.
     parser = AisParser.streaming()
-    parser.feed(AIVDM_TYPE4_GPSD)
+    parser.feed(AIVDM_TYPE8)
     body = list(parser)[0].body
     assert isinstance(body, Other)
-    assert body.msg_type == 4
-    assert body.total_bits == 168
+    assert body.msg_type == 8
+    assert body.total_bits == 96
 
     reader = BitReader(body.raw_payload, body.total_bits)
     reader.skip(6)  # message type: the payload starts with it
     reader.skip(2)  # repeat indicator
     assert reader.position() == 8
-    assert reader.u(30) == 3669702  # MMSI
-    assert reader.u(14) == 2007  # year
-    assert reader.u(4) == 5  # month
-    assert reader.u(5) == 14  # day
-    assert reader.u(5) == 19  # hour
-    assert reader.u(6) == 57  # minute
-    assert reader.u(6) == 39  # second
-    assert reader.b() is True  # position accuracy
-    assert reader.i(28) == -45_811_417  # longitude, 1/10 000 minute
-    assert reader.i(27) == 22_130_260  # latitude, 1/10 000 minute
-    assert reader.remaining() == 168 - 134
+    assert reader.u(30) == 366999712  # MMSI
+    reader.skip(2)  # spare
+    assert reader.u(10) == 1  # designated area code
+    assert reader.u(6) == 31  # function identifier
+    assert reader.remaining() == 96 - 56
 
 
 def test_bit_reader_reads_zeros_past_the_end_of_a_short_other_body() -> None:
-    # The first seven characters of the Type 4 sample with four fill
+    # The first seven characters of the Type 8 sample with four fill
     # bits: 38 bits, which end after the MMSI. `total_bits` is neither
     # the 40 bits of the five bytes nor the 42 bits of the characters.
     parser = AisParser.streaming()
-    parser.feed(aivdm(1, 1, None, "A", b"403OviQ", 4))
+    parser.feed(aivdm(1, 1, None, "A", b"85Mwp`0", 4))
     body = list(parser)[0].body
     assert isinstance(body, Other)
-    assert body.msg_type == 4
+    assert body.msg_type == 8
     assert body.total_bits == 38
     assert len(body.raw_payload) == 5
 
     reader = BitReader(body.raw_payload, body.total_bits)
-    assert reader.u(6) == 4  # message type
+    assert reader.u(6) == 8  # message type
     assert reader.u(2) == 0  # repeat indicator
-    assert reader.u(30) == 3669702  # MMSI
+    assert reader.u(30) == 366999712  # MMSI
     assert reader.remaining() == 0
-    assert reader.u(14) == 0  # year: past the end
+    assert reader.u(14) == 0  # DAC and more: past the end
     assert reader.i(28) == 0
     assert reader.b() is False
 
@@ -1752,6 +1752,45 @@ def test_aid_to_navigation_report_gpsd_t21_1() -> None:
     assert body.raim is False
     assert body.virtual_aton is False
     assert body.assigned_flag is False
+
+
+def test_base_station_report_shape() -> None:
+    p = BaseStationReport(mmsi=2576189, year=2020, month=6, latitude_deg=59.5, epfd=EpfdType.GPS)
+    assert p.mmsi == 2576189
+    assert p.year == FieldState.Value(2020)
+    assert p.month == FieldState.Value(6)
+    assert p.latitude_deg.value == pytest.approx(59.5)
+    assert p.epfd == FieldState.Value(EpfdType.GPS)
+    # Defaults:
+    assert p.day == FieldState.NotAvailable()
+    assert p.second == FieldState.NotAvailable()
+    assert p.longitude_deg == FieldState.NotAvailable()
+    assert p.position_accuracy is False
+    assert p.raim is False
+    assert p.radio_status == 0
+
+
+@pytest.mark.parametrize(("sentence", "type_tag"), [(AIVDM_TYPE4, "type4"), (AIVDM_TYPE11, "type11")])
+def test_base_station_report_decodes_types_4_and_11(sentence: bytes, type_tag: str) -> None:
+    p = AisParser.streaming()
+    p.feed(sentence)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == type_tag
+    body = msgs[0].body
+    assert isinstance(body, BaseStationReport)
+    assert body.mmsi == 2576189
+    assert body.year == FieldState.Value(2020)
+    assert body.month == FieldState.Value(6)
+    assert body.day == FieldState.Value(1)
+    assert body.hour == FieldState.Value(0)
+    assert body.minute == FieldState.Value(0)
+    assert body.second == FieldState.Value(0)
+    assert body.position_accuracy is False
+    assert body.longitude_deg.value == pytest.approx(10.487328, abs=1e-6)
+    assert body.latitude_deg.value == pytest.approx(59.422543, abs=1e-6)
+    assert body.epfd == FieldState.Value(EpfdType.INTERNAL_GNSS)
+    assert body.raim is True
 
 
 def test_long_range_position_report_shape() -> None:

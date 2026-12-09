@@ -162,6 +162,7 @@ def instances() -> list[object]:
             mmsi=111257004, altitude_m=300, altitude_sensor=ais.AltitudeSensor.BAROMETRIC
         ),
         ais.PositionReportB(mmsi=257000005, longitude_deg=10.25, class_b_cs_flag=True),
+        ais.BaseStationReport(mmsi=2576189, year=2020),
         ais.LongRangePositionReport(mmsi=257000027, latitude_deg=5.0),
         ais.ExtendedPositionReportB(mmsi=257000006, vessel_name="X", dimensions=dimensions),
         ais.AidToNavigationReport(
