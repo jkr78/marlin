@@ -163,6 +163,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   it. `position()` is the cursor, in bits from the start of the buffer.
   A read or a skip past the end moves the cursor as one before the end
   does, so the position can be above `total_bits` (ADR-0007).
+- Type 27 (the AIS satellite message) decodes to `LongRangePositionReport`
+  through the new `AisMessageBody::Type27` variant and
+  `decode_long_range_position_report`, read as ITU-R M.1371-6 Table 83
+  lays it out. The floor `LONG_RANGE_POSITION_REPORT_BITS` is 96. Type 27
+  used to surface as `AisMessageBody::Other`.
 
 ### Fixed
 
