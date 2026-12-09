@@ -341,13 +341,11 @@ commit that closes them.
   remains is the `message.rs` routing builders, `build_with_repeat_indicator`
   (2026-12-10) included. Raised by a Standards review.
   [ais][ready]
-- [ ] Decode AIS Type 4, and binary Types 6 and 8
-  Still routed to `Other`. Type 4 did not appear in the 2026-09-22
-  Kystverket capture; Types 6 and 8 (78 messages there) have no consumer use yet.
+- [ ] Decode AIS binary Types 6 and 8
+  Still routed to `Other`. They (78 messages in the 2026-09-22 Kystverket
+  capture) have no consumer use yet.
   Before adding the binding classes, read the archived card "Generate each
   binding class from one field list".
-  The `BitReader` example in the guide of the bindings and its test read
-  a Type 4: move both to a message type that still arrives as `Other`.
 - [ ] Decode radar sentences OSD, RSD, TTD, TLB in marlin-nmea-0183
   OSD would let an ARPA consumer take own-ship data from the radar instead of
   configuration. Follow-up to the HDG/TTM/TLL decoders.
