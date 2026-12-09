@@ -132,6 +132,10 @@ AIVDM_TYPE24B_MANUFACTURER_ID = b"!AIVDM,1,1,,B,H5O<UmTUC=D5m07G4=qplq0p8440,0*6
 # hold the mother-ship MMSI 211000123. Pinned by the Rust BitWriter test
 # `part_b_auxiliary_craft_payload_armors_to_known_string` in
 # crates/marlin-ais/src/static_data_b.rs.
+# Type 27 with known fields, also decoded by libais 0.17: mmsi 577305000,
+# accuracy 1, raim 0, nav status 5, lon -6.6667, lat 5.0, sog 12, cog 223,
+# wire GNSS bit 1.
+AIVDM_TYPE27 = aivdm(1, 1, None, "A", b"K8VSqb9OhH0GL6=v", 0)
 AIVDM_TYPE24B_AUXILIARY_CRAFT = b"!AIVDM,1,1,,A,H>eq`dDUF>4ijkl3Chhi00<Tqds4,0*3A\r\n"
 
 # Synthetic Type 24 Part B (MMSI 123456789) whose ship type is the

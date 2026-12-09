@@ -236,6 +236,10 @@ ROWS: dict[str, tuple[Callable[[], object], Callable[[], object]]] = {
         lambda: ais.PositionReportB(mmsi=338087471, course_over_ground_deg=79.6),
         lambda: ais.PositionReportB(mmsi=338087471, course_over_ground_deg=79.7),
     ),
+    "LongRangePositionReport": (
+        lambda: ais.LongRangePositionReport(mmsi=577305000, course_over_ground_deg=223),
+        lambda: ais.LongRangePositionReport(mmsi=577305000, course_over_ground_deg=224),
+    ),
     "ExtendedPositionReportB": (
         lambda: ais.ExtendedPositionReportB(mmsi=338087471, vessel_name="MARLIN"),
         lambda: ais.ExtendedPositionReportB(mmsi=338087471, vessel_name="MARLIN", dte=True),

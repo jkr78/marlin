@@ -20,12 +20,12 @@ use marlin_ais::{
     AtonType as RustAtonType, BitReader as RustBitReader, Dimensions as RustDimensions,
     DiscardCause, DiscardedPartial as RustDiscardedPartial, EpfdType as RustEpfdType,
     Eta as RustEta, ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
-    HazardCategory as RustHazardCategory, ManoeuvreIndicator as RustManoeuvreIndicator,
-    ManufacturerId as RustManufacturerId, NavStatus as RustNavStatus,
-    PositionReportA as RustPositionReportA, PositionReportB as RustPositionReportB,
-    PositioningStatus as RustPositioningStatus, RateOfTurn as RustRateOfTurn,
-    SarAircraftPositionReport as RustSarAircraftPositionReport, ShipCategory as RustShipCategory,
-    ShipSubtype as RustShipSubtype, ShipType as RustShipType,
+    HazardCategory as RustHazardCategory, LongRangePositionReport as RustLongRangePositionReport,
+    ManoeuvreIndicator as RustManoeuvreIndicator, ManufacturerId as RustManufacturerId,
+    NavStatus as RustNavStatus, PositionReportA as RustPositionReportA,
+    PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
+    RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
+    ShipCategory as RustShipCategory, ShipSubtype as RustShipSubtype, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
     TransmitPower as RustTransmitPower, TurnDirection as RustTurnDirection,
@@ -2097,6 +2097,135 @@ impl From<RustPositionReportB> for PyPositionReportB {
     }
 }
 
+// ---------- LongRangePositionReport (Type 27) ----------
+
+/// Satellite (long-range) position report (Type 27).
+///
+/// The navigation status, position, speed and course properties are
+/// `marlin.field.FieldState`s; speed is in whole knots and course in whole
+/// degrees. `high_position_latency` is True when the position latency is
+/// above 5 seconds (wire bit 1). The constructor accepts
+/// `FieldState[T] | T | None` for the keyword of each field-state property
+/// and defaults every such keyword to `FieldState.NotAvailable()`;
+/// `high_position_latency` defaults to True, the wire code 1.
+#[pyclass(name = "LongRangePositionReport", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PyLongRangePositionReport {
+    #[pyo3(get)]
+    mmsi: u32,
+    #[pyo3(get)]
+    position_accuracy: bool,
+    #[pyo3(get)]
+    raim: bool,
+    navigation_status: FieldState<PyNavStatus>,
+    longitude_deg: FieldState<f64>,
+    latitude_deg: FieldState<f64>,
+    speed_over_ground_kn: FieldState<u8>,
+    course_over_ground_deg: FieldState<u16>,
+    #[pyo3(get)]
+    high_position_latency: bool,
+}
+
+#[pymethods]
+impl PyLongRangePositionReport {
+    #[new]
+    #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+    #[pyo3(signature = (
+        *,
+        mmsi = 0,
+        position_accuracy = false,
+        raim = false,
+        navigation_status = None,
+        longitude_deg = None,
+        latitude_deg = None,
+        speed_over_ground_kn = None,
+        course_over_ground_deg = None,
+        high_position_latency = true,
+    ))]
+    fn new(
+        mmsi: u32,
+        position_accuracy: bool,
+        raim: bool,
+        navigation_status: Option<&Bound<'_, PyAny>>,
+        longitude_deg: Option<&Bound<'_, PyAny>>,
+        latitude_deg: Option<&Bound<'_, PyAny>>,
+        speed_over_ground_kn: Option<&Bound<'_, PyAny>>,
+        course_over_ground_deg: Option<&Bound<'_, PyAny>>,
+        high_position_latency: bool,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            mmsi,
+            position_accuracy,
+            raim,
+            navigation_status: field_arg(navigation_status)?,
+            longitude_deg: field_arg(longitude_deg)?,
+            latitude_deg: field_arg(latitude_deg)?,
+            speed_over_ground_kn: field_arg(speed_over_ground_kn)?,
+            course_over_ground_deg: field_arg(course_over_ground_deg)?,
+            high_position_latency,
+        })
+    }
+
+    #[getter]
+    fn navigation_status(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.navigation_status)
+    }
+    #[getter]
+    fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.longitude_deg)
+    }
+    #[getter]
+    fn latitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.latitude_deg)
+    }
+    #[getter]
+    fn speed_over_ground_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_over_ground_kn)
+    }
+    #[getter]
+    fn course_over_ground_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.course_over_ground_deg)
+    }
+
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "position_accuracy",
+        "raim",
+        "navigation_status",
+        "longitude_deg",
+        "latitude_deg",
+        "speed_over_ground_kn",
+        "course_over_ground_deg",
+        "high_position_latency",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, Self::PROPERTIES)
+    }
+}
+
+impl TryFrom<RustLongRangePositionReport> for PyLongRangePositionReport {
+    type Error = PyErr;
+
+    fn try_from(d: RustLongRangePositionReport) -> PyResult<Self> {
+        Ok(Self {
+            mmsi: d.mmsi,
+            position_accuracy: d.position_accuracy,
+            raim: d.raim,
+            navigation_status: enum_state(d.navigation_status)?,
+            longitude_deg: d.longitude_deg,
+            latitude_deg: d.latitude_deg,
+            speed_over_ground_kn: d.speed_over_ground_kn,
+            course_over_ground_deg: d.course_over_ground_deg,
+            high_position_latency: d.high_position_latency,
+        })
+    }
+}
+
 // ---------- ExtendedPositionReportB (Type 19) ----------
 
 /// Class B extended position report (Type 19).
@@ -2706,6 +2835,9 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
         AisMessageBody::Type21(d) => Py::new(py, PyAidToNavigationReport::try_from(d)?)?.into_any(),
         AisMessageBody::Type24A(d) => Py::new(py, PyStaticDataB24A::from(d))?.into_any(),
         AisMessageBody::Type24B(d) => Py::new(py, PyStaticDataB24B::try_from(d)?)?.into_any(),
+        AisMessageBody::Type27(d) => {
+            Py::new(py, PyLongRangePositionReport::try_from(d)?)?.into_any()
+        }
         AisMessageBody::Other {
             msg_type,
             raw_payload,
@@ -2762,6 +2894,7 @@ type_tags! {
     Type21 => "type21",
     Type24A => "type24a",
     Type24B => "type24b",
+    Type27 => "type27",
     Other => "other",
 }
 
@@ -2830,6 +2963,7 @@ body_classes! {
     PyAidToNavigationReport => [Type21],
     PyStaticDataB24A => [Type24A],
     PyStaticDataB24B => [Type24B],
+    PyLongRangePositionReport => [Type27],
     PyOther => [Other],
 }
 
@@ -2961,6 +3095,7 @@ impl PyAisMessage {
             AisMessageBody::Type21(_) => TypeTag::Type21,
             AisMessageBody::Type24A(_) => TypeTag::Type24A,
             AisMessageBody::Type24B(_) => TypeTag::Type24B,
+            AisMessageBody::Type27(_) => TypeTag::Type27,
             AisMessageBody::Other { .. } => TypeTag::Other,
             other => return Err(unsupported_variant("AisMessageBody", other)),
         })
@@ -3674,6 +3809,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyAidToNavigationReport>()?;
     m.add_class::<PyStaticDataB24A>()?;
     m.add_class::<PyStaticDataB24B>()?;
+    m.add_class::<PyLongRangePositionReport>()?;
     m.add_class::<PyOther>()?;
     // Outer message wrapper:
     m.add_class::<PyAisMessage>()?;
