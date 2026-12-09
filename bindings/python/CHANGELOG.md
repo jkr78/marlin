@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   more well-formed TAG blocks and no sentence, where it raised
   `EnvelopeError` (`variant` `"malformed_tag_block"`). The one-shot
   `Nmea0183Parser` and `AisParser` follow.
+- `marlin.ais.LongRangePositionReport` and its `marlin.dataclasses` mirror:
+  the decoded Type 27 (long-range AIS broadcast) payload. A Type 27
+  message now has `type_tag == "type27"` and used to decode as `Other`.
 
 ### Fixed
 
