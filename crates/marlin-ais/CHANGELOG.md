@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ship, no sequential id, no channel, no fill bits. A header with a
   fragment count above 1 needs `sequential_id` assigned, or the
   reassembler answers `AisError::MalformedWrapper`.
+- Type 27 (long-range AIS broadcast) decodes to `LongRangePositionReport`
+  through the new `AisMessageBody::Type27` variant. The floor
+  `LONG_RANGE_POSITION_REPORT_BITS` is 96. Type 27 used to surface as
+  `AisMessageBody::Other`.
 
 ### Changed (BREAKING)
 
