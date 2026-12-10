@@ -3,6 +3,16 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Keep the TAG block of a sentence that follows a cut one **CANCELLED 2026-12-10** no capture shows the input
+  In `Streaming`, an unclosed TAG block directly followed by a tagged
+  sentence with no line end between them yields two `MalformedTagBlock`
+  and the sentence with `tag_block: None`: the second backslash is taken
+  as the close of the first block. Resuming at the closing backslash
+  after an orphaned TAG block would give one error and keep the TAG
+  block, but a genuine orphaned TAG block would then yield two errors.
+  Reopen if a capture or an ais-ingest report shows TAG blocks cut with
+  no line end before the next tagged sentence. Found in the review of the
+  Streaming resync rule. [envelope][draft]
 - [x] Stop Streaming losing sync for good inside a TAG block **DONE 2026-12-10**
   `scan` (`marlin-nmea-envelope/src/streaming.rs`) looks for a TAG block's
   closing `\`, the sentence's `*` and the two checksum digits across line
