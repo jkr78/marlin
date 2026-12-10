@@ -22,7 +22,8 @@ use crate::{AisError, BitReader};
 
 /// Spec-canonical bit count for Type 24 Part A (ITU-R M.1371-5 Annex 8
 /// §3.22, Table 78):
-/// 6 `msg_type` + 2 `repeat` + 30 `mmsi` + 2 `part` + 120 `name` = **160**.
+/// 6 `msg_type` + 2 `repeat_indicator` + 30 `mmsi` + 2 `part` + 120 `name`
+/// = **160**.
 pub const STATIC_DATA_B_24A_BITS: usize = 160;
 
 /// Spec-canonical bit count for Type 24 Part B (ITU-R M.1371-5 Annex 8
@@ -123,7 +124,7 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
     }
     let mut peek = BitReader::new(bits, total_bits);
     let _ = peek.u(6); // msg_type
-    let _ = peek.u(2); // repeat
+    let _ = peek.u(2); // repeat indicator
     let mmsi_preview = peek.u(30);
     let part = peek.u(2);
 
@@ -156,7 +157,7 @@ pub fn decode_static_data_b_24a(
     }
     let mut r = BitReader::new(bits, total_bits);
     let _ = r.u(6); // msg_type
-    let _ = r.u(2); // repeat
+    let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _part = r.u(2); // part number (should be 0)
     let vessel_name = trim_ais_string(r.string(20));
@@ -179,7 +180,7 @@ pub fn decode_static_data_b_24b(
     }
     let mut r = BitReader::new(bits, total_bits);
     let _ = r.u(6); // msg_type
-    let _ = r.u(2); // repeat
+    let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _part = r.u(2); // part number (should be 1)
     let ship_type = SHIP_TYPE.read(r.u(8));
@@ -220,7 +221,7 @@ mod tests {
     fn build_part_a(mmsi: u32, name: &[u8]) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 24); // msg_type = 24
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(mmsi));
         w.u(2, 0); // part A
         write_ais_str(&mut w, name, 20);

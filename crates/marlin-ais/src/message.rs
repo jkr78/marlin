@@ -120,8 +120,8 @@ pub enum AisMessageBody {
 /// caller-provided `is_own_ship` flag.
 ///
 /// Each per-type decoder independently re-consumes the
-/// `msg_type + repeat` prefix; the peek here does not advance a
-/// shared cursor.
+/// `msg_type` and repeat indicator prefix; the peek here does not
+/// advance a shared cursor.
 ///
 /// # Errors
 ///
@@ -231,7 +231,7 @@ mod tests {
     fn build_class_a_position_report(msg_type: u8, mmsi: u32) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, u64::from(msg_type));
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(mmsi));
         w.u(4, 0); // nav status
         w.i(8, -128); // rot sentinel
@@ -252,7 +252,7 @@ mod tests {
     fn build_type5(mmsi: u32) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 5); // msg_type
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(mmsi));
         // Pad remaining 386 bits with zeros. BitWriter tops out at u(64,..)
         // per call, so split into chunks.
@@ -336,7 +336,7 @@ mod tests {
     ) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, u64::from(msg_type));
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(mmsi));
         let mut remaining = total_bits - 38;
         while remaining > 0 {
@@ -566,8 +566,8 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Truncated input: too few bits to read msg_type and the repeat
-    // indicator
+    // Truncated input: too few bits to read msg_type and the
+    // repeat indicator
     // -----------------------------------------------------------------
 
     #[test]

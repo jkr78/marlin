@@ -211,8 +211,8 @@ mod tests {
     #[test]
     fn armor_feeds_bit_reader_for_type1_message() {
         // Read the first three fields of a Type 1 position report
-        // (msg_type, repeat, MMSI) from the ITU-R M.1371 Annex 5
-        // example payload. MMSI verified by hand-decoding the 6-bit
+        // (msg_type, repeat indicator, MMSI) from the ITU-R M.1371
+        // Annex 5 example payload. MMSI verified by hand-decoding the 6-bit
         // armor: chars "13aGmP..." give a 30-bit MMSI of 244_708_736
         // starting at bit 8.
         let (bits, total) = decode(b"13aGmP0P00PD;88MD5MTDww@2<0L", 0).unwrap();
