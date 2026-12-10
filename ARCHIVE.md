@@ -16,8 +16,8 @@ newest on top.
   ais-ingest. [ais][ready]
   Landed: the record for all four causes, `ReassemblyTimeout` removed, the
   accounting tested in the crate and by the `ais_reassembler` fuzz target,
-  ADR-0011 and the 0.4 migration guide. Not landed: the consumers' own
-  migrations.
+  ADR-0011 and the 0.4 migration guide, then `held_fragments()` and the
+  rename of `in_flight()` to `held_partials()`.
 - [x] Report slot-full eviction under its own error, not ReassemblyTimeout **DONE 2026-12-10**
   `AisReassembler::open_partial` queues `AisError::ReassemblyTimeout` when
   the slot cap evicts the oldest partial, although no time passed. The two
