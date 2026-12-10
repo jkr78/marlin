@@ -34,11 +34,14 @@ from marlin.ais import (
     TurnDirection,
     Type24BExtent,
 )
+from marlin.dataclasses import AisMessage as AisMessageMirror
+from marlin.dataclasses import to_dataclass
 from marlin.field import FieldState
 
 from .ais_vectors import (
     AIVDM_TYPE1,
     AIVDM_TYPE1_INVALID_AND_OVER_RANGE,
+    AIVDM_TYPE1_REPEAT_INDICATOR_2,
     AIVDM_TYPE1_ROT_MINUS_127,
     AIVDM_TYPE1_ROT_PLUS_127,
     AIVDM_TYPE5_FRAG1,
@@ -633,7 +636,34 @@ def test_ais_message_repr() -> None:
     # Pin the exact format: `{:?}` on String gives quoted, `{}` on bool gives
     # lowercase `true`/`false`. A substring check would silently accept a
     # regression that drops either the label or the quotes.
-    assert repr(msg) == 'AisMessage(type_tag="type1", is_own_ship=true)'
+    assert repr(msg) == 'AisMessage(type_tag="type1", is_own_ship=true, repeat_indicator=0)'
+
+
+def test_ais_message_repeat_indicator_defaults_to_zero() -> None:
+    msg = AisMessage(is_own_ship=False, type_tag="type1", body=PositionReportA(mmsi=1))
+    assert msg.repeat_indicator == 0
+
+
+def test_ais_message_repeat_indicator_from_the_constructor() -> None:
+    msg = AisMessage(
+        is_own_ship=False,
+        type_tag="type1",
+        body=PositionReportA(mmsi=1),
+        repeat_indicator=3,
+    )
+    assert msg.repeat_indicator == 3
+
+
+def test_ais_message_repeat_indicator_from_the_parser() -> None:
+    p = AisParser.one_shot()
+    p.feed(AIVDM_TYPE1_REPEAT_INDICATOR_2)
+    msg = p.next_message()
+    assert msg is not None
+    assert msg.type_tag == "type1"
+    assert msg.repeat_indicator == 2
+    mirror = to_dataclass(msg)
+    assert isinstance(mirror, AisMessageMirror)
+    assert mirror.repeat_indicator == 2
 
 
 # ---------- BitReader ----------

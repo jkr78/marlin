@@ -3,6 +3,15 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Expose the repeat indicator on decoded AIS messages **DONE 2026-12-10**
+  No decoded type carries the repeat indicator (bits 6-7 of the payload),
+  so a caller that compares relayed copies of one broadcast reads the bits
+  itself. Add it to `AisMessage` or to each body. Wanted by ais-ingest,
+  which does not wait for it. [ais][ready]
+  Landed: `AisMessage::repeat_indicator`, read once in `decode_message`
+  so `Other` carries it too; `AisMessage` is `#[non_exhaustive]`, and the
+  dispatcher needs 8 bits; `AisMessage.repeat_indicator` in the Python
+  bindings.
 - [x] Add Streaming::clear to discard buffered bytes **DONE 2026-12-10**
   A datagram caller feeds one datagram, pulls every sentence, and must
   drop what is left so a truncated datagram never joins the next sender's

@@ -206,7 +206,10 @@ mod tests {
     use marlin_nmea_envelope::{OneShot, Streaming};
 
     use super::*;
-    use crate::{testing::build_aivdm, AisMessageBody, DiscardCause};
+    use crate::{
+        testing::{armor_encode, build_aivdm, BitWriter},
+        AisMessageBody, DiscardCause,
+    };
     use alloc::vec::Vec;
 
     // -----------------------------------------------------------------
@@ -297,6 +300,33 @@ mod tests {
         }
         // No residual message after the reassembled one.
         assert!(p.next_message().is_none());
+    }
+
+    #[test]
+    fn a_reassembled_message_carries_its_repeat_indicator() {
+        // A 424-bit Type 5 with repeat indicator 2, armored and cut
+        // into two fragments.
+        let mut w = BitWriter::new();
+        w.u(6, 5);
+        w.u(2, 2);
+        w.u(30, 257_123_456);
+        for _ in 0..6 {
+            w.u(64, 0);
+        }
+        w.u(2, 0);
+        let (bits, total_bits) = w.finish();
+        let (payload, fill_bits) = armor_encode(&bits, total_bits);
+        let (first, second) = payload.split_at(40);
+
+        let mut p = AisFragmentParser::new(Streaming::new());
+        p.feed(&build_aivdm(2, 1, Some(3), Some(b'A'), first, 0));
+        p.feed(b"\r\n");
+        p.feed(&build_aivdm(2, 2, Some(3), Some(b'A'), second, fill_bits));
+        p.feed(b"\r\n");
+
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type5(_)));
+        assert_eq!(msg.repeat_indicator, 2);
     }
 
     // -----------------------------------------------------------------

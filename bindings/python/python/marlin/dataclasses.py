@@ -634,6 +634,7 @@ class AisMessage:
     is_own_ship: bool
     type_tag: str
     body: AisMessageBody
+    repeat_indicator: int = 0
 
 
 # ---------- type aliases ----------

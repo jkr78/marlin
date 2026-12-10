@@ -254,7 +254,7 @@ pub fn decode_position_report_a(
     let mut r = BitReader::new(bits, total_bits);
     // msg_type (6 bits) — dispatched on externally; we consume and ignore.
     let _ = r.u(6);
-    // repeat indicator (2 bits) — not exposed on the typed struct.
+    // repeat indicator (2 bits) — `decode_message` puts it on `AisMessage`.
     let _ = r.u(2);
 
     // u(30) fits easily in u32.

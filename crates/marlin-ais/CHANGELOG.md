@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (ADR-0011).
 - `AisReassembler::held_fragments()`: the fragments in the partials
   currently held, the last term of that count.
+- `AisMessage::repeat_indicator` (`u8`): the repeat indicator
+  of the payload (bits 6-7), 0 to 3, for every message type including
+  `AisMessageBody::Other`. `decode_message` reads it, so a caller no
+  longer reads the bits itself.
 
 ### Changed (BREAKING)
 
@@ -37,6 +41,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   discarded. A continuation with no partial on its key still gives the
   one error.
 - `AisReassembler::in_flight()` is renamed `held_partials()`.
+- `AisMessage` is `#[non_exhaustive]` and has the new
+  `repeat_indicator` field: a struct literal outside the crate no longer
+  compiles, and a pattern on it needs `..`.
+- `decode_message` (and so `decode` and `AisFragmentParser`) needs 8
+  bits, the message type and the repeat indicator. A 6- or 7-bit payload
+  of a type the crate does not decode gives
+  `AisError::PayloadTooShort`. It gave `AisMessageBody::Other`.
 - A streaming parser yields `AisError::Envelope` for a sentence that
   never finishes, and keeps the sentence after it: a stream that starts
   inside a TAG block, or a truncated sentence, no longer costs later

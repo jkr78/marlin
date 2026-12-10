@@ -10,6 +10,9 @@ are the "Discard", "Replacement", "Timeout" and "Eviction" entries of
 It also changes what `marlin_nmea_envelope::Streaming` does with a
 sentence that never finishes; see
 [`Streaming` and unfinished sentences](#streaming-and-unfinished-sentences).
+`AisMessage` gains the repeat indicator and becomes `#[non_exhaustive]`;
+see
+[`AisMessage` carries the repeat indicator](#aismessage-carries-the-repeat-indicator).
 
 ```rust
 #[non_exhaustive]
@@ -133,6 +136,29 @@ calls it after pulling every sentence, where it had to build a new
 count above zero then means the datagram ended inside a sentence or a
 TAG block.
 
+## `AisMessage` carries the repeat indicator
+
+`AisMessage` has a new field, `repeat_indicator: u8`, the repeat
+indicator of the payload (0 to 3), for every message type including
+`AisMessageBody::Other`. Code that read bits 6-7 itself before calling
+`decode_message` can read the field.
+
+The struct is now `#[non_exhaustive]`. A pattern needs `..`, and a
+struct literal no longer compiles outside the crate; get an `AisMessage`
+from `decode_message`, `decode` or `AisFragmentParser`.
+
+```rust
+// 0.3
+let AisMessage { is_own_ship, body } = message;
+
+// 0.4
+let AisMessage { is_own_ship, repeat_indicator, body, .. } = message;
+```
+
+`decode_message` needs 8 bits where it needed 6. A 6- or 7-bit payload
+of a type the crate does not decode gave `AisMessageBody::Other` and now
+gives `AisError::PayloadTooShort`. No AIS message is that short.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -152,3 +178,9 @@ same three keys, so a consumer that compares whole dicts sees them,
 and code that builds `marlin.dataclasses.RawSentence` itself passes the
 three new fields.
 `StreamingParser.clear()` is new, and returns the same count.
+
+`AisMessage.repeat_indicator` is new. The constructor takes it as an
+optional fourth argument, so existing calls work. `repr()` shows it, and
+the dataclass mirror has the field, so a consumer that compares whole
+dicts sees one more key. A 6- or 7-bit payload of a type with no
+binding class raises `AisError`, where it gave an `Other`.

@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   milliseconds as the sender wrote it; `None` when it is not a whole
   number). `as_dict()` carries the same three keys. `tag_block` is
   unchanged.
+- `marlin.ais.AisMessage.repeat_indicator`: the repeat indicator of the
+  message, 0 to 3, for every message type including `Other`. The
+  constructor takes it as an optional fourth argument, 0 by default.
+  The dataclass mirror has the same field with the same default, so
+  `dataclasses.asdict()` of an `AisMessage` has one more key, and
+  `repr()` shows it.
 - `marlin.envelope.StreamingParser.clear()` discards every buffered
   byte, for a caller that feeds one datagram at a time, and returns
   the number of unconsumed bytes it dropped.
@@ -45,6 +51,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   yields every sentence, where it yielded none; a truncated sentence raises
   `"missing_checksum_delimiter"` and no longer takes the next sentence;
   a TAG block with no sentence after it raises, where it was skipped.
+- `AisParser` raises `AisError` for a payload of 6 or 7 bits whose
+  message type has no binding class. It yielded an `Other`. A payload
+  that short has no repeat indicator.
 - The `marlin.dataclasses.RawSentence` mirror has three new required
   fields after `tag_block`: `tag_block_checksum_ok`, `tag_block_source`
   and `tag_block_unix_time`. Code that builds the mirror itself passes

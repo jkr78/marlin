@@ -2025,9 +2025,9 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
 // ---------- AisMessage (wrapper) ----------
 
 /// Typed AIS message as surfaced by the parser: `is_own_ship` flag,
-/// a string discriminator preserving the underlying AIS message type
-/// (since Types 1/2/3 share one body struct), and the decoded body
-/// pyclass.
+/// the repeat indicator (0 to 3), a string discriminator preserving
+/// the underlying AIS message type (since Types 1/2/3 share one body
+/// struct), and the decoded body pyclass.
 ///
 /// Construct in Python for testing or via `from_rust` from the parser.
 #[pyclass(name = "AisMessage", frozen, module = "marlin.ais")]
@@ -2036,17 +2036,25 @@ pub struct PyAisMessage {
     is_own_ship: bool,
     type_tag: String,
     body: Py<PyAny>,
+    repeat_indicator: u8,
 }
 
 #[pymethods]
 impl PyAisMessage {
     #[new]
-    fn new(is_own_ship: bool, type_tag: String, body: Py<PyAny>) -> Self {
+    #[pyo3(signature = (is_own_ship, type_tag, body, repeat_indicator = 0))]
+    fn new(is_own_ship: bool, type_tag: String, body: Py<PyAny>, repeat_indicator: u8) -> Self {
         Self {
             is_own_ship,
             type_tag,
             body,
+            repeat_indicator,
         }
+    }
+
+    #[getter]
+    fn repeat_indicator(&self) -> u8 {
+        self.repeat_indicator
     }
 
     #[getter]
@@ -2069,8 +2077,8 @@ impl PyAisMessage {
 
     fn __repr__(&self) -> String {
         format!(
-            "AisMessage(type_tag={:?}, is_own_ship={})",
-            self.type_tag, self.is_own_ship,
+            "AisMessage(type_tag={:?}, is_own_ship={}, repeat_indicator={})",
+            self.type_tag, self.is_own_ship, self.repeat_indicator,
         )
     }
 }
@@ -2085,6 +2093,7 @@ impl PyAisMessage {
             is_own_ship: msg.is_own_ship,
             type_tag,
             body,
+            repeat_indicator: msg.repeat_indicator,
         })
     }
 

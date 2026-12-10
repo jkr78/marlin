@@ -150,7 +150,8 @@ the pair)
 
 **Plain field**:
 A wire field the sender cannot put in any state but value, such as a one-bit
-flag or an opaque bit block, so it is decoded without a field state.
+flag, the **repeat indicator** or an opaque bit block, so it is decoded
+without a field state.
 _Avoid_: raw field, bare field, flag (as a category)
 
 **Status field**:
@@ -265,6 +266,12 @@ _Avoid_: regional, regional reserved
 The optional tail of an AtoN name beyond its first 20 characters. One name
 on the wire in two pieces, never a second field.
 _Avoid_: extended name, name part 2
+
+**Repeat indicator**:
+How many times a message has been relayed by a repeater station, 0 to 3,
+carried by every message type; 3 also tells repeaters not to relay it again.
+A **plain field**.
+_Avoid_: repeat count, hop count, repeat (alone, in prose)
 
 ### Python bindings
 

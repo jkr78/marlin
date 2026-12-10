@@ -281,9 +281,9 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
   boolean, and 6-bit-ASCII string fields (ITU-R M.1371-5 Annex 8 §3,
   Table 47). A read past the end returns zeros and never panics.
 - `reassembly` — `AisReassembler` joins multi-sentence payloads.
-- `message` — `AisMessage { is_own_ship, body }`, the `AisMessageBody`
-  enum, and the dispatcher: `decode_message` for a bit buffer, `decode`
-  for a single-fragment `RawSentence`.
+- `message` — `AisMessage { is_own_ship, repeat_indicator, body }`, the
+  `AisMessageBody` enum, and the dispatcher: `decode_message` for a bit
+  buffer, `decode` for a single-fragment `RawSentence`.
 - `parser` — `AisFragmentParser<P>` runs the whole pipeline over any
   envelope `SentenceSource`. For a source mode chosen at runtime it
   wraps the envelope's `Parser` enum, which the crate re-exports; the

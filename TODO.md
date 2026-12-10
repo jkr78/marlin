@@ -15,11 +15,6 @@ track deliverables (not conversational state).
   message complete. A feed that merges two stations repeats fragments.
   Changes behaviour; measure first with the `OutOfOrder` discard records.
   Found while grilling the discard records. [ais][draft]
-- [ ] Expose the repeat indicator on decoded AIS messages
-  No decoded type carries the repeat indicator (bits 6-7 of the payload),
-  so a caller that compares relayed copies of one broadcast reads the bits
-  itself. Add it to `AisMessage` or to each body. Wanted by ais-ingest,
-  which does not wait for it. [ais][draft]
 - [ ] Track the bindings lockfile so wheels resolve like a local build
   `bindings/python/Cargo.lock` is untracked (only the workspace lockfile
   is), so every CI wheel build resolves PyO3 and the rest fresh, and a

@@ -46,6 +46,12 @@ AIVDM_TYPE1 = b"!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23\r\n"
 AIVDM_TYPE1_ROT_PLUS_127 = b"!AIVDM,1,1,,A,11mg=5@Oh0000000000000000000,0*73\r\n"
 AIVDM_TYPE1_ROT_MINUS_127 = b"!AIVDM,1,1,,A,11mg=5@P@0000000000000000000,0*44\r\n"
 
+# Synthetic Type 1 payload (MMSI 123456789, every other field zero) with
+# repeat indicator 2. The armored string is pinned by the Rust BitWriter
+# test `repeat_indicator_payload_armors_to_known_string` in
+# crates/marlin-ais/src/message.rs.
+AIVDM_TYPE1_REPEAT_INDICATOR_2 = b"!AIVDM,1,1,,A,1Qmg=5@000000000000000000000,0*34\r\n"
+
 # Synthetic Type 1 payload (MMSI 123456789) whose every partitioned field
 # carries an undefined or over-range code: navigation status 9, SOG 1022,
 # longitude +181° + 1, latitude +91° + 1, COG 3601, heading 360, timestamp
