@@ -8,6 +8,46 @@ track deliverables (not conversational state).
 
 ## New tasks
 
+- [ ] Decide whether a repeated fragment should discard its partial
+  A continuation fragment whose number was already taken (fragment 2
+  again while 3 is expected) discards the partial in
+  `AisReassembler::append_to_partial`, although ignoring it would let the
+  message complete. A feed that merges two stations repeats fragments.
+  Changes behaviour; measure first with the `OutOfOrder` discard records.
+  Found while grilling the discard records. [ais][draft]
+- [ ] Report each partial the reassembler discards
+  `AisReassembler` discards a partial in four ways and says too little:
+  replacement is silent, timeout and eviction both queue
+  `ReassemblyTimeout`, and none gives a fragment count. Queue one
+  `AisError::ReassemblyDiscarded(DiscardedPartial)` per discard, with
+  `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), `fragments`,
+  `channel` and `sequential_id`; remove `ReassemblyTimeout`.
+  `feed_fragment`'s result speaks for the fed fragment only. Holds: fed =
+  completed + errored + discarded + held. Breaking; no feature flag.
+  Absorbs "Report slot-full eviction under its own error". Wanted by
+  ais-ingest. [ais][ready]
+- [ ] Stop Streaming losing sync for good inside a TAG block
+  `scan` (`marlin-nmea-envelope/src/streaming.rs`) takes the first `\` it
+  meets as a TAG block opening. A stream that starts or resumes inside a
+  TAG block (new connection, truncated line, `BufferOverflow`) pairs each
+  closing `\` with the next line's opening one, returns `OrphanedTag` for
+  every later line and yields nothing more, with no error. Measured: 0 of
+  7,544 messages on a TAG-prefixed capture started 9 bytes in. Fix: a TAG
+  block and a sentence never cross a line end; a CR, LF or new start
+  delimiter ends the attempt and scanning resumes there. This also stops a
+  truncated untagged line taking the next good line. Needed by ais-ingest
+  v1. [envelope][ready]
+- [ ] Add Streaming::clear to discard buffered bytes
+  A datagram caller feeds one datagram, pulls every sentence, and must
+  drop what is left so a truncated datagram never joins the next sender's
+  bytes. `Streaming` has no way to do that today, and `OneShot` yields only
+  the first sentence of a datagram. Needed by ais-ingest v1.
+  [envelope][ready]
+- [ ] Expose the repeat indicator on decoded AIS messages
+  No decoded type carries the repeat indicator (bits 6-7 of the payload),
+  so a caller that compares relayed copies of one broadcast reads the bits
+  itself. Add it to `AisMessage` or to each body. Wanted by ais-ingest,
+  which does not wait for it. [ais][draft]
 - [ ] Track the bindings lockfile so wheels resolve like a local build
   `bindings/python/Cargo.lock` is untracked (only the workspace lockfile
   is), so every CI wheel build resolves PyO3 and the rest fresh, and a
