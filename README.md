@@ -29,7 +29,8 @@ Every decoded field the wire can put in a non-value state is a
 error or invalid, with the raw code kept inside the two error states.
 `value()` reads it as an `Option<T>`. A field's value never fails a
 message; a decode fails for a structural reason only. Porting from
-0.2.0: [`docs/migration-0.3.md`](./docs/migration-0.3.md).
+0.2.0: [`docs/migration-0.3.md`](./docs/migration-0.3.md);
+from 0.3.0: [`docs/migration-0.4.md`](./docs/migration-0.4.md).
 
 ## Supported messages
 

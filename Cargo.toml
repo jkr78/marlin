@@ -13,7 +13,7 @@ members = [
 exclude = ["fuzz", "bindings/python"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT OR Apache-2.0"
@@ -22,8 +22,8 @@ repository = "https://github.com/jkr78/marlin"
 
 [workspace.dependencies]
 # Intra-workspace crates: one place holds the published version a release bumps.
-marlin-field = { path = "crates/marlin-field", version = "0.3.0" }
-marlin-nmea-envelope = { path = "crates/marlin-nmea-envelope", version = "0.3.0" }
+marlin-field = { path = "crates/marlin-field", version = "0.4.0" }
+marlin-nmea-envelope = { path = "crates/marlin-nmea-envelope", version = "0.4.0" }
 nom = { version = "8", default-features = false, features = ["alloc"] }
 bytes = "1"
 thiserror = "2"

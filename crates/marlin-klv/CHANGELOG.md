@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+### Changed
+
+- Lockstep bump, no behavioral change.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added
