@@ -30,14 +30,15 @@
 //!
 //! # Dialects in this crate
 //!
-//! | Variant | Field order | Seen on |
+//! | Variant | Field order | Source |
 //! | --- | --- | --- |
 //! | `PitchRollHeading` | pitch, roll, heading | Teledyne RDI ADCPs (canonical) |
 //! | `RollPitchHeading` | roll, pitch, heading | Alternative ordering in some integration guides |
 //!
 //! Both dialects expect 3 numeric fields (degrees). Verify against a
-//! real capture from your hardware before production use — see
-//! `TODO.md` pre-release checklist.
+//! real capture from your hardware before production use: the two
+//! orderings come from integration guides and have not been checked
+//! against live hardware.
 
 use alloc::vec::Vec;
 
