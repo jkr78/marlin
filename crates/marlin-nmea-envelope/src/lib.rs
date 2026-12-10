@@ -31,7 +31,7 @@
 //!
 //! # Examples
 //!
-//! **One-shot / UDP-style — no terminator required:**
+//! **One-shot, one sentence per datagram — no terminator required:**
 //!
 //! ```
 //! use marlin_nmea_envelope::{OneShot, SentenceSource};
@@ -150,8 +150,8 @@ pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
 
 /// A [`SentenceSource`] whose source mode is chosen at runtime.
 ///
-/// Use this when the source mode is a configuration choice — "if the
-/// transport is UDP, use one-shot; if TCP, use streaming" — and the
+/// Use this when the source mode is a configuration choice — "if each
+/// datagram is one sentence, use one-shot; else use streaming" — and the
 /// caller does not want generics in their signatures. `Parser`
 /// implements [`SentenceSource`] itself, so anything generic over a
 /// source, including the typed parsers in `marlin-nmea-0183` and

@@ -169,12 +169,13 @@ def test_streaming_clear_discards_buffered_bytes():
     p.feed(b"$GPGGA,1,2")  # a truncated datagram
     assert p.next_sentence() is None
 
-    p.clear()
+    assert p.clear() == len(b"$GPGGA,1,2")
     p.feed(GGA)
 
     s = p.next_sentence()
     assert s is not None and s.sentence_type == "GGA"
     assert p.next_sentence() is None
+    assert p.clear() == 0
 
 
 def test_buffer_overflow_surfaces_variant():

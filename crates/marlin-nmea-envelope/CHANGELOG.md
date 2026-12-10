@@ -14,7 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `Streaming::clear()` discards every buffered byte and any queued
   `BufferOverflow`, keeping the allocation. A caller that feeds one
   datagram at a time pulls every sentence and then clears, so a
-  truncated datagram never joins the bytes of the next one.
+  truncated datagram never joins the bytes of the next one. It returns
+  the number of unconsumed bytes it dropped. When every sentence was
+  pulled first and the count is above zero, the datagram ended inside
+  a sentence or a TAG block.
 - `TagBlock`, the TAG block of a sentence: `content` (the bytes that
   `RawSentence::tag_block` used to be), `checksum_ok` (whether the TAG
   block's own `*hh` matched), and three readers that parse on request:

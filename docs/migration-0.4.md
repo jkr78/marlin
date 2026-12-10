@@ -129,7 +129,9 @@ hand builds the `TagBlock` too; both have public fields only.
 
 `Streaming::clear()` is new: a caller that feeds one datagram at a time
 calls it after pulling every sentence, where it had to build a new
-`Streaming`.
+`Streaming`. It returns the number of unconsumed bytes it dropped: a
+count above zero then means the datagram ended inside a sentence or a
+TAG block.
 
 ## Python
 
@@ -149,4 +151,4 @@ new, `tag_block_checksum_ok`, `tag_block_source` and
 same three keys, so a consumer that compares whole dicts sees them,
 and code that builds `marlin.dataclasses.RawSentence` itself passes the
 three new fields.
-`StreamingParser.clear()` is new.
+`StreamingParser.clear()` is new, and returns the same count.

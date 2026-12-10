@@ -101,16 +101,37 @@ impl Streaming {
     }
 
     /// Discard every buffered byte and any queued
-    /// [`EnvelopeError::BufferOverflow`], keeping the allocation.
+    /// [`EnvelopeError::BufferOverflow`], keeping the allocation and the
+    /// maximum buffer size. Returns how many bytes it dropped that
+    /// [`next_sentence`](SentenceSource::next_sentence) had not consumed.
     ///
     /// For a caller that feeds one datagram at a time: after pulling every
     /// sentence, `clear` drops what is left, so a truncated datagram never
-    /// joins the bytes of the next one. A sentence not yet pulled is
-    /// discarded too.
-    pub fn clear(&mut self) {
+    /// joins the bytes of the next one. Called then, a count above zero
+    /// means the datagram ended in an unfinished attempt, a sentence or a
+    /// TAG block that had begun, and the count is that attempt's length.
+    /// A count of zero does not show the datagram was whole: an attempt
+    /// that a line end cut was already yielded as an error, and one that
+    /// lost its start to a buffer overflow is not counted.
+    ///
+    /// Called before every sentence is pulled, `clear` discards the
+    /// sentences not yet pulled too, and counts their bytes.
+    ///
+    /// Only bytes are discarded. A typed parser that wraps this one keeps
+    /// its own state: an AIS reassembler keeps its partials, since a
+    /// multi-sentence message may span datagrams.
+    pub fn clear(&mut self) -> usize {
+        let dropped = self.buf.len().saturating_sub(self.cursor);
         self.buf.clear();
         self.cursor = 0;
         self.pending_overflow = false;
+
+        #[cfg(feature = "tracing")]
+        if dropped > 0 {
+            tracing::debug!(bytes = dropped, "cleared unconsumed bytes");
+        }
+
+        dropped
     }
 
     fn compact(&mut self) {
@@ -722,6 +743,61 @@ mod tests {
         }
 
         assert_eq!(seen, ["GGA", "HDT"]);
+    }
+
+    #[test]
+    fn streaming_clear_returns_the_length_of_the_unfinished_sentence() {
+        let whole = build_sentence(b"GPGGA,1,2,3");
+        let truncated = b"$INHDT,100.0";
+
+        let mut parser = Streaming::new();
+        parser.feed(&concat(&[b"junk", &whole, truncated]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+        assert!(parser.next_sentence().is_none());
+
+        assert_eq!(parser.clear(), truncated.len());
+    }
+
+    #[test]
+    fn streaming_clear_returns_zero_when_nothing_is_left() {
+        let mut parser = Streaming::new();
+        assert_eq!(parser.clear(), 0, "nothing was fed");
+
+        parser.feed(&concat(&[&build_sentence(b"GPGGA,1,2,3"), b"\r\njunk"]));
+        assert!(parser.next_sentence().unwrap().is_ok());
+        assert!(parser.next_sentence().is_none());
+
+        assert_eq!(parser.clear(), 0, "every byte was consumed");
+        assert_eq!(parser.clear(), 0, "a second clear has nothing to drop");
+    }
+
+    #[test]
+    fn streaming_clear_counts_sentences_not_yet_pulled() {
+        let first = build_sentence(b"GPGGA,1,2,3");
+        let second = build_sentence(b"INHDT,100.0,T");
+
+        let mut parser = Streaming::new();
+        parser.feed(&concat(&[&first, &second]));
+        assert!(parser.next_sentence().unwrap().is_ok());
+
+        assert_eq!(parser.clear(), second.len());
+    }
+
+    #[test]
+    fn streaming_clear_keeps_the_maximum_buffer_size() {
+        let mut parser = Streaming::with_capacity(16);
+        parser.feed(b"$GP");
+        parser.clear();
+
+        parser.feed(&[b'?'; 64]);
+
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::BufferOverflow))
+        );
     }
 
     #[test]

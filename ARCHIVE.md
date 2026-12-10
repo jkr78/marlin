@@ -10,8 +10,8 @@ newest on top.
   the first sentence of a datagram. Needed by ais-ingest v1.
   [envelope][ready]
   Landed: `Streaming::clear()`, which also drops a queued
-  `BufferOverflow` and keeps the allocation, and `StreamingParser.clear()`
-  in the Python bindings.
+  `BufferOverflow`, keeps the allocation and returns the unconsumed
+  bytes it dropped, and `StreamingParser.clear()` in the Python bindings.
 - [x] Expose the TAG block checksum status on RawSentence **DONE 2026-12-10**
   The envelope accepts a sentence whose TAG block checksum mismatches
   (ADR-0006) and reports it only as a `tracing` debug event, and only with

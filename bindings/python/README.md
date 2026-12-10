@@ -43,7 +43,9 @@ for sentence in parser:
     # GP GGA True
 ```
 
-`OneShotParser` handles UDP datagrams (no `\r\n` required). `parse()` is a
+`OneShotParser` handles UDP datagrams that carry one sentence each (no
+`\r\n` required); for datagrams with several, feed a `StreamingParser`
+and `clear()` it after each. `parse()` is a
 one-call convenience for a single complete sentence.
 
 ## Quickstart: NMEA typed decode

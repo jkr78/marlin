@@ -69,13 +69,15 @@ stream; chosen when the parser is built. The modes are one-shot and streaming.
 _Avoid_: parser mode, runtime mode, dispatch mode
 
 **One-shot**:
-The source mode for framed transports such as UDP datagrams: each feed
-carries exactly one sentence.
+The source mode for framed transports whose every frame is one sentence,
+such as single-sentence UDP datagrams: each feed carries exactly one
+sentence.
 _Avoid_: single-shot, datagram mode, oneshot
 
 **Streaming**:
-The source mode for byte streams such as TCP or serial: feeds carry any
-number of whole or partial sentences and the parser finds the boundaries.
+The source mode for byte streams such as TCP or serial, and for datagrams
+that carry more than one sentence: feeds carry any number of whole or
+partial sentences and the parser finds the boundaries.
 _Avoid_: buffered mode, stream mode
 
 **Own ship**:

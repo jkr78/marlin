@@ -219,9 +219,9 @@ impl PyStreamingParser {
     }
 
     /// Discard every buffered byte, so a truncated datagram never joins
-    /// the next one.
-    fn clear(&mut self) {
-        self.inner.clear();
+    /// the next one. Returns how many unconsumed bytes were dropped.
+    fn clear(&mut self) -> usize {
+        self.inner.clear()
     }
 
     fn next_sentence(&mut self, py: Python<'_>) -> PyResult<Option<PyRawSentence>> {

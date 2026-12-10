@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   number). `as_dict()` carries the same three keys. `tag_block` is
   unchanged.
 - `marlin.envelope.StreamingParser.clear()` discards every buffered
-  byte, for a caller that feeds one datagram at a time.
+  byte, for a caller that feeds one datagram at a time, and returns
+  the number of unconsumed bytes it dropped.
 
 ### Changed (BREAKING)
 
