@@ -100,6 +100,19 @@ impl Streaming {
         }
     }
 
+    /// Discard every buffered byte and any queued
+    /// [`EnvelopeError::BufferOverflow`], keeping the allocation.
+    ///
+    /// For a caller that feeds one datagram at a time: after pulling every
+    /// sentence, `clear` drops what is left, so a truncated datagram never
+    /// joins the bytes of the next one. A sentence not yet pulled is
+    /// discarded too.
+    pub fn clear(&mut self) {
+        self.buf.clear();
+        self.cursor = 0;
+        self.pending_overflow = false;
+    }
+
     fn compact(&mut self) {
         if self.cursor == 0 {
             return;
@@ -353,6 +366,7 @@ mod tests {
         build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
         build_with_terminator, build_with_wrong_checksum, xor_checksum,
     };
+    use crate::TagBlock;
 
     fn concat(parts: &[&[u8]]) -> Vec<u8> {
         let cap = parts.iter().map(|p| p.len()).sum();
@@ -667,6 +681,70 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
+    // clear
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn streaming_clear_keeps_a_truncated_datagram_out_of_the_next_one() {
+        let whole = build_sentence(b"GPGGA,1,2,3");
+        let truncated = b"$INHDT,100.0";
+        let next = build_sentence(b"GPRMC,4,5,6");
+
+        let mut parser = Streaming::new();
+        parser.feed(&concat(&[&whole, truncated]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+        assert!(parser.next_sentence().is_none());
+
+        parser.clear();
+        parser.feed(&next);
+
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "RMC"
+        );
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_clear_between_whole_datagrams_loses_nothing() {
+        // Datagrams as senders write them: no line end after the sentence.
+        let mut parser = Streaming::new();
+        let mut seen = Vec::new();
+        for body in [b"GPGGA,1,2,3".as_slice(), b"INHDT,100.0,T"] {
+            parser.feed(&build_sentence(body));
+            while let Some(result) = parser.next_sentence() {
+                seen.push(result.unwrap().sentence_type.to_owned());
+            }
+            parser.clear();
+        }
+
+        assert_eq!(seen, ["GGA", "HDT"]);
+    }
+
+    #[test]
+    fn streaming_clear_drops_sentences_not_yet_pulled() {
+        let mut parser = Streaming::new();
+        parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+
+        parser.clear();
+
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_clear_drops_a_queued_overflow() {
+        let mut parser = Streaming::with_capacity(16);
+        parser.feed(&[b'?'; 64]);
+
+        parser.clear();
+
+        assert!(parser.next_sentence().is_none());
+    }
+
+    // -----------------------------------------------------------------
     // TAG block handling (ADR-0006)
     // -----------------------------------------------------------------
 
@@ -676,7 +754,10 @@ mod tests {
         let mut parser = Streaming::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block, Some(b"c:1577836800".as_slice()));
+        assert_eq!(
+            s.tag_block.map(|t| t.content),
+            Some(b"c:1577836800".as_slice())
+        );
         assert_eq!(s.sentence_type, "GGA");
         assert!(s.raw.starts_with(b"$GPGGA"));
         assert!(parser.next_sentence().is_none());
@@ -691,11 +772,14 @@ mod tests {
         parser.feed(&combined);
 
         let first = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(first.tag_block, Some(b"c:1".as_slice()));
+        assert_eq!(first.tag_block.map(|t| t.content), Some(b"c:1".as_slice()));
         assert_eq!(first.sentence_type, "GGA");
 
         let second = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(second.tag_block, Some(b"s:src2".as_slice()));
+        assert_eq!(
+            second.tag_block.map(|t| t.content),
+            Some(b"s:src2".as_slice())
+        );
         assert_eq!(second.sentence_type, "HDT");
     }
 
@@ -706,7 +790,13 @@ mod tests {
         let mut parser = Streaming::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block, Some(b"c:999".as_slice()));
+        assert_eq!(
+            s.tag_block,
+            Some(TagBlock {
+                content: b"c:999",
+                checksum_ok: false,
+            })
+        );
         assert_eq!(s.sentence_type, "GGA");
     }
 
@@ -749,7 +839,10 @@ mod tests {
         let s = parser.next_sentence().unwrap().unwrap();
         // tag_block is the content BEFORE the TAG's '*' (the checksum
         // byte `AB` is the TAG's own checksum, not part of the content).
-        assert_eq!(s.tag_block, Some(b"c:1234567890".as_slice()));
+        assert_eq!(
+            s.tag_block.map(|t| t.content),
+            Some(b"c:1234567890".as_slice())
+        );
         assert_eq!(s.sentence_type, "GGA");
     }
 
@@ -827,7 +920,10 @@ mod tests {
             while let Some(result) = parser.next_sentence() {
                 match result {
                     Ok(s) if s.sentence_type != "VDM" => {
-                        later.push((s.tag_block.map(<[u8]>::to_vec), s.sentence_type.to_owned()));
+                        later.push((
+                            s.tag_block.map(|t| t.content.to_vec()),
+                            s.sentence_type.to_owned(),
+                        ));
                     }
                     _ => {}
                 }
@@ -909,7 +1005,7 @@ mod tests {
                 EnvelopeError::MissingChecksumDelimiter
             );
             let s = parser.next_sentence().unwrap().unwrap();
-            assert_eq!(s.tag_block, tag_block);
+            assert_eq!(s.tag_block.map(|t| t.content), tag_block);
             assert_eq!(s.sentence_type, "HDT");
             assert!(parser.next_sentence().is_none());
         }
@@ -930,7 +1026,7 @@ mod tests {
                 EnvelopeError::MalformedTagBlock
             );
             let s = parser.next_sentence().unwrap().unwrap();
-            assert_eq!(s.tag_block, Some(b"c:7".as_slice()));
+            assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
             assert_eq!(s.sentence_type, "HDT");
             assert!(parser.next_sentence().is_none());
         }
@@ -948,7 +1044,7 @@ mod tests {
             EnvelopeError::MalformedTagBlock
         );
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block, Some(b"c:7".as_slice()));
+        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
         assert_eq!(s.sentence_type, "HDT");
         assert!(parser.next_sentence().is_none());
     }

@@ -15,12 +15,6 @@ track deliverables (not conversational state).
   message complete. A feed that merges two stations repeats fragments.
   Changes behaviour; measure first with the `OutOfOrder` discard records.
   Found while grilling the discard records. [ais][draft]
-- [ ] Add Streaming::clear to discard buffered bytes
-  A datagram caller feeds one datagram, pulls every sentence, and must
-  drop what is left so a truncated datagram never joins the next sender's
-  bytes. `Streaming` has no way to do that today, and `OneShot` yields only
-  the first sentence of a datagram. Needed by ais-ingest v1.
-  [envelope][ready]
 - [ ] Expose the repeat indicator on decoded AIS messages
   No decoded type carries the repeat indicator (bits 6-7 of the payload),
   so a caller that compares relayed copies of one broadcast reads the bits
@@ -147,13 +141,6 @@ track deliverables (not conversational state).
   link to the README on `main`, which a docs.rs reader of an older
   version follows to newer text. May not be worth it while the READMEs
   stay this small. [docs][draft]
-- [ ] Expose the TAG block checksum status on RawSentence
-  The envelope accepts a sentence whose TAG block checksum mismatches
-  (ADR-0006) and reports it only as a `tracing` debug event, and only with
-  that feature on. `RawSentence::tag_block` carries the content without its
-  `*hh`, so a strict caller cannot re-check it. Add a `tag_block_checksum_ok`
-  flag or surface the `*hh` so callers can reject or log on their own terms.
-  Non-breaking if added as a new field behind the existing shape. [envelope][draft]
 - [x] Stop tracked docs from mentioning untracked documents **DONE 2026-10-06**
   Sixty rustdoc, README, test, tooling and example comments cite the local
   requirements document by section, two test comments cite local design
@@ -291,10 +278,6 @@ track deliverables (not conversational state).
   smells: an empty RMC status byte decodes to the fabricated
   `DataStatus::Other(0)` instead of not available, and GGA fix quality treats
   an empty field as `Invalid` but fails the sentence on two or more bytes.
-- [ ] Parse NMEA 4.10 TAG blocks in marlin-nmea-envelope
-  `RawSentence.tag_block` is raw bytes; consumers parse `c:` (Unix seconds)
-  themselves. A typed TAG block (`c:`, `s:`, `d:`, `g:`, `n:`, `r:`, `t:`) removes
-  that code. Independent of AIS; own feature.
 - [ ] Decode AIS Types 4 and 27, and binary Types 6 and 8
   Still routed to `Other`. Types 4 and 27 did not appear in the 2026-09-22
   Kystverket capture; Types 6 and 8 (78 messages there) have no consumer use yet.

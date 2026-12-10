@@ -55,6 +55,9 @@
     "tag_block": {
       "__bytes__": "633a31353737383336383030"
     },
+    "tag_block_checksum_ok": true,
+    "tag_block_source": null,
+    "tag_block_unix_time": 1577836800,
     "talker": {
       "__bytes__": "4750"
     }

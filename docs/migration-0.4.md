@@ -104,6 +104,33 @@ in a field. A non-conforming one that does is no longer yielded by
 `Streaming`; `OneShot` still accepts it, because the datagram marks where
 the sentence ends.
 
+## `RawSentence::tag_block` is a `TagBlock`
+
+`RawSentence::tag_block` was `Option<&[u8]>` and is `Option<TagBlock>`.
+The bytes it held are `TagBlock::content`:
+
+```rust
+// 0.3
+if let Some(bytes) = sentence.tag_block { read_c(bytes) }
+
+// 0.4
+if let Some(tag_block) = sentence.tag_block {
+    if !tag_block.checksum_ok { /* drop or count, the caller's choice */ }
+    let station = tag_block.source();     // s:, as sent
+    let time = tag_block.unix_time();     // c:, seconds or milliseconds
+}
+```
+
+A TAG block whose checksum mismatches is accepted as before (ADR-0006);
+`checksum_ok` is how a strict caller learns of it. `source()`,
+`unix_time()` and `fields()` parse on request and read the fields
+whether or not the checksum matched. Code that builds a `RawSentence` by
+hand builds the `TagBlock` too; both have public fields only.
+
+`Streaming::clear()` is new: a caller that feeds one datagram at a time
+calls it after pulling every sentence, where it had to build a new
+`Streaming`.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -115,3 +142,11 @@ partial raises twice.
 A streaming parser raises `EnvelopeError` for each unfinished sentence
 described above, so `iter(strict=True)` stops on a truncated sentence and on a
 connection that opens inside a TAG block.
+
+`RawSentence.tag_block` is still `bytes | None`. Three properties are
+new, `tag_block_checksum_ok`, `tag_block_source` and
+`tag_block_unix_time`, and `as_dict()` and the dataclass mirror have the
+same three keys, so a consumer that compares whole dicts sees them,
+and code that builds `marlin.dataclasses.RawSentence` itself passes the
+three new fields.
+`StreamingParser.clear()` is new.

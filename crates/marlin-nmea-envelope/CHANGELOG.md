@@ -7,9 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Streaming::clear()` discards every buffered byte and any queued
+  `BufferOverflow`, keeping the allocation. A caller that feeds one
+  datagram at a time pulls every sentence and then clears, so a
+  truncated datagram never joins the bytes of the next one.
+- `TagBlock`, the TAG block of a sentence: `content` (the bytes that
+  `RawSentence::tag_block` used to be), `checksum_ok` (whether the TAG
+  block's own `*hh` matched), and three readers that parse on request:
+  `source()` for `s:`, `unix_time()` for `c:`, and `fields()` for every
+  `(code, value)` pair.
+
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- `RawSentence::tag_block` is `Option<TagBlock<'a>>`, where it was
+  `Option<&'a [u8]>`. The bytes are `tag_block.content`. A sentence whose
+  TAG block checksum mismatches is still accepted (ADR-0006), and
+  `TagBlock::checksum_ok` now says so; the checksum is computed with or
+  without the `tracing` feature.
 
 - `Streaming` no longer lets a sentence or its TAG block cross a line
   end. A CR, LF, `$`, `!` or `\` that arrives before the TAG block

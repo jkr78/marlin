@@ -221,6 +221,9 @@ class RawSentence:
     sentence_type: str
     fields: Tuple[bytes, ...]
     tag_block: Optional[bytes]
+    tag_block_checksum_ok: Optional[bool]
+    tag_block_source: Optional[bytes]
+    tag_block_unix_time: Optional[int]
     checksum_ok: bool
     raw: bytes
 

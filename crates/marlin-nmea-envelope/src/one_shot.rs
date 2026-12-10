@@ -449,7 +449,10 @@ mod tests {
         let mut parser = OneShot::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block, Some(b"c:1577836800".as_slice()));
+        assert_eq!(
+            s.tag_block.map(|t| t.content),
+            Some(b"c:1577836800".as_slice())
+        );
         assert_eq!(s.sentence_type, "GGA");
         // raw must NOT include the TAG block.
         assert!(s.raw.starts_with(b"$GPGGA"));
@@ -463,7 +466,7 @@ mod tests {
         let mut parser = OneShot::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block, Some(b"c:12345".as_slice()));
+        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:12345".as_slice()));
         assert_eq!(s.sentence_type, "GGA");
     }
 
@@ -473,7 +476,7 @@ mod tests {
         let mut parser = OneShot::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block, Some(b"c:9999".as_slice()));
+        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:9999".as_slice()));
         assert_eq!(s.sentence_type, "HDT");
     }
 

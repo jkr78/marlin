@@ -3,6 +3,34 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Add Streaming::clear to discard buffered bytes **DONE 2026-12-10**
+  A datagram caller feeds one datagram, pulls every sentence, and must
+  drop what is left so a truncated datagram never joins the next sender's
+  bytes. `Streaming` has no way to do that today, and `OneShot` yields only
+  the first sentence of a datagram. Needed by ais-ingest v1.
+  [envelope][ready]
+  Landed: `Streaming::clear()`, which also drops a queued
+  `BufferOverflow` and keeps the allocation, and `StreamingParser.clear()`
+  in the Python bindings.
+- [x] Expose the TAG block checksum status on RawSentence **DONE 2026-12-10**
+  The envelope accepts a sentence whose TAG block checksum mismatches
+  (ADR-0006) and reports it only as a `tracing` debug event, and only with
+  that feature on. `RawSentence::tag_block` carries the content without its
+  `*hh`, so a strict caller cannot re-check it. Add a `tag_block_checksum_ok`
+  flag or surface the `*hh` so callers can reject or log on their own terms.
+  Non-breaking if added as a new field behind the existing shape. [envelope][draft]
+  Landed: `RawSentence::tag_block` is a `TagBlock` with `checksum_ok`
+  beside `content`, computed with or without the `tracing` feature;
+  `tag_block_checksum_ok` in the Python bindings. Breaking after all,
+  since the status sits with the content it describes.
+- [x] Parse NMEA 4.10 TAG blocks in marlin-nmea-envelope **DONE 2026-12-10**
+  `RawSentence.tag_block` is raw bytes; consumers parse `c:` (Unix seconds)
+  themselves. A typed TAG block (`c:`, `s:`, `d:`, `g:`, `n:`, `r:`, `t:`) removes
+  that code. Independent of AIS; own feature.
+  Landed: `TagBlock::source()` for `s:`, `unix_time()` for `c:` and
+  `fields()` for every `(code, value)` pair, all parsed on request. The
+  other five codes are read through `fields()`; a typed reader for one
+  is an added method when a caller needs it.
 - [x] Keep the TAG block of a sentence that follows a cut one **CANCELLED 2026-12-10** no capture shows the input
   In `Streaming`, an unclosed TAG block directly followed by a tagged
   sentence with no line end between them yields two `MalformedTagBlock`

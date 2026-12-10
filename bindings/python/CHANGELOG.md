@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `marlin.envelope.RawSentence` has three read-only properties for the
+  TAG block, each `None` without one: `tag_block_checksum_ok` (whether
+  the TAG block's own checksum matched; a mismatch never rejects the
+  sentence), `tag_block_source` (the `s:` field as sent) and
+  `tag_block_unix_time` (the `c:` field as sent, in seconds or
+  milliseconds as the sender wrote it; `None` when it is not a whole
+  number). `as_dict()` carries the same three keys. `tag_block` is
+  unchanged.
+- `marlin.envelope.StreamingParser.clear()` discards every buffered
+  byte, for a caller that feeds one datagram at a time.
+
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
@@ -29,6 +42,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   yields every sentence, where it yielded none; a truncated sentence raises
   `"missing_checksum_delimiter"` and no longer takes the next sentence;
   a TAG block with no sentence after it raises, where it was skipped.
+- The `marlin.dataclasses.RawSentence` mirror has three new required
+  fields after `tag_block`: `tag_block_checksum_ok`, `tag_block_source`
+  and `tag_block_unix_time`. Code that builds the mirror itself passes
+  them; `to_dataclass` fills them.
 
 ## [0.3.0] - 2026-10-09
 

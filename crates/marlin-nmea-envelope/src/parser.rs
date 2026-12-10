@@ -21,7 +21,7 @@ use nom::{
     IResult, Parser,
 };
 
-use crate::{EnvelopeError, RawSentence};
+use crate::{EnvelopeError, RawSentence, TagBlock};
 
 /// Parse one complete framed sentence.
 ///
@@ -77,16 +77,16 @@ pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeEr
 }
 
 /// Peel a NMEA 4.10 TAG block (`\content*hh\`) off the front of `input`,
-/// if present. Returns the captured content slice (bytes between the
-/// opening `\` and the `*`, exclusive of both) and the remaining input
-/// starting at the sentence's `$` or `!`.
+/// if present. Returns the TAG block and the remaining input starting at
+/// the sentence's `$` or `!`.
 ///
 /// Per ADR-0006, a TAG block with a mismatched checksum is **not**
-/// rejected — the content is preserved and the mismatch is surfaced only
-/// as a `tracing::debug!` event when the `tracing` feature is enabled.
-/// Only structurally malformed TAG blocks (unterminated, missing `*`, or
-/// non-hex checksum digits) produce [`EnvelopeError::MalformedTagBlock`].
-fn extract_tag_block(input: &[u8]) -> Result<(Option<&[u8]>, &[u8]), EnvelopeError> {
+/// rejected: the content is kept, [`TagBlock::checksum_ok`] is `false`,
+/// and a `tracing::debug!` event is emitted when the `tracing` feature is
+/// enabled. Only structurally malformed TAG blocks (unterminated, missing
+/// `*`, or non-hex checksum digits) produce
+/// [`EnvelopeError::MalformedTagBlock`].
+fn extract_tag_block(input: &[u8]) -> Result<(Option<TagBlock<'_>>, &[u8]), EnvelopeError> {
     if input.first() != Some(&b'\\') {
         return Ok((None, input));
     }
@@ -102,34 +102,35 @@ fn extract_tag_block(input: &[u8]) -> Result<(Option<&[u8]>, &[u8]), EnvelopeErr
         .iter()
         .position(|&b| b == b'*')
         .ok_or(EnvelopeError::MalformedTagBlock)?;
-    let tag_body = tag_content.get(..star_off).unwrap_or(&[]);
+    let content = tag_content.get(..star_off).unwrap_or(&[]);
     let tag_hex = tag_content.get(star_off.saturating_add(1)..).unwrap_or(&[]);
 
     if tag_hex.len() != 2 || !tag_hex.iter().all(u8::is_ascii_hexdigit) {
         return Err(EnvelopeError::MalformedTagBlock);
     }
 
-    // Verify the TAG block's own checksum. Per ADR-0006 a mismatch
-    // is advisory, not fatal: we emit a tracing event (if the feature is
-    // enabled) but still accept the content. When the `tracing` feature
-    // is off the whole block compiles to nothing.
+    let expected = decode_hex_byte(tag_hex);
+    let computed = content.iter().fold(0u8, |acc, &b| acc ^ b);
+    let checksum_ok = expected == computed;
     #[cfg(feature = "tracing")]
-    {
-        let expected = decode_hex_byte(tag_hex);
-        let computed = tag_body.iter().fold(0u8, |acc, &b| acc ^ b);
-        if expected != computed {
-            tracing::debug!(
-                expected,
-                computed,
-                "TAG block checksum mismatch; sentence kept, TAG block content preserved"
-            );
-        }
+    if !checksum_ok {
+        tracing::debug!(
+            expected,
+            computed,
+            "TAG block checksum mismatch; sentence kept, TAG block content preserved"
+        );
     }
 
     // Absolute position of the closing `\` in `input` is 1 + close_off;
     // the remainder (sentence body) begins one byte past that.
     let remainder = input.get(close_off.saturating_add(2)..).unwrap_or(&[]);
-    Ok((Some(tag_body), remainder))
+    Ok((
+        Some(TagBlock {
+            content,
+            checksum_ok,
+        }),
+        remainder,
+    ))
 }
 
 fn start_delim(i: &[u8]) -> IResult<&[u8], u8> {

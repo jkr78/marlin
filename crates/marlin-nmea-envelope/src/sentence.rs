@@ -2,6 +2,8 @@
 
 use alloc::vec::Vec;
 
+use crate::TagBlock;
+
 /// A single NMEA 0183 sentence, borrowed from the parser's internal buffer.
 ///
 /// `RawSentence` is zero-copy: every slice field borrows from memory owned
@@ -40,20 +42,17 @@ use alloc::vec::Vec;
 ///   `RawSentence` with `checksum_ok = false` — the field exists only for
 ///   future relaxation (e.g. a "lax" mode that accepts bad checksums with a
 ///   warning).
-/// - `tag_block` is `Some(bytes)` if the sentence was preceded by a NMEA
-///   4.10 TAG block `\<bytes>*hh\`, with `bytes` being the raw content
-///   **excluding** the surrounding backslashes and checksum. The TAG block's
-///   own checksum is computed by the parser and mismatches are logged via
-///   the `tracing` feature; a mismatch does **not** reject the sentence
-///   (ADR-0006).
+/// - `tag_block` is `Some` if the sentence was preceded by a NMEA 4.10
+///   TAG block `\<content>*hh\`. A TAG block whose own checksum
+///   mismatches does **not** reject the sentence (ADR-0006);
+///   [`TagBlock::checksum_ok`] reports it.
 ///
 /// [mismatch]: crate::EnvelopeError::ChecksumMismatch
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawSentence<'a> {
-    /// Raw content of the preceding NMEA 4.10 TAG block, excluding the
-    /// surrounding backslashes and the trailing `*hh`. `None` if no TAG
-    /// block was present.
-    pub tag_block: Option<&'a [u8]>,
+    /// The preceding NMEA 4.10 TAG block. `None` if no TAG block was
+    /// present.
+    pub tag_block: Option<TagBlock<'a>>,
 
     /// The sentence body from the start delimiter up to and including the
     /// final checksum hex digit, with any terminator stripped.

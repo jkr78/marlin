@@ -34,6 +34,14 @@ fn drain(parser: &mut Streaming) {
         // We do not care whether a sentence was successfully parsed or
         // produced an Error — only that no panic escapes. Consuming the
         // borrow each iteration lets the next call re-borrow `parser`.
-        let _ = result;
+        // The TAG block readers parse on request, so they are called
+        // here to put them under the same contract.
+        if let Ok(sentence) = result {
+            if let Some(tag_block) = sentence.tag_block {
+                let _ = tag_block.source();
+                let _ = tag_block.unix_time();
+                let _ = tag_block.fields().count();
+            }
+        }
     }
 }

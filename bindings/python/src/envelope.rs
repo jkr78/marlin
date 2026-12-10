@@ -4,7 +4,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyModule, PyTuple};
 use pyo3::wrap_pyfunction;
 
-use marlin_nmea_envelope::{parse as rust_parse, OneShot, RawSentence, SentenceSource, Streaming};
+use marlin_nmea_envelope::{
+    parse as rust_parse, OneShot, RawSentence, SentenceSource, Streaming, TagBlock,
+};
 
 use crate::errors::envelope_err;
 
@@ -22,6 +24,7 @@ pub struct PyRawSentence {
     sentence_type: String,
     fields: Vec<Vec<u8>>,
     tag_block: Option<Vec<u8>>,
+    tag_block_checksum_ok: Option<bool>,
     checksum_ok: bool,
     raw: Vec<u8>,
 }
@@ -34,7 +37,8 @@ impl PyRawSentence {
             talker: s.talker,
             sentence_type: s.sentence_type.to_string(),
             fields: s.fields.iter().map(|f| f.to_vec()).collect(),
-            tag_block: s.tag_block.map(<[u8]>::to_vec),
+            tag_block: s.tag_block.map(|t| t.content.to_vec()),
+            tag_block_checksum_ok: s.tag_block.map(|t| t.checksum_ok),
             checksum_ok: s.checksum_ok,
             raw: s.raw.to_vec(),
         }
@@ -70,6 +74,27 @@ impl PyRawSentence {
         self.tag_block.as_deref().map(|b| PyBytes::new(py, b))
     }
 
+    /// Whether the TAG block's own checksum matched. `None` without a
+    /// TAG block. A mismatch never rejects the sentence.
+    #[getter]
+    fn tag_block_checksum_ok(&self) -> Option<bool> {
+        self.tag_block_checksum_ok
+    }
+
+    /// The TAG block's `s:` field as sent, if it has one.
+    #[getter]
+    fn tag_block_source<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
+        let source = self.rust_tag_block()?.source()?;
+        Some(PyBytes::new(py, source))
+    }
+
+    /// The TAG block's `c:` field as sent (seconds or milliseconds), if
+    /// it has one that is a whole number.
+    #[getter]
+    fn tag_block_unix_time(&self) -> Option<u64> {
+        self.rust_tag_block()?.unix_time()
+    }
+
     #[getter]
     fn checksum_ok(&self) -> bool {
         self.checksum_ok
@@ -103,6 +128,9 @@ impl PyRawSentence {
         d.set_item("sentence_type", self.sentence_type())?;
         d.set_item("fields", self.fields(py)?)?;
         d.set_item("tag_block", self.tag_block(py))?;
+        d.set_item("tag_block_checksum_ok", self.tag_block_checksum_ok)?;
+        d.set_item("tag_block_source", self.tag_block_source(py))?;
+        d.set_item("tag_block_unix_time", self.tag_block_unix_time())?;
         d.set_item("checksum_ok", self.checksum_ok)?;
         d.set_item("raw", self.raw(py))?;
         Ok(d)
@@ -188,6 +216,12 @@ impl PyStreamingParser {
 
     fn feed(&mut self, data: &[u8]) {
         self.inner.feed(data);
+    }
+
+    /// Discard every buffered byte, so a truncated datagram never joins
+    /// the next one.
+    fn clear(&mut self) {
+        self.inner.clear();
     }
 
     fn next_sentence(&mut self, py: Python<'_>) -> PyResult<Option<PyRawSentence>> {
@@ -302,10 +336,17 @@ impl PyRawSentence {
             talker: self.talker,
             sentence_type: &self.sentence_type,
             fields: self.fields.iter().map(Vec::as_slice).collect(),
-            tag_block: self.tag_block.as_deref(),
+            tag_block: self.rust_tag_block(),
             checksum_ok: self.checksum_ok,
             raw: &self.raw,
         }
+    }
+
+    fn rust_tag_block(&self) -> Option<TagBlock<'_>> {
+        Some(TagBlock {
+            content: self.tag_block.as_deref()?,
+            checksum_ok: self.tag_block_checksum_ok?,
+        })
     }
 }
 

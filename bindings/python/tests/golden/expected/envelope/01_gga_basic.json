@@ -53,6 +53,9 @@
       "__bytes__": "24"
     },
     "tag_block": null,
+    "tag_block_checksum_ok": null,
+    "tag_block_source": null,
+    "tag_block_unix_time": null,
     "talker": {
       "__bytes__": "4750"
     }

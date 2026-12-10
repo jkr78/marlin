@@ -133,6 +133,50 @@ def test_tag_block_preserved():
     assert s.checksum_ok
 
 
+def test_tag_block_checksum_status_is_reported():
+    good = parse(_tag_sentence(b"c:1577836800", b"GPGGA,1,2,3"))
+    assert good.tag_block_checksum_ok is True
+
+    tag = b"c:1577836800"
+    bad_bytes = (
+        b"\\" + tag + b"*%02X\\" % (_xor(tag) ^ 0xFF)
+        + b"$GPGGA,1,2,3*%02X" % _xor(b"GPGGA,1,2,3")
+    )
+    bad = parse(bad_bytes)
+    assert bad.tag_block == tag
+    assert bad.tag_block_checksum_ok is False
+
+    assert parse(GGA).tag_block_checksum_ok is None
+    assert good.as_dict()["tag_block_checksum_ok"] is True
+
+
+def test_tag_block_source_and_unix_time():
+    s = parse(_tag_sentence(b"s:r003669959,c:1577836800", b"GPGGA,1,2,3"))
+    assert s.tag_block_source == b"r003669959"
+    assert s.tag_block_unix_time == 1577836800
+
+    unreadable = parse(_tag_sentence(b"c:12a4", b"GPGGA,1,2,3"))
+    assert unreadable.tag_block_source is None
+    assert unreadable.tag_block_unix_time is None
+
+    untagged = parse(GGA)
+    assert untagged.tag_block_source is None
+    assert untagged.tag_block_unix_time is None
+
+
+def test_streaming_clear_discards_buffered_bytes():
+    p = StreamingParser()
+    p.feed(b"$GPGGA,1,2")  # a truncated datagram
+    assert p.next_sentence() is None
+
+    p.clear()
+    p.feed(GGA)
+
+    s = p.next_sentence()
+    assert s is not None and s.sentence_type == "GGA"
+    assert p.next_sentence() is None
+
+
 def test_buffer_overflow_surfaces_variant():
     # Streaming buffer cap at 64 bytes; a 200-byte flood with no sentence
     # terminator forces the internal buffer to overflow, which the parser
