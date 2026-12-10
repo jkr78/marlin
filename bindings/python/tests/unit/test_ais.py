@@ -902,21 +902,47 @@ def test_ais_tick_on_auto_raises() -> None:
 
 def test_ais_manual_tick_past_timeout_raises_on_next_message() -> None:
     # Fragment 1 of a 2-fragment message at t=0; the clock then jumps past
-    # the timeout. tick() evicts the partial and the eviction surfaces
+    # the timeout. tick() discards the partial and the timeout surfaces
     # as ReassemblyError from the next next_message().
     p = AisParser.streaming(timeout_ms=1_000, clock="manual")
     p.tick(now_ms=0)
     p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
     assert p.next_message() is None
     p.tick(now_ms=5_000)
-    with pytest.raises(ReassemblyError):
+    with pytest.raises(ReassemblyError, match=r"timed out, fragments held: 1"):
+        p.next_message()
+    assert p.next_message() is None
+
+
+def test_ais_replaced_partial_raises_with_cause_and_fragment_count() -> None:
+    # Fragments 1 and 2 of a 3-fragment message, then a new fragment 1 on
+    # the same channel and sequential id: the partial is replaced, which
+    # was silent before 0.4.0.
+    p = AisParser.streaming()
+    p.feed(aivdm(3, 1, 1, "A", b"XXXXXXX", 0))
+    p.feed(aivdm(3, 2, 1, "A", b"XXXXXXX", 0))
+    p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
+    with pytest.raises(ReassemblyError, match=r"replaced, fragments held: 2"):
+        p.next_message()
+    assert p.next_message() is None
+
+
+def test_ais_out_of_order_on_a_partial_raises_twice() -> None:
+    # Fragment 3 where 2 is expected: one error for the fragment, then one
+    # for the partial it discarded.
+    p = AisParser.streaming()
+    p.feed(aivdm(3, 1, 1, "A", b"XXXXXXX", 0))
+    p.feed(aivdm(3, 3, 1, "A", b"XXXXXXX", 0))
+    with pytest.raises(ReassemblyError, match=r"fragments out of order"):
+        p.next_message()
+    with pytest.raises(ReassemblyError, match=r"out of order, fragments held: 1"):
         p.next_message()
     assert p.next_message() is None
 
 
 def test_ais_manual_clock_starts_at_zero() -> None:
     # A fragment fed before the first tick() is stamped 0, so the first
-    # tick past the timeout evicts it: the same result as before 0.2.0.
+    # tick past the timeout discards it: the same result as before 0.2.0.
     p = AisParser.streaming(timeout_ms=1_000, clock="manual")
     p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
     assert p.next_message() is None

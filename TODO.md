@@ -15,17 +15,6 @@ track deliverables (not conversational state).
   message complete. A feed that merges two stations repeats fragments.
   Changes behaviour; measure first with the `OutOfOrder` discard records.
   Found while grilling the discard records. [ais][draft]
-- [ ] Report each partial the reassembler discards
-  `AisReassembler` discards a partial in four ways and says too little:
-  replacement is silent, timeout and eviction both queue
-  `ReassemblyTimeout`, and none gives a fragment count. Queue one
-  `AisError::ReassemblyDiscarded(DiscardedPartial)` per discard, with
-  `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), `fragments`,
-  `channel` and `sequential_id`; remove `ReassemblyTimeout`.
-  `feed_fragment`'s result speaks for the fed fragment only. Holds: fed =
-  completed + errored + discarded + held. Breaking; no feature flag.
-  Absorbs "Report slot-full eviction under its own error". Wanted by
-  ais-ingest. [ais][ready]
 - [ ] Stop Streaming losing sync for good inside a TAG block
   `scan` (`marlin-nmea-envelope/src/streaming.rs`) takes the first `\` it
   meets as a TAG block opening. A stream that starts or resumes inside a
@@ -187,14 +176,6 @@ track deliverables (not conversational state).
   name the documents itself. Landed: ADR-0006 and ADR-0007, the glossary
   tracked, every mention restated or dropped, and `.gitignore` no longer
   names agent files that the local exclude list already covers. [docs]
-- [ ] Report slot-full eviction under its own error, not ReassemblyTimeout
-  `AisReassembler::open_partial` queues `AisError::ReassemblyTimeout` when
-  the slot cap evicts the oldest partial, although no time passed. The two
-  evictions are told apart only by whether `with_timeout_ms` was set. A
-  separate variant (or one `ReassemblyEvicted { reason }`) would name the
-  cause; `AisError` is `non_exhaustive`, so adding one is not breaking for
-  matchers, but the Python `ReassemblyError` message text would change.
-  Found while grilling the reassembly clock change. [ais][draft]
 - [ ] Settle what "wrapper" means in the Python bindings
   The word appears 14 times in `bindings/python/src/` with two meanings. The
   four module headers ("Python wrappers for `marlin-ais`", and the same in

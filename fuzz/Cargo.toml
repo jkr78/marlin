@@ -44,6 +44,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "ais_reassembler"
+path = "fuzz_targets/ais_reassembler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "klv_decode"
 path = "fuzz_targets/klv_decode.rs"
 test = false

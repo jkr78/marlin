@@ -2245,7 +2245,7 @@ fn build_reassembler(timeout_ms: Option<u64>, clock_mode: ClockMode) -> AisReass
 /// AIS parser with multi-fragment reassembly and selectable clock source.
 ///
 /// Three clock modes:
-/// - `timeout_ms=None`: no eviction; the reassembler's clock is never
+/// - `timeout_ms=None`: no timeout; the reassembler's clock is never
 ///   advanced.
 /// - `timeout_ms=t, clock="auto"` (default): reads `time.monotonic_ns`
 ///   and ticks the reassembler at the start of every `next_message()` call.
@@ -2297,8 +2297,8 @@ impl PyAisParser {
 
     /// Manual-clock tick — advance the reassembler's clock to `now_ms`.
     ///
-    /// Partials last touched more than `timeout_ms` ago are evicted here; each
-    /// eviction surfaces as a `ReassemblyError` from a later
+    /// Partials last touched more than `timeout_ms` ago are discarded here;
+    /// each timeout surfaces as a `ReassemblyError` from a later
     /// `next_message()` call.
     ///
     /// Only valid when the parser was built with `clock="manual"`.
@@ -2316,6 +2316,11 @@ impl PyAisParser {
     /// Return the next decoded AIS message, `None` if no complete message
     /// is yet buffered, or raise `AisError` / `ReassemblyError` /
     /// `EnvelopeError` on decode or reassembly failure.
+    ///
+    /// A `ReassemblyError` is raised for a fragment out of order, and once
+    /// for each partial the reassembler discards; its message names the
+    /// cause (replaced, timed out, evicted, out of order) and how many
+    /// fragments the partial held.
     fn next_message(&mut self, py: Python<'_>) -> PyResult<Option<PyAisMessage>> {
         if let Some(now) = self.auto_time_ms(py)? {
             self.tick_inner(now);

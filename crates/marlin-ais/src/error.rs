@@ -59,12 +59,28 @@ pub enum AisError {
     /// Multi-sentence reassembly received a fragment out of the
     /// expected order (e.g. fragment 3 before fragment 2), or a
     /// continuation fragment with no partial open on its
-    /// `(channel, sequential_id)` key.
+    /// `(channel, sequential_id)` key. It speaks for that fragment
+    /// only; a partial it discards gets a
+    /// [`ReassemblyDiscarded`](Self::ReassemblyDiscarded) of its own.
     #[error("multi-sentence reassembly received fragments out of order")]
     ReassemblyOutOfOrder,
 
-    /// A partial multi-sentence reassembly exceeded the configured age
-    /// limit and was dropped before completing.
-    #[error("multi-sentence reassembly timed out")]
-    ReassemblyTimeout,
+    /// The reassembler discarded a partial before it completed. The
+    /// record names the cause and how many fragments the partial held.
+    /// It never speaks for the fragment being fed, so it is queued and
+    /// surfaces on a later poll.
+    #[error("multi-sentence reassembly discarded a partial ({0})")]
+    ReassemblyDiscarded(crate::DiscardedPartial),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn size_stays_small() {
+        // A discard record rides in every queued error; it must not
+        // grow the type every decode returns.
+        assert!(core::mem::size_of::<AisError>() <= 8);
+    }
 }

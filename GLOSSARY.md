@@ -38,10 +38,30 @@ _Avoid_: defragmentation, stitching
 A multi-fragment AIS message whose fragments have not all arrived.
 _Avoid_: in-flight message, pending message, incomplete message
 
+**Discard**:
+The reassembler giving up a partial before it completes, for any cause:
+replacement, timeout, eviction, or a fragment out of order.
+_Avoid_: drop, loss, eviction (one cause only)
+
+**Discard record**:
+The reassembler's report of one discard: the cause, the fragments the
+partial held, and its channel and sequential id.
+_Avoid_: discard event, drop report
+
+**Replacement**:
+The discard of a partial because a new first fragment arrived on its
+channel and sequential id.
+_Avoid_: restart, interruption, overwrite
+
+**Timeout**:
+The discard of a partial that waited longer than the age limit for its
+next fragment.
+_Avoid_: expiry, time eviction, TTL (in prose)
+
 **Eviction**:
-Discarding a partial before it completes, because it aged out or the
-reassembler's slots were full.
-_Avoid_: expiry (one cause only), drop
+The discard of the oldest partial because the reassembler's slots were
+full when a new one opened.
+_Avoid_: slot eviction, timeout (a different cause), drop
 
 **Source mode**:
 Whether a parser takes one complete sentence per feed or buffers a byte

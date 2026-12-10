@@ -3,8 +3,8 @@
 //! AIVDM/AIVDO encapsulates one AIS message into one or more NMEA 0183
 //! sentences — the AIS payload is armored into 6-bit ASCII and split
 //! when it exceeds the NMEA sentence-length ceiling. Downstream
-//! decoders need the complete armored payload; this module stitches
-//! fragments back together.
+//! decoders need the complete armored payload; this module reassembles
+//! it from the fragments.
 //!
 //! # Design choices
 //!
@@ -21,24 +21,35 @@
 //!   1, 2, 3, ... . Any out-of-order arrival yields
 //!   [`AisError::ReassemblyOutOfOrder`] and discards the partial.
 //!
-//! - **Bounded-slots eviction for memory safety**: rather than a
-//!   wall-clock timeout (this crate is sans-I/O and `#![no_std]`),
-//!   the reassembler caps the number of concurrent partials. When the
-//!   cap is exceeded, the oldest partial is evicted and
-//!   [`AisError::ReassemblyTimeout`] is queued for the next
-//!   [`take_pending_error`](AisReassembler::take_pending_error) call.
-//!   A time limit is the usual remedy; this bounded-slot approach
-//!   satisfies the underlying memory-safety goal clock-free. Time-based
-//!   expiry is opt-in on top of it:
+//! - **Eviction for memory safety**: this crate is sans-I/O and
+//!   `#![no_std]`, so it cannot bound memory with a wall clock. The
+//!   reassembler caps the number of concurrent partials instead: a
+//!   first fragment that arrives with every slot full discards the
+//!   oldest partial.
+//!
+//! - **Timeout is opt-in on top of it**:
 //!   [`AisReassembler::with_timeout_ms`] sets an age limit, and the
 //!   caller supplies the clock through [`tick`](AisReassembler::tick)
 //!   (ADR-0004). The reassembler keeps the last ticked time and
 //!   stamps each fragment with it; it never reads a clock itself.
+//!
+//! - **Every discard is a queued record**: the result of
+//!   [`feed_fragment`](AisReassembler::feed_fragment) speaks for the
+//!   fed fragment only. A partial discarded for any cause queues one
+//!   [`DiscardedPartial`] for
+//!   [`take_pending_error`](AisReassembler::take_pending_error), with
+//!   the cause and the fragments the partial held (ADR-0011).
 
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
+use core::fmt;
 
 use crate::{AisError, AivdmHeader};
+
+/// Default maximum number of concurrent multi-sentence assemblies held
+/// by a reassembler. Sized for typical AIS receiver loads — real-world
+/// channels rarely see more than a handful of partials at once.
+pub const DEFAULT_MAX_PARTIALS: usize = 16;
 
 /// The output of [`AisReassembler::feed_fragment`] when a complete
 /// armored payload is ready for [`crate::armor::decode`].
@@ -58,11 +69,64 @@ pub struct ReassembledPayload {
     pub is_own_ship: bool,
 }
 
-/// Default maximum number of concurrent multi-sentence assemblies held
-/// by a reassembler. Sized for typical AIS receiver loads — real-world
-/// channels rarely see more than a handful of in-flight multi-sentence
-/// messages at once.
-pub const DEFAULT_MAX_PARTIALS: usize = 16;
+/// A partial the reassembler discarded before it completed.
+///
+/// One record is queued per discard, for every [`DiscardCause`], and
+/// comes back from
+/// [`take_pending_error`](AisReassembler::take_pending_error) inside
+/// [`AisError::ReassemblyDiscarded`]. With the records a caller can
+/// account for every fragment it fed; see [`AisReassembler`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct DiscardedPartial {
+    /// Why the partial was discarded.
+    pub cause: DiscardCause,
+    /// How many fragments the partial held when it was discarded. A
+    /// fragment that was out of order is not among them: it has its own
+    /// [`AisError::ReassemblyOutOfOrder`].
+    pub fragments: u8,
+    /// The partial's channel, as
+    /// [`AivdmHeader::channel`](crate::AivdmHeader::channel).
+    pub channel: Option<u8>,
+    /// The partial's sequential id.
+    pub sequential_id: u8,
+}
+
+impl fmt::Display for DiscardedPartial {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}, fragments held: {}", self.cause, self.fragments)
+    }
+}
+
+/// Why the reassembler discarded a partial.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DiscardCause {
+    /// Replacement: a new first fragment arrived on the partial's
+    /// channel and sequential id.
+    Replaced,
+    /// Timeout: the partial waited longer than the age limit for its
+    /// next fragment.
+    TimedOut,
+    /// Eviction: the partial was the oldest when a new one opened with
+    /// every slot full.
+    Evicted,
+    /// A fragment arrived on the partial's channel and sequential id
+    /// with a fragment number or a fragment count the partial did not
+    /// expect.
+    OutOfOrder,
+}
+
+impl fmt::Display for DiscardCause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Replaced => "replaced",
+            Self::TimedOut => "timed out",
+            Self::Evicted => "evicted",
+            Self::OutOfOrder => "out of order",
+        })
+    }
+}
 
 /// Multi-sentence reassembler.
 ///
@@ -82,31 +146,40 @@ pub const DEFAULT_MAX_PARTIALS: usize = 16;
 ///   number other than the next expected one for its key, or no
 ///   partial is open on its `(channel, sequential_id)` key.
 ///
-/// Evictions caused by exceeding
-/// [`max_partials`](Self::max_partials) surface
-/// [`AisError::ReassemblyTimeout`] via
-/// [`take_pending_error`](Self::take_pending_error), not via
-/// [`feed_fragment`](Self::feed_fragment). This keeps "new fragment
-/// accepted, but an old partial was dropped" a distinct signal from
-/// "the current fragment failed."
+/// That result speaks for the fed fragment only. A discarded partial is
+/// reported apart from it: each discard queues one
+/// [`AisError::ReassemblyDiscarded`] for
+/// [`take_pending_error`](Self::take_pending_error), whatever the
+/// [`DiscardCause`]. A fragment that is out of order on an open partial
+/// therefore gives two results: its own error, then the partial's
+/// record.
+///
+/// # Accounting for every fragment
+///
+/// Every fragment fed ends in exactly one of four places:
+///
+/// 1. a completed payload,
+/// 2. an `Err` returned for that fragment,
+/// 3. the [`fragments`](DiscardedPartial::fragments) count of a discard
+///    record,
+/// 4. a partial still held.
+///
+/// So fragments fed = completed + errored + discarded + held.
 #[derive(Debug)]
 pub struct AisReassembler {
     partials: Vec<PartialMessage>,
     max_partials: usize,
-    /// Caller-supplied timeout in monotonic milliseconds. `None`
-    /// means time-based eviction is disabled; only bounded-slots
-    /// eviction applies.
+    /// Caller-supplied age limit in monotonic milliseconds. `None`
+    /// means no partial times out; only eviction applies.
     timeout_ms: Option<u64>,
     /// The clock as of the last [`tick`](AisReassembler::tick), in
     /// monotonic milliseconds. `None` until the first tick; partials
     /// opened before then carry no stamp.
     now_ms: Option<u64>,
-    /// Queue of errors deferred until the next
-    /// [`take_pending_error`](AisReassembler::take_pending_error)
-    /// call — today that's `ReassemblyTimeout` raised by slot or
-    /// time eviction. Multiple simultaneous evictions are preserved
-    /// one per call.
-    pending_errors: VecDeque<AisError>,
+    /// Discard records waiting for
+    /// [`take_pending_error`](AisReassembler::take_pending_error),
+    /// oldest first, one per discarded partial.
+    pending_discards: VecDeque<DiscardedPartial>,
 }
 
 #[derive(Debug)]
@@ -123,8 +196,8 @@ struct PartialMessage {
     last_fill_bits: u8,
     /// The reassembler's clock when the last fragment was seen.
     /// `None` means the partial was opened before the first
-    /// [`tick`](AisReassembler::tick) and is **not** subject to time
-    /// eviction — bounded-slots still applies.
+    /// [`tick`](AisReassembler::tick) and never times out; eviction
+    /// still applies.
     last_touched_ms: Option<u64>,
 }
 
@@ -134,6 +207,17 @@ impl PartialMessage {
     /// channels can never alias each other's sequential-id space.
     fn has_key(&self, channel: Option<u8>, sequential_id: u8) -> bool {
         self.channel == channel && self.sequential_id == sequential_id
+    }
+
+    /// The discard record for this partial. `next_expected` is one
+    /// past the fragments held.
+    fn discard_record(&self, cause: DiscardCause) -> DiscardedPartial {
+        DiscardedPartial {
+            cause,
+            fragments: self.next_expected.saturating_sub(1),
+            channel: self.channel,
+            sequential_id: self.sequential_id,
+        }
     }
 }
 
@@ -160,12 +244,13 @@ impl AisReassembler {
             max_partials: max_partials.max(1),
             timeout_ms: None,
             now_ms: None,
-            pending_errors: VecDeque::new(),
+            pending_discards: VecDeque::new(),
         }
     }
 
-    /// Construct a reassembler with both bounded-slots eviction AND
-    /// a clock-based timeout policy. Callers advance the clock with
+    /// Construct a reassembler with both eviction and a timeout: a
+    /// partial older than `timeout_ms` is discarded. Callers advance
+    /// the clock with
     /// [`tick`](Self::tick) before feeding fragments.
     ///
     /// 60 000 ms (60 s) is a typical value. The
@@ -179,27 +264,27 @@ impl AisReassembler {
             max_partials: max_partials.max(1),
             timeout_ms: Some(timeout_ms),
             now_ms: None,
-            pending_errors: VecDeque::new(),
+            pending_discards: VecDeque::new(),
         }
     }
 
-    /// Maximum number of in-flight partials this reassembler will
-    /// hold before evicting the oldest.
+    /// Maximum number of partials this reassembler holds before it
+    /// evicts the oldest.
     #[must_use]
     pub fn max_partials(&self) -> usize {
         self.max_partials
     }
 
-    /// Current time-based eviction threshold, in monotonic
-    /// milliseconds. `None` means disabled.
+    /// The age limit past which a partial times out, in monotonic
+    /// milliseconds. `None` means no timeout.
     #[must_use]
     pub fn timeout_ms(&self) -> Option<u64> {
         self.timeout_ms
     }
 
-    /// Replace the time-based eviction threshold. Pass `None` to
-    /// disable time eviction; stamped partials keep their stamps but
-    /// no tick will expire them until a new timeout is set.
+    /// Replace the age limit. Pass `None` for no timeout; stamped
+    /// partials keep their stamps, but no tick discards them until a
+    /// new limit is set.
     pub fn set_timeout_ms(&mut self, timeout_ms: Option<u64>) {
         self.timeout_ms = timeout_ms;
     }
@@ -211,20 +296,25 @@ impl AisReassembler {
         self.partials.len()
     }
 
-    /// Pop the next deferred error from the queue — today that's
-    /// [`AisError::ReassemblyTimeout`] raised by slot-eviction or by
-    /// [`tick`](Self::tick). The parser wrapper calls this between
-    /// fragments so evictions are surfaced in order.
+    /// Pop the oldest queued discard record, an
+    /// [`AisError::ReassemblyDiscarded`]. The parser wrapper calls this
+    /// between fragments so discards surface in order.
     pub fn take_pending_error(&mut self) -> Option<AisError> {
-        self.pending_errors.pop_front()
+        self.pending_discards
+            .pop_front()
+            .map(AisError::ReassemblyDiscarded)
     }
 
     /// Feed an AIVDM/AIVDO header into the reassembler.
     ///
     /// The partial it opens or appends to is stamped with the clock
     /// as of the last [`tick`](Self::tick). Before the first tick
-    /// there is no stamp, and bounded-slots eviction is the only
-    /// mechanism that can retire such a partial.
+    /// there is no stamp, and such a partial never times out.
+    ///
+    /// A caller driving the reassembler directly must drain
+    /// [`take_pending_error`](Self::take_pending_error): a fed fragment
+    /// can discard a partial, and the queue grows by up to one record
+    /// per fragment fed until it is drained.
     ///
     /// Returns:
     /// - `Ok(Some(payload))` — a complete armored payload is ready.
@@ -264,47 +354,54 @@ impl AisReassembler {
         self.append_to_partial(header, seq_id)
     }
 
-    /// Advance the clock to `now_ms` and evict any partial whose
+    /// Advance the clock to `now_ms` and discard any partial whose
     /// last-touched stamp is older than
-    /// [`timeout_ms`](Self::timeout_ms). Each evicted partial queues
-    /// one [`AisError::ReassemblyTimeout`] for retrieval via
+    /// [`timeout_ms`](Self::timeout_ms). Each one queues a
+    /// [`DiscardCause::TimedOut`] record for
     /// [`take_pending_error`](Self::take_pending_error). Fragments
     /// fed after this call are stamped with `now_ms`.
     ///
     /// Partials opened before the first tick have no stamp and are
-    /// immune. Eviction is a no-op when `timeout_ms` is `None`; the
+    /// immune. Nothing times out when `timeout_ms` is `None`; the
     /// clock still advances.
     pub fn tick(&mut self, now_ms: u64) {
         self.now_ms = Some(now_ms);
         let Some(timeout) = self.timeout_ms else {
             return;
         };
-        let before = self.partials.len();
-        self.partials.retain(|p| match p.last_touched_ms {
-            Some(t) => now_ms.saturating_sub(t) <= timeout,
-            None => true,
+        let pending_discards = &mut self.pending_discards;
+        self.partials.retain(|p| {
+            let timed_out = p
+                .last_touched_ms
+                .is_some_and(|t| now_ms.saturating_sub(t) > timeout);
+            if timed_out {
+                pending_discards.push_back(p.discard_record(DiscardCause::TimedOut));
+            }
+            !timed_out
         });
-        let evicted = before - self.partials.len();
-        for _ in 0..evicted {
-            self.pending_errors.push_back(AisError::ReassemblyTimeout);
-        }
     }
 
-    /// Start (or restart) a partial for a first fragment.
+    /// Open a partial for a first fragment, replacing one already open
+    /// on its key.
     fn open_partial(&mut self, header: &AivdmHeader<'_>, seq_id: u8) {
-        // If there's already a partial on the same key, replace it
-        // silently — the old one got interrupted by a fresh fragment 1.
-        // This matches real-world behavior when a multi-sentence
-        // message is truncated and the transmitter immediately starts
-        // a new one.
-        self.partials.retain(|p| !p.has_key(header.channel, seq_id));
+        // Replacement: a partial already open on the key was cut short
+        // by this fragment 1, as when a transmitter truncates a
+        // multi-sentence message and starts the next one at once.
+        let pending_discards = &mut self.pending_discards;
+        self.partials.retain(|p| {
+            let replaced = p.has_key(header.channel, seq_id);
+            if replaced {
+                pending_discards.push_back(p.discard_record(DiscardCause::Replaced));
+            }
+            !replaced
+        });
 
-        // Evict if full.
+        // Eviction: with every slot full, the oldest partial goes
+        // (index 0 is the longest-standing; len >= max_partials >= 1).
         if self.partials.len() >= self.max_partials {
-            // Drop the oldest slot (index 0 is the longest-standing).
-            // Safe: len >= max_partials >= 1.
-            let _ = self.partials.remove(0);
-            self.pending_errors.push_back(AisError::ReassemblyTimeout);
+            let evicted = self.partials.remove(0);
+            self.pending_discards
+                .push_back(evicted.discard_record(DiscardCause::Evicted));
         }
 
         self.partials.push(PartialMessage {
@@ -346,7 +443,11 @@ impl AisReassembler {
         if partial.fragment_count != header.fragment_count
             || partial.next_expected != header.fragment_number
         {
-            let _ = self.partials.remove(idx);
+            // The error speaks for the fed fragment; the partial it
+            // broke gets its own record.
+            let broken = self.partials.remove(idx);
+            self.pending_discards
+                .push_back(broken.discard_record(DiscardCause::OutOfOrder));
             return Err(AisError::ReassemblyOutOfOrder);
         }
 
@@ -404,6 +505,15 @@ mod tests {
             payload,
             fill_bits,
         }
+    }
+
+    fn discarded(cause: DiscardCause, fragments: u8, channel: u8, sequential_id: u8) -> AisError {
+        AisError::ReassemblyDiscarded(DiscardedPartial {
+            cause,
+            fragments,
+            channel: Some(channel),
+            sequential_id,
+        })
     }
 
     // -----------------------------------------------------------------
@@ -472,16 +582,25 @@ mod tests {
     #[test]
     fn out_of_order_yields_error_and_discards_partial() {
         let mut r = AisReassembler::new();
-        assert!(r
-            .feed_fragment(&header(3, 1, Some(1), Some(b'A'), b"AAA", 0))
-            .unwrap()
-            .is_none());
-        // Skip fragment 2, jump to 3.
-        match r.feed_fragment(&header(3, 3, Some(1), Some(b'A'), b"CCC", 0)) {
+        for n in [1, 2] {
+            assert!(r
+                .feed_fragment(&header(4, n, Some(1), Some(b'B'), b"AAA", 0))
+                .unwrap()
+                .is_none());
+        }
+        // Skip fragment 3, jump to 4.
+        match r.feed_fragment(&header(4, 4, Some(1), Some(b'B'), b"DDD", 0)) {
             Err(AisError::ReassemblyOutOfOrder) => {}
             other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
         }
         assert_eq!(r.in_flight(), 0);
+        // The error speaks for fragment 4; the record counts the two
+        // fragments the partial held.
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::OutOfOrder, 2, b'B', 1))
+        );
+        assert!(r.take_pending_error().is_none());
     }
 
     #[test]
@@ -491,6 +610,8 @@ mod tests {
             Err(AisError::ReassemblyOutOfOrder) => {}
             other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
         }
+        // No partial was open on the key, so nothing was discarded.
+        assert!(r.take_pending_error().is_none());
     }
 
     #[test]
@@ -503,6 +624,10 @@ mod tests {
             other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
         }
         assert_eq!(r.in_flight(), 0);
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::OutOfOrder, 1, b'A', 1))
+        );
     }
 
     // -----------------------------------------------------------------
@@ -536,7 +661,7 @@ mod tests {
     #[test]
     fn interleaved_messages_on_different_seq_ids_both_complete() {
         let mut r = AisReassembler::new();
-        // Two multi-fragment messages in flight, fragments arriving
+        // Two partials open at once, fragments arriving
         // interleaved: (1,seq=3), (1,seq=5), (2,seq=3), (2,seq=5).
         assert!(r
             .feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"A3a", 0))
@@ -592,7 +717,7 @@ mod tests {
         // Regression: the second fragments arrive in the opposite order
         // to the first ones — (1,A), (1,B), (2,B), (2,A). A seq-id-only
         // lookup matched B's second fragment against A's partial, raised
-        // a channel mismatch, and dropped both messages.
+        // a channel mismatch, and discarded both partials.
         let mut r = AisReassembler::new();
         assert!(r
             .feed_fragment(&header(2, 1, Some(7), Some(b'A'), b"Aa", 0))
@@ -663,42 +788,43 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Eviction surfaces ReassemblyTimeout on the next error poll
+    // Eviction queues a record for the next error poll
     // -----------------------------------------------------------------
 
     #[test]
-    fn bounded_slots_evict_oldest_and_queue_timeout() {
+    fn full_slots_evict_the_oldest_partial_and_queue_a_record() {
         let mut r = AisReassembler::with_max_partials(2);
-        // Fill the two slots with first-fragments on different seq_ids.
-        r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
-            .unwrap();
+        // Fill the two slots: three fragments on (B, 1), one on (A, 2).
+        for n in [1, 2, 3] {
+            r.feed_fragment(&header(4, n, Some(1), Some(b'B'), b"a", 0))
+                .unwrap();
+        }
         r.feed_fragment(&header(2, 1, Some(2), Some(b'A'), b"b", 0))
             .unwrap();
         assert_eq!(r.in_flight(), 2);
         assert!(r.take_pending_error().is_none());
 
-        // A third first-fragment triggers eviction of the oldest.
-        r.feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"c", 0))
-            .unwrap();
+        // A third first fragment evicts the oldest partial, and is
+        // itself accepted.
+        let opening = r.feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"c", 0));
+        assert_eq!(opening, Ok(None));
         assert_eq!(r.in_flight(), 2);
 
-        // The eviction was reported.
-        match r.take_pending_error() {
-            Some(AisError::ReassemblyTimeout) => {}
-            other => panic!("expected ReassemblyTimeout, got {other:?}"),
-        }
-        // Only one timeout is queued.
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::Evicted, 3, b'B', 1))
+        );
         assert!(r.take_pending_error().is_none());
     }
 
     // -----------------------------------------------------------------
-    // Restarted-in-flight: fragment 1 for the same key replaces
-    // any prior partial silently (real AIS behavior when an interrupted
-    // multi-sentence message is followed by a fresh one).
+    // Replacement: fragment 1 on an open key discards the partial there
+    // (a transmitter that cut a multi-sentence message short starts the
+    // next one on the same sequential id).
     // -----------------------------------------------------------------
 
     #[test]
-    fn duplicate_fragment_one_restarts_partial() {
+    fn first_fragment_on_an_open_key_replaces_the_partial() {
         let mut r = AisReassembler::new();
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"old", 0))
             .unwrap();
@@ -709,6 +835,44 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(out.payload, b"newtail");
+    }
+
+    #[test]
+    fn replacement_queues_a_record_with_the_fragments_held() {
+        let mut r = AisReassembler::new();
+        r.feed_fragment(&header(3, 1, Some(1), Some(b'A'), b"old", 0))
+            .unwrap();
+        r.feed_fragment(&header(3, 2, Some(1), Some(b'A'), b"old", 0))
+            .unwrap();
+        assert!(r.take_pending_error().is_none());
+
+        let replacing = r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"new", 0));
+
+        assert_eq!(replacing, Ok(None));
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::Replaced, 2, b'A', 1))
+        );
+        assert!(r.take_pending_error().is_none());
+        assert_eq!(r.in_flight(), 1);
+    }
+
+    #[test]
+    fn a_record_carries_an_absent_channel_as_none() {
+        let mut r = AisReassembler::new();
+        r.feed_fragment(&header(2, 1, Some(7), None, b"old", 0))
+            .unwrap();
+        r.feed_fragment(&header(2, 1, Some(7), None, b"new", 0))
+            .unwrap();
+        assert_eq!(
+            r.take_pending_error(),
+            Some(AisError::ReassemblyDiscarded(DiscardedPartial {
+                cause: DiscardCause::Replaced,
+                fragments: 1,
+                channel: None,
+                sequential_id: 7,
+            }))
+        );
     }
 
     // -----------------------------------------------------------------
@@ -729,7 +893,7 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn tick_expires_partial_past_timeout() {
+    fn tick_past_the_age_limit_discards_the_partial() {
         let mut r = AisReassembler::with_timeout_ms(16, 60_000);
         r.tick(1_000);
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
@@ -741,17 +905,18 @@ mod tests {
         assert_eq!(r.in_flight(), 1);
         assert!(r.take_pending_error().is_none());
 
-        // One ms past timeout — expire.
+        // One ms past the age limit — the partial times out.
         r.tick(1_000 + 60_001);
         assert_eq!(r.in_flight(), 0);
-        match r.take_pending_error() {
-            Some(AisError::ReassemblyTimeout) => {}
-            other => panic!("expected ReassemblyTimeout, got {other:?}"),
-        }
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::TimedOut, 1, b'A', 1))
+        );
+        assert!(r.take_pending_error().is_none());
     }
 
     #[test]
-    fn tick_expiring_multiple_partials_queues_multiple_timeouts() {
+    fn tick_past_the_age_limit_queues_one_record_per_partial() {
         let mut r = AisReassembler::with_timeout_ms(16, 1_000);
         r.tick(100);
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
@@ -767,20 +932,14 @@ mod tests {
         // At t = 1500, all three are past their timeout (age > 1000).
         r.tick(1_500);
         assert_eq!(r.in_flight(), 0);
-        // One ReassemblyTimeout per expired partial — the queue
-        // preserves the count rather than collapsing to one signal.
-        assert!(matches!(
-            r.take_pending_error(),
-            Some(AisError::ReassemblyTimeout)
-        ));
-        assert!(matches!(
-            r.take_pending_error(),
-            Some(AisError::ReassemblyTimeout)
-        ));
-        assert!(matches!(
-            r.take_pending_error(),
-            Some(AisError::ReassemblyTimeout)
-        ));
+        // One record per partial, oldest first: the queue keeps the
+        // count and does not collapse to one signal.
+        for sequential_id in [1, 2, 3] {
+            assert_eq!(
+                r.take_pending_error(),
+                Some(discarded(DiscardCause::TimedOut, 1, b'A', sequential_id))
+            );
+        }
         assert!(r.take_pending_error().is_none());
     }
 
@@ -790,7 +949,7 @@ mod tests {
         r.tick(0);
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
             .unwrap();
-        r.tick(u64::MAX); // the end of time — should still not expire.
+        r.tick(u64::MAX); // the end of time — still no timeout.
         assert_eq!(r.in_flight(), 1);
         assert!(r.take_pending_error().is_none());
     }
@@ -814,13 +973,13 @@ mod tests {
         r.tick(1_000);
         r.feed_fragment(&header(3, 2, Some(1), Some(b'A'), b"b", 0))
             .unwrap();
-        // Stamped at 1_000 on the append; 101 ms later it is evicted.
+        // Stamped at 1_000 on the append; 101 ms later it times out.
         r.tick(1_101);
         assert_eq!(r.in_flight(), 0);
-        assert!(matches!(
+        assert_eq!(
             r.take_pending_error(),
-            Some(AisError::ReassemblyTimeout)
-        ));
+            Some(discarded(DiscardCause::TimedOut, 2, b'A', 1))
+        );
     }
 
     #[test]
@@ -852,7 +1011,7 @@ mod tests {
     }
 
     #[test]
-    fn set_timeout_ms_toggles_eviction_policy() {
+    fn set_timeout_ms_sets_and_clears_the_age_limit() {
         let mut r = AisReassembler::new();
         assert_eq!(r.timeout_ms(), None);
         r.set_timeout_ms(Some(100));
@@ -861,29 +1020,80 @@ mod tests {
         assert_eq!(r.timeout_ms(), None);
     }
 
-    // -----------------------------------------------------------------
-    // Slot eviction still queues per-eviction timeouts (now via VecDeque).
-    // -----------------------------------------------------------------
-
     #[test]
-    fn slot_eviction_queues_one_timeout_per_eviction() {
+    fn eviction_queues_one_record_per_partial() {
         let mut r = AisReassembler::with_max_partials(1);
-        // Three first-fragments on different seq_ids → two evictions.
+        // Three first fragments on different sequential ids: two evictions.
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
             .unwrap();
         r.feed_fragment(&header(2, 1, Some(2), Some(b'A'), b"b", 0))
             .unwrap();
         r.feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"c", 0))
             .unwrap();
-        // Two evictions; two distinct timeout signals queued.
-        assert!(matches!(
-            r.take_pending_error(),
-            Some(AisError::ReassemblyTimeout)
-        ));
-        assert!(matches!(
-            r.take_pending_error(),
-            Some(AisError::ReassemblyTimeout)
-        ));
+        for sequential_id in [1, 2] {
+            assert_eq!(
+                r.take_pending_error(),
+                Some(discarded(DiscardCause::Evicted, 1, b'A', sequential_id))
+            );
+        }
         assert!(r.take_pending_error().is_none());
+    }
+
+    // -----------------------------------------------------------------
+    // Every fragment fed is accounted for
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn every_fragment_fed_is_completed_errored_discarded_or_held() {
+        let mut r = AisReassembler::with_timeout_ms(2, 1_000);
+        let mut fed = 0_u32;
+        let mut completed = 0_u32;
+        let mut errored = 0_u32;
+        let mut step = |r: &mut AisReassembler, count, number, seq_id, channel| {
+            fed += 1;
+            match r.feed_fragment(&header(count, number, seq_id, Some(channel), b"x", 0)) {
+                Ok(Some(_)) => completed += u32::from(count),
+                Ok(None) => {}
+                Err(_) => errored += 1,
+            }
+        };
+
+        r.tick(0);
+        // A single-fragment message completes at once.
+        step(&mut r, 1, 1, None, b'A');
+        // Two fragments on (A, 1), replaced, and the new message completes.
+        step(&mut r, 3, 1, Some(1), b'A');
+        step(&mut r, 3, 2, Some(1), b'A');
+        step(&mut r, 2, 1, Some(1), b'A');
+        step(&mut r, 2, 2, Some(1), b'A');
+        // A continuation with no partial, and a malformed header.
+        step(&mut r, 2, 2, Some(9), b'A');
+        step(&mut r, 0, 1, None, b'A');
+        // One fragment on (B, 2), discarded by a fragment out of order.
+        step(&mut r, 3, 1, Some(2), b'B');
+        step(&mut r, 3, 3, Some(2), b'B');
+        // (A, 3) holds one fragment and (A, 4) two; (B, 5) evicts (A, 3).
+        step(&mut r, 2, 1, Some(3), b'A');
+        step(&mut r, 4, 1, Some(4), b'A');
+        step(&mut r, 4, 2, Some(4), b'A');
+        step(&mut r, 2, 1, Some(5), b'B');
+        // (A, 4) and (B, 5) time out.
+        r.tick(2_000);
+        // (A, 6) is still held, with two fragments.
+        step(&mut r, 3, 1, Some(6), b'A');
+        step(&mut r, 3, 2, Some(6), b'A');
+        let held = 2;
+
+        let mut discarded = 0_u32;
+        while let Some(err) = r.take_pending_error() {
+            match err {
+                AisError::ReassemblyDiscarded(d) => discarded += u32::from(d.fragments),
+                other => panic!("expected ReassemblyDiscarded, got {other:?}"),
+            }
+        }
+
+        assert_eq!(r.in_flight(), 1);
+        assert_eq!((fed, completed, errored, discarded), (15, 3, 3, 7));
+        assert_eq!(fed, completed + errored + discarded + held);
     }
 }

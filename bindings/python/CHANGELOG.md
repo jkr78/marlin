@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- `AisParser` raises one `ReassemblyError` for every partial the
+  reassembler discards, and the message names the cause and the
+  fragments the partial held, as in `multi-sentence reassembly discarded
+  a partial (replaced, fragments held: 2)`. Two inputs raise where they
+  did not:
+  - a replaced partial (a new fragment 1 on a channel and sequential id
+    that has a partial open) was discarded silently, and now raises;
+    `iter(strict=True)` stops on it;
+  - a fragment out of order on an open partial raises twice, once for
+    the fragment as before and once for the partial it discarded.
+- The message of a `ReassemblyError` for a timeout or an eviction was
+  `multi-sentence reassembly timed out` for both; it now names which.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added
