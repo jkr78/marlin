@@ -51,7 +51,6 @@ dependencies = [
 name = "marlin-nmea-envelope"
 version = "0.3.0"
 dependencies = [
- "bytes",
  "nom",
  "thiserror",
  "tracing",
