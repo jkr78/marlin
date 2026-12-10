@@ -28,6 +28,28 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// compacted on the next `feed` — this keeps memory bounded without
 /// per-call quadratic rescanning.
 ///
+/// # Unfinished sentences
+///
+/// A sentence and its TAG block never cross a line end. A CR, LF, `$`,
+/// `!` or `\` that arrives before the TAG block closes, before the
+/// sentence's `*`, or in place of a checksum digit ends the attempt:
+/// [`next_sentence`](SentenceSource::next_sentence) yields one error for
+/// it ([`EnvelopeError::MalformedTagBlock`],
+/// [`EnvelopeError::MissingChecksumDelimiter`] or
+/// [`EnvelopeError::InvalidChecksumDigits`]) and scanning resumes at that
+/// byte, so a truncated sentence costs only itself. A TAG block that closes
+/// without a `$` or `!` after it yields
+/// [`EnvelopeError::MalformedTagBlock`] too.
+///
+/// A stream that starts inside a TAG block therefore yields one
+/// [`EnvelopeError::MalformedTagBlock`] and then the sentence that TAG
+/// block belonged to, with [`RawSentence::tag_block`] `None`.
+///
+/// NMEA 0183 reserves those five bytes, so a conforming sentence holds
+/// none. A non-conforming one with `$`, `!` or `\` in a field is not
+/// yielded here, although [`OneShot`](crate::OneShot) accepts it: there the
+/// datagram marks where the sentence ends.
+///
 /// If a [`feed`](SentenceSource::feed) call would push the buffer past
 /// the configured maximum size, the oldest bytes are discarded to make
 /// room for the new bytes and an [`EnvelopeError::BufferOverflow`] is queued
@@ -142,83 +164,68 @@ impl SentenceSource for Streaming {
             return Some(Err(EnvelopeError::BufferOverflow));
         }
 
-        // Loop to absorb orphaned TAG blocks (TAG prefix not followed by
-        // a sentence) as if they were plain garbage.
-        loop {
-            match scan(&self.buf, self.cursor) {
-                ScanResult::NoneYet => {
-                    #[cfg(feature = "tracing")]
-                    {
-                        let discarded = self.buf.len().saturating_sub(self.cursor);
-                        if discarded > 0 {
-                            tracing::debug!(
-                                bytes = discarded,
-                                "discarded trailing garbage (no start delimiter)"
-                            );
-                        }
+        match scan(&self.buf, self.cursor) {
+            ScanResult::NoneYet => {
+                #[cfg(feature = "tracing")]
+                {
+                    let discarded = self.buf.len().saturating_sub(self.cursor);
+                    if discarded > 0 {
+                        tracing::debug!(
+                            bytes = discarded,
+                            "discarded trailing garbage (no start delimiter)"
+                        );
                     }
-                    self.cursor = self.buf.len();
-                    return None;
                 }
-                ScanResult::NeedMore { start } => {
-                    #[cfg(feature = "tracing")]
-                    {
-                        let discarded = start.saturating_sub(self.cursor);
-                        if discarded > 0 {
-                            tracing::debug!(
-                                bytes = discarded,
-                                "discarded garbage before sentence start"
-                            );
-                        }
-                    }
-                    self.cursor = start;
-                    return None;
-                }
-                ScanResult::OrphanedTag { advance_to } => {
-                    #[cfg(feature = "tracing")]
-                    tracing::debug!("discarded TAG block not immediately followed by a sentence");
-                    self.cursor = advance_to;
-                    // Fall through to the next loop iteration and rescan.
-                }
-                ScanResult::Complete {
-                    start,
-                    body_end,
-                    consume_end,
-                } => {
-                    #[cfg(feature = "tracing")]
-                    {
-                        let discarded = start.saturating_sub(self.cursor);
-                        if discarded > 0 {
-                            tracing::debug!(
-                                bytes = discarded,
-                                "discarded garbage before sentence start"
-                            );
-                        }
-                    }
-                    self.cursor = consume_end;
-                    let slice = self.buf.get(start..body_end).unwrap_or(&[]);
-                    return Some(parser::parse_sentence(slice));
-                }
+                self.cursor = self.buf.len();
+                None
+            }
+            ScanResult::NeedMore { start } => {
+                trace_garbage_before(start.saturating_sub(self.cursor));
+                self.cursor = start;
+                None
+            }
+            ScanResult::Abandoned {
+                start,
+                resume_at,
+                error,
+            } => {
+                trace_garbage_before(start.saturating_sub(self.cursor));
+                self.cursor = resume_at;
+                Some(Err(error))
+            }
+            ScanResult::Complete {
+                start,
+                body_end,
+                consume_end,
+            } => {
+                trace_garbage_before(start.saturating_sub(self.cursor));
+                self.cursor = consume_end;
+                let slice = self.buf.get(start..body_end).unwrap_or(&[]);
+                Some(parser::parse_sentence(slice))
             }
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum ScanResult {
-    /// `buf[from..]` contains no region start (`$`, `!`, or `\`) at all.
+    /// `buf[from..]` contains no `$`, `!` or `\`, so no attempt begins.
     NoneYet,
-    /// A region start was found at `start`, but the region is not yet
-    /// complete (unterminated TAG block, missing sentence `*`, or
-    /// insufficient hex digits). The cursor should sit on `start`.
+    /// An attempt began at `start` and is unfinished: the buffer ends
+    /// before the TAG block's closing `\`, the sentence's `*` or the second
+    /// checksum digit, and no byte has ended the attempt. The cursor should
+    /// sit on `start`.
     NeedMore { start: usize },
-    /// A TAG block parsed structurally but was not immediately followed
-    /// by `$` or `!`. The caller should advance `cursor` to `advance_to`
-    /// (past the closing `\`) and re-scan; in [`Streaming`] mode this
-    /// is treated as silent garbage, in [`OneShot`] as a malformed-tag
-    /// error.
-    OrphanedTag { advance_to: usize },
-    /// A complete sentence (plus optional TAG prefix) occupies
+    /// The attempt that began at `start` cannot complete: a byte that
+    /// [`ends_attempt`] came first, or a closed TAG block was not followed
+    /// by `$` or `!`. The caller yields `error` and scans again from
+    /// `resume_at`, the byte that ended the attempt.
+    Abandoned {
+        start: usize,
+        resume_at: usize,
+        error: EnvelopeError,
+    },
+    /// A complete sentence (plus optional TAG block) occupies
     /// `buf[start..body_end]`. `start` points at the `\` of a TAG block
     /// if present, otherwise at the sentence's `$`/`!`. `body_end`
     /// excludes the terminator; `consume_end` extends past it.
@@ -229,59 +236,77 @@ enum ScanResult {
     },
 }
 
+/// Whether `byte` ends an unfinished attempt. NMEA 0183 reserves all five,
+/// so a conforming sentence or TAG block holds none of them: a line end
+/// means the rest never arrived, and `$`, `!` or `\` opens the next attempt.
+fn ends_attempt(byte: u8) -> bool {
+    matches!(byte, b'\r' | b'\n' | b'$' | b'!' | b'\\')
+}
+
+/// Index of the first byte at or after `from` that is `wanted` or that
+/// [`ends_attempt`]; `None` when the buffer holds neither yet.
+fn find_stop(buf: &[u8], from: usize, wanted: u8) -> Option<usize> {
+    let offset = buf
+        .get(from..)?
+        .iter()
+        .position(|&b| b == wanted || ends_attempt(b))?;
+    Some(from.saturating_add(offset))
+}
+
 fn scan(buf: &[u8], from: usize) -> ScanResult {
     let tail = buf.get(from..).unwrap_or(&[]);
     let Some(offset) = tail.iter().position(|&b| matches!(b, b'\\' | b'$' | b'!')) else {
         return ScanResult::NoneYet;
     };
-    let region_start = from.saturating_add(offset);
-    let first = buf.get(region_start).copied().unwrap_or(0);
+    let start = from.saturating_add(offset);
+    let abandoned = |resume_at, error| ScanResult::Abandoned {
+        start,
+        resume_at,
+        error,
+    };
 
-    // If the region begins with '\', step past the TAG block to locate
-    // the real sentence start. The TAG body's own '*' would otherwise be
+    // If the attempt begins with '\', step past the TAG block to locate
+    // the sentence start. The TAG block's own '*' would otherwise be
     // mistaken for the sentence's checksum delimiter.
-    let sentence_start = if first == b'\\' {
-        let after_open = region_start.saturating_add(1);
-        let search = buf.get(after_open..).unwrap_or(&[]);
-        let Some(close_off) = search.iter().position(|&b| b == b'\\') else {
-            return ScanResult::NeedMore {
-                start: region_start,
-            };
+    let sentence_start = if buf.get(start) == Some(&b'\\') {
+        let Some(tag_stop) = find_stop(buf, start.saturating_add(1), b'\\') else {
+            return ScanResult::NeedMore { start };
         };
-        after_open.saturating_add(close_off).saturating_add(1)
+        if buf.get(tag_stop) != Some(&b'\\') {
+            return abandoned(tag_stop, EnvelopeError::MalformedTagBlock);
+        }
+        tag_stop.saturating_add(1)
     } else {
-        region_start
+        start
     };
 
     // The sentence itself must begin with '$' or '!' at sentence_start.
     match buf.get(sentence_start) {
         Some(&b'$' | &b'!') => {}
-        None => {
-            return ScanResult::NeedMore {
-                start: region_start,
-            }
-        }
-        Some(_) => {
-            return ScanResult::OrphanedTag {
-                advance_to: sentence_start,
-            };
-        }
+        None => return ScanResult::NeedMore { start },
+        Some(_) => return abandoned(sentence_start, EnvelopeError::MalformedTagBlock),
     }
 
     // Find the sentence's '*' checksum delimiter.
-    let after_sent = buf.get(sentence_start.saturating_add(1)..).unwrap_or(&[]);
-    let Some(star_off) = after_sent.iter().position(|&b| b == b'*') else {
-        return ScanResult::NeedMore {
-            start: region_start,
-        };
+    let Some(body_stop) = find_stop(buf, sentence_start.saturating_add(1), b'*') else {
+        return ScanResult::NeedMore { start };
     };
-    let star_abs = sentence_start.saturating_add(1).saturating_add(star_off);
+    if buf.get(body_stop) != Some(&b'*') {
+        return abandoned(body_stop, EnvelopeError::MissingChecksumDelimiter);
+    }
+    let star = body_stop;
 
-    let body_end = star_abs.saturating_add(3);
-    if buf.len() < body_end {
-        return ScanResult::NeedMore {
-            start: region_start,
-        };
+    // The two checksum digits. Whether they are hex is the parser's call;
+    // here they only must not be a byte that ends the attempt.
+    let body_end = star.saturating_add(3);
+    for digit in star.saturating_add(1)..body_end {
+        match buf.get(digit) {
+            None => return ScanResult::NeedMore { start },
+            Some(&b) if ends_attempt(b) => {
+                return abandoned(digit, EnvelopeError::InvalidChecksumDigits);
+            }
+            Some(_) => {}
+        }
     }
 
     let consume_end = match buf.get(body_end) {
@@ -293,9 +318,18 @@ fn scan(buf: &[u8], from: usize) -> ScanResult {
     };
 
     ScanResult::Complete {
-        start: region_start,
+        start,
         body_end,
         consume_end,
+    }
+}
+
+/// Report bytes skipped because no sentence or TAG block began in them.
+#[cfg_attr(not(feature = "tracing"), allow(unused_variables))]
+fn trace_garbage_before(bytes: usize) {
+    #[cfg(feature = "tracing")]
+    if bytes > 0 {
+        tracing::debug!(bytes, "discarded garbage before sentence start");
     }
 }
 
@@ -311,12 +345,14 @@ fn scan(buf: &[u8], from: usize) -> ScanResult {
     clippy::panic
 )]
 mod tests {
+    use alloc::{borrow::ToOwned, vec::Vec};
+
     use super::*;
     use crate::testing::{
-        build_sentence, build_with_bad_tag_checksum, build_with_lowercase_checksum, build_with_tag,
-        build_with_tag_and_terminator, build_with_terminator, build_with_wrong_checksum,
+        build_sentence, build_with_bad_tag_checksum, build_with_delim_and_term,
+        build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
+        build_with_terminator, build_with_wrong_checksum, xor_checksum,
     };
-    use alloc::vec::Vec;
 
     fn concat(parts: &[&[u8]]) -> Vec<u8> {
         let cap = parts.iter().map(|p| p.len()).sum();
@@ -325,6 +361,21 @@ mod tests {
             out.extend_from_slice(p);
         }
         out
+    }
+
+    /// `\<content>*<HH>\`: a TAG block with a valid checksum and no
+    /// sentence after it.
+    fn closed_tag_block(content: &[u8]) -> Vec<u8> {
+        let tagged = build_with_tag(content, b"GPGGA,1");
+        let sentence_start = tagged.iter().position(|&b| b == b'$').unwrap();
+        tagged[..sentence_start].to_vec()
+    }
+
+    /// `\<content>*<HH>`: a TAG block cut before its closing backslash.
+    fn unclosed_tag_block(content: &[u8]) -> Vec<u8> {
+        let mut block = closed_tag_block(content);
+        block.pop();
+        block
     }
 
     // -----------------------------------------------------------------
@@ -660,27 +711,17 @@ mod tests {
     }
 
     #[test]
-    fn streaming_discards_orphaned_tag_block() {
-        // TAG with no sentence following, then a real sentence. Streaming
-        // should skip the orphaned TAG and yield the sentence.
+    fn streaming_reports_orphaned_tag_block_then_yields_next_sentence() {
+        // A closed TAG block followed by junk instead of '$' or '!'.
         let good = build_sentence(b"INHDT,0.0,T");
-
-        // Build a TAG block not followed by '$' or '!', then junk, then
-        // the real sentence.
-        let mut bytes = Vec::new();
-        bytes.push(b'\\');
-        bytes.extend_from_slice(b"c:1");
-        bytes.push(b'*');
-        let cksum = b"c:1".iter().fold(0u8, |acc, &x| acc ^ x);
-        let nibble = |v: u8| if v < 10 { b'0' + v } else { b'A' + (v - 10) };
-        bytes.push(nibble(cksum >> 4));
-        bytes.push(nibble(cksum & 0x0F));
-        bytes.push(b'\\');
-        bytes.extend_from_slice(b"garbage-between");
-        bytes.extend_from_slice(&good);
+        let bytes = concat(&[&closed_tag_block(b"c:1"), b"garbage-between", &good]);
 
         let mut parser = Streaming::new();
         parser.feed(&bytes);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
         let s = parser.next_sentence().unwrap().unwrap();
         assert!(s.tag_block.is_none());
         assert_eq!(s.sentence_type, "HDT");
@@ -764,5 +805,212 @@ mod tests {
         }
         let s = parser.next_sentence().unwrap().unwrap();
         assert_eq!(s.sentence_type, "GGA");
+    }
+
+    // -----------------------------------------------------------------
+    // An unfinished attempt ends at CR, LF, '$', '!' or '\'
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn streaming_cut_anywhere_in_first_tagged_sentence_yields_every_later_one() {
+        let first =
+            build_with_tag_and_terminator(b"c:1577836800,s:st1", b"AIVDM,1,1,,A,x,0", b"\r\n");
+        let second = build_with_tag_and_terminator(b"c:1577836801", b"GPGGA,1,2", b"\r\n");
+        let third = build_with_tag_and_terminator(b"c:1577836802", b"INHDT,3.0,T", b"\r\n");
+        let stream = concat(&[&first, &second, &third]);
+
+        for cut in 0..first.len() {
+            let mut parser = Streaming::new();
+            parser.feed(&stream[cut..]);
+
+            let mut later = Vec::new();
+            while let Some(result) = parser.next_sentence() {
+                match result {
+                    Ok(s) if s.sentence_type != "VDM" => {
+                        later.push((s.tag_block.map(<[u8]>::to_vec), s.sentence_type.to_owned()));
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(
+                later,
+                [
+                    (Some(b"c:1577836801".to_vec()), "GGA".to_owned()),
+                    (Some(b"c:1577836802".to_vec()), "HDT".to_owned()),
+                ],
+                "stream cut at byte {cut}"
+            );
+        }
+    }
+
+    #[test]
+    fn streaming_started_inside_tag_block_reports_it_then_yields_sentence_untagged() {
+        for delimiter in *b"$!" {
+            let sentence = build_with_delim_and_term(delimiter, b"GPGGA,1,2", b"\r\n");
+            let stream = concat(&[&closed_tag_block(b"c:1577836800"), &sentence]);
+            // Past the opening backslash, before the closing one.
+            let inside_tag_block = 9;
+
+            let mut parser = Streaming::new();
+            parser.feed(&stream[inside_tag_block..]);
+
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MalformedTagBlock
+            );
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert!(s.tag_block.is_none());
+            assert_eq!(s.start_delimiter, delimiter);
+            assert_eq!(s.sentence_type, "GGA");
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_truncated_sentence_ends_at_a_line_end() {
+        let good = build_sentence(b"INHDT,99.0,T");
+        for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
+            // The text after the line end has a '*': a search that crossed
+            // the line end would take it as the checksum delimiter.
+            let combined = concat(&[b"$GPGGA,1,2", line_end, b"noise*00", line_end, &good]);
+            let mut parser = Streaming::new();
+            parser.feed(&combined);
+
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MissingChecksumDelimiter
+            );
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap().sentence_type,
+                "HDT"
+            );
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_truncated_sentence_ends_at_the_next_sentence_or_tag_block() {
+        // No line end between the truncated sentence and the next one.
+        let nexts = [
+            (build_sentence(b"INHDT,99.0,T"), None),
+            (build_with_delim_and_term(b'!', b"INHDT,99.0,T", b""), None),
+            (
+                build_with_tag(b"c:7", b"INHDT,99.0,T"),
+                Some(b"c:7".as_slice()),
+            ),
+        ];
+        for (next, tag_block) in nexts {
+            let combined = concat(&[b"!AIVDM,1,1", &next]);
+            let mut parser = Streaming::new();
+            parser.feed(&combined);
+
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MissingChecksumDelimiter
+            );
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(s.tag_block, tag_block);
+            assert_eq!(s.sentence_type, "HDT");
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_unclosed_tag_block_ends_at_a_line_end() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
+            // The next sentence is tagged: a search that crossed the line
+            // end would take its opening backslash as the closing one.
+            let combined = concat(&[&unclosed_tag_block(b"c:1"), line_end, &tagged]);
+            let mut parser = Streaming::new();
+            parser.feed(&combined);
+
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MalformedTagBlock
+            );
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(s.tag_block, Some(b"c:7".as_slice()));
+            assert_eq!(s.sentence_type, "HDT");
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_orphaned_tag_block_keeps_the_tagged_sentence_after_it() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        let combined = concat(&[&closed_tag_block(b"c:1"), &tagged]);
+        let mut parser = Streaming::new();
+        parser.feed(&combined);
+
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.tag_block, Some(b"c:7".as_slice()));
+        assert_eq!(s.sentence_type, "HDT");
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_truncated_tagged_sentence_yields_one_error() {
+        let tagged = build_with_tag(b"c:1", b"GPGGA,1,2");
+        // Drop the sentence's last field and its checksum.
+        let truncated = &tagged[..tagged.len() - b",2*hh".len()];
+        let good = build_sentence(b"INHDT,99.0,T");
+        let combined = concat(&[truncated, b"\r\n", &good]);
+        let mut parser = Streaming::new();
+        parser.feed(&combined);
+
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MissingChecksumDelimiter
+        );
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "HDT"
+        );
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_checksum_digits_never_take_a_byte_that_ends_the_attempt() {
+        let good = build_sentence(b"INHDT,99.0,T");
+        // With no separator the next '$' sits in a digit position; with a
+        // CR the '$' follows it at once (CR-only terminators).
+        for cut_after in [b"$GPGGA,1*".as_slice(), b"$GPGGA,1*5"] {
+            for separator in [b"".as_slice(), b"\r"] {
+                let combined = concat(&[cut_after, separator, &good]);
+                let mut parser = Streaming::new();
+                parser.feed(&combined);
+
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap_err(),
+                    EnvelopeError::InvalidChecksumDigits
+                );
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap().sentence_type,
+                    "HDT"
+                );
+                assert!(parser.next_sentence().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_unfinished_attempt_without_an_ending_byte_waits() {
+        let mut parser = Streaming::new();
+        parser.feed(b"$GPGGA,1,2");
+        assert!(parser.next_sentence().is_none());
+        parser.feed(b"*");
+        assert!(parser.next_sentence().is_none());
+
+        let checksum = xor_checksum(b"GPGGA,1,2");
+        parser.feed(alloc::format!("{checksum:02X}").as_bytes());
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
     }
 }

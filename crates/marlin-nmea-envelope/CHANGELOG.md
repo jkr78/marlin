@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- `Streaming` no longer lets a sentence or its TAG block cross a line
+  end. A CR, LF, `$`, `!` or `\` that arrives before the TAG block
+  closes, before the sentence's `*`, or in place of a checksum digit ends
+  the attempt, and scanning resumes at that byte. Each abandoned attempt
+  yields one error: `MalformedTagBlock`, `MissingChecksumDelimiter` or
+  `InvalidChecksumDigits`. A TAG block that closes without a sentence
+  after it yields `MalformedTagBlock`, where it was skipped without an
+  error.
+
+### Fixed
+
+- A stream that started inside a TAG block yielded nothing for the rest
+  of the connection and no error: each closing backslash was paired with
+  the next sentence's opening one. It now yields one `MalformedTagBlock` and
+  then every sentence.
+- A truncated sentence no longer takes the next one with it. The two
+  were joined and both lost to one `ChecksumMismatch`.
+- The `EnvelopeError::BufferOverflow` doc said the parser discards up to
+  the next start delimiter. It discards the oldest buffered bytes.
+
 ## [0.3.0] - 2026-10-09
 
 ### Changed (BREAKING)

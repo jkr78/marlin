@@ -35,6 +35,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   discarded. A continuation with no partial on its key still gives the
   one error.
 - `AisReassembler::in_flight()` is renamed `held_partials()`.
+- A streaming parser yields `AisError::Envelope` for a sentence that
+  never finishes, and keeps the sentence after it: a stream that starts
+  inside a TAG block, or a truncated sentence, no longer costs later
+  sentences. See the `marlin-nmea-envelope` changelog.
 
 ## [0.3.0] - 2026-10-09
 

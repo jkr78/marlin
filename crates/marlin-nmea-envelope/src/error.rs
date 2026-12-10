@@ -25,13 +25,18 @@ pub enum EnvelopeError {
     ///
     /// The `*` introduces the two-digit hex checksum. Without it the
     /// sentence cannot be validated.
+    ///
+    /// In `Streaming` mode the sentence body ends at a CR, LF, `$`, `!` or
+    /// `\`; this variant means one of them arrived before the `*`, as
+    /// after a truncated sentence.
     #[error("sentence is missing the '*' checksum delimiter")]
     MissingChecksumDelimiter,
 
     /// The two characters following `*` were not valid hexadecimal digits.
     ///
     /// Hex digits are case-insensitive (both `*5A` and `*5a` are accepted);
-    /// only non-hex bytes trigger this variant.
+    /// only non-hex bytes trigger this variant. In `Streaming` mode that
+    /// includes a CR, LF, `$`, `!` or `\` in a digit's place.
     #[error("checksum digits after '*' are not valid hexadecimal")]
     InvalidChecksumDigits,
 
@@ -72,6 +77,11 @@ pub enum EnvelopeError {
     /// separator inside the TAG block, or invalid hex digits in the TAG
     /// block's own checksum.
     ///
+    /// In `Streaming` mode it is also yielded for a TAG block that a CR,
+    /// LF, `$` or `!` interrupts before its closing backslash, and for one
+    /// that closes without a `$` or `!` after it. A stream that starts
+    /// inside a TAG block yields it once, for the closing backslash.
+    ///
     /// Note: a TAG block checksum *mismatch* does **not**
     /// produce this error — the sentence checksum is authoritative, and the
     /// TAG block content is preserved even if its own checksum is wrong.
@@ -89,9 +99,9 @@ pub enum EnvelopeError {
     /// In `Streaming` mode: the internal buffer reached its configured
     /// maximum size without producing a complete sentence.
     ///
-    /// The parser discards buffered data up to the next candidate start
-    /// delimiter and continues. Callers may treat this as a data-quality
-    /// signal from the upstream feed.
+    /// The parser discards the oldest buffered bytes to make room and
+    /// continues. Callers may treat this as a data-quality signal from the
+    /// upstream feed.
     #[error("streaming buffer overflowed its configured maximum size")]
     BufferOverflow,
 }

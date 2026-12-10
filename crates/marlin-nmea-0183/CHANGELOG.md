@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- A streaming parser yields `Nmea0183Error::Envelope` for a sentence that
+  never finishes, and keeps the sentence after it: a stream that starts
+  inside a TAG block, or a truncated sentence, no longer costs later
+  sentences. See the `marlin-nmea-envelope` changelog.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

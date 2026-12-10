@@ -3,6 +3,21 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Stop Streaming losing sync for good inside a TAG block **DONE 2026-12-10**
+  `scan` (`marlin-nmea-envelope/src/streaming.rs`) looks for a TAG block's
+  closing `\`, the sentence's `*` and the two checksum digits across line
+  ends. A stream that starts inside a TAG block yields nothing more, with
+  no error (0 of 7,544 messages on a capture started 9 bytes in), and a
+  truncated line takes the next good one. Fix: CR, LF, `$`, `!` or `\`
+  ends an unfinished attempt in all three places, and scanning resumes at
+  that byte. Each abandoned attempt yields one existing error
+  (`MalformedTagBlock`, `MissingChecksumDelimiter` or
+  `InvalidChecksumDigits`); an orphaned TAG block is no longer silent.
+  Needed by ais-ingest v1. [envelope][ready]
+  Landed: the rule in `scan` for the TAG block, the sentence body and the
+  checksum digits, one error per abandoned attempt, a test that cuts a
+  tagged stream at every byte of its first line, and the 0.4 migration
+  guide.
 - [x] Reject reserved bytes in a sentence body in parse_sentence **CANCELLED 2026-12-10** one-shot has no sync to lose
   Streaming ends an attempt at `$`, `!` or `\`, so it does not yield a
   sentence with one of them in a field; one-shot still accepts it, because

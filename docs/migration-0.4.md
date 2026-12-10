@@ -7,6 +7,10 @@ discards. Every discard is now one record,
 are the "Discard", "Replacement", "Timeout" and "Eviction" entries of
 [`GLOSSARY.md`](../GLOSSARY.md).
 
+It also changes what `marlin_nmea_envelope::Streaming` does with a
+sentence that never finishes; see
+[`Streaming` and unfinished sentences](#streaming-and-unfinished-sentences).
+
 ```rust
 #[non_exhaustive]
 pub struct DiscardedPartial {
@@ -72,6 +76,34 @@ A caller that drives `AisReassembler` directly must drain
 grows by up to one record per fragment fed until it is drained.
 `AisFragmentParser::next_message` drains it for you.
 
+## `Streaming` and unfinished sentences
+
+`marlin_nmea_envelope::Streaming` no longer lets a sentence or its TAG
+block cross a line end. A CR, LF, `$`, `!` or `\` ends an unfinished
+attempt, which yields one error, and scanning resumes at that byte. The
+typed parsers wrap these as `AisError::Envelope` and
+`Nmea0183Error::Envelope`.
+
+| Input                                          | 0.3                                      | 0.4                                              |
+| ---------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
+| Stream starts inside a TAG block               | nothing, for the rest of the stream      | `MalformedTagBlock`, then every sentence         |
+| Truncated sentence, then a good one            | `ChecksumMismatch`; the good one is lost | `MissingChecksumDelimiter`, then the good one    |
+| Line end in place of a checksum digit          | `InvalidChecksumDigits`; may take the next `$` | `InvalidChecksumDigits`; the next sentence is kept |
+| TAG block with no sentence after it            | nothing                                  | `MalformedTagBlock`                              |
+
+The first sentence of a stream that starts inside a TAG block is yielded
+with `tag_block: None`, since its TAG block was cut. A caller that reads
+`c:` or `g:` from the TAG block already handles a sentence without one.
+
+A loop that counts envelope errors as a feed-quality signal sees more of
+them on a feed with truncated sentences, and one at the start of a connection
+that opens inside a TAG block.
+
+NMEA 0183 reserves `$`, `!` and `\`, so a conforming sentence holds none
+in a field. A non-conforming one that does is no longer yielded by
+`Streaming`; `OneShot` still accepts it, because the datagram marks where
+the sentence ends.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -79,3 +111,7 @@ the cause and the fragment count in its message; it has no new
 attributes. A replaced partial raises where it was silent, so
 `iter(strict=True)` stops on it, and a fragment out of order on an open
 partial raises twice.
+
+A streaming parser raises `EnvelopeError` for each unfinished sentence
+described above, so `iter(strict=True)` stops on a truncated sentence and on a
+connection that opens inside a TAG block.

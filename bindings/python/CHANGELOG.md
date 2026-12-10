@@ -23,6 +23,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
     the fragment as before and once for the partial it discarded.
 - The message of a `ReassemblyError` for a timeout or an eviction was
   `multi-sentence reassembly timed out` for both; it now names which.
+- A streaming parser raises `EnvelopeError` for a sentence that never
+  finishes and keeps the sentence after it. A stream that starts inside
+  a TAG block raises once (`variant` `"malformed_tag_block"`) and then
+  yields every sentence, where it yielded none; a truncated sentence raises
+  `"missing_checksum_delimiter"` and no longer takes the next sentence;
+  a TAG block with no sentence after it raises, where it was skipped.
 
 ## [0.3.0] - 2026-10-09
 

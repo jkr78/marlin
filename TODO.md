@@ -15,17 +15,6 @@ track deliverables (not conversational state).
   message complete. A feed that merges two stations repeats fragments.
   Changes behaviour; measure first with the `OutOfOrder` discard records.
   Found while grilling the discard records. [ais][draft]
-- [ ] Stop Streaming losing sync for good inside a TAG block
-  `scan` (`marlin-nmea-envelope/src/streaming.rs`) looks for a TAG block's
-  closing `\`, the sentence's `*` and the two checksum digits across line
-  ends. A stream that starts inside a TAG block yields nothing more, with
-  no error (0 of 7,544 messages on a capture started 9 bytes in), and a
-  truncated line takes the next good one. Fix: CR, LF, `$`, `!` or `\`
-  ends an unfinished attempt in all three places, and scanning resumes at
-  that byte. Each abandoned attempt yields one existing error
-  (`MalformedTagBlock`, `MissingChecksumDelimiter` or
-  `InvalidChecksumDigits`); an orphaned TAG block is no longer silent.
-  Needed by ais-ingest v1. [envelope][ready]
 - [ ] Add Streaming::clear to discard buffered bytes
   A datagram caller feeds one datagram, pulls every sentence, and must
   drop what is left so a truncated datagram never joins the next sender's
