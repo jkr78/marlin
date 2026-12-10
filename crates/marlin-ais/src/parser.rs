@@ -82,7 +82,7 @@ impl<P> AisFragmentParser<P> {
     }
 
     /// Borrow the reassembler — useful for diagnostics
-    /// ([`AisReassembler::in_flight`](crate::AisReassembler::in_flight)).
+    /// ([`AisReassembler::held_partials`](crate::AisReassembler::held_partials)).
     #[must_use]
     pub fn reassembler(&self) -> &AisReassembler {
         &self.reassembler
@@ -609,13 +609,13 @@ mod tests {
         p.feed(&build_aivdm(2, 1, Some(1), Some(b'A'), b"aa", 0));
         p.feed(b"\r\n");
         assert!(p.next_message().is_none());
-        assert_eq!(p.reassembler().in_flight(), 1);
+        assert_eq!(p.reassembler().held_partials(), 1);
 
         // Time jumps past the age limit without fragment 2 arriving:
         // the tick discards the partial, the next poll returns the
         // queued record.
         p.tick(5_000);
-        assert_eq!(p.reassembler().in_flight(), 0);
+        assert_eq!(p.reassembler().held_partials(), 0);
         match p.next_message() {
             Some(Err(AisError::ReassemblyDiscarded(d))) => {
                 assert_eq!(d.cause, DiscardCause::TimedOut);
@@ -690,6 +690,6 @@ mod tests {
         ));
         let msg = p.next_message().unwrap().unwrap();
         assert!(matches!(msg.body, AisMessageBody::Type1(_)));
-        assert_eq!(p.reassembler().in_flight(), 0);
+        assert_eq!(p.reassembler().held_partials(), 0);
     }
 }

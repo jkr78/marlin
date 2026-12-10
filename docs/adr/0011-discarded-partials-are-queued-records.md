@@ -16,10 +16,10 @@ and every discarded partial is a record of its own: one
 fragments the partial held, and its channel and sequential id. This gives
 the guarantee the reassembler states and tests: every fragment fed ends in
 exactly one of a completed payload, an `Err` for that fragment, a discard
-record's `fragments` count, or a partial still held. The guarantee is
-stated for `AisReassembler` only; `AisFragmentParser` forwards the records,
-but it takes bytes, and a count of fragments cannot close over bytes that
-never framed as a sentence.
+record's `fragments` count, or a partial still held, which
+`held_fragments()` counts. The guarantee is stated for `AisReassembler`
+only; `AisFragmentParser` forwards the records, but it takes bytes, and a
+count of fragments cannot close over bytes that never framed as a sentence.
 
 The alternative considered for the out-of-order case was one combined
 error: `ReassemblyOutOfOrder` carrying the partial's count plus one for the

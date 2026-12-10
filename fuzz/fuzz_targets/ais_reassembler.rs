@@ -1,12 +1,12 @@
 //! Fuzz target for the reassembler's fragment accounting.
 //!
 //! Drives `AisReassembler` directly with arbitrary headers and ticks,
-//! then closes every partial still held and checks the count.
+//! and checks the count after every step.
 //!
 //! Contract: **every fragment fed is accounted for.** It ends in a
-//! completed payload, in an `Err` for that fragment, or in the
-//! `fragments` count of a discard record:
-//! fed = completed + errored + discarded, once no partial is held.
+//! completed payload, in an `Err` for that fragment, in the `fragments`
+//! count of a discard record, or in a partial still held:
+//! fed = completed + errored + discarded + held.
 //!
 //! Input: four bytes per step. A first byte with the top bit set is a
 //! tick; any other is a fragment on one of three channels and four
@@ -52,6 +52,11 @@ impl Tally {
                 other => panic!("queued error is not a discard record: {other:?}"),
             }
         }
+        let held = reassembler.held_fragments() as u64;
+        assert_eq!(
+            self.fed,
+            self.completed + self.errored + self.discarded + held
+        );
     }
 }
 
@@ -93,19 +98,4 @@ fuzz_target!(|data: &[u8]| {
             &header(a % 6, b % 6, sequential_id, channel),
         );
     }
-
-    // Close every partial still held. Fragment 255 of 255 is out of
-    // order on any partial the loop above can open, so it discards the
-    // partial on its key and is itself an `Err`.
-    for channel in CHANNELS {
-        for sequential_id in 0..SEQUENTIAL_IDS {
-            tally.feed(
-                &mut reassembler,
-                &header(255, 255, Some(sequential_id), channel),
-            );
-        }
-    }
-
-    assert_eq!(reassembler.in_flight(), 0);
-    assert_eq!(tally.fed, tally.completed + tally.errored + tally.discarded);
 });

@@ -164,7 +164,8 @@ impl fmt::Display for DiscardCause {
 ///    record,
 /// 4. a partial still held.
 ///
-/// So fragments fed = completed + errored + discarded + held.
+/// So fragments fed = completed + errored + discarded + held, and
+/// [`held_fragments`](Self::held_fragments) reads the last term.
 #[derive(Debug)]
 pub struct AisReassembler {
     partials: Vec<PartialMessage>,
@@ -209,12 +210,17 @@ impl PartialMessage {
         self.channel == channel && self.sequential_id == sequential_id
     }
 
-    /// The discard record for this partial. `next_expected` is one
-    /// past the fragments held.
+    /// How many fragments this partial holds: `next_expected` is one
+    /// past them.
+    fn fragments_held(&self) -> u8 {
+        self.next_expected.saturating_sub(1)
+    }
+
+    /// The discard record for this partial.
     fn discard_record(&self, cause: DiscardCause) -> DiscardedPartial {
         DiscardedPartial {
             cause,
-            fragments: self.next_expected.saturating_sub(1),
+            fragments: self.fragments_held(),
             channel: self.channel,
             sequential_id: self.sequential_id,
         }
@@ -289,11 +295,20 @@ impl AisReassembler {
         self.timeout_ms = timeout_ms;
     }
 
-    /// Number of partials currently held. Mostly useful for tests and
-    /// diagnostics.
+    /// Number of partials currently held.
     #[must_use]
-    pub fn in_flight(&self) -> usize {
+    pub fn held_partials(&self) -> usize {
         self.partials.len()
+    }
+
+    /// Number of fragments in the partials currently held: the "held"
+    /// term of the accounting on [`AisReassembler`].
+    #[must_use]
+    pub fn held_fragments(&self) -> usize {
+        self.partials
+            .iter()
+            .map(|p| usize::from(p.fragments_held()))
+            .sum()
     }
 
     /// Pop the oldest queued discard record, an
@@ -527,7 +542,7 @@ mod tests {
         let out = r.feed_fragment(&h).unwrap().unwrap();
         assert_eq!(out.payload, b"HELLO");
         assert_eq!(out.fill_bits, 2);
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
     }
 
     #[test]
@@ -550,14 +565,14 @@ mod tests {
             .feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"AAA", 0))
             .unwrap()
             .is_none());
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
         let out = r
             .feed_fragment(&header(2, 2, Some(3), Some(b'A'), b"BBB", 2))
             .unwrap()
             .unwrap();
         assert_eq!(out.payload, b"AAABBB");
         assert_eq!(out.fill_bits, 2);
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
     }
 
     #[test]
@@ -593,7 +608,7 @@ mod tests {
             Err(AisError::ReassemblyOutOfOrder) => {}
             other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
         }
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
         // The error speaks for fragment 4; the record counts the two
         // fragments the partial held.
         assert_eq!(
@@ -623,7 +638,7 @@ mod tests {
             Err(AisError::ReassemblyOutOfOrder) => {}
             other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
         }
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
         assert_eq!(
             r.take_pending_error(),
             Some(discarded(DiscardCause::OutOfOrder, 1, b'A', 1))
@@ -645,13 +660,13 @@ mod tests {
             other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
         }
         // The partial on (A, 4) is untouched and still completes.
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
         let out = r
             .feed_fragment(&header(2, 2, Some(4), Some(b'A'), b"a", 0))
             .unwrap()
             .unwrap();
         assert_eq!(out.payload, b"Aa");
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
     }
 
     // -----------------------------------------------------------------
@@ -671,7 +686,7 @@ mod tests {
             .feed_fragment(&header(2, 1, Some(5), Some(b'A'), b"A5a", 0))
             .unwrap()
             .is_none());
-        assert_eq!(r.in_flight(), 2);
+        assert_eq!(r.held_partials(), 2);
         let m3 = r
             .feed_fragment(&header(2, 2, Some(3), Some(b'A'), b"A3b", 0))
             .unwrap()
@@ -682,7 +697,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(m5.payload, b"A5aA5b");
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
     }
 
     // -----------------------------------------------------------------
@@ -699,7 +714,7 @@ mod tests {
         // First fragment on B with same seq_id — legitimately independent.
         r.feed_fragment(&header(2, 1, Some(7), Some(b'B'), b"Ba", 0))
             .unwrap();
-        assert_eq!(r.in_flight(), 2);
+        assert_eq!(r.held_partials(), 2);
         let from_a = r
             .feed_fragment(&header(2, 2, Some(7), Some(b'A'), b"Ab", 0))
             .unwrap()
@@ -727,19 +742,19 @@ mod tests {
             .feed_fragment(&header(2, 1, Some(7), Some(b'B'), b"Ba", 0))
             .unwrap()
             .is_none());
-        assert_eq!(r.in_flight(), 2);
+        assert_eq!(r.held_partials(), 2);
         let from_b = r
             .feed_fragment(&header(2, 2, Some(7), Some(b'B'), b"Bb", 0))
             .unwrap()
             .unwrap();
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
         let from_a = r
             .feed_fragment(&header(2, 2, Some(7), Some(b'A'), b"Ab", 0))
             .unwrap()
             .unwrap();
         assert_eq!(from_b.payload, b"BaBb");
         assert_eq!(from_a.payload, b"AaAb");
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
         assert!(r.take_pending_error().is_none());
     }
 
@@ -801,14 +816,14 @@ mod tests {
         }
         r.feed_fragment(&header(2, 1, Some(2), Some(b'A'), b"b", 0))
             .unwrap();
-        assert_eq!(r.in_flight(), 2);
+        assert_eq!(r.held_partials(), 2);
         assert!(r.take_pending_error().is_none());
 
         // A third first fragment evicts the oldest partial, and is
         // itself accepted.
         let opening = r.feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"c", 0));
         assert_eq!(opening, Ok(None));
-        assert_eq!(r.in_flight(), 2);
+        assert_eq!(r.held_partials(), 2);
 
         assert_eq!(
             r.take_pending_error(),
@@ -854,7 +869,7 @@ mod tests {
             Some(discarded(DiscardCause::Replaced, 2, b'A', 1))
         );
         assert!(r.take_pending_error().is_none());
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
     }
 
     #[test]
@@ -885,7 +900,7 @@ mod tests {
         assert_eq!(r.max_partials(), 1);
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
             .unwrap();
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
     }
 
     // -----------------------------------------------------------------
@@ -898,16 +913,16 @@ mod tests {
         r.tick(1_000);
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
             .unwrap();
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
 
         // 60.001 s later — still within timeout window.
         r.tick(1_000 + 60_000);
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
         assert!(r.take_pending_error().is_none());
 
         // One ms past the age limit — the partial times out.
         r.tick(1_000 + 60_001);
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
         assert_eq!(
             r.take_pending_error(),
             Some(discarded(DiscardCause::TimedOut, 1, b'A', 1))
@@ -927,11 +942,11 @@ mod tests {
         r.tick(300);
         r.feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"c", 0))
             .unwrap();
-        assert_eq!(r.in_flight(), 3);
+        assert_eq!(r.held_partials(), 3);
 
         // At t = 1500, all three are past their timeout (age > 1000).
         r.tick(1_500);
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
         // One record per partial, oldest first: the queue keeps the
         // count and does not collapse to one signal.
         for sequential_id in [1, 2, 3] {
@@ -950,7 +965,7 @@ mod tests {
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
             .unwrap();
         r.tick(u64::MAX); // the end of time — still no timeout.
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
         assert!(r.take_pending_error().is_none());
     }
 
@@ -961,7 +976,7 @@ mod tests {
         r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"a", 0))
             .unwrap();
         r.tick(1_000_000);
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
         assert!(r.take_pending_error().is_none());
     }
 
@@ -975,7 +990,7 @@ mod tests {
             .unwrap();
         // Stamped at 1_000 on the append; 101 ms later it times out.
         r.tick(1_101);
-        assert_eq!(r.in_flight(), 0);
+        assert_eq!(r.held_partials(), 0);
         assert_eq!(
             r.take_pending_error(),
             Some(discarded(DiscardCause::TimedOut, 2, b'A', 1))
@@ -998,7 +1013,7 @@ mod tests {
 
         // At t=1200 age-from-last-touch is 700 < 1000 — still alive.
         r.tick(1_200);
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
         assert!(r.take_pending_error().is_none());
 
         // Fragment 3 completes the message.
@@ -1044,6 +1059,26 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
+    fn held_fragments_counts_the_fragments_in_every_partial() {
+        let mut r = AisReassembler::new();
+        assert_eq!(r.held_fragments(), 0);
+        // Three fragments on (A, 1) and one on (B, 2).
+        for n in [1, 2, 3] {
+            r.feed_fragment(&header(4, n, Some(1), Some(b'A'), b"a", 0))
+                .unwrap();
+        }
+        r.feed_fragment(&header(2, 1, Some(2), Some(b'B'), b"b", 0))
+            .unwrap();
+        assert_eq!(r.held_partials(), 2);
+        assert_eq!(r.held_fragments(), 4);
+
+        // Completing (B, 2) leaves the three on (A, 1).
+        r.feed_fragment(&header(2, 2, Some(2), Some(b'B'), b"b", 0))
+            .unwrap();
+        assert_eq!(r.held_fragments(), 3);
+    }
+
+    #[test]
     fn every_fragment_fed_is_completed_errored_discarded_or_held() {
         let mut r = AisReassembler::with_timeout_ms(2, 1_000);
         let mut fed = 0_u32;
@@ -1082,7 +1117,6 @@ mod tests {
         // (A, 6) is still held, with two fragments.
         step(&mut r, 3, 1, Some(6), b'A');
         step(&mut r, 3, 2, Some(6), b'A');
-        let held = 2;
 
         let mut discarded = 0_u32;
         while let Some(err) = r.take_pending_error() {
@@ -1092,8 +1126,9 @@ mod tests {
             }
         }
 
-        assert_eq!(r.in_flight(), 1);
+        assert_eq!(r.held_partials(), 1);
+        assert_eq!(r.held_fragments(), 2);
         assert_eq!((fed, completed, errored, discarded), (15, 3, 3, 7));
-        assert_eq!(fed, completed + errored + discarded + held);
+        assert_eq!(fed, completed + errored + discarded + 2);
     }
 }

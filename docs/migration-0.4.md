@@ -63,6 +63,10 @@ the discard. So, on `AisReassembler`:
 
 fragments fed = completed + errored + discarded + held
 
+`AisReassembler::held_fragments()` reads the last term.
+`AisReassembler::in_flight()` is renamed `held_partials()`; the value is
+the same.
+
 A caller that drives `AisReassembler` directly must drain
 `take_pending_error` after each `feed_fragment` and each `tick`; the queue
 grows by up to one record per fragment fed until it is drained.

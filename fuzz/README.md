@@ -34,7 +34,7 @@ just fuzz-release              # one CPU-hour per target, before a release
 | `ais_armor`      | `armor::decode(payload, fill_bits)`                      |
 | `ais_bit_reader` | `BitReader::{u,i,b,string}` over arbitrary packed bytes  |
 | `ais_parser`     | Full `AisFragmentParser<Streaming>` pipeline (envelope → AIVDM wrapper → reassembler → armor → typed decode) |
-| `ais_reassembler` | `AisReassembler` under arbitrary headers and ticks; asserts every fragment fed is completed, errored or counted in a discard record |
+| `ais_reassembler` | `AisReassembler` under arbitrary headers and ticks; asserts every fragment fed is completed, errored, counted in a discard record or held |
 | `nmea_0183_decode` | `marlin_nmea_envelope::parse` → `marlin_nmea_0183::decode`; asserts the only decode error is `NotEnoughFields` |
 
 ## What is being fuzzed
@@ -44,8 +44,8 @@ into the parser and drain every available sentence. Successful parses and
 errors are both acceptable outcomes; the only failure mode is a crash
 (panic, UB, OOM). `nmea_0183_decode` adds a property: a typed decode
 fails only for too few fields, never for a field's value.
-`ais_reassembler` adds another: fragments fed = completed + errored +
-discarded, once no partial is held.
+`ais_reassembler` adds another: after every step, fragments fed =
+completed + errored + discarded + held.
 
 ## Workspace relationship
 

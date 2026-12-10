@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   With the records, every fragment fed to `AisReassembler` is accounted
   for: fragments fed = completed + errored + discarded + held
   (ADR-0011).
+- `AisReassembler::held_fragments()`: the fragments in the partials
+  currently held, the last term of that count.
 
 ### Changed (BREAKING)
 
@@ -32,6 +34,7 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `ReassemblyOutOfOrder` as before, then the record of the partial it
   discarded. A continuation with no partial on its key still gives the
   one error.
+- `AisReassembler::in_flight()` is renamed `held_partials()`.
 
 ## [0.3.0] - 2026-10-09
 
