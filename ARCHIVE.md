@@ -3,6 +3,15 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Reject reserved bytes in a sentence body in parse_sentence **CANCELLED 2026-12-10** one-shot has no sync to lose
+  Streaming ends an attempt at `$`, `!` or `\`, so it does not yield a
+  sentence with one of them in a field; one-shot still accepts it, because
+  `parse_sentence` takes any byte before `*`. Not aligned: the datagram
+  gives one-shot the boundary, and rejecting would drop sentences whose
+  checksum verifies. Reopen if a consumer reports the same bytes accepted
+  in one source mode and refused in the other, or if strict checking is
+  added to `parse_sentence` for another reason. Found while grilling the
+  Streaming resync rule. [envelope][draft]
 - [x] Report each partial the reassembler discards **DONE 2026-12-10**
   `AisReassembler` discards a partial in four ways and says too little:
   replacement is silent, timeout and eviction both queue
