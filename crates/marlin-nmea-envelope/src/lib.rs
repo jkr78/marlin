@@ -17,10 +17,11 @@
 //! Two sentence sources ship with this crate, both satisfying the same
 //! [`SentenceSource`] trait:
 //!
-//! - [`OneShot`] — assumes each `feed` call (or a small number of them)
-//!   delivers exactly one complete sentence. Designed for datagram
-//!   transports (UDP) where framing is provided by the transport itself,
-//!   and terminators are frequently absent.
+//! - [`OneShot`] — takes one frame at a time: the bytes fed before a
+//!   pull, which hold one sentence. The pull answers for the frame, with
+//!   the sentence or an error, and releases it. Designed for transports
+//!   that provide the framing themselves, such as single-sentence UDP
+//!   datagrams, where terminators are frequently absent.
 //!
 //! - [`Streaming`] — maintains an internal buffer, scans for sentence
 //!   boundaries, and yields sentences as they complete. Designed for
@@ -142,7 +143,9 @@ pub use tag_block::TagBlock;
 ///
 /// Any envelope-level failure — missing start delimiter, missing `*`,
 /// bad hex digits, checksum mismatch, malformed TAG block — surfaces
-/// as [`EnvelopeError`].
+/// as [`EnvelopeError`]. Input with no sentence in it, blank or holding
+/// only TAG blocks, is [`EnvelopeError::MissingStartDelimiter`]; it is the
+/// one input [`OneShot`] answers differently, with `None`.
 pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
     let stripped = parser::strip_terminator(bytes);
     parser::parse_sentence(stripped)
@@ -358,5 +361,48 @@ mod parser_enum_tests {
         let bytes = build_sentence(b"GPGGA,1");
         assert!(yields_one(&mut Parser::one_shot(), &bytes));
         assert!(yields_one(&mut Parser::streaming(), &bytes));
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
+mod parse_tests {
+    use super::{parse, EnvelopeError};
+    use crate::testing::{build_with_tag, closed_tag_block, concat};
+
+    #[test]
+    fn parse_reads_a_sentence_with_its_tag_block() {
+        let bytes = build_with_tag(b"c:1577836800", b"GPGGA,1,2,3");
+        let sentence = parse(&bytes).unwrap();
+        assert_eq!(sentence.sentence_type, "GGA");
+        assert_eq!(
+            sentence.tag_block.map(|t| t.content),
+            Some(b"c:1577836800".as_slice())
+        );
+    }
+
+    #[test]
+    fn parse_reports_junk_after_a_tag_block_as_malformed_tag_block() {
+        let bytes = concat(&[&closed_tag_block(b"c:1577836800"), b"junk"]);
+        assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+    }
+
+    #[test]
+    fn parse_finds_no_sentence_in_tag_blocks_alone() {
+        // TAG blocks with no sentence after them are valid, and hold no
+        // sentence for `parse` to return.
+        let one = closed_tag_block(b"c:1577836800");
+        let two = concat(&[&closed_tag_block(b"g:1-2-7"), &one]);
+        for tag_blocks in [one, two] {
+            assert_eq!(
+                parse(&tag_blocks).unwrap_err(),
+                EnvelopeError::MissingStartDelimiter
+            );
+        }
     }
 }

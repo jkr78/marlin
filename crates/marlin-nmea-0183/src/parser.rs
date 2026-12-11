@@ -152,8 +152,8 @@ where
     /// - `Some(Err(Nmea0183Error::Decode(_)))` — envelope succeeded
     ///   but the sentence has fewer fields than its decoder's floor.
     ///   Same recovery semantic.
-    /// - `None` — no complete sentence is available yet; call
-    ///   [`feed`](Self::feed) with more bytes.
+    /// - `None` — nothing to yield until more bytes are fed; call
+    ///   [`feed`](Self::feed).
     pub fn next_message(&mut self) -> Option<Result<Nmea0183Message<'_>, Nmea0183Error>> {
         match self.inner.next_sentence()? {
             Ok(raw) => Some(decode_with(&raw, &self.options).map_err(Nmea0183Error::from)),
@@ -180,7 +180,7 @@ impl<P: Default> Default for Nmea0183Parser<P> {
     clippy::indexing_slicing
 )]
 mod tests {
-    use marlin_nmea_envelope::{OneShot, Streaming};
+    use marlin_nmea_envelope::{EnvelopeError, OneShot, Streaming};
 
     use super::*;
     use crate::testing::build;
@@ -320,6 +320,23 @@ mod tests {
             matches!(err, Nmea0183Error::Envelope(_)),
             "expected Envelope, got {err:?}"
         );
+    }
+
+    #[test]
+    fn one_shot_truncated_frame_is_an_envelope_error_and_the_next_frame_decodes() {
+        let mut parser = Nmea0183Parser::new(OneShot::new());
+        parser.feed(b"$GPGGA,1,2"); // the frame ends before the checksum
+        let err = parser.next_message().unwrap().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Nmea0183Error::Envelope(EnvelopeError::MissingChecksumDelimiter)
+            ),
+            "got {err:?}"
+        );
+
+        parser.feed(&build(b"PRDID,1.0,2.0,180.0"));
+        assert!(parser.next_message().unwrap().is_ok());
     }
 
     #[test]

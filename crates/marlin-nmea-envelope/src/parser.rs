@@ -1,17 +1,18 @@
 //! Shared parser core used by every [`SentenceSource`](crate::SentenceSource)
 //! implementation in this crate.
 //!
-//! Given a byte slice that already represents one complete framed NMEA 0183
-//! sentence (terminator stripped by the caller), [`parse_sentence`] extracts
-//! the envelope fields and verifies the XOR checksum. It performs no buffer
+//! Given a byte slice that holds one frame or one scanned sentence
+//! (terminator stripped by the caller), [`parse_sentence`] extracts the
+//! envelope fields and verifies the XOR checksum. It performs no buffer
 //! management and no boundary detection — those are the responsibility of
 //! `OneShot` and `Streaming`.
 //!
 //! Uses `nom` complete combinators for the structural pieces and direct
 //! byte operations for the one-pass XOR and field split. The
-//! `nom::*::streaming` variants are intentionally avoided: sentence
-//! boundaries are found by the buffer scanner first, so the grammar only
-//! ever sees a complete slice and never needs `Err::Incomplete`.
+//! `nom::*::streaming` variants are intentionally avoided: the slice is
+//! all there is. `Streaming` finds the sentence boundaries first, and a
+//! frame from `OneShot` or `parse` ends where the caller says, so a
+//! sentence that is cut short is an error here, never `Err::Incomplete`.
 
 use alloc::vec::Vec;
 
@@ -27,7 +28,7 @@ use crate::{EnvelopeError, RawSentence, TagBlock};
 ///
 /// The input must:
 ///
-/// - begin with `$` or `!`;
+/// - begin with `$` or `!`, after an optional TAG block;
 /// - contain `*` followed by two ASCII hex digits;
 /// - have any terminator (`\r\n`, `\n`, `\r`) already stripped by the
 ///   caller.
@@ -37,8 +38,16 @@ use crate::{EnvelopeError, RawSentence, TagBlock};
 pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
     let (tag_block, remainder) = extract_tag_block(input)?;
 
-    let (after_start, start_delimiter) =
-        start_delim(remainder).map_err(|_| EnvelopeError::MissingStartDelimiter)?;
+    let (after_start, start_delimiter) = start_delim(remainder).map_err(|_| {
+        if tag_block.is_none() || remainder.is_empty() || holds_only_tag_blocks(remainder) {
+            // No sentence here: junk, nothing at all, or TAG blocks alone,
+            // which are valid without one.
+            EnvelopeError::MissingStartDelimiter
+        } else {
+            // Something other than a sentence follows the TAG block.
+            EnvelopeError::MalformedTagBlock
+        }
+    })?;
 
     let (after_body, body) =
         body_up_to_star(after_start).map_err(|_| EnvelopeError::MissingChecksumDelimiter)?;
@@ -74,6 +83,22 @@ pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeEr
         fields,
         checksum_ok: true,
     })
+}
+
+/// Whether `input` is one or more well-formed TAG blocks and nothing else.
+///
+/// NMEA 0183 allows a TAG block with no sentence after it, so such input
+/// is valid and holds no sentence. Any terminator must already be
+/// stripped by the caller.
+pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
+    let mut rest = input;
+    while let Ok((Some(_), after)) = extract_tag_block(rest) {
+        if after.is_empty() {
+            return true;
+        }
+        rest = after;
+    }
+    false
 }
 
 /// Peel a NMEA 4.10 TAG block (`\content*hh\`) off the front of `input`,

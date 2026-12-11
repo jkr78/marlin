@@ -10,8 +10,8 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 - Recognizes NMEA 4.10 TAG block prefixes (`\...*hh\`): the content,
   whether its checksum matched, and the `s:` and `c:` fields on request
 - Exposes a unified [`SentenceSource`] trait with two implementations:
-  - [`OneShot`] — one complete sentence per `feed` (for single-sentence UDP
-    datagrams)
+  - [`OneShot`] — one frame at a time, each holding one sentence (for
+    single-sentence UDP datagrams)
   - [`Streaming`] — buffered scanning for TCP-style byte streams, and
     for datagrams that carry several sentences
 - Plus a [`Parser`] enum, itself a `SentenceSource`, for choosing the
@@ -25,7 +25,7 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 
 ## Quickstart
 
-### UDP-datagram mode (one sentence per `feed`, no terminator required)
+### UDP-datagram mode (one sentence per frame, no terminator required)
 
 ```rust
 use marlin_nmea_envelope::{OneShot, SentenceSource};

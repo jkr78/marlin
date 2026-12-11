@@ -146,8 +146,8 @@ where
     ///   [`AisReassembler`](crate::AisReassembler).
     /// - `Some(Err(..))` — other decoding failures (armor, bit reader,
     ///   payload length).
-    /// - `None` — no complete sentence is buffered yet; call
-    ///   [`feed`](Self::feed) with more bytes.
+    /// - `None` — nothing to yield until more bytes are fed; call
+    ///   [`feed`](Self::feed).
     pub fn next_message(&mut self) -> Option<Result<AisMessage, AisError>> {
         loop {
             // Discard records queued by the previous feed or by `tick`
@@ -203,7 +203,7 @@ impl<P: Default> Default for AisFragmentParser<P> {
     clippy::indexing_slicing
 )]
 mod tests {
-    use marlin_nmea_envelope::{OneShot, Streaming};
+    use marlin_nmea_envelope::{EnvelopeError, OneShot, Streaming};
 
     use super::*;
     use crate::{
@@ -227,6 +227,23 @@ mod tests {
             other => panic!("expected Type1, got {other:?}"),
         }
         assert!(!msg.is_own_ship);
+    }
+
+    #[test]
+    fn one_shot_truncated_frame_is_an_envelope_error_and_the_next_frame_decodes() {
+        let mut p = AisFragmentParser::new(OneShot::new());
+        let sentence = build_aivdm(1, 1, None, Some(b'A'), b"13aGmP0P00PD;88MD5MTDww@2<0L", 0);
+        let cut_before_the_star = &sentence[..sentence.len() - 3];
+
+        p.feed(cut_before_the_star);
+        match p.next_message().unwrap() {
+            Err(AisError::Envelope(EnvelopeError::MissingChecksumDelimiter)) => {}
+            other => panic!("expected MissingChecksumDelimiter, got {other:?}"),
+        }
+
+        p.feed(&sentence);
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type1(_)));
     }
 
     // -----------------------------------------------------------------

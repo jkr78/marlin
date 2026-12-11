@@ -1,14 +1,19 @@
-//! Fuzz target for the envelope's streaming parser.
+//! Fuzz target for the envelope's two sources.
 //!
 //! Feeds arbitrary bytes into [`Streaming`] and drains every available
-//! sentence. The contracts being fuzzed:
+//! sentence, then feeds them to [`OneShot`] as one frame. The contracts
+//! being fuzzed:
 //!
 //! - **no panic, ever**, regardless of input. Malformed bytes must surface
 //!   as [`EnvelopeError`] variants;
 //! - after [`Streaming::clear`], the parser yields what a new one yields
 //!   for the same bytes: nothing fed before the clear shows after it,
 //!   whether or not the sentences were pulled first, and with a buffer
-//!   small enough that the bytes before the clear can overflow it.
+//!   small enough that the bytes before the clear can overflow it;
+//! - [`OneShot`] answers for a frame as [`parse`] does, and yields nothing
+//!   only for a frame in which `parse` finds no sentence start;
+//! - a frame never costs the next one: a good frame fed after any bytes
+//!   parses as it does alone.
 //!
 //! Run:
 //! ```sh
@@ -18,11 +23,15 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use marlin_nmea_envelope::{SentenceSource, Streaming};
+use marlin_nmea_envelope::{parse, EnvelopeError, OneShot, SentenceSource, Streaming};
 
 /// Maximum buffer size for the `clear` comparison: small, so that the
 /// bytes before the clear often overflow it while those after do not.
 const SMALL_BUFFER: usize = 16;
+
+/// A whole frame, fed to [`OneShot`] after the fuzzed one. It has no TAG
+/// block, so one left over from the frame before would show.
+const GOOD_FRAME: &[u8] = b"$GPGGA,123519*77";
 
 fuzz_target!(|data: &[u8]| {
     let mut parser = Streaming::new();
@@ -57,6 +66,28 @@ fuzz_target!(|data: &[u8]| {
             "a cleared parser differs from a new one (pull_first: {pull_first})"
         );
     }
+
+    let mut one_shot = OneShot::new();
+    one_shot.feed(data);
+    match one_shot.next_sentence() {
+        Some(answer) => assert_eq!(
+            answer,
+            parse(data),
+            "one-shot answers differently from parse"
+        ),
+        None => assert_eq!(
+            parse(data).err(),
+            Some(EnvelopeError::MissingStartDelimiter),
+            "one-shot yielded nothing where parse finds a sentence start"
+        ),
+    }
+    one_shot.feed(GOOD_FRAME);
+    assert_eq!(
+        one_shot.next_sentence(),
+        Some(parse(GOOD_FRAME)),
+        "a frame cost the one after it"
+    );
+    assert!(parse(GOOD_FRAME).is_ok(), "the good frame is not good");
 });
 
 /// Every result the parser yields now, as its `Debug` text: the sentences

@@ -3,6 +3,17 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] End the one-shot frame at the pull **DONE 2026-12-11**
+  `OneShot` answers `None` for a frame with no whole sentence and keeps the
+  bytes, so the next frame joins them: a truncated sentence takes the next
+  one with it, a TAG block that never closes stops every later frame until
+  one carries a `\`, and a frame that holds only a TAG block passes it to
+  the next frame's sentence. [envelope][ready]
+  Landed: a pull answers for the bytes fed since the last answer and
+  releases them, with the error `parse` gives for them (ADR-0012); a frame
+  that is blank or holds only TAG blocks yields `None`; `parse` reports
+  junk after a TAG block as `MalformedTagBlock`. A pull between two halves
+  of a frame now answers for each half on its own.
 - [x] Remove or emit EnvelopeError::Truncated **DONE 2026-12-11**
   The variant is never constructed. Its rustdoc says `OneShot` returns it for
   an incomplete sentence, which yields `None`; the Python bindings map it to

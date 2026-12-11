@@ -63,15 +63,21 @@ The discard of the oldest partial because the reassembler's slots were
 full when a new one opened.
 _Avoid_: slot eviction, timeout (a different cause), drop
 
+**Frame**:
+The bytes a caller hands a **one-shot** parser as one unit, delimited by the
+transport or by the caller: a UDP datagram, or one line of a line-delimited
+source.
+_Avoid_: datagram (one kind of frame), line (one kind of frame), packet
+
 **Source mode**:
-Whether a parser takes one complete sentence per feed or buffers a byte
-stream; chosen when the parser is built. The modes are one-shot and streaming.
+Whether a parser takes one **frame** at a time or buffers a byte stream;
+chosen when the parser is built. The modes are one-shot and streaming.
 _Avoid_: parser mode, runtime mode, dispatch mode
 
 **One-shot**:
-The source mode for framed transports whose every frame is one sentence,
-such as single-sentence UDP datagrams: each feed carries exactly one
-sentence.
+The source mode for framed transports whose every **frame** is one sentence,
+such as single-sentence UDP datagrams. Each frame is answered for on its
+own and never joins the next.
 _Avoid_: single-shot, datagram mode, oneshot
 
 **Streaming**:

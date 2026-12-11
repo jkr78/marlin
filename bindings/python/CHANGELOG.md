@@ -49,6 +49,20 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   yields every sentence, where it yielded none; a truncated sentence raises
   `"missing_checksum_delimiter"` and no longer takes the next sentence;
   a TAG block with no sentence after it raises, where it was skipped.
+- `OneShotParser.next_sentence()` answers for the frame fed since its
+  last answer and then releases it. A frame whose sentence or TAG block
+  is unfinished raises `EnvelopeError` (`variant`
+  `"missing_checksum_delimiter"`, `"invalid_checksum_digits"` or
+  `"malformed_tag_block"`), where it returned `None`, kept the bytes and
+  lost the next frame's sentence to them. A frame that is blank or holds
+  only TAG blocks returns `None` and no longer affects the next frame; a
+  frame of two or more TAG blocks raised `"malformed_tag_block"` before.
+  Code that fed one frame in two parts with a call between them no
+  longer gets its sentence: each call answers for the part fed before
+  it. Call once the frame is whole.
+- `parse()` raises `variant` `"malformed_tag_block"` for a TAG block with
+  something other than a sentence after it, where it raised
+  `"missing_start_delimiter"`.
 - `AisParser` raises `AisError` for a payload of 6 or 7 bits whose
   message type has no binding class. It yielded an `Other`. A payload
   that short has no repeat indicator.

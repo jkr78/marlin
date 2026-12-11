@@ -17,7 +17,9 @@ pub enum EnvelopeError {
     /// In `Streaming` mode this usually indicates junk bytes that have been
     /// skipped; it is only yielded when no valid start delimiter can be
     /// located in the available buffer. In `OneShot` mode it means the
-    /// caller fed bytes that do not look like a sentence at all.
+    /// caller fed bytes that do not look like a sentence at all. `parse`
+    /// also returns it for input with no sentence in it: blank, or
+    /// holding only TAG blocks.
     #[error("sentence did not begin with '$' or '!'")]
     MissingStartDelimiter,
 
@@ -28,7 +30,8 @@ pub enum EnvelopeError {
     ///
     /// In `Streaming` mode the sentence body ends at a CR, LF, `$`, `!` or
     /// `\`; this variant means one of them arrived before the `*`, as
-    /// after a truncated sentence.
+    /// after a truncated sentence. `OneShot` and `parse` yield it for a
+    /// frame that ends before the `*`.
     #[error("sentence is missing the '*' checksum delimiter")]
     MissingChecksumDelimiter,
 
@@ -36,7 +39,9 @@ pub enum EnvelopeError {
     ///
     /// Hex digits are case-insensitive (both `*5A` and `*5a` are accepted);
     /// only non-hex bytes trigger this variant. In `Streaming` mode that
-    /// includes a CR, LF, `$`, `!` or `\` in a digit's place.
+    /// includes a CR, LF, `$`, `!` or `\` in a digit's place. `OneShot`
+    /// and `parse` also yield it for a frame that ends before the second
+    /// digit.
     #[error("checksum digits after '*' are not valid hexadecimal")]
     InvalidChecksumDigits,
 
@@ -81,6 +86,11 @@ pub enum EnvelopeError {
     /// LF, `$` or `!` interrupts before its closing backslash, and for one
     /// that closes without a `$` or `!` after it. A stream that starts
     /// inside a TAG block yields it once, for the closing backslash.
+    ///
+    /// `OneShot` and `parse` yield it for a TAG block that the frame ends
+    /// inside, and for one followed by something other than its sentence,
+    /// a second TAG block before a sentence included. A frame of TAG
+    /// blocks and nothing else is valid: `OneShot` yields `None` for it.
     ///
     /// Note: a TAG block checksum *mismatch* does **not**
     /// produce this error — the sentence checksum is authoritative, and the

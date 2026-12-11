@@ -51,8 +51,8 @@ use crate::EnvelopeError;
 /// - After `next_sentence` returns `Some(_)`, the implementation has
 ///   advanced past the yielded (or failed) sentence and is ready to produce
 ///   the next one on the following call.
-/// - After `next_sentence` returns `None`, no complete sentence is yet
-///   available in the buffer; the caller should `feed` more bytes.
+/// - After `next_sentence` returns `None`, the implementation has nothing
+///   to yield until the caller feeds more bytes.
 pub trait SentenceSource {
     /// The item produced by [`next_sentence`](Self::next_sentence). For the
     /// stock impls this is [`RawSentence<'a>`](crate::RawSentence); higher
@@ -63,9 +63,9 @@ pub trait SentenceSource {
 
     /// Push raw bytes into the parser.
     ///
-    /// In `OneShot` mode the bytes are accumulated until one complete
-    /// sentence has been parsed; in `Streaming` mode they are appended to
-    /// an internal buffer and scanned lazily by `next_sentence`.
+    /// In `OneShot` mode the bytes join the frame that the next
+    /// `next_sentence` answers for; in `Streaming` mode they are appended
+    /// to an internal buffer and scanned lazily by `next_sentence`.
     ///
     /// This method performs no I/O and never panics. It may reallocate the
     /// internal buffer if capacity is exceeded; in `Streaming` mode the
@@ -80,7 +80,9 @@ pub trait SentenceSource {
     /// - `Some(Ok(item))` — a well-formed sentence.
     /// - `Some(Err(e))` — a malformed or unverifiable sentence; the parser
     ///   has advanced past it and is ready to continue.
-    /// - `None` — no complete sentence is available yet; feed more bytes.
+    /// - `None` — nothing to yield until more bytes are fed. `Streaming`
+    ///   is waiting for the rest of a sentence; `OneShot` has answered for
+    ///   every frame it was fed.
     ///
     /// The returned item borrows from the parser's internal buffer, so
     /// `next_sentence` takes `&mut self` and the item's lifetime is tied to

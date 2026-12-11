@@ -137,7 +137,9 @@ impl PyRawSentence {
     }
 }
 
-/// One-shot envelope parser: designed for datagram-shaped input.
+/// One-shot envelope parser, for framed transports such as UDP datagrams.
+/// A frame is the bytes fed before a call to `next_sentence`, and holds
+/// one sentence.
 #[pyclass(name = "OneShotParser", module = "marlin.envelope")]
 pub struct PyOneShotParser {
     inner: OneShot,
@@ -156,8 +158,11 @@ impl PyOneShotParser {
         self.inner.feed(data);
     }
 
-    /// Return the next parsed sentence, or `None` if none is buffered.
-    /// Raises `EnvelopeError` if the buffered bytes failed to parse.
+    /// Answer for the frame fed since the last answer: its sentence, or
+    /// `None` when nothing was fed or the frame holds no sentence (it is
+    /// blank, or holds only TAG blocks). Raises `EnvelopeError` for any
+    /// other frame, a truncated sentence included. The frame is then
+    /// released, so it never affects the next one.
     fn next_sentence(&mut self, py: Python<'_>) -> PyResult<Option<PyRawSentence>> {
         match self.inner.next_sentence() {
             None => Ok(None),
@@ -352,7 +357,9 @@ impl PyRawSentence {
 
 /// Convenience: parse a single complete sentence from `bytes`.
 /// Equivalent to constructing an `OneShotParser`, feeding the bytes, and
-/// taking the first result. Raises `EnvelopeError` on parse failure.
+/// taking the first result, except for input with no sentence in it
+/// (blank, or holding only TAG blocks): the parser returns `None` for
+/// it, and this raises. Raises `EnvelopeError` on parse failure.
 #[pyfunction]
 #[pyo3(name = "parse")]
 fn py_parse(py: Python<'_>, data: &[u8]) -> PyResult<PyRawSentence> {

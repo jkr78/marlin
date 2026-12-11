@@ -89,6 +89,35 @@ pub(crate) fn build_with_tag_and_terminator(
     )
 }
 
+/// Build `\<content>*<HH>\`: a TAG block with a valid checksum and no
+/// sentence after it.
+pub(crate) fn closed_tag_block(content: &[u8]) -> Vec<u8> {
+    tag_block(content, xor_checksum(content))
+}
+
+/// Build a closed TAG block whose checksum deliberately mismatches its
+/// content. The TAG block is still well-formed (ADR-0006).
+pub(crate) fn closed_tag_block_with_bad_checksum(content: &[u8]) -> Vec<u8> {
+    tag_block(content, xor_checksum(content).wrapping_add(1))
+}
+
+/// Build `\<content>*<HH>`: a TAG block cut before its closing backslash.
+pub(crate) fn unclosed_tag_block(content: &[u8]) -> Vec<u8> {
+    let mut block = closed_tag_block(content);
+    block.pop();
+    block
+}
+
+/// Join the parts into one buffer.
+pub(crate) fn concat(parts: &[&[u8]]) -> Vec<u8> {
+    let cap = parts.iter().map(|p| p.len()).sum();
+    let mut out = Vec::with_capacity(cap);
+    for p in parts {
+        out.extend_from_slice(p);
+    }
+    out
+}
+
 #[derive(Copy, Clone)]
 enum TagChecksumMode {
     Valid,
@@ -105,25 +134,24 @@ fn build_with_tag_inner(
     if matches!(tag_mode, TagChecksumMode::Wrong) {
         tag_cksum = tag_cksum.wrapping_add(1);
     }
-    let sentence_cksum = xor_checksum(sentence_body);
 
-    let mut out = Vec::with_capacity(
-        tag_content
-            .len()
-            .saturating_add(sentence_body.len())
-            .saturating_add(8)
-            .saturating_add(terminator.len()),
-    );
-    out.push(b'\\');
-    out.extend_from_slice(tag_content);
-    out.push(b'*');
-    out.extend_from_slice(&hex_ascii(tag_cksum, HexCase::Upper));
-    out.push(b'\\');
+    let mut out = tag_block(tag_content, tag_cksum);
     out.push(b'$');
     out.extend_from_slice(sentence_body);
     out.push(b'*');
-    out.extend_from_slice(&hex_ascii(sentence_cksum, HexCase::Upper));
+    out.extend_from_slice(&hex_ascii(xor_checksum(sentence_body), HexCase::Upper));
     out.extend_from_slice(terminator);
+    out
+}
+
+/// `\<content>*<HH>\`, with `HH` the given checksum.
+fn tag_block(content: &[u8], checksum: u8) -> Vec<u8> {
+    let mut out = Vec::with_capacity(content.len().saturating_add(5));
+    out.push(b'\\');
+    out.extend_from_slice(content);
+    out.push(b'*');
+    out.extend_from_slice(&hex_ascii(checksum, HexCase::Upper));
+    out.push(b'\\');
     out
 }
 

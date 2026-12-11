@@ -1,22 +1,33 @@
-//! Single-sentence parser for datagram transports.
+//! Single-sentence parser for framed transports.
 
 use alloc::vec::Vec;
 
 use crate::{parser, EnvelopeError, RawSentence, SentenceSource};
 
-/// One-sentence-per-datagram NMEA envelope parser.
+/// One-sentence-per-frame NMEA envelope parser.
 ///
-/// Each logical `feed` delivery is expected to contain exactly one complete
-/// NMEA 0183 sentence, with or without a terminator. This fits UDP
-/// datagram transports where the frame itself delimits the sentence.
-/// [`feed`](Self::feed) may still be called multiple times before
-/// [`next_sentence`](SentenceSource::next_sentence) — fragments are
-/// concatenated — to accommodate rare cases where a single datagram arrives
-/// across more than one read.
+/// A frame is the unit the transport or the caller delimits: a UDP
+/// datagram, or one line of a line-delimited source. Each frame is
+/// expected to hold one NMEA 0183 sentence, with or without a terminator.
 ///
-/// Once `next_sentence` returns `Some(_)`, the internal buffer is marked as
-/// consumed; the next `feed` clears it and begins accumulating a fresh
-/// sentence.
+/// A pull ends the frame (ADR-0012).
+/// [`next_sentence`](SentenceSource::next_sentence) answers for the bytes
+/// fed since its last answer and releases them, so a frame never joins
+/// the next one:
+///
+/// - a frame that holds a whole sentence yields the sentence;
+/// - a frame that is blank (empty once its terminator is stripped) or
+///   holds only TAG blocks yields `None`: NMEA 0183 allows a TAG block
+///   with no sentence after it, so neither is a fault;
+/// - any other frame yields the error [`parse`](crate::parse) gives for
+///   the same bytes, such as
+///   [`MissingChecksumDelimiter`](EnvelopeError::MissingChecksumDelimiter)
+///   for a truncated sentence.
+///
+/// [`feed`](Self::feed) may be called several times before the pull; the
+/// feeds are joined into one frame, which accommodates a frame that
+/// arrives across more than one read. Pull once the frame is whole: a
+/// pull between two halves answers for each half.
 ///
 /// See [`Streaming`](crate::Streaming) for the byte-stream (TCP / serial)
 /// counterpart, and [`Parser`](crate::Parser) for a source mode chosen
@@ -24,9 +35,9 @@ use crate::{parser, EnvelopeError, RawSentence, SentenceSource};
 #[derive(Debug)]
 pub struct OneShot {
     buf: Vec<u8>,
-    /// `true` once `next_sentence` has delivered a definitive result for
-    /// the current buffer contents; the subsequent `feed` clears the
-    /// buffer before appending.
+    /// `true` once `next_sentence` has answered for the frame in `buf`.
+    /// The answer borrows from `buf`, so the frame is released by the
+    /// next `feed`, which clears the buffer before appending.
     yielded: bool,
 }
 
@@ -71,94 +82,24 @@ impl SentenceSource for OneShot {
 
     fn next_sentence(&mut self) -> Option<Result<Self::Item<'_>, EnvelopeError>> {
         if self.yielded {
-            // Already answered for the current buffer; waiting for the next
-            // feed to reset. Returning `None` here (rather than re-parsing)
-            // matches the "one shot per feed" semantic of this impl.
+            // Already answered for this frame; the next feed starts a new
+            // one.
             return None;
         }
 
-        match buffer_status(&self.buf) {
-            BufferStatus::Empty | BufferStatus::Partial => None,
-            BufferStatus::NoStart => {
-                self.yielded = true;
-                Some(Err(EnvelopeError::MissingStartDelimiter))
-            }
-            BufferStatus::MalformedTag => {
-                self.yielded = true;
-                Some(Err(EnvelopeError::MalformedTagBlock))
-            }
-            BufferStatus::Complete { body_end } => {
-                self.yielded = true;
-                // Reborrow buf immutably to carry the lifetime into the
-                // returned RawSentence. The `yielded` flag is set above, so
-                // subsequent calls return `None` until the caller feeds.
-                let trimmed = parser::strip_terminator(&self.buf);
-                let slice = trimmed.get(..body_end).unwrap_or(trimmed);
-                Some(parser::parse_sentence(slice))
-            }
+        let frame = parser::strip_terminator(&self.buf);
+        if frame.is_empty() || parser::holds_only_tag_blocks(frame) {
+            // Nothing was fed, or the frame holds no sentence and no
+            // fault. Its bytes are released here, so that they cannot
+            // join the next frame.
+            self.buf.clear();
+            return None;
         }
-    }
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BufferStatus {
-    /// Nothing in the buffer yet.
-    Empty,
-    /// First non-empty byte is none of `$`, `!`, `\`.
-    NoStart,
-    /// Has a plausible start but not yet enough bytes for the sentence's
-    /// `*hh` checksum (or for the TAG block's closing `\`).
-    Partial,
-    /// Buffer began with a TAG block (`\...*hh\`) that was structurally
-    /// valid but not immediately followed by `$`/`!`. In single-datagram
-    /// semantics this is surfaced as an error.
-    MalformedTag,
-    /// Buffer holds at least one complete sentence (with any TAG prefix);
-    /// `body_end` is the index (into the terminator-stripped view) one
-    /// past the sentence's last hex digit.
-    Complete { body_end: usize },
-}
-
-fn buffer_status(buf: &[u8]) -> BufferStatus {
-    let trimmed = parser::strip_terminator(buf);
-    if trimmed.is_empty() {
-        return BufferStatus::Empty;
-    }
-    match trimmed.first() {
-        Some(&b'$' | &b'!' | &b'\\') => {}
-        _ => return BufferStatus::NoStart,
-    }
-
-    // If a TAG block is present, compute where the sentence begins.
-    let sentence_start = if trimmed.first() == Some(&b'\\') {
-        let after_open = trimmed.get(1..).unwrap_or(&[]);
-        let Some(close_off) = after_open.iter().position(|&b| b == b'\\') else {
-            return BufferStatus::Partial;
-        };
-        close_off.saturating_add(2)
-    } else {
-        0
-    };
-
-    match trimmed.get(sentence_start) {
-        Some(&b'$' | &b'!') => {}
-        None => return BufferStatus::Partial,
-        Some(_) => return BufferStatus::MalformedTag,
-    }
-
-    // Find the sentence's '*'.
-    let after = trimmed
-        .get(sentence_start.saturating_add(1)..)
-        .unwrap_or(&[]);
-    let Some(star_off) = after.iter().position(|&b| b == b'*') else {
-        return BufferStatus::Partial;
-    };
-    let star_abs = sentence_start.saturating_add(1).saturating_add(star_off);
-    let need = star_abs.saturating_add(3);
-    if trimmed.len() >= need {
-        BufferStatus::Complete { body_end: need }
-    } else {
-        BufferStatus::Partial
+        // Stripped a second time: a borrow of `frame` that reached the
+        // return would also cover the `clear` above.
+        self.yielded = true;
+        Some(parser::parse_sentence(parser::strip_terminator(&self.buf)))
     }
 }
 
@@ -178,8 +119,21 @@ mod tests {
     use crate::testing::{
         build_sentence, build_with_bad_tag_checksum, build_with_delim_and_term,
         build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
-        build_with_terminator, build_with_wrong_checksum,
+        build_with_terminator, build_with_wrong_checksum, closed_tag_block,
+        closed_tag_block_with_bad_checksum, concat, unclosed_tag_block,
     };
+
+    /// Feeds a whole tagged frame and asserts that it parses with its own
+    /// TAG block: nothing of the frame before it is left in the parser.
+    fn assert_next_frame_parses(parser: &mut OneShot) {
+        parser.feed(&build_with_tag(b"c:1577836801", b"INHDT,100.0,T"));
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.sentence_type, "HDT");
+        assert_eq!(
+            s.tag_block.map(|t| t.content),
+            Some(b"c:1577836801".as_slice())
+        );
+    }
 
     // -----------------------------------------------------------------
     // Happy path + buffer lifecycle
@@ -225,14 +179,6 @@ mod tests {
         let mut parser = OneShot::new();
         parser.feed(&bytes);
         assert!(parser.next_sentence().is_some());
-        assert!(parser.next_sentence().is_none());
-    }
-
-    #[test]
-    fn partial_buffer_yields_none_awaiting_more_bytes() {
-        let mut parser = OneShot::new();
-        parser.feed(b"$GPGGA,1,2,3");
-        assert!(parser.next_sentence().is_none());
         assert!(parser.next_sentence().is_none());
     }
 
@@ -307,9 +253,6 @@ mod tests {
         bytes.extend_from_slice(b"$GPGGA,1,2,3*ZZ");
         let mut parser = OneShot::new();
         parser.feed(&bytes);
-        // buffer_status requires 3 bytes after '*' to consider the sentence
-        // "complete", so 'ZZ' triggers a completeness positive -> hand off
-        // to parse_sentence, which rejects the non-hex digits.
         match parser.next_sentence().unwrap() {
             Err(EnvelopeError::InvalidChecksumDigits) => {}
             other => panic!("expected InvalidChecksumDigits, got {other:?}"),
@@ -375,25 +318,180 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Multi-feed accumulation
+    // A pull ends the frame (ADR-0012)
     // -----------------------------------------------------------------
 
     #[test]
-    fn one_shot_accumulates_across_multiple_feed_calls() {
+    fn one_shot_frame_cut_before_the_star_is_an_error_and_the_next_frame_parses() {
+        let mut parser = OneShot::new();
+        parser.feed(b"$GPGGA,1,2");
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MissingChecksumDelimiter
+        );
+        assert!(parser.next_sentence().is_none(), "one answer per frame");
+        assert_next_frame_parses(&mut parser);
+    }
+
+    #[test]
+    fn one_shot_frame_cut_in_the_checksum_digits_is_an_error_and_the_next_frame_parses() {
+        let whole = build_sentence(b"GPGGA,1,2,3");
+        let one_digit_short = &whole[..whole.len() - 1];
+
+        let mut parser = OneShot::new();
+        parser.feed(one_digit_short);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::InvalidChecksumDigits
+        );
+        assert_next_frame_parses(&mut parser);
+    }
+
+    #[test]
+    fn one_shot_frame_with_unclosed_tag_block_is_an_error_and_the_next_frame_parses() {
+        let mut parser = OneShot::new();
+        parser.feed(&unclosed_tag_block(b"c:1577836800"));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+
+        // An untagged frame: a parser still waiting for the closing
+        // backslash would yield nothing for it.
+        parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.sentence_type, "GGA");
+        assert!(s.tag_block.is_none());
+    }
+
+    #[test]
+    fn one_shot_frame_of_tag_blocks_only_yields_none_and_keeps_them_from_the_next_frame() {
+        let one = closed_tag_block(b"c:1577836800");
+        let two = concat(&[&closed_tag_block(b"g:1-2-7"), &one]);
+        let terminated = concat(&[&one, b"\r\n"]);
+        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
+        let bad_checksum = closed_tag_block_with_bad_checksum(b"c:1577836800");
+
+        for tag_blocks in [one, two, terminated, bad_checksum] {
+            let mut parser = OneShot::new();
+            parser.feed(&tag_blocks);
+            assert!(parser.next_sentence().is_none());
+
+            parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(s.sentence_type, "GGA");
+            assert!(
+                s.tag_block.is_none(),
+                "the sentence took a TAG block from the frame before it"
+            );
+        }
+    }
+
+    #[test]
+    fn one_shot_blank_frame_yields_none_and_the_next_frame_parses() {
+        for blank in [b"".as_slice(), b"\r\n", b"\n", b"\r"] {
+            let mut parser = OneShot::new();
+            parser.feed(blank);
+            assert!(parser.next_sentence().is_none(), "blank frame {blank:?}");
+            assert_next_frame_parses(&mut parser);
+        }
+    }
+
+    #[test]
+    fn one_shot_frame_with_a_second_or_leading_terminator_is_not_blank() {
+        // One trailing terminator is stripped, as `parse` strips it.
+        let leading = concat(&[b"\r\n", &build_sentence(b"GPGGA,1,2,3")]);
+        for frame in [b"\r\n\r\n".to_vec(), leading] {
+            let mut parser = OneShot::new();
+            parser.feed(&frame);
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MissingStartDelimiter
+            );
+            assert_next_frame_parses(&mut parser);
+        }
+    }
+
+    #[test]
+    fn one_shot_joins_feeds_made_before_a_pull_into_one_frame() {
         let full = build_sentence(b"GPGGA,123519,4807.038,N");
-        let split_at = full.len() / 2;
-        let (head, tail) = full.split_at(split_at);
+        let (head, tail) = full.split_at(full.len() / 2);
 
         let mut parser = OneShot::new();
         parser.feed(head);
-        assert!(
-            parser.next_sentence().is_none(),
-            "partial feed should yield None"
-        );
         parser.feed(tail);
         let s = parser.next_sentence().unwrap().unwrap();
         assert_eq!(s.sentence_type, "GGA");
         assert_eq!(s.fields.len(), 3);
+    }
+
+    #[test]
+    fn one_shot_pull_between_two_halves_of_a_frame_answers_for_each_half() {
+        let full = build_sentence(b"GPGGA,123519,4807.038,N");
+        let (head, tail) = full.split_at(full.len() / 2);
+
+        let mut parser = OneShot::new();
+        parser.feed(head);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MissingChecksumDelimiter
+        );
+        parser.feed(tail);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MissingStartDelimiter
+        );
+        assert_next_frame_parses(&mut parser);
+    }
+
+    #[test]
+    fn one_shot_frame_cut_anywhere_in_a_tagged_sentence_never_costs_the_next_frame() {
+        let tag_block = closed_tag_block(b"c:1577836800,s:st1");
+        let whole = build_with_tag(b"c:1577836800,s:st1", b"AIVDM,1,1,,A,x,0");
+
+        for cut in 0..whole.len() {
+            let mut parser = OneShot::new();
+            parser.feed(&whole[..cut]);
+
+            // There is nothing to answer for when nothing was fed, and
+            // when the frame is the TAG block alone, which is valid.
+            let no_sentence = cut == 0 || cut == tag_block.len();
+            match parser.next_sentence() {
+                None => assert!(no_sentence, "frame cut at byte {cut} yielded nothing"),
+                Some(Err(_)) => assert!(!no_sentence, "frame cut at byte {cut} is an error"),
+                Some(Ok(s)) => panic!("frame cut at byte {cut} parsed as {s:?}"),
+            }
+            assert_next_frame_parses(&mut parser);
+        }
+    }
+
+    #[test]
+    fn one_shot_answers_as_parse_does_for_the_same_frame() {
+        let good = build_sentence(b"GPGGA,1,2,3");
+        let frames = [
+            good.clone(),
+            build_with_terminator(b"GPGGA,1,2,3", b"\r\n"),
+            build_with_tag(b"c:1577836800", b"GPGGA,1,2,3"),
+            build_with_bad_tag_checksum(b"c:1577836800", b"GPGGA,1,2,3"),
+            build_with_wrong_checksum(b"GPGGA,1,2,3"),
+            b"$GPGGA,1,2".to_vec(),
+            good[..good.len() - 1].to_vec(),
+            b"garbage".to_vec(),
+            unclosed_tag_block(b"c:1577836800"),
+            concat(&[&closed_tag_block(b"c:1577836800"), b"junk"]),
+            concat(&[&good, &build_sentence(b"INHDT,100.0,T")]),
+            concat(&[&good, b"junk"]),
+        ];
+        for frame in frames {
+            let mut parser = OneShot::new();
+            parser.feed(&frame);
+            assert_eq!(
+                parser.next_sentence(),
+                Some(crate::parse(&frame)),
+                "frame {:?}",
+                core::str::from_utf8(&frame)
+            );
+        }
     }
 
     // -----------------------------------------------------------------
@@ -481,35 +579,16 @@ mod tests {
     }
 
     #[test]
-    fn one_shot_returns_none_when_tag_block_is_not_yet_closed() {
-        // No closing '\' yet — still accumulating. next_sentence returns
-        // None (partial), not an error.
+    fn one_shot_yields_malformed_tag_block_when_junk_follows_the_tag_block() {
         let mut parser = OneShot::new();
-        parser.feed(b"\\tag*ABnever_closed");
-        assert!(parser.next_sentence().is_none());
-    }
-
-    #[test]
-    fn one_shot_yields_malformed_tag_when_no_sentence_follows() {
-        // Structurally valid TAG, but the byte after the closing '\' is
-        // not '$' or '!'. The OneShot contract says: give the caller a
-        // definitive answer (MalformedTagBlock) rather than wait forever.
-        let mut parser = OneShot::new();
-        let mut bytes = Vec::new();
-        bytes.push(b'\\');
-        bytes.extend_from_slice(b"c:1");
-        bytes.push(b'*');
-        let cksum = b"c:1".iter().fold(0u8, |acc, &x| acc ^ x);
-        let nibble = |v: u8| if v < 10 { b'0' + v } else { b'A' + (v - 10) };
-        bytes.push(nibble(cksum >> 4));
-        bytes.push(nibble(cksum & 0x0F));
-        bytes.push(b'\\');
-        bytes.extend_from_slice(b"not-a-sentence");
-        parser.feed(&bytes);
-        match parser.next_sentence().unwrap() {
-            Err(EnvelopeError::MalformedTagBlock) => {}
-            other => panic!("expected MalformedTagBlock, got {other:?}"),
-        }
+        parser.feed(&concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            b"not-a-sentence",
+        ]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
     }
 
     // -----------------------------------------------------------------

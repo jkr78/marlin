@@ -16,6 +16,11 @@ def _xor(b: bytes) -> int:
     return acc
 
 
+def _tag_block(tag: bytes) -> bytes:
+    # A TAG block with a valid checksum and no sentence after it.
+    return b"\\" + tag + b"*%02X\\" % _xor(tag)
+
+
 def _tag_sentence(tag: bytes, body: bytes, terminator: bytes = b"\r\n") -> bytes:
     # Mirrors marlin-nmea-envelope's testing::build_with_tag.
     return (
@@ -178,6 +183,44 @@ def test_streaming_clear_discards_buffered_bytes():
     assert p.clear() == 0
 
 
+def test_one_shot_truncated_frame_raises_and_keeps_the_next_frame() -> None:
+    p = OneShotParser()
+    p.feed(b"$GPGGA,1,2")  # a frame that ends before the checksum
+    with pytest.raises(EnvelopeError, match=r"missing the '\*' checksum delimiter") as ei:
+        p.next_sentence()
+    assert ei.value.variant == "missing_checksum_delimiter"
+    assert p.next_sentence() is None
+
+    p.feed(GGA)
+    s = p.next_sentence()
+    assert s is not None and s.sentence_type == "GGA"
+
+
+def test_one_shot_frame_with_no_sentence_yields_none_and_keeps_the_next_frame() -> None:
+    for frame in (b"\r\n", _tag_block(b"c:1577836800")):
+        p = OneShotParser()
+        p.feed(frame)
+        assert p.next_sentence() is None
+
+        p.feed(GGA)
+        s = p.next_sentence()
+        assert s is not None and s.sentence_type == "GGA"
+        assert s.tag_block is None
+
+
+def test_one_shot_iteration_over_a_truncated_frame() -> None:
+    p = OneShotParser()
+    p.feed(b"$GPGGA,1,2")
+    with pytest.raises(EnvelopeError, match=r"missing the '\*' checksum delimiter"):
+        list(p.iter(strict=True))
+
+    p.feed(b"$GPGGA,1,2")
+    assert list(p) == []  # lenient iteration skips the frame
+
+    p.feed(GGA)
+    assert [s.sentence_type for s in p] == ["GGA"]
+
+
 def test_buffer_overflow_surfaces_variant():
     # Streaming buffer cap at 64 bytes; a 200-byte flood with no sentence
     # terminator forces the internal buffer to overflow, which the parser
@@ -204,6 +247,11 @@ def test_buffer_overflow_surfaces_variant():
         (b"$X,f*12", "talker_too_short"),
         # TAG-block-looking prefix with no closing `\`.
         (b"\\no_close_backslash", "malformed_tag_block"),
+        # A well-formed TAG block with something other than a sentence
+        # after it.
+        (_tag_block(b"c:1577836800") + b"junk", "malformed_tag_block"),
+        # A TAG block alone is valid, and holds no sentence to return.
+        (_tag_block(b"c:1577836800"), "missing_start_delimiter"),
     ],
 )
 def test_envelope_error_variant(bytes_in: bytes, expected_variant: str):

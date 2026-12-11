@@ -26,17 +26,6 @@ commit that closes them.
   `RawSentence::tag_block` holds one TAG block; easier after the
   non_exhaustive card. No capture with either form is at hand.
   [envelope][draft]
-- [ ] End the one-shot frame at the pull
-  `OneShot` answers `None` for a frame with no whole sentence and keeps the
-  bytes, so the next frame joins them: a truncated sentence takes the next
-  one with it, a TAG block that never closes stops every later frame until
-  one carries a `\`, and a frame that holds only a TAG block passes it to
-  the next frame's sentence. Fix: a pull answers for the bytes fed since the
-  last answer and releases them, with the error `parse` gives for them; a
-  frame that is blank or holds only TAG blocks yields `None`; `parse` is
-  changed to report junk after a TAG block as `MalformedTagBlock`, as both
-  sources do. Breaking: a pull between two halves of a frame now yields an
-  error. [envelope][ready]
 - [ ] Mark the growing public structs non_exhaustive
   `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
   field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the

@@ -385,33 +385,10 @@ mod tests {
     use crate::testing::{
         build_sentence, build_with_bad_tag_checksum, build_with_delim_and_term,
         build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
-        build_with_terminator, build_with_wrong_checksum, xor_checksum,
+        build_with_terminator, build_with_wrong_checksum, closed_tag_block, concat,
+        unclosed_tag_block, xor_checksum,
     };
     use crate::TagBlock;
-
-    fn concat(parts: &[&[u8]]) -> Vec<u8> {
-        let cap = parts.iter().map(|p| p.len()).sum();
-        let mut out = Vec::with_capacity(cap);
-        for p in parts {
-            out.extend_from_slice(p);
-        }
-        out
-    }
-
-    /// `\<content>*<HH>\`: a TAG block with a valid checksum and no
-    /// sentence after it.
-    fn closed_tag_block(content: &[u8]) -> Vec<u8> {
-        let tagged = build_with_tag(content, b"GPGGA,1");
-        let sentence_start = tagged.iter().position(|&b| b == b'$').unwrap();
-        tagged[..sentence_start].to_vec()
-    }
-
-    /// `\<content>*<HH>`: a TAG block cut before its closing backslash.
-    fn unclosed_tag_block(content: &[u8]) -> Vec<u8> {
-        let mut block = closed_tag_block(content);
-        block.pop();
-        block
-    }
 
     // -----------------------------------------------------------------
     // Slice test (happy path, two sentences in one feed)

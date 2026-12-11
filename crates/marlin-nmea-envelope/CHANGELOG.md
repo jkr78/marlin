@@ -41,6 +41,26 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   after it yields `MalformedTagBlock`, where it was skipped without an
   error.
 
+- `OneShot` ends the frame at the pull (ADR-0012). `next_sentence`
+  answers for the bytes fed since its last answer and releases them. A
+  frame whose sentence or TAG block is unfinished yields the error
+  `parse` gives for the same bytes (`MissingChecksumDelimiter`,
+  `InvalidChecksumDigits` or `MalformedTagBlock`), where it yielded
+  `None` and kept the bytes. A caller that fed one frame in two parts
+  with a pull between them no longer gets its sentence: each pull
+  answers for the part fed before it, as a frame of its own. Pull once
+  the frame is whole. Feeds made before a pull are joined into one
+  frame, as before.
+
+- `OneShot` yields `None` for a frame that holds two or more TAG blocks
+  and no sentence, where it yielded `MalformedTagBlock`. NMEA 0183 4.10
+  allows TAG blocks with no sentence after them.
+
+- `parse` returns `MalformedTagBlock` for a TAG block with something
+  other than a sentence after it, where it returned
+  `MissingStartDelimiter`. TAG blocks with nothing after them are still
+  `MissingStartDelimiter`.
+
 - `EnvelopeError::Truncated` is removed. `OneShot`, `Streaming` and
   `parse` never returned it, so a match arm that names it never ran.
   Code that names the variant no longer compiles: delete the arm.
@@ -53,6 +73,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   then every sentence.
 - A truncated sentence no longer takes the next one with it. The two
   were joined and both lost to one `ChecksumMismatch`.
+- In `OneShot`, a frame with no whole sentence no longer costs the frame
+  after it. A truncated sentence was joined to the next frame and both
+  were lost to one error; a TAG block that never closed stopped every
+  later frame until one carried a `\`; a frame of a terminator alone
+  cost the next one as `MissingStartDelimiter`; and a frame that held
+  one TAG block and no sentence passed it on to the next frame, whose
+  sentence was yielded with it or lost to `MalformedTagBlock`. A blank
+  frame and a frame of one TAG block yield `None` as before, and their
+  bytes are now released.
 - The `EnvelopeError::BufferOverflow` doc said the parser discards up to
   the next start delimiter. It discards the oldest buffered bytes.
 

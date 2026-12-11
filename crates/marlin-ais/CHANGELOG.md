@@ -50,6 +50,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   never finishes, and keeps the sentence after it: a stream that starts
   inside a TAG block, or a truncated sentence, no longer costs later
   sentences. See the `marlin-nmea-envelope` changelog.
+- A one-shot parser yields `AisError::Envelope` for a frame with a
+  truncated sentence, where it yielded nothing, and keeps the frame after
+  it: a truncated sentence no longer costs the next one. See the
+  `marlin-nmea-envelope` changelog.
 
 ## [0.3.0] - 2026-10-09
 

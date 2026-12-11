@@ -10,6 +10,9 @@ are the "Discard", "Replacement", "Timeout" and "Eviction" entries of
 It also changes what `marlin_nmea_envelope::Streaming` does with a
 sentence that never finishes; see
 [`Streaming` and unfinished sentences](#streaming-and-unfinished-sentences).
+`OneShot` no longer lets a frame with no whole sentence cost the next
+one; see
+[`OneShot` and frames with no whole sentence](#oneshot-and-frames-with-no-whole-sentence).
 `AisMessage` gains the repeat indicator and becomes `#[non_exhaustive]`;
 see
 [`AisMessage` carries the repeat indicator](#aismessage-carries-the-repeat-indicator).
@@ -107,6 +110,38 @@ in a field. A non-conforming one that does is no longer yielded by
 `Streaming`; `OneShot` still accepts it, because the datagram marks where
 the sentence ends.
 
+## `OneShot` and frames with no whole sentence
+
+`marlin_nmea_envelope::OneShot` ends the frame at the pull (ADR-0012).
+`next_sentence` answers for the bytes fed since its last answer and
+releases them, so a frame never joins the next one. "Frame" is the entry
+of that name in [`GLOSSARY.md`](../GLOSSARY.md). The typed parsers wrap
+the errors as `AisError::Envelope` and `Nmea0183Error::Envelope`.
+
+| Frame                                  | 0.3                                                                                  | 0.4                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Truncated sentence                     | `None`; the next frame is lost to `ChecksumMismatch`                                 | `MissingChecksumDelimiter`; the next frame is kept |
+| Ends in the checksum digits            | `None`; the next frame is lost to `InvalidChecksumDigits`                            | `InvalidChecksumDigits`; the next frame is kept    |
+| TAG block that never closes            | `None`, and for every later frame until one has a `\`                                | `MalformedTagBlock`; the next frame is kept        |
+| A terminator alone                     | `None`; the next frame is lost to `MissingStartDelimiter`                            | `None`; the next frame is kept                     |
+| One TAG block and no sentence          | `None`; the next frame's sentence is yielded with it, or lost to `MalformedTagBlock` | `None`; the next frame is kept                     |
+| Two or more TAG blocks and no sentence | `MalformedTagBlock`                                                                  | `None`                                             |
+
+A loop that feeds one frame and pulls until `None` needs no change. It
+sees an error where a frame was merged into the next without one.
+
+Code that fed one frame in two parts with a pull between them no longer
+gets its sentence: each pull answers for the part fed before it, as a
+frame of its own. Feed both parts, then pull: feeds made before a pull
+are joined into one frame, as before.
+
+`parse` answers as `OneShot` does for the same bytes, with one
+exception: for input with no sentence in it, blank or holding only TAG
+blocks, `parse` returns `MissingStartDelimiter` where `OneShot` yields
+`None`. `parse` returns `MalformedTagBlock` for a TAG block with
+something other than a sentence after it, where it returned
+`MissingStartDelimiter`.
+
 ## `EnvelopeError::Truncated` is removed
 
 `OneShot`, `Streaming` and `parse` never returned
@@ -176,6 +211,12 @@ partial raises twice.
 A streaming parser raises `EnvelopeError` for each unfinished sentence
 described above, so `iter(strict=True)` stops on a truncated sentence and on a
 connection that opens inside a TAG block.
+
+`OneShotParser.next_sentence()` raises `EnvelopeError` for a frame with
+a truncated sentence, where it returned `None`, and the frame after it
+is parsed on its own. `iter(strict=True)` on a one-shot parser stops on
+such a frame. `parse()` raises `"malformed_tag_block"` for a TAG block
+with something other than a sentence after it.
 
 `RawSentence.tag_block` is still `bytes | None`. Three properties are
 new, `tag_block_checksum_ok`, `tag_block_source` and
