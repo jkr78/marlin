@@ -7,6 +7,25 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Skip a TAG block with no sentence after it in Streaming
+  NMEA 0183 4.10 (7.3, 7.4.3) allows a TAG block with no sentence after it.
+  Since the unreleased 0.4 work `Streaming` yields `MalformedTagBlock` for a
+  TAG block that closes before a line end; 0.3 skipped it. A feed that
+  sends them would show as a run of errors. Fix: a closed TAG block
+  followed by CR or LF is skipped without an error. Junk after the closing
+  backslash, an unclosed TAG block and a stream that starts inside one stay
+  `MalformedTagBlock`. Before 0.4.0, so no release carries the error.
+  [envelope][ready]
+- [ ] Support TAG blocks alone and several TAG blocks per sentence
+  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
+  TAG blocks with no sentence, which a group (`g:`) may include. The
+  envelope carries one TAG block per sentence: with two, `parse` and
+  `OneShot` lose the sentence and `Streaming` keeps only the last TAG block
+  after a `MalformedTagBlock`; a TAG block with no sentence is skipped and
+  its content lost. Needs an API decision first, since
+  `RawSentence::tag_block` holds one TAG block; easier after the
+  non_exhaustive card. No capture with either form is at hand.
+  [envelope][draft]
 - [ ] End the one-shot frame at the pull
   `OneShot` answers `None` for a frame with no whole sentence and keeps the
   bytes, so the next frame joins them: a truncated sentence takes the next
@@ -14,10 +33,10 @@ commit that closes them.
   one carries a `\`, and a frame that holds only a TAG block passes it to
   the next frame's sentence. Fix: a pull answers for the bytes fed since the
   last answer and releases them, with the error `parse` gives for them; a
-  blank frame yields `None`; `parse` is changed to report a TAG block with
-  no sentence after it as `MalformedTagBlock`, as `Streaming` does.
-  Breaking: a pull between two halves of a frame now yields an error.
-  [envelope][ready]
+  frame that is blank or holds only TAG blocks yields `None`; `parse` is
+  changed to report junk after a TAG block as `MalformedTagBlock`, as both
+  sources do. Breaking: a pull between two halves of a frame now yields an
+  error. [envelope][ready]
 - [ ] Mark the growing public structs non_exhaustive
   `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
   field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the
