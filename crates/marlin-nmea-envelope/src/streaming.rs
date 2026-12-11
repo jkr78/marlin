@@ -930,22 +930,14 @@ mod tests {
         // Half a TAG block — no closing '\'. Streaming must NOT advance
         // past the opening '\' yet; it may still be completed.
         let mut parser = Streaming::new();
-        parser.feed(b"\\c:1234567890*AB");
+        parser.feed(&unclosed_tag_block(b"c:1234567890"));
         assert!(parser.next_sentence().is_none());
 
         // Now complete the TAG and provide a sentence.
-        let closing_and_sentence = {
-            let mut v = Vec::from(b"\\$GPGGA,1,2,3*".as_slice());
-            let cksum = b"GPGGA,1,2,3".iter().fold(0u8, |a, &b| a ^ b);
-            let n = |v: u8| if v < 10 { b'0' + v } else { b'A' + (v - 10) };
-            v.push(n(cksum >> 4));
-            v.push(n(cksum & 0x0F));
-            v
-        };
-        parser.feed(&closing_and_sentence);
+        parser.feed(&concat(&[b"\\", &build_sentence(b"GPGGA,1,2,3")]));
         let s = parser.next_sentence().unwrap().unwrap();
-        // tag_block is the content BEFORE the TAG's '*' (the checksum
-        // byte `AB` is the TAG's own checksum, not part of the content).
+        // tag_block is the content BEFORE the TAG's '*' (the two digits
+        // after it are the TAG's own checksum, not part of the content).
         assert_eq!(
             s.tag_block.map(|t| t.content),
             Some(b"c:1234567890".as_slice())
@@ -960,15 +952,9 @@ mod tests {
 
     #[test]
     fn streaming_malformed_tag_without_star_yields_error() {
-        // `\content\` — no '*' inside the TAG block at all.
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(b"\\content-no-star\\");
-        // Then a real sentence so the slice is "complete".
-        bytes.extend_from_slice(b"$GPGGA,1*");
-        let cksum = b"GPGGA,1".iter().fold(0u8, |a, &b| a ^ b);
-        let n = |v: u8| if v < 10 { b'0' + v } else { b'A' + (v - 10) };
-        bytes.push(n(cksum >> 4));
-        bytes.push(n(cksum & 0x0F));
+        // `\content\` — no '*' inside the TAG block at all. Then a real
+        // sentence so the slice is "complete".
+        let bytes = concat(&[b"\\content-no-star\\", &build_sentence(b"GPGGA,1")]);
 
         let mut parser = Streaming::new();
         parser.feed(&bytes);
@@ -981,12 +967,7 @@ mod tests {
     #[test]
     fn streaming_malformed_tag_with_non_hex_checksum_yields_error() {
         // `\c:1*ZZ\` — bad hex digits in TAG checksum.
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(b"\\c:1*ZZ\\$GPGGA,A*");
-        let cksum = b"GPGGA,A".iter().fold(0u8, |a, &b| a ^ b);
-        let n = |v: u8| if v < 10 { b'0' + v } else { b'A' + (v - 10) };
-        bytes.push(n(cksum >> 4));
-        bytes.push(n(cksum & 0x0F));
+        let bytes = concat(&[b"\\c:1*ZZ\\", &build_sentence(b"GPGGA,A")]);
 
         let mut parser = Streaming::new();
         parser.feed(&bytes);
