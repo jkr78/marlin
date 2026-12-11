@@ -3,6 +3,17 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Remove or emit EnvelopeError::Truncated **DONE 2026-12-11**
+  The variant is never constructed. Its rustdoc says `OneShot` returns it for
+  an incomplete sentence, which yields `None`; the Python bindings map it to
+  `"truncated"`. 0.2.0 removed two AIS variants for the same reason. Leaning
+  remove: `Streaming::clear` returns the dropped byte count, which already
+  signals a cut datagram. Breaking either way, so decide before the next
+  breaking release. [envelope][draft]
+  Landed: the variant is removed, and the Python bindings' arm for it.
+  Not landed: `Streaming::clear` does not cover `OneShot`, where a frame
+  with no whole sentence still takes the next one with it. Carried into
+  `TODO.md` as "End the one-shot frame at the pull".
 - [x] Expose the nmea-0183 field helpers for downstream proprietary decoders **CANCELLED 2026-12-10** no downstream decoder needs them and publishing freezes their shape; reopen when one asks
   The crate docs promise an extension story: a downstream crate builds
   its own enum and delegates to the public per-sentence decoders. A

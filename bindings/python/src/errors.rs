@@ -76,7 +76,6 @@ fn envelope_variant(err: &RustEnvelopeError) -> (&'static str, String) {
         }
         RustEnvelopeError::TalkerTooShort => ("talker_too_short", err.to_string()),
         RustEnvelopeError::MalformedTagBlock => ("malformed_tag_block", err.to_string()),
-        RustEnvelopeError::Truncated => ("truncated", err.to_string()),
         RustEnvelopeError::BufferOverflow => ("buffer_overflow", err.to_string()),
         _ => ("other", err.to_string()),
     }

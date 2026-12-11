@@ -107,6 +107,12 @@ in a field. A non-conforming one that does is no longer yielded by
 `Streaming`; `OneShot` still accepts it, because the datagram marks where
 the sentence ends.
 
+## `EnvelopeError::Truncated` is removed
+
+`OneShot`, `Streaming` and `parse` never returned
+`EnvelopeError::Truncated`, so a match arm that names it never ran. Code
+that names the variant no longer compiles; delete the arm.
+
 ## `RawSentence::tag_block` is a `TagBlock`
 
 `RawSentence::tag_block` was `Option<&[u8]>` and is `Option<TagBlock>`.

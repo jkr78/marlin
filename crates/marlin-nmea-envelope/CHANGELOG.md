@@ -41,6 +41,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   after it yields `MalformedTagBlock`, where it was skipped without an
   error.
 
+- `EnvelopeError::Truncated` is removed. `OneShot`, `Streaming` and
+  `parse` never returned it, so a match arm that names it never ran.
+  Code that names the variant no longer compiles: delete the arm.
+
 ### Fixed
 
 - A stream that started inside a TAG block yielded nothing for the rest

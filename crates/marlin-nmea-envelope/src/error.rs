@@ -89,13 +89,6 @@ pub enum EnvelopeError {
     #[error("TAG block prefix is malformed")]
     MalformedTagBlock,
 
-    /// In `OneShot` mode: the accumulated bytes do not form a complete
-    /// sentence (the `*` and two checksum digits have not yet arrived).
-    ///
-    /// Callers may feed more bytes and retry.
-    #[error("sentence is truncated (missing checksum)")]
-    Truncated,
-
     /// In `Streaming` mode: the internal buffer reached its configured
     /// maximum size without producing a complete sentence.
     ///

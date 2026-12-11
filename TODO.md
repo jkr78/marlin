@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] End the one-shot frame at the pull
+  `OneShot` answers `None` for a frame with no whole sentence and keeps the
+  bytes, so the next frame joins them: a truncated sentence takes the next
+  one with it, a TAG block that never closes stops every later frame until
+  one carries a `\`, and a frame that holds only a TAG block passes it to
+  the next frame's sentence. Fix: a pull answers for the bytes fed since the
+  last answer and releases them, with the error `parse` gives for them; a
+  blank frame yields `None`; `parse` is changed to report a TAG block with
+  no sentence after it as `MalformedTagBlock`, as `Streaming` does.
+  Breaking: a pull between two halves of a frame now yields an error.
+  [envelope][ready]
 - [ ] Mark the growing public structs non_exhaustive
   `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
   field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the
@@ -24,13 +35,6 @@ commit that closes them.
   linked. With `default-features = false` on `thiserror` the envelope, ais
   and klv crates build. Fix both, then build that target in `just ci` and
   CI. All five build for `wasm32-unknown-unknown`. [ci][ready]
-- [ ] Remove or emit EnvelopeError::Truncated
-  The variant is never constructed. Its rustdoc says `OneShot` returns it for
-  an incomplete sentence, which yields `None`; the Python bindings map it to
-  `"truncated"`. 0.2.0 removed two AIS variants for the same reason. Leaning
-  remove: `Streaming::clear` returns the dropped byte count, which already
-  signals a cut datagram. Breaking either way, so decide before the next
-  breaking release. [envelope][draft]
 - [ ] Run the fuzz-release targets in parallel
   `just fuzz-release` runs the eight targets one after another, eight hours of
   wall time, though each needs one CPU-hour. The 0.3.0 run and the run of
