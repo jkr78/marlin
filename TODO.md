@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Mark the growing public structs non_exhaustive
+  `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
+  field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the
+  AIS and 0183 message structs are not, so every future field (a checksum
+  flag, each new KLV tag) is another breaking release. Marking them costs
+  callers the struct literal, so each type needs a constructor or builder
+  decision first, `St0601` above all: encode callers build it. Breaking;
+  once done, the checksum policy and the ST 0601 tag cards become additive.
+  [crates][draft]
 - [ ] Build the lib crates for a target without std in CI
   Four of the five lib crates declare `#![no_std]` and do not build without
   std (`thumbv7em-none-eabihf`, 2026-12-10; `marlin-field` builds). Two
