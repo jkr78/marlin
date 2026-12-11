@@ -13,27 +13,32 @@ commit that closes them.
   consumed: the cursor had not passed half the maximum, so nothing was
   compacted first. No sentence is lost, yet the caller gets an error its
   doc calls a data-quality signal. Seen 2026-12-11 with feeds of about half
-  the maximum: 7 errors over 30,000 good lines fed in 32,768-byte chunks at
-  the default 64 KiB. In 0.3.0 too. Fix: compact before the overflow path,
-  and queue the error only when unconsumed bytes go. [envelope][ready]
+  the maximum: 7 errors over 30,000 good sentences of 40 bytes with their
+  CRLF, fed in 32,768-byte chunks at the default 64 KiB. In 0.3.0 too. Fix:
+  compact before the overflow path, and queue the error only when
+  unconsumed bytes go. No test feeds an overflow with consumed bytes in
+  the buffer: write them with the fix. [envelope][ready]
 - [ ] Support TAG blocks alone and several TAG blocks per sentence
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
   TAG blocks with no sentence, which a group (`g:`) may include. The
   envelope carries one TAG block per sentence: of several it yields the
   sentence with the last, which on a relayed sentence is the relay's own,
-  and skips the others. A TAG block with no sentence is skipped and its
-  content lost. Needs an API decision first, since `RawSentence::tag_block`
-  holds one TAG block; easier after the non_exhaustive card. No capture
-  with either form is at hand. [envelope][draft]
+  and skips the others. A TAG block with no sentence is skipped by
+  `Streaming` and `OneShot`, and `parse` answers `MissingStartDelimiter`;
+  its content is lost. Needs an API decision first, since
+  `RawSentence::tag_block` holds one TAG block; easier after the
+  non_exhaustive card. No capture with either form is at hand.
+  [envelope][draft]
 - [ ] Mark the growing public structs non_exhaustive
   `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
   field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the
-  AIS and 0183 message structs are not, so every future field (a checksum
-  flag, each new KLV tag) is another breaking release. Marking them costs
-  callers the struct literal, so each type needs a constructor or builder
-  decision first, `St0601` above all: encode callers build it. Breaking;
-  once done, the checksum policy and the ST 0601 tag cards become additive.
-  [crates][draft]
+  AIS and 0183 message structs are not, so every future field (each new
+  KLV tag, a second TAG block) is another breaking release. Marking them
+  costs callers the struct literal and any pattern that names every field,
+  so the types with no constructor need one first: `RawSentence`,
+  `TagBlock` and the message structs. `St0601` has `St0601::new`. Breaking;
+  once done, the ST 0601 tag card and the card for several TAG blocks
+  become additive. [crates][draft]
 - [ ] Build the lib crates for a target without std in CI
   Four of the five lib crates declare `#![no_std]` and do not build without
   std (`thumbv7em-none-eabihf`, 2026-12-10; `marlin-field` builds). Two

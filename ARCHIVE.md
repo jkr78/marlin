@@ -54,9 +54,9 @@ newest on top.
   the next frame's sentence. [envelope][ready]
   Landed: a pull answers for the bytes fed since the last answer and
   releases them, with the error `parse` gives for them (ADR-0012); a frame
-  that is blank or holds only TAG blocks yields `None`; `parse` reports
-  junk after a TAG block as `MalformedTagBlock`. A pull between two halves
-  of a frame now answers for each half on its own.
+  that is blank or holds only well-formed TAG blocks yields `None`; `parse`
+  reports junk after a TAG block as `MalformedTagBlock`. A pull between two
+  halves of a frame now answers for each half on its own.
 - [x] Remove or emit EnvelopeError::Truncated **DONE 2026-12-11**
   The variant is never constructed. Its rustdoc says `OneShot` returns it for
   an incomplete sentence, which yields `None`; the Python bindings map it to
@@ -208,7 +208,9 @@ newest on top.
   checksum verifies. Reopen if a consumer reports the same bytes accepted
   in one source mode and refused in the other, or if strict checking is
   added to `parse_sentence` for another reason. Found while grilling the
-  Streaming resync rule. [envelope][draft]
+  Streaming resync rule. 2026-12-11: the same holds for CR and LF in a
+  field, and for `$`, `!`, CR and LF in a TAG block's content.
+  [envelope][draft]
 - [x] Report each partial the reassembler discards **DONE 2026-12-10**
   `AisReassembler` discards a partial in four ways and says too little:
   replacement is silent, timeout and eviction both queue
