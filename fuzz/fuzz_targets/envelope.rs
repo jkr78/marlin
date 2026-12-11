@@ -10,8 +10,12 @@
 //!   for the same bytes: nothing fed before the clear shows after it,
 //!   whether or not the sentences were pulled first, and with a buffer
 //!   small enough that the bytes before the clear can overflow it;
+//! - a stream that fits the buffer yields the same results, and leaves
+//!   the same bytes unconsumed, whether it is fed whole or in two parts;
 //! - [`OneShot`] answers for a frame as [`parse`] does, and yields nothing
-//!   only for a frame in which `parse` finds no sentence start;
+//!   exactly when the frame holds no sentence and no fault: it is blank,
+//!   or it holds only well-formed TAG blocks;
+//! - feeds made before a pull are one frame, and a frame gets one answer;
 //! - a frame never costs the next one: a good frame fed after any bytes
 //!   parses as it does alone.
 //!
@@ -23,7 +27,9 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use marlin_nmea_envelope::{parse, EnvelopeError, OneShot, SentenceSource, Streaming};
+use marlin_nmea_envelope::{
+    parse, EnvelopeError, OneShot, SentenceSource, Streaming, DEFAULT_MAX_BUFFER_SIZE,
+};
 
 /// Maximum buffer size for the `clear` comparison: small, so that the
 /// bytes before the clear often overflow it while those after do not.
@@ -67,20 +73,72 @@ fuzz_target!(|data: &[u8]| {
         );
     }
 
+    // Fed whole or in the two parts above, a stream yields the same. A
+    // stream longer than the buffer overflows at a place that depends on
+    // the split, so it is left out.
+    if data.len() <= DEFAULT_MAX_BUFFER_SIZE {
+        let mut whole = Streaming::new();
+        whole.feed(data);
+        let fed_whole = results(&mut whole);
+        let mut split = Streaming::new();
+        split.feed(head);
+        let mut fed_in_two = results(&mut split);
+        split.feed(tail);
+        fed_in_two.extend(results(&mut split));
+        assert_eq!(
+            fed_in_two, fed_whole,
+            "the results depend on how the stream is split"
+        );
+        assert_eq!(
+            split.clear(),
+            whole.clear(),
+            "the unconsumed bytes depend on how the stream is split"
+        );
+    }
+
+    // A frame with no sentence and no fault: blank, or TAG blocks alone.
+    // `parse` says so with `MissingStartDelimiter`, which it also gives
+    // for junk; junk does not open with a backslash.
+    let frame = less_one_terminator(data);
+    let no_sentence = parse(data) == Err(EnvelopeError::MissingStartDelimiter)
+        && (frame.is_empty() || frame.first() == Some(&b'\\'));
+
     let mut one_shot = OneShot::new();
     one_shot.feed(data);
     match one_shot.next_sentence() {
-        Some(answer) => assert_eq!(
-            answer,
-            parse(data),
-            "one-shot answers differently from parse"
-        ),
-        None => assert_eq!(
-            parse(data).err(),
-            Some(EnvelopeError::MissingStartDelimiter),
-            "one-shot yielded nothing where parse finds a sentence start"
+        Some(answer) => {
+            assert!(
+                !no_sentence,
+                "one-shot answered for a frame with no sentence and no fault"
+            );
+            assert_eq!(
+                answer,
+                parse(data),
+                "one-shot answers differently from parse"
+            );
+        }
+        None => assert!(
+            no_sentence,
+            "one-shot yielded nothing for a frame with a sentence or a fault"
         ),
     }
+    assert!(
+        one_shot.next_sentence().is_none(),
+        "a frame was answered twice"
+    );
+
+    // Feeds made before a pull are one frame.
+    let mut joined = OneShot::new();
+    joined.feed(head);
+    joined.feed(tail);
+    let mut fed_at_once = OneShot::new();
+    fed_at_once.feed(data);
+    assert_eq!(
+        joined.next_sentence(),
+        fed_at_once.next_sentence(),
+        "two feeds before a pull are not one frame"
+    );
+
     one_shot.feed(GOOD_FRAME);
     assert_eq!(
         one_shot.next_sentence(),
@@ -89,6 +147,20 @@ fuzz_target!(|data: &[u8]| {
     );
     assert!(parse(GOOD_FRAME).is_ok(), "the good frame is not good");
 });
+
+/// `data` without one trailing terminator (CRLF, LF or CR), which is what
+/// the envelope strips from a frame.
+fn less_one_terminator(data: &[u8]) -> &[u8] {
+    if let Some(rest) = data.strip_suffix(b"\r\n") {
+        rest
+    } else if let Some(rest) = data.strip_suffix(b"\n") {
+        rest
+    } else if let Some(rest) = data.strip_suffix(b"\r") {
+        rest
+    } else {
+        data
+    }
+}
 
 /// Every result the parser yields now, as its `Debug` text: the sentences
 /// borrow from the parser, so they cannot be collected themselves.

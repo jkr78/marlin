@@ -693,6 +693,70 @@ mod tests {
         assert_eq!(s.sentence_type, "GGA");
     }
 
+    #[test]
+    fn streaming_feed_that_fills_the_buffer_exactly_does_not_overflow() {
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        let mut parser = Streaming::with_capacity(sentence.len());
+        parser.feed(&sentence);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_overflow_drops_the_oldest_bytes_down_to_the_maximum_size() {
+        let sentence = build_sentence(b"INHDT,100.0,T");
+        let max = sentence.len() + 4;
+        let mut parser = Streaming::with_capacity(max);
+        parser.feed(&[b'?'; 10]);
+        // 10 buffered + 30 + the sentence: both the buffer and the front of
+        // this feed are dropped; the last `max` bytes hold the whole sentence.
+        parser.feed(&concat(&[&[b'?'; 30], &sentence]));
+
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::BufferOverflow))
+        );
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "HDT"
+        );
+        assert!(parser.next_sentence().is_none());
+
+        // The buffer never holds more than its maximum size.
+        let mut parser = Streaming::with_capacity(16);
+        parser.feed(&[b'?'; 64]);
+        assert_eq!(parser.clear(), 16);
+    }
+
+    #[test]
+    fn streaming_overflow_keeps_the_buffered_bytes_it_need_not_drop() {
+        let dropped = build_sentence(b"GPGGA,1,2,3");
+        let kept = build_sentence(b"INHDT,100.0,T");
+        let max = dropped.len() + kept.len() + 4;
+        let mut parser = Streaming::with_capacity(max);
+        parser.feed(&concat(&[&dropped, &kept]));
+        // Over the maximum by the first sentence's length: exactly that
+        // sentence goes, and the one behind it stays whole.
+        let unfinished = concat(&[b"$", &[b'?'; 64][..dropped.len() + 3]]);
+        parser.feed(&unfinished);
+
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::BufferOverflow))
+        );
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "HDT"
+        );
+        assert!(parser.next_sentence().is_none());
+        // The feed opens an attempt, so its bytes stay unconsumed: none
+        // of them was dropped in place of an older one.
+        assert_eq!(parser.clear(), unfinished.len());
+    }
+
     // -----------------------------------------------------------------
     // Steady-state compaction (verify memory stays bounded)
     // -----------------------------------------------------------------
@@ -844,6 +908,25 @@ mod tests {
         assert!(parser.next_sentence().is_none());
     }
 
+    #[test]
+    fn streaming_clear_does_not_count_junk_before_the_unfinished_sentence() {
+        let truncated = b"$INHDT,100.0";
+        let mut parser = Streaming::new();
+        parser.feed(&concat(&[b"junk", truncated]));
+        assert!(parser.next_sentence().is_none());
+        assert_eq!(parser.clear(), truncated.len());
+    }
+
+    #[test]
+    fn streaming_clear_right_after_the_last_sentence_counts_no_terminator() {
+        for terminator in [b"\r\n".as_slice(), b"\n", b"\r"] {
+            let mut parser = Streaming::new();
+            parser.feed(&build_with_terminator(b"GPGGA,1,2,3", terminator));
+            assert!(parser.next_sentence().unwrap().is_ok());
+            assert_eq!(parser.clear(), 0);
+        }
+    }
+
     // -----------------------------------------------------------------
     // TAG block handling (ADR-0006)
     // -----------------------------------------------------------------
@@ -860,6 +943,25 @@ mod tests {
         );
         assert_eq!(s.sentence_type, "GGA");
         assert!(s.raw.starts_with(b"$GPGGA"));
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_yields_an_encapsulation_sentence_with_its_tag_block() {
+        // The shape of a tagged AIS line: a TAG block, then `!`.
+        let bytes = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &build_with_delim_and_term(b'!', b"AIVDM,1,1,,A,x,0", b"\r\n"),
+        ]);
+        let mut parser = Streaming::new();
+        parser.feed(&bytes);
+
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.start_delimiter, b'!');
+        assert_eq!(
+            s.tag_block.map(|t| t.content),
+            Some(b"c:1577836800".as_slice())
+        );
         assert!(parser.next_sentence().is_none());
     }
 
@@ -901,7 +1003,7 @@ mod tests {
     }
 
     #[test]
-    fn streaming_reports_orphaned_tag_block_then_yields_next_sentence() {
+    fn streaming_reports_junk_after_a_tag_block_then_yields_next_sentence() {
         // A closed TAG block followed by junk instead of '$' or '!'.
         let good = build_sentence(b"INHDT,0.0,T");
         let bytes = concat(&[&closed_tag_block(b"c:1"), b"garbage-between", &good]);
@@ -967,6 +1069,26 @@ mod tests {
         match parser.next_sentence().unwrap() {
             Err(EnvelopeError::MalformedTagBlock) => {}
             other => panic!("expected MalformedTagBlock, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn streaming_malformed_tag_block_directly_before_a_sentence_costs_the_sentence() {
+        let good = build_sentence(b"INHDT,99.0,T");
+        for malformed in MALFORMED_TAG_BLOCKS {
+            let lost = build_with_terminator(b"GPGGA,1", b"\r\n");
+            let mut parser = Streaming::new();
+            parser.feed(&concat(&[malformed, &lost, &good]));
+
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MalformedTagBlock
+            );
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap().sentence_type,
+                "HDT"
+            );
+            assert!(parser.next_sentence().is_none());
         }
     }
 
@@ -1041,6 +1163,34 @@ mod tests {
             assert_eq!(s.sentence_type, "GGA");
             assert!(parser.next_sentence().is_none());
         }
+    }
+
+    #[test]
+    fn streaming_started_inside_the_first_of_two_tag_blocks_yields_the_sentence_untagged() {
+        let stream = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &build_with_tag_and_terminator(b"s:relay", b"INHDT,99.0,T", b"\r\n"),
+        ]);
+        // Past the opening backslash of the first TAG block, before its
+        // closing one.
+        let inside_first_tag_block = 9;
+
+        let mut parser = Streaming::new();
+        parser.feed(&stream[inside_first_tag_block..]);
+
+        // One error for the cut TAG block, one for the TAG block after it.
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert!(s.tag_block.is_none());
+        assert_eq!(s.sentence_type, "HDT");
+        assert!(parser.next_sentence().is_none());
     }
 
     #[test]
@@ -1148,6 +1298,80 @@ mod tests {
                 assert_eq!(
                     parser.next_sentence().unwrap().unwrap_err(),
                     EnvelopeError::InvalidChecksumDigits
+                );
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap().sentence_type,
+                    "HDT"
+                );
+                assert!(parser.next_sentence().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_checksum_digit_place_ends_at_a_bang_and_at_a_backslash() {
+        let nexts = [
+            (build_with_delim_and_term(b'!', b"INHDT,99.0,T", b""), None),
+            (
+                build_with_tag(b"c:7", b"INHDT,99.0,T"),
+                Some(b"c:7".as_slice()),
+            ),
+        ];
+        for cut_after in [b"$GPGGA,1*".as_slice(), b"$GPGGA,1*5"] {
+            for (next, tag_block) in &nexts {
+                let mut parser = Streaming::new();
+                parser.feed(&concat(&[cut_after, next]));
+
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap_err(),
+                    EnvelopeError::InvalidChecksumDigits
+                );
+                let s = parser.next_sentence().unwrap().unwrap();
+                assert_eq!(s.tag_block.map(|t| t.content), *tag_block);
+                assert_eq!(s.sentence_type, "HDT");
+                assert!(parser.next_sentence().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_line_end_in_a_checksum_digit_place_ends_the_attempt_at_once() {
+        for line_end in [b"\r".as_slice(), b"\n"] {
+            let mut parser = Streaming::new();
+            parser.feed(&concat(&[b"$GPGGA,1*", line_end]));
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::InvalidChecksumDigits
+            );
+        }
+    }
+
+    #[test]
+    fn streaming_waits_for_the_second_checksum_digit() {
+        let whole = build_sentence(b"GPGGA,1,2");
+        let (all_but_the_last_digit, last_digit) = whole.split_at(whole.len() - 1);
+
+        let mut parser = Streaming::new();
+        parser.feed(all_but_the_last_digit);
+        assert!(parser.next_sentence().is_none());
+        parser.feed(last_digit);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+    }
+
+    #[test]
+    fn streaming_lone_start_byte_before_an_ending_byte_is_one_error() {
+        let good = build_sentence(b"INHDT,99.0,T");
+        for lone in [b"$".as_slice(), b"!"] {
+            for separator in [b"".as_slice(), b"\r\n"] {
+                let mut parser = Streaming::new();
+                parser.feed(&concat(&[lone, separator, &good]));
+
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap_err(),
+                    EnvelopeError::MissingChecksumDelimiter
                 );
                 assert_eq!(
                     parser.next_sentence().unwrap().unwrap().sentence_type,

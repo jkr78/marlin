@@ -410,7 +410,14 @@ mod tests {
     fn one_shot_frame_with_a_second_or_leading_terminator_is_not_blank() {
         // One trailing terminator is stripped, as `parse` strips it.
         let leading = concat(&[b"\r\n", &build_sentence(b"GPGGA,1,2,3")]);
-        for frame in [b"\r\n\r\n".to_vec(), leading] {
+        let frames = [
+            b"\r\n\r\n".to_vec(),
+            b"\n\r".to_vec(),
+            b"\r\r".to_vec(),
+            b"\n\n".to_vec(),
+            leading,
+        ];
+        for frame in frames {
             let mut parser = OneShot::new();
             parser.feed(&frame);
             assert_eq!(

@@ -381,7 +381,8 @@ mod parse_tests {
     use super::{parse, EnvelopeError};
     use crate::testing::{
         build_sentence, build_with_bad_tag_checksum, build_with_tag, build_with_wrong_checksum,
-        closed_tag_block, closed_tag_block_with_bad_checksum, concat, MALFORMED_TAG_BLOCKS,
+        closed_tag_block, closed_tag_block_with_bad_checksum, concat, xor_checksum,
+        MALFORMED_TAG_BLOCKS,
     };
 
     #[test]
@@ -488,5 +489,57 @@ mod parse_tests {
                 EnvelopeError::MissingStartDelimiter
             );
         }
+    }
+
+    #[test]
+    fn parse_finds_no_sentence_in_blank_input() {
+        for blank in [b"".as_slice(), b"\r\n", b"\n", b"\r"] {
+            assert_eq!(
+                parse(blank).unwrap_err(),
+                EnvelopeError::MissingStartDelimiter
+            );
+        }
+    }
+
+    #[test]
+    fn parse_finds_no_sentence_in_tag_blocks_with_a_terminator() {
+        for terminator in [b"\r\n".as_slice(), b"\n", b"\r"] {
+            let bytes = concat(&[&closed_tag_block(b"c:1577836800"), terminator]);
+            assert_eq!(
+                parse(&bytes).unwrap_err(),
+                EnvelopeError::MissingStartDelimiter
+            );
+        }
+    }
+
+    #[test]
+    fn parse_takes_the_first_star_of_a_tag_block_for_its_checksum() {
+        // `c:1*5`, then `*hh` with hh the XOR of `c:1*5`: a TAG block if the
+        // last star opened the checksum, malformed since the first one does.
+        let two_stars = closed_tag_block(b"c:1*5");
+        let bytes = concat(&[&two_stars, &build_sentence(b"GPGGA,1,2,3")]);
+        assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+    }
+
+    #[test]
+    fn parse_reads_a_tag_block_with_no_content() {
+        let bytes = concat(&[&closed_tag_block(b""), &build_sentence(b"GPGGA,1,2,3")]);
+        let tag_block = parse(&bytes).unwrap().tag_block.unwrap();
+        assert_eq!(tag_block.content, b"");
+        assert!(tag_block.checksum_ok);
+    }
+
+    #[test]
+    fn parse_names_the_declared_and_the_computed_checksum_in_a_mismatch() {
+        // The sentence declares 0x00; the XOR of its body is not zero.
+        let computed = xor_checksum(b"GPGGA,1");
+        assert_ne!(computed, 0x00);
+        assert_eq!(
+            parse(b"$GPGGA,1*00").unwrap_err(),
+            EnvelopeError::ChecksumMismatch {
+                expected: 0x00,
+                found: computed,
+            }
+        );
     }
 }
