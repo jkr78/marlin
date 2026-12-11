@@ -48,7 +48,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   a TAG block raises once (`variant` `"malformed_tag_block"`) and then
   yields every sentence, where it yielded none; a truncated sentence raises
   `"missing_checksum_delimiter"` and no longer takes the next sentence;
-  a TAG block with no sentence after it raises, where it was skipped.
+  a TAG block with no sentence after it raises when it is malformed
+  itself or when something other than a line end follows it, where it
+  was skipped.
 - `OneShotParser.next_sentence()` answers for the frame fed since its
   last answer and then releases it. A frame whose sentence or TAG block
   is unfinished raises `EnvelopeError` (`variant`

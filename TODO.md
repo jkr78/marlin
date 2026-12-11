@@ -7,22 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Skip a TAG block with no sentence after it in Streaming
-  NMEA 0183 4.10 (7.3, 7.4.3) allows a TAG block with no sentence after it.
-  Since the unreleased 0.4 work `Streaming` yields `MalformedTagBlock` for a
-  TAG block that closes before a line end; 0.3 skipped it. A feed that
-  sends them would show as a run of errors. Fix: a closed TAG block
-  followed by CR or LF is skipped without an error. Junk after the closing
-  backslash, an unclosed TAG block and a stream that starts inside one stay
-  `MalformedTagBlock`. Before 0.4.0, so no release carries the error.
-  [envelope][ready]
 - [ ] Support TAG blocks alone and several TAG blocks per sentence
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
   TAG blocks with no sentence, which a group (`g:`) may include. The
   envelope carries one TAG block per sentence: with two, `parse` and
   `OneShot` lose the sentence and `Streaming` keeps only the last TAG block
-  after a `MalformedTagBlock`; a TAG block with no sentence is skipped and
-  its content lost. Needs an API decision first, since
+  after a `MalformedTagBlock`; two with no sentence are `None` in `OneShot`
+  and a `MalformedTagBlock` in `Streaming`; a TAG block with no sentence is
+  skipped and its content lost. Needs an API decision first, since
   `RawSentence::tag_block` holds one TAG block; easier after the
   non_exhaustive card. No capture with either form is at hand.
   [envelope][draft]

@@ -92,11 +92,11 @@ pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeEr
 /// stripped by the caller.
 pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
     let mut rest = input;
-    while let Ok((Some(_), after)) = extract_tag_block(rest) {
-        if after.is_empty() {
+    while let Ok(Some(parts)) = split_tag_block(rest) {
+        if parts.remainder.is_empty() {
             return true;
         }
-        rest = after;
+        rest = parts.remainder;
     }
     false
 }
@@ -112,8 +112,50 @@ pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
 /// `*`, or non-hex checksum digits) produce
 /// [`EnvelopeError::MalformedTagBlock`].
 fn extract_tag_block(input: &[u8]) -> Result<(Option<TagBlock<'_>>, &[u8]), EnvelopeError> {
-    if input.first() != Some(&b'\\') {
+    let Some(parts) = split_tag_block(input)? else {
         return Ok((None, input));
+    };
+
+    let expected = decode_hex_byte(parts.checksum_digits);
+    let computed = parts.content.iter().fold(0u8, |acc, &b| acc ^ b);
+    let checksum_ok = expected == computed;
+    #[cfg(feature = "tracing")]
+    if !checksum_ok {
+        tracing::debug!(
+            expected,
+            computed,
+            "TAG block checksum mismatch; sentence kept, TAG block content preserved"
+        );
+    }
+
+    Ok((
+        Some(TagBlock {
+            content: parts.content,
+            checksum_ok,
+        }),
+        parts.remainder,
+    ))
+}
+
+/// The pieces of a structurally sound TAG block at the front of an input.
+struct TagBlockParts<'a> {
+    /// The bytes between the opening `\` and the `*`.
+    content: &'a [u8],
+    /// The two hex digits after the `*`.
+    checksum_digits: &'a [u8],
+    /// The input after the closing `\`.
+    remainder: &'a [u8],
+}
+
+/// Split a TAG block (`\content*hh\`) off the front of `input`, checking
+/// its structure only. `None` when `input` does not open with `\`;
+/// [`EnvelopeError::MalformedTagBlock`] when the TAG block is
+/// unterminated, has no `*`, or does not end in two hex digits. Whether
+/// the checksum matches is left to [`extract_tag_block`], so this reports
+/// nothing through `tracing`.
+fn split_tag_block(input: &[u8]) -> Result<Option<TagBlockParts<'_>>, EnvelopeError> {
+    if input.first() != Some(&b'\\') {
+        return Ok(None);
     }
 
     let after_open = input.get(1..).unwrap_or(&[]);
@@ -128,34 +170,20 @@ fn extract_tag_block(input: &[u8]) -> Result<(Option<TagBlock<'_>>, &[u8]), Enve
         .position(|&b| b == b'*')
         .ok_or(EnvelopeError::MalformedTagBlock)?;
     let content = tag_content.get(..star_off).unwrap_or(&[]);
-    let tag_hex = tag_content.get(star_off.saturating_add(1)..).unwrap_or(&[]);
+    let checksum_digits = tag_content.get(star_off.saturating_add(1)..).unwrap_or(&[]);
 
-    if tag_hex.len() != 2 || !tag_hex.iter().all(u8::is_ascii_hexdigit) {
+    if checksum_digits.len() != 2 || !checksum_digits.iter().all(u8::is_ascii_hexdigit) {
         return Err(EnvelopeError::MalformedTagBlock);
-    }
-
-    let expected = decode_hex_byte(tag_hex);
-    let computed = content.iter().fold(0u8, |acc, &b| acc ^ b);
-    let checksum_ok = expected == computed;
-    #[cfg(feature = "tracing")]
-    if !checksum_ok {
-        tracing::debug!(
-            expected,
-            computed,
-            "TAG block checksum mismatch; sentence kept, TAG block content preserved"
-        );
     }
 
     // Absolute position of the closing `\` in `input` is 1 + close_off;
     // the remainder (sentence body) begins one byte past that.
     let remainder = input.get(close_off.saturating_add(2)..).unwrap_or(&[]);
-    Ok((
-        Some(TagBlock {
-            content,
-            checksum_ok,
-        }),
+    Ok(Some(TagBlockParts {
+        content,
+        checksum_digits,
         remainder,
-    ))
+    }))
 }
 
 fn start_delim(i: &[u8]) -> IResult<&[u8], u8> {

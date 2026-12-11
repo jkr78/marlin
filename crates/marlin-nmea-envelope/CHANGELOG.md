@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   truncated datagram never joins the bytes of the next one. It returns
   the number of unconsumed bytes it dropped. When every sentence was
   pulled first and the count is above zero, the datagram ended inside
-  a sentence or a TAG block.
+  a sentence or a TAG block, or with a TAG block that had neither a
+  sentence nor a line end after it.
 - `TagBlock`, the TAG block of a sentence: `content` (the bytes that
   `RawSentence::tag_block` used to be), `checksum_ok` (whether the TAG
   block's own `*hh` matched), and three readers that parse on request:
@@ -37,9 +38,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   closes, before the sentence's `*`, or in place of a checksum digit ends
   the attempt, and scanning resumes at that byte. Each abandoned attempt
   yields one error: `MalformedTagBlock`, `MissingChecksumDelimiter` or
-  `InvalidChecksumDigits`. A TAG block that closes without a sentence
-  after it yields `MalformedTagBlock`, where it was skipped without an
-  error.
+  `InvalidChecksumDigits`. A closed TAG block with no sentence after it
+  yields `MalformedTagBlock` when it is malformed itself, or when
+  something other than a line end follows it, another TAG block
+  included; it was skipped without an error. A well-formed TAG block
+  that closes before a line end is skipped, as in 0.3: NMEA 0183 4.10
+  allows a TAG block with no sentence after it.
 
 - `OneShot` ends the frame at the pull (ADR-0012). `next_sentence`
   answers for the bytes fed since its last answer and releases them. A

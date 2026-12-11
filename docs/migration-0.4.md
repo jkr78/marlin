@@ -90,12 +90,16 @@ attempt, which yields one error, and scanning resumes at that byte. The
 typed parsers wrap these as `AisError::Envelope` and
 `Nmea0183Error::Envelope`.
 
-| Input                                          | 0.3                                      | 0.4                                              |
-| ---------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
-| Stream starts inside a TAG block               | nothing, for the rest of the stream      | `MalformedTagBlock`, then every sentence         |
-| Truncated sentence, then a good one            | `ChecksumMismatch`; the good one is lost | `MissingChecksumDelimiter`, then the good one    |
-| Line end in place of a checksum digit          | `InvalidChecksumDigits`; may take the next `$` | `InvalidChecksumDigits`; the next sentence is kept |
-| TAG block with no sentence after it            | nothing                                  | `MalformedTagBlock`                              |
+| Input                                                                  | 0.3                                            | 0.4                                                |
+| ---------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
+| Stream starts inside a TAG block                                       | nothing, for the rest of the stream            | `MalformedTagBlock`, then every sentence           |
+| Truncated sentence, then a good one                                    | `ChecksumMismatch`; the good one is lost       | `MissingChecksumDelimiter`, then the good one      |
+| Line end in place of a checksum digit                                  | `InvalidChecksumDigits`; may take the next `$` | `InvalidChecksumDigits`; the next sentence is kept |
+| TAG block that is malformed, or has junk or another TAG block after it | nothing                                        | `MalformedTagBlock`                                |
+
+A well-formed TAG block that closes before a line end is skipped without
+an error in both versions: NMEA 0183 4.10 allows a TAG block with no
+sentence after it.
 
 The first sentence of a stream that starts inside a TAG block is yielded
 with `tag_block: None`, since its TAG block was cut. A caller that reads

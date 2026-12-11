@@ -3,6 +3,17 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Skip a TAG block with no sentence after it in Streaming **DONE 2026-12-11**
+  NMEA 0183 4.10 (7.3, 7.4.3) allows a TAG block with no sentence after it.
+  Since the unreleased 0.4 work `Streaming` yields `MalformedTagBlock` for a
+  TAG block that closes before a line end; 0.3 skipped it. A feed that
+  sends them would show as a run of errors. [envelope][ready]
+  Landed: a well-formed TAG block followed by CR or LF is skipped without
+  an error, as in 0.3. A malformed one, junk or another TAG block after
+  the closing backslash, an unclosed TAG block and a stream that starts
+  inside one stay `MalformedTagBlock`. Not landed: two TAG blocks before a
+  line end still yield one error; that is in the card for several TAG
+  blocks per sentence.
 - [x] End the one-shot frame at the pull **DONE 2026-12-11**
   `OneShot` answers `None` for a frame with no whole sentence and keeps the
   bytes, so the next frame joins them: a truncated sentence takes the next

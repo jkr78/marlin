@@ -38,12 +38,15 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// [`EnvelopeError::MissingChecksumDelimiter`] or
 /// [`EnvelopeError::InvalidChecksumDigits`]) and scanning resumes at that
 /// byte, so a truncated sentence costs only itself. A TAG block that closes
-/// without a `$` or `!` after it yields
+/// with something other than a sentence or a line end after it yields
 /// [`EnvelopeError::MalformedTagBlock`] too.
 ///
 /// A stream that starts inside a TAG block therefore yields one
 /// [`EnvelopeError::MalformedTagBlock`] and then the sentence that TAG
 /// block belonged to, with [`RawSentence::tag_block`] `None`.
+///
+/// A well-formed TAG block that closes before a line end has no sentence,
+/// which NMEA 0183 allows: it is skipped without an error.
 ///
 /// NMEA 0183 reserves those five bytes, so a conforming sentence holds
 /// none. A non-conforming one with `$`, `!` or `\` in a field is not
@@ -110,6 +113,8 @@ impl Streaming {
     /// joins the bytes of the next one. Called then, a count above zero
     /// means the datagram ended in an unfinished attempt, a sentence or a
     /// TAG block that had begun, and the count is that attempt's length.
+    /// A whole TAG block with neither a sentence nor a line end after it
+    /// is such an attempt: until one of them arrives it may be either.
     /// A count of zero does not show the datagram was whole: an attempt
     /// that a line end cut was already yielded as an error, and one that
     /// lost its start to a buffer overflow is not counted.
@@ -198,44 +203,56 @@ impl SentenceSource for Streaming {
             return Some(Err(EnvelopeError::BufferOverflow));
         }
 
-        match scan(&self.buf, self.cursor) {
-            ScanResult::NoneYet => {
-                #[cfg(feature = "tracing")]
-                {
-                    let discarded = self.buf.len().saturating_sub(self.cursor);
-                    if discarded > 0 {
-                        tracing::debug!(
-                            bytes = discarded,
-                            "discarded trailing garbage (no start delimiter)"
-                        );
+        loop {
+            match scan(&self.buf, self.cursor) {
+                ScanResult::NoneYet => {
+                    #[cfg(feature = "tracing")]
+                    {
+                        let discarded = self.buf.len().saturating_sub(self.cursor);
+                        if discarded > 0 {
+                            tracing::debug!(
+                                bytes = discarded,
+                                "discarded trailing garbage (no start delimiter)"
+                            );
+                        }
                     }
+                    self.cursor = self.buf.len();
+                    return None;
                 }
-                self.cursor = self.buf.len();
-                None
-            }
-            ScanResult::NeedMore { start } => {
-                trace_garbage_before(start.saturating_sub(self.cursor));
-                self.cursor = start;
-                None
-            }
-            ScanResult::Abandoned {
-                start,
-                resume_at,
-                error,
-            } => {
-                trace_garbage_before(start.saturating_sub(self.cursor));
-                self.cursor = resume_at;
-                Some(Err(error))
-            }
-            ScanResult::Complete {
-                start,
-                body_end,
-                consume_end,
-            } => {
-                trace_garbage_before(start.saturating_sub(self.cursor));
-                self.cursor = consume_end;
-                let slice = self.buf.get(start..body_end).unwrap_or(&[]);
-                Some(parser::parse_sentence(slice))
+                ScanResult::NeedMore { start } => {
+                    trace_garbage_before(start.saturating_sub(self.cursor));
+                    self.cursor = start;
+                    return None;
+                }
+                ScanResult::Abandoned {
+                    start,
+                    resume_at,
+                    error,
+                } => {
+                    trace_garbage_before(start.saturating_sub(self.cursor));
+                    self.cursor = resume_at;
+                    return Some(Err(error));
+                }
+                ScanResult::TagBlockAlone { start, resume_at } => {
+                    // Nothing to yield for it: scan on from the line end.
+                    trace_garbage_before(start.saturating_sub(self.cursor));
+                    #[cfg(feature = "tracing")]
+                    tracing::debug!(
+                        bytes = resume_at.saturating_sub(start),
+                        "skipped a TAG block with no sentence after it"
+                    );
+                    self.cursor = resume_at;
+                }
+                ScanResult::Complete {
+                    start,
+                    body_end,
+                    consume_end,
+                } => {
+                    trace_garbage_before(start.saturating_sub(self.cursor));
+                    self.cursor = consume_end;
+                    let slice = self.buf.get(start..body_end).unwrap_or(&[]);
+                    return Some(parser::parse_sentence(slice));
+                }
             }
         }
     }
@@ -251,14 +268,20 @@ enum ScanResult {
     /// sit on `start`.
     NeedMore { start: usize },
     /// The attempt that began at `start` cannot complete: a byte that
-    /// [`ends_attempt`] came first, or a closed TAG block was not followed
-    /// by `$` or `!`. The caller yields `error` and scans again from
-    /// `resume_at`, the byte that ended the attempt.
+    /// [`ends_attempt`] came first, or a closed TAG block was followed by
+    /// something other than `$`, `!` or a line end, or was malformed and
+    /// had no sentence after it. The caller yields `error` and scans again
+    /// from `resume_at`, the byte that ended the attempt.
     Abandoned {
         start: usize,
         resume_at: usize,
         error: EnvelopeError,
     },
+    /// A well-formed TAG block occupies `buf[start..resume_at]` and a line
+    /// end follows it. NMEA 0183 allows a TAG block with no sentence after
+    /// it, so the caller yields nothing and scans again from `resume_at`,
+    /// the line end.
+    TagBlockAlone { start: usize, resume_at: usize },
     /// A complete sentence (plus optional TAG block) occupies
     /// `buf[start..body_end]`. `start` points at the `\` of a TAG block
     /// if present, otherwise at the sentence's `$`/`!`. `body_end`
@@ -318,6 +341,16 @@ fn scan(buf: &[u8], from: usize) -> ScanResult {
     match buf.get(sentence_start) {
         Some(&b'$' | &b'!') => {}
         None => return ScanResult::NeedMore { start },
+        // A line end after the TAG block: it has no sentence, which is
+        // valid when the TAG block itself is well-formed.
+        Some(&b'\r' | &b'\n')
+            if parser::holds_only_tag_blocks(buf.get(start..sentence_start).unwrap_or(&[])) =>
+        {
+            return ScanResult::TagBlockAlone {
+                start,
+                resume_at: sentence_start,
+            };
+        }
         Some(_) => return abandoned(sentence_start, EnvelopeError::MalformedTagBlock),
     }
 
@@ -385,8 +418,8 @@ mod tests {
     use crate::testing::{
         build_sentence, build_with_bad_tag_checksum, build_with_delim_and_term,
         build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
-        build_with_terminator, build_with_wrong_checksum, closed_tag_block, concat,
-        unclosed_tag_block, xor_checksum,
+        build_with_terminator, build_with_wrong_checksum, closed_tag_block,
+        closed_tag_block_with_bad_checksum, concat, unclosed_tag_block, xor_checksum,
     };
     use crate::TagBlock;
 
@@ -1100,6 +1133,77 @@ mod tests {
         assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
         assert_eq!(s.sentence_type, "HDT");
         assert!(parser.next_sentence().is_none());
+    }
+
+    // -----------------------------------------------------------------
+    // A TAG block with no sentence after it is valid
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn streaming_skips_a_tag_block_followed_by_a_line_end() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        let good = closed_tag_block(b"c:1");
+        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
+        let bad_checksum = closed_tag_block_with_bad_checksum(b"c:1");
+
+        for tag_block in [good.as_slice(), &bad_checksum] {
+            for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
+                let combined = concat(&[tag_block, line_end, &tagged]);
+                let mut parser = Streaming::new();
+                parser.feed(&combined);
+
+                // No error for the TAG block, and the sentence has its
+                // own: the line end broke the link to the first one.
+                let s = parser.next_sentence().unwrap().unwrap();
+                assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
+                assert_eq!(s.sentence_type, "HDT");
+                assert!(parser.next_sentence().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_tag_block_at_the_end_of_the_buffer_waits_for_what_follows() {
+        let sentence = build_sentence(b"INHDT,99.0,T");
+
+        // A line end follows: the TAG block stands alone and is skipped.
+        let mut parser = Streaming::new();
+        parser.feed(&closed_tag_block(b"c:1"));
+        assert!(parser.next_sentence().is_none());
+        parser.feed(b"\r\n");
+        assert!(parser.next_sentence().is_none());
+        parser.feed(&sentence);
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert!(s.tag_block.is_none());
+
+        // Its sentence follows: the two are one tagged sentence.
+        let mut parser = Streaming::new();
+        parser.feed(&closed_tag_block(b"c:1"));
+        assert!(parser.next_sentence().is_none());
+        parser.feed(&sentence);
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:1".as_slice()));
+    }
+
+    #[test]
+    fn streaming_malformed_tag_block_before_a_line_end_is_an_error() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        // Closed with no `*hh` of its own, and empty.
+        for malformed in [b"\\c:1\\".as_slice(), b"\\\\"] {
+            for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
+                let combined = concat(&[malformed, line_end, &tagged]);
+                let mut parser = Streaming::new();
+                parser.feed(&combined);
+
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap_err(),
+                    EnvelopeError::MalformedTagBlock
+                );
+                let s = parser.next_sentence().unwrap().unwrap();
+                assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
+                assert!(parser.next_sentence().is_none());
+            }
+        }
     }
 
     #[test]
