@@ -3,6 +3,16 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Tell a whole TAG block from a cut datagram in Streaming::clear **CANCELLED 2026-12-11** the count is true and documented; reopen when a consumer reports false cut counts
+  A caller that feeds one datagram, pulls every sentence and clears reads a
+  count above zero as a datagram that ended inside a sentence or a TAG
+  block. A datagram that ends with a whole TAG block and no line end gives
+  the same count: the scanner cannot know whether its sentence is coming.
+  The bytes were dropped unconsumed, so the count is true, and the rustdoc
+  states the case. A fix needs a call by which the caller says the datagram
+  ended. May not be needed: no capture ends a datagram that way. Reopen
+  when a consumer that clears per datagram reports such counts.
+  [envelope][draft]
 - [x] Skip a TAG block with no sentence after it in Streaming **DONE 2026-12-11**
   NMEA 0183 4.10 (7.3, 7.4.3) allows a TAG block with no sentence after it.
   Since the unreleased 0.4 work `Streaming` yields `MalformedTagBlock` for a

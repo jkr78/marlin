@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Skip a TAG block that another TAG block follows in Streaming
+  NMEA 0183 4.10 (7.4.3, 7.8) allows several TAG blocks before one sentence;
+  a relay adds its own in front. Since the unreleased 0.4 work `Streaming`
+  yields `MalformedTagBlock` for every TAG block but the last: one error per
+  sentence on such a feed, where 0.3 gave none (compared 2026-12-11 over ten
+  such sentences: 0 errors in 0.3.0, 10 now). Fix: a well-formed TAG block
+  followed by another is skipped without an error, as in 0.3, and the
+  sentence is yielded with the last one. Carrying them all stays with the
+  card for several TAG blocks per sentence. Before 0.4.0. [envelope][ready]
 - [ ] Support TAG blocks alone and several TAG blocks per sentence
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
   TAG blocks with no sentence, which a group (`g:`) may include. The
