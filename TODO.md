@@ -7,16 +7,33 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Yield a sentence after several TAG blocks in OneShot and parse
+  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence.
+  `Streaming` yields the sentence with the last of them; `OneShot` and
+  `parse` answer `MalformedTagBlock` and lose it, as 0.3.0's `OneShot` did,
+  so the entry points disagree on valid input, and a relayed feed fed frame
+  by frame loses every sentence. Fix: both yield the sentence with the last
+  TAG block; a malformed TAG block among them, or junk after them, stays
+  `MalformedTagBlock`. No API change. [envelope][ready]
+- [ ] Queue BufferOverflow only when unconsumed bytes are dropped
+  `Streaming::feed` queues `BufferOverflow` whenever the buffer and the new
+  bytes exceed the maximum, also when every byte it then drops was already
+  consumed: the cursor had not passed half the maximum, so nothing was
+  compacted first. No sentence is lost, yet the caller gets an error its
+  doc calls a data-quality signal. Seen 2026-12-11 with feeds of about half
+  the maximum: 7 errors over 30,000 good lines fed in 32,768-byte chunks at
+  the default 64 KiB. In 0.3.0 too. Fix: compact before the overflow path,
+  and queue the error only when unconsumed bytes go. [envelope][ready]
 - [ ] Support TAG blocks alone and several TAG blocks per sentence
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
   TAG blocks with no sentence, which a group (`g:`) may include. The
-  envelope carries one TAG block per sentence: with two, `parse` and
-  `OneShot` lose the sentence to `MalformedTagBlock`, and `Streaming` yields
-  it with the last TAG block only, the others skipped; a TAG block with no
-  sentence is skipped and its content lost. Needs an API decision first,
-  since `RawSentence::tag_block` holds one TAG block; easier after the
-  non_exhaustive card. No capture with either form is at hand.
-  [envelope][draft]
+  envelope carries one TAG block per sentence: of several, `Streaming`
+  yields the sentence with the last, which on a relayed sentence is the
+  relay's own, and skips the others; `OneShot` and `parse` have a card of
+  their own for the same. A TAG block with no sentence is skipped and its
+  content lost. Needs an API decision first, since `RawSentence::tag_block`
+  holds one TAG block; easier after the non_exhaustive card. No capture
+  with either form is at hand. [envelope][draft]
 - [ ] Mark the growing public structs non_exhaustive
   `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
   field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the

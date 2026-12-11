@@ -172,7 +172,8 @@ newest on top.
   block, but a genuine orphaned TAG block would then yield two errors.
   Reopen if a capture or an ais-ingest report shows TAG blocks cut with
   no line end before the next tagged sentence. Found in the review of the
-  Streaming resync rule. [envelope][draft]
+  Streaming resync rule. 2026-12-11: the same input arises when a stream
+  opens inside any TAG block but the last of a sentence. [envelope][draft]
 - [x] Stop Streaming losing sync for good inside a TAG block **DONE 2026-12-10**
   `scan` (`marlin-nmea-envelope/src/streaming.rs`) looks for a TAG block's
   closing `\`, the sentence's `*` and the two checksum digits across line
