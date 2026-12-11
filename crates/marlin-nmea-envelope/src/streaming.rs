@@ -38,20 +38,25 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// [`EnvelopeError::MissingChecksumDelimiter`] or
 /// [`EnvelopeError::InvalidChecksumDigits`]) and scanning resumes at that
 /// byte, so a truncated sentence costs only itself. A TAG block that closes
-/// with something other than a sentence or a line end after it yields
-/// [`EnvelopeError::MalformedTagBlock`] too.
+/// with something other than a sentence, a line end or another TAG block
+/// after it yields [`EnvelopeError::MalformedTagBlock`] too.
 ///
 /// A stream that starts inside a TAG block therefore yields one
 /// [`EnvelopeError::MalformedTagBlock`] and then the sentence that TAG
-/// block belonged to, with [`RawSentence::tag_block`] `None`.
-///
-/// A well-formed TAG block that closes before a line end has no sentence,
-/// which NMEA 0183 allows: it is skipped without an error.
+/// block belonged to, with [`RawSentence::tag_block`] `None`. When further
+/// TAG blocks stand between the cut one and the sentence, each yields the
+/// error too, and the sentence still has no TAG block.
 ///
 /// NMEA 0183 reserves those five bytes, so a conforming sentence holds
 /// none. A non-conforming one with `$`, `!` or `\` in a field is not
 /// yielded here, although [`OneShot`](crate::OneShot) accepts it: there the
 /// datagram marks where the sentence ends.
+///
+/// A well-formed TAG block that closes before a line end has no sentence,
+/// which NMEA 0183 allows: it is skipped without an error. So is one that
+/// another TAG block follows. The standard allows several before one
+/// sentence; the sentence is yielded with the last of them, since
+/// [`RawSentence::tag_block`] holds one.
 ///
 /// If a [`feed`](SentenceSource::feed) call would push the buffer past
 /// the configured maximum size, the oldest bytes are discarded to make
@@ -233,13 +238,13 @@ impl SentenceSource for Streaming {
                     self.cursor = resume_at;
                     return Some(Err(error));
                 }
-                ScanResult::TagBlockAlone { start, resume_at } => {
-                    // Nothing to yield for it: scan on from the line end.
+                ScanResult::SkippedTagBlock { start, resume_at } => {
+                    // Nothing to yield for it: scan on from the byte after.
                     trace_garbage_before(start.saturating_sub(self.cursor));
                     #[cfg(feature = "tracing")]
                     tracing::debug!(
                         bytes = resume_at.saturating_sub(start),
-                        "skipped a TAG block with no sentence after it"
+                        "skipped a TAG block that no sentence follows directly"
                     );
                     self.cursor = resume_at;
                 }
@@ -269,19 +274,22 @@ enum ScanResult {
     NeedMore { start: usize },
     /// The attempt that began at `start` cannot complete: a byte that
     /// [`ends_attempt`] came first, or a closed TAG block was followed by
-    /// something other than `$`, `!` or a line end, or was malformed and
-    /// had no sentence after it. The caller yields `error` and scans again
-    /// from `resume_at`, the byte that ended the attempt.
+    /// something other than `$`, `!`, a line end or another TAG block, or
+    /// was malformed and had no sentence after it. The caller yields
+    /// `error` and scans again from `resume_at`, the byte that ended the
+    /// attempt.
     Abandoned {
         start: usize,
         resume_at: usize,
         error: EnvelopeError,
     },
-    /// A well-formed TAG block occupies `buf[start..resume_at]` and a line
-    /// end follows it. NMEA 0183 allows a TAG block with no sentence after
-    /// it, so the caller yields nothing and scans again from `resume_at`,
-    /// the line end.
-    TagBlockAlone { start: usize, resume_at: usize },
+    /// A well-formed TAG block occupies `buf[start..resume_at]`, and a
+    /// line end or the `\` of another TAG block follows it. NMEA 0183
+    /// allows a TAG block with no sentence after it, and several before
+    /// one sentence; a sentence carries one TAG block here, the last. The
+    /// caller yields nothing and scans again from `resume_at`, the byte
+    /// after the TAG block.
+    SkippedTagBlock { start: usize, resume_at: usize },
     /// A complete sentence (plus optional TAG block) occupies
     /// `buf[start..body_end]`. `start` points at the `\` of a TAG block
     /// if present, otherwise at the sentence's `$`/`!`. `body_end`
@@ -341,12 +349,13 @@ fn scan(buf: &[u8], from: usize) -> ScanResult {
     match buf.get(sentence_start) {
         Some(&b'$' | &b'!') => {}
         None => return ScanResult::NeedMore { start },
-        // A line end after the TAG block: it has no sentence, which is
-        // valid when the TAG block itself is well-formed.
-        Some(&b'\r' | &b'\n')
+        // A line end after the TAG block: it has no sentence. A backslash:
+        // another TAG block follows it. Both are valid when the TAG block
+        // itself is well-formed, and neither leaves anything to yield.
+        Some(&b'\r' | &b'\n' | &b'\\')
             if parser::holds_only_tag_blocks(buf.get(start..sentence_start).unwrap_or(&[])) =>
         {
-            return ScanResult::TagBlockAlone {
+            return ScanResult::SkippedTagBlock {
                 start,
                 resume_at: sentence_start,
             };
@@ -422,6 +431,18 @@ mod tests {
         closed_tag_block_with_bad_checksum, concat, unclosed_tag_block, xor_checksum,
     };
     use crate::TagBlock;
+
+    /// Closed TAG blocks that are not `\content*hh\`: no `*`, empty, and a
+    /// checksum field that is not two hex digits.
+    const MALFORMED_TAG_BLOCKS: [&[u8]; 7] = [
+        b"\\c:1\\",
+        b"\\\\",
+        b"\\c:1*5\\",
+        b"\\c:1*ZZ\\",
+        b"\\c:1*555\\",
+        b"\\c:1*\\",
+        b"\\c:1*5Z\\",
+    ];
 
     // -----------------------------------------------------------------
     // Slice test (happy path, two sentences in one feed)
@@ -1119,94 +1140,6 @@ mod tests {
     }
 
     #[test]
-    fn streaming_orphaned_tag_block_keeps_the_tagged_sentence_after_it() {
-        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
-        let combined = concat(&[&closed_tag_block(b"c:1"), &tagged]);
-        let mut parser = Streaming::new();
-        parser.feed(&combined);
-
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap_err(),
-            EnvelopeError::MalformedTagBlock
-        );
-        let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
-        assert_eq!(s.sentence_type, "HDT");
-        assert!(parser.next_sentence().is_none());
-    }
-
-    // -----------------------------------------------------------------
-    // A TAG block with no sentence after it is valid
-    // -----------------------------------------------------------------
-
-    #[test]
-    fn streaming_skips_a_tag_block_followed_by_a_line_end() {
-        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
-        let good = closed_tag_block(b"c:1");
-        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
-        let bad_checksum = closed_tag_block_with_bad_checksum(b"c:1");
-
-        for tag_block in [good.as_slice(), &bad_checksum] {
-            for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
-                let combined = concat(&[tag_block, line_end, &tagged]);
-                let mut parser = Streaming::new();
-                parser.feed(&combined);
-
-                // No error for the TAG block, and the sentence has its
-                // own: the line end broke the link to the first one.
-                let s = parser.next_sentence().unwrap().unwrap();
-                assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
-                assert_eq!(s.sentence_type, "HDT");
-                assert!(parser.next_sentence().is_none());
-            }
-        }
-    }
-
-    #[test]
-    fn streaming_tag_block_at_the_end_of_the_buffer_waits_for_what_follows() {
-        let sentence = build_sentence(b"INHDT,99.0,T");
-
-        // A line end follows: the TAG block stands alone and is skipped.
-        let mut parser = Streaming::new();
-        parser.feed(&closed_tag_block(b"c:1"));
-        assert!(parser.next_sentence().is_none());
-        parser.feed(b"\r\n");
-        assert!(parser.next_sentence().is_none());
-        parser.feed(&sentence);
-        let s = parser.next_sentence().unwrap().unwrap();
-        assert!(s.tag_block.is_none());
-
-        // Its sentence follows: the two are one tagged sentence.
-        let mut parser = Streaming::new();
-        parser.feed(&closed_tag_block(b"c:1"));
-        assert!(parser.next_sentence().is_none());
-        parser.feed(&sentence);
-        let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:1".as_slice()));
-    }
-
-    #[test]
-    fn streaming_malformed_tag_block_before_a_line_end_is_an_error() {
-        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
-        // Closed with no `*hh` of its own, and empty.
-        for malformed in [b"\\c:1\\".as_slice(), b"\\\\"] {
-            for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
-                let combined = concat(&[malformed, line_end, &tagged]);
-                let mut parser = Streaming::new();
-                parser.feed(&combined);
-
-                assert_eq!(
-                    parser.next_sentence().unwrap().unwrap_err(),
-                    EnvelopeError::MalformedTagBlock
-                );
-                let s = parser.next_sentence().unwrap().unwrap();
-                assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
-                assert!(parser.next_sentence().is_none());
-            }
-        }
-    }
-
-    #[test]
     fn streaming_truncated_tagged_sentence_yields_one_error() {
         let tagged = build_with_tag(b"c:1", b"GPGGA,1,2");
         // Drop the sentence's last field and its checksum.
@@ -1265,5 +1198,196 @@ mod tests {
             parser.next_sentence().unwrap().unwrap().sentence_type,
             "GGA"
         );
+    }
+
+    // -----------------------------------------------------------------
+    // A TAG block with no sentence after it is valid
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn streaming_skips_a_tag_block_followed_by_a_line_end() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        let good = closed_tag_block(b"c:1");
+        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
+        let bad_checksum = closed_tag_block_with_bad_checksum(b"c:1");
+
+        for tag_block in [good.as_slice(), &bad_checksum] {
+            for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
+                let combined = concat(&[tag_block, line_end, &tagged]);
+                let mut parser = Streaming::new();
+                parser.feed(&combined);
+
+                // No error for the TAG block, and the sentence has its
+                // own: the line end broke the link to the first one.
+                let s = parser.next_sentence().unwrap().unwrap();
+                assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
+                assert_eq!(s.sentence_type, "HDT");
+                assert!(parser.next_sentence().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_tag_block_at_the_end_of_the_buffer_waits_for_what_follows() {
+        let sentence = build_sentence(b"INHDT,99.0,T");
+
+        // A line end follows: the TAG block stands alone and is skipped.
+        let mut parser = Streaming::new();
+        parser.feed(&closed_tag_block(b"c:1"));
+        assert!(parser.next_sentence().is_none());
+        parser.feed(b"\r\n");
+        assert!(parser.next_sentence().is_none());
+        parser.feed(&sentence);
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert!(s.tag_block.is_none());
+
+        // Its sentence follows: the two are one tagged sentence.
+        let mut parser = Streaming::new();
+        parser.feed(&closed_tag_block(b"c:1"));
+        assert!(parser.next_sentence().is_none());
+        parser.feed(&sentence);
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:1".as_slice()));
+    }
+
+    #[test]
+    fn streaming_malformed_tag_block_before_a_line_end_is_an_error() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        for malformed in MALFORMED_TAG_BLOCKS {
+            for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
+                let combined = concat(&[malformed, line_end, &tagged]);
+                let mut parser = Streaming::new();
+                parser.feed(&combined);
+
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap_err(),
+                    EnvelopeError::MalformedTagBlock
+                );
+                let s = parser.next_sentence().unwrap().unwrap();
+                assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
+                assert!(parser.next_sentence().is_none());
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Several TAG blocks before a sentence or a line end are valid
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn streaming_yields_a_sentence_after_several_tag_blocks_with_the_last_one() {
+        // As a relay sends it: its own TAG block after the one that was
+        // there, directly before the sentence.
+        let relayed = build_with_tag(b"s:relay", b"INHDT,99.0,T");
+        let two = concat(&[&closed_tag_block(b"c:1577836800"), &relayed]);
+        let three = concat(&[&closed_tag_block(b"g:1-1-7"), &two]);
+        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
+        let bad_checksum = concat(&[
+            &closed_tag_block_with_bad_checksum(b"c:1577836800"),
+            &relayed,
+        ]);
+
+        for line in [two, three, bad_checksum] {
+            let mut parser = Streaming::new();
+            parser.feed(&line);
+
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(s.tag_block.map(|t| t.content), Some(b"s:relay".as_slice()));
+            assert_eq!(s.sentence_type, "HDT");
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_skips_several_tag_blocks_followed_by_a_line_end() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        let two = concat(&[&closed_tag_block(b"g:1-2-7"), &closed_tag_block(b"c:1")]);
+        let three = concat(&[&closed_tag_block(b"n:4"), &two]);
+
+        for tag_blocks in [two.as_slice(), &three] {
+            for line_end in [b"\r".as_slice(), b"\n", b"\r\n"] {
+                let combined = concat(&[tag_blocks, line_end, &tagged]);
+                let mut parser = Streaming::new();
+                parser.feed(&combined);
+
+                let s = parser.next_sentence().unwrap().unwrap();
+                assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
+                assert!(parser.next_sentence().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_skips_tag_blocks_that_do_not_start_at_the_cursor() {
+        // After a TAG block and its line end the cursor rests on the line
+        // end, and junk does not move it either: the TAG blocks to skip
+        // then start further on in the buffer.
+        let relayed = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &build_with_tag(b"s:relay", b"INHDT,99.0,T"),
+        ]);
+        let alone = closed_tag_block(b"g:1-2-7");
+        let before_cases = [
+            concat(&[&alone, b"\r"]),
+            concat(&[&alone, b"\n"]),
+            concat(&[&alone, b"\r\n"]),
+            b"junk".to_vec(),
+        ];
+
+        for before in before_cases {
+            let mut parser = Streaming::new();
+            parser.feed(&concat(&[&before, &relayed]));
+
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(s.tag_block.map(|t| t.content), Some(b"s:relay".as_slice()));
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_malformed_tag_block_before_another_is_an_error() {
+        let tagged = build_with_tag(b"c:7", b"INHDT,99.0,T");
+        for malformed in MALFORMED_TAG_BLOCKS {
+            let mut parser = Streaming::new();
+            parser.feed(&concat(&[malformed, &tagged]));
+
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MalformedTagBlock
+            );
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:7".as_slice()));
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_tag_block_then_a_lone_backslash_is_one_error() {
+        // The TAG block is skipped; the backslash after it opens a TAG
+        // block that the line end cuts.
+        let good = build_sentence(b"INHDT,99.0,T");
+        let combined = concat(&[&closed_tag_block(b"c:1"), b"\\\r\n", &good]);
+        let mut parser = Streaming::new();
+        parser.feed(&combined);
+
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert!(s.tag_block.is_none());
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_tag_block_fed_alone_joins_the_tag_block_and_sentence_fed_next() {
+        let mut parser = Streaming::new();
+        parser.feed(&closed_tag_block(b"c:1577836800"));
+        assert!(parser.next_sentence().is_none());
+
+        parser.feed(&build_with_tag(b"s:relay", b"INHDT,99.0,T"));
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.tag_block.map(|t| t.content), Some(b"s:relay".as_slice()));
+        assert!(parser.next_sentence().is_none());
     }
 }

@@ -90,24 +90,30 @@ attempt, which yields one error, and scanning resumes at that byte. The
 typed parsers wrap these as `AisError::Envelope` and
 `Nmea0183Error::Envelope`.
 
-| Input                                                                  | 0.3                                            | 0.4                                                |
-| ---------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
-| Stream starts inside a TAG block                                       | nothing, for the rest of the stream            | `MalformedTagBlock`, then every sentence           |
-| Truncated sentence, then a good one                                    | `ChecksumMismatch`; the good one is lost       | `MissingChecksumDelimiter`, then the good one      |
-| Line end in place of a checksum digit                                  | `InvalidChecksumDigits`; may take the next `$` | `InvalidChecksumDigits`; the next sentence is kept |
-| TAG block that is malformed, or has junk or another TAG block after it | nothing                                        | `MalformedTagBlock`                                |
+| Input                                                                              | 0.3                                            | 0.4                                                |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
+| Stream starts inside a TAG block                                                   | nothing, for the rest of the stream            | `MalformedTagBlock`, then every sentence           |
+| Truncated sentence, then a good one                                                | `ChecksumMismatch`; the good one is lost       | `MissingChecksumDelimiter`, then the good one      |
+| Line end in place of a checksum digit                                              | `InvalidChecksumDigits`; may take the next `$` | `InvalidChecksumDigits`; the next sentence is kept |
+| Closed TAG block with no sentence directly after it, malformed or followed by junk | nothing                                        | `MalformedTagBlock`                                |
 
-A well-formed TAG block that closes before a line end is skipped without
-an error in both versions: NMEA 0183 4.10 allows a TAG block with no
-sentence after it.
+A well-formed TAG block that closes before a line end or before another
+TAG block is skipped without an error in both versions: NMEA 0183 4.10
+allows a TAG block with no sentence after it, and several TAG blocks
+before one sentence. Such a sentence is yielded with the last of them.
+A malformed TAG block directly before its sentence costs that sentence a
+`MalformedTagBlock` in both versions.
 
 The first sentence of a stream that starts inside a TAG block is yielded
-with `tag_block: None`, since its TAG block was cut. A caller that reads
-`c:` or `g:` from the TAG block already handles a sentence without one.
+with `tag_block: None`, since its TAG block was cut. When that sentence
+has further TAG blocks after the cut one, each yields a
+`MalformedTagBlock` too, and the sentence still has none. A caller that
+reads `c:` or `g:` from the TAG block already handles a sentence without
+one.
 
 A loop that counts envelope errors as a feed-quality signal sees more of
-them on a feed with truncated sentences, and one at the start of a connection
-that opens inside a TAG block.
+them on a feed with truncated sentences, and one or more at the start of
+a connection that opens inside a TAG block.
 
 NMEA 0183 reserves `$`, `!` and `\`, so a conforming sentence holds none
 in a field. A non-conforming one that does is no longer yielded by

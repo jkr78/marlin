@@ -45,12 +45,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `multi-sentence reassembly timed out` for both; it now names which.
 - A streaming parser raises `EnvelopeError` for a sentence that never
   finishes and keeps the sentence after it. A stream that starts inside
-  a TAG block raises once (`variant` `"malformed_tag_block"`) and then
-  yields every sentence, where it yielded none; a truncated sentence raises
+  a TAG block raises for it (`variant` `"malformed_tag_block"`), once
+  more for each further TAG block before the sentence, and then yields
+  every sentence, where it yielded none; a truncated sentence raises
   `"missing_checksum_delimiter"` and no longer takes the next sentence;
-  a TAG block with no sentence after it raises when it is malformed
-  itself or when something other than a line end follows it, where it
-  was skipped.
+  a TAG block with no sentence directly after it raises when it is
+  malformed itself or when something other than a line end or another
+  TAG block follows it, where it was skipped.
 - `OneShotParser.next_sentence()` answers for the frame fed since its
   last answer and then releases it. A frame whose sentence or TAG block
   is unfinished raises `EnvelopeError` (`variant`

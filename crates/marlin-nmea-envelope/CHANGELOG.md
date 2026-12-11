@@ -38,12 +38,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   closes, before the sentence's `*`, or in place of a checksum digit ends
   the attempt, and scanning resumes at that byte. Each abandoned attempt
   yields one error: `MalformedTagBlock`, `MissingChecksumDelimiter` or
-  `InvalidChecksumDigits`. A closed TAG block with no sentence after it
-  yields `MalformedTagBlock` when it is malformed itself, or when
-  something other than a line end follows it, another TAG block
-  included; it was skipped without an error. A well-formed TAG block
-  that closes before a line end is skipped, as in 0.3: NMEA 0183 4.10
-  allows a TAG block with no sentence after it.
+  `InvalidChecksumDigits`. A closed TAG block with no sentence directly
+  after it yields `MalformedTagBlock` when it is malformed itself, or
+  when junk follows it; it was skipped without an error. A well-formed
+  TAG block that closes before a line end or before another TAG block
+  is skipped, as in 0.3: NMEA 0183 4.10 allows a TAG block with no
+  sentence after it, and several TAG blocks before one sentence. Such a
+  sentence is yielded with the last of them, as in 0.3.
 
 - `OneShot` ends the frame at the pull (ADR-0012). `next_sentence`
   answers for the bytes fed since its last answer and releases them. A
@@ -73,8 +74,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 - A stream that started inside a TAG block yielded nothing for the rest
   of the connection and no error: each closing backslash was paired with
-  the next sentence's opening one. It now yields one `MalformedTagBlock` and
-  then every sentence.
+  the next sentence's opening one. It now yields `MalformedTagBlock` for
+  that TAG block, once more for each further TAG block before the
+  sentence, and then every sentence.
 - A truncated sentence no longer takes the next one with it. The two
   were joined and both lost to one `ChecksumMismatch`.
 - In `OneShot`, a frame with no whole sentence no longer costs the frame

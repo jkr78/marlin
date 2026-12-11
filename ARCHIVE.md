@@ -3,6 +3,17 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Skip a TAG block that another TAG block follows in Streaming **DONE 2026-12-11**
+  NMEA 0183 4.10 (7.4.3, 7.8) allows several TAG blocks before one sentence;
+  a relay adds its own after them. Since the unreleased 0.4 work `Streaming`
+  yields `MalformedTagBlock` for every TAG block but the last: one error per
+  sentence on such a feed, where 0.3 gave none (compared 2026-12-11 over ten
+  such sentences: 0 errors in 0.3.0, 10 now). [envelope][ready]
+  Landed: a well-formed TAG block followed by another is skipped without an
+  error, as in 0.3, and the sentence is yielded with the last one; several
+  before a line end yield nothing. Not landed: carrying them all, and
+  `OneShot` and `parse`, which still lose such a sentence; both are in the
+  card for several TAG blocks per sentence.
 - [x] Tell a whole TAG block from a cut datagram in Streaming::clear **CANCELLED 2026-12-11** the count is true and documented; reopen when a consumer reports false cut counts
   A caller that feeds one datagram, pulls every sentence and clears reads a
   count above zero as a datagram that ended inside a sentence or a TAG

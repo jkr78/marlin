@@ -24,8 +24,8 @@ trailing terminator is stripped, or it holds only TAG blocks. NMEA 0183
 (sections 7.3 and 7.4.3), so such a frame is not an error. Its bytes are
 released all the same. Before, a frame of one TAG block passed it to the
 next frame, whose sentence was yielded with it. Section 7.4.3 rules that
-out: anything between a TAG block's closing backslash and the sentence,
-a line end included, breaks the link between them.
+out: anything between the closing backslash of the last TAG block and
+the sentence, a line end included, breaks the link between them.
 
 `Truncated` is removed, not emitted. The parser cannot tell a sentence
 that was cut from a sender that omits the checksum, and `Streaming` and
