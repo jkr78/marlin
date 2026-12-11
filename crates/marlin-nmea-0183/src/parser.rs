@@ -46,7 +46,8 @@ pub enum Nmea0183Error {
 ///
 /// This wrapper:
 ///
-/// - Owns an envelope parser (`OneShot` or `Streaming`).
+/// - Owns an envelope parser (`OneShot`, `Streaming`, or `Parser`, which
+///   is either).
 /// - Carries [`DecodeOptions`] for ambiguous sentences (PSXN, PRDID).
 /// - Exposes the same `feed` / `next_message` shape at every layer.
 ///
@@ -128,8 +129,8 @@ impl<P> Nmea0183Parser<P> {
 }
 
 // The core feed / next_message impl. Constrained to sources that emit
-// RawSentence values — that's `OneShot` and `Streaming` from the
-// envelope crate.
+// RawSentence values — that's `OneShot`, `Streaming` and `Parser` from
+// the envelope crate.
 impl<P> Nmea0183Parser<P>
 where
     P: for<'a> SentenceSource<Item<'a> = RawSentence<'a>>,

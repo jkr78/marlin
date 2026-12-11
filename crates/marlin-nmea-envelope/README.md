@@ -25,7 +25,7 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 
 ## Quickstart
 
-### UDP-datagram mode (one sentence per frame, no terminator required)
+### One-shot (one sentence per frame, no terminator required)
 
 ```rust
 use marlin_nmea_envelope::{OneShot, SentenceSource};
@@ -37,7 +37,7 @@ assert_eq!(sentence.sentence_type, "GGA");
 assert!(sentence.checksum_ok);
 ```
 
-### TCP-stream mode (multiple sentences per feed, terminators consumed)
+### Streaming (multiple sentences per feed, terminators consumed)
 
 ```rust
 use marlin_nmea_envelope::{Streaming, SentenceSource};
@@ -73,7 +73,7 @@ while let Some(Ok(s)) = parser.next_sentence() { ... }
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
-| `tracing` | off | Emits `tracing` events for discarded garbage, buffer overflows, and TAG block checksum mismatches. Add a subscriber in the host application to see them. |
+| `tracing` | off | Emits `tracing` events for discarded garbage, skipped TAG blocks, cleared bytes, buffer overflows, and TAG block checksum mismatches. Add a subscriber in the host application to see them. |
 
 ## Architectural commitments
 

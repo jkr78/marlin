@@ -93,7 +93,7 @@ pub enum MyMsg<'a> {
     Unknown(RawSentence<'a>),
 }
 
-pub fn decode(raw: &RawSentence) -> MyMsg<'_> {
+pub fn decode<'a>(raw: &RawSentence<'a>) -> MyMsg<'a> {
     match raw.sentence_type {
         "GGA"   => decode_gga(raw).map(MyMsg::Gga).unwrap_or(MyMsg::Unknown(raw.clone())),
         "HDT"   => decode_hdt(raw).map(MyMsg::Hdt).unwrap_or(MyMsg::Unknown(raw.clone())),

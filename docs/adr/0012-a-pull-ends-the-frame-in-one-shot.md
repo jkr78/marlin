@@ -19,13 +19,14 @@ and stays there.
 
 `None` means that nothing was fed since the last answer, or that the
 frame holds no sentence and no fault: it is blank, empty once its
-trailing terminator is stripped, or it holds only TAG blocks. NMEA 0183
-4.10 allows one TAG block or several with no sentence after them
-(sections 7.3 and 7.4.3), so such a frame is not an error. Its bytes are
-released all the same. Before, a frame of one TAG block passed it to the
-next frame, whose sentence was yielded with it. Section 7.4.3 rules that
-out: anything between the closing backslash of the last TAG block and
-the sentence, a line end included, breaks the link between them.
+trailing terminator is stripped, or it holds only well-formed TAG
+blocks. NMEA 0183 4.10 allows one TAG block or several with no sentence
+after them (sections 7.3 and 7.4.3), so such a frame is not an error.
+Its bytes are released all the same. Before, a frame of one TAG block
+passed it to the next frame, whose sentence was yielded with it. Section
+7.4.3 rules that out: anything between the closing backslash of the last
+TAG block and the sentence, a line end included, breaks the link between
+them.
 
 `Truncated` is removed, not emitted. The parser cannot tell a sentence
 that was cut from a sender that omits the checksum, and `Streaming` and
@@ -45,9 +46,10 @@ caller pulls after the second.
 Consequences: a caller that feeds half a frame, pulls, and feeds the rest
 no longer gets the sentence. Each pull answers for the half fed before
 it, as a frame of its own, where the first pull yielded `None` and the
-second the sentence; the caller must pull once the frame is whole. A
-frame of two or more TAG blocks and no sentence, `MalformedTagBlock`
-before, yields `None`.
+second the sentence; the caller must pull once the frame is whole. When
+the first half is the TAG block alone, the sentence fed next is yielded
+without it and without an error. A frame of two or more well-formed TAG
+blocks and no sentence, `MalformedTagBlock` before, yields `None`.
 
 When `OneShot` answers, it answers as `parse` does for the same bytes,
 because it takes its answer from the same parser; a frame with no

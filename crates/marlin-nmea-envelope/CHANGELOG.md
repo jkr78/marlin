@@ -21,13 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `RawSentence::tag_block` used to be), `checksum_ok` (whether the TAG
   block's own `*hh` matched), and three readers that parse on request:
   `source()` for `s:`, `unix_time()` for `c:`, and `fields()` for every
-  `(code, value)` pair.
+  `(code, value)` pair. `unix_time()` is `None` unless the value is
+  whole digits: a `c:` with a decimal fraction is read through
+  `fields()`.
 - `parse` and `OneShot` accept a sentence that several TAG blocks
   precede, and return it with the last of them, as `Streaming` does.
   NMEA 0183 4.10 allows several TAG blocks before one sentence.
   `OneShot` answered `MalformedTagBlock` for it and `parse`
   `MissingStartDelimiter`. A malformed TAG block among them is
   `MalformedTagBlock`, as it was in `OneShot`.
+- `OneShot` yields `None` for a frame that holds two or more well-formed
+  TAG blocks and no sentence, where it yielded `MalformedTagBlock`.
+  NMEA 0183 4.10 allows TAG blocks with no sentence after them.
 
 ### Changed (BREAKING)
 
@@ -54,18 +59,16 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 - `OneShot` ends the frame at the pull (ADR-0012). `next_sentence`
   answers for the bytes fed since its last answer and releases them. A
-  frame whose sentence or TAG block is unfinished yields the error
-  `parse` gives for the same bytes (`MissingChecksumDelimiter`,
-  `InvalidChecksumDigits` or `MalformedTagBlock`), where it yielded
-  `None` and kept the bytes. A caller that fed one frame in two parts
-  with a pull between them no longer gets its sentence: each pull
-  answers for the part fed before it, as a frame of its own. Pull once
-  the frame is whole. Feeds made before a pull are joined into one
-  frame, as before.
-
-- `OneShot` yields `None` for a frame that holds two or more TAG blocks
-  and no sentence, where it yielded `MalformedTagBlock`. NMEA 0183 4.10
-  allows TAG blocks with no sentence after them.
+  frame whose sentence or TAG block is unfinished, or that holds a
+  malformed TAG block and nothing else, yields the error `parse` gives
+  for the same bytes (`MissingChecksumDelimiter`,
+  `InvalidChecksumDigits` or `MalformedTagBlock`). With at most one TAG
+  block in the frame it yielded `None` and kept the bytes; with more,
+  `MalformedTagBlock`. A caller that fed one frame in two parts with a
+  pull between them no longer gets its sentence, or gets it without its
+  TAG block when the pull fell between the two: each pull answers for
+  the part fed before it, as a frame of its own. Pull once the frame is
+  whole. Feeds made before a pull are joined into one frame, as before.
 
 - `parse` returns `MalformedTagBlock` for a TAG block with something
   other than a sentence or another well-formed TAG block after it,
@@ -83,13 +86,17 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Fixed
 
-- A stream that started inside a TAG block yielded nothing for the rest
-  of the connection and no error: each closing backslash was paired with
-  the next sentence's opening one. It now yields `MalformedTagBlock` for
-  that TAG block, once more for each further TAG block before the
-  sentence, and then every sentence.
+- A stream that started inside a TAG block yielded nothing and no error
+  until the feed went without a TAG block for longer than the buffer
+  holds, and the buffer overflowed: each closing backslash was paired
+  with the next TAG block's opening one. It now yields
+  `MalformedTagBlock` for that TAG block, once more for each further TAG
+  block before the sentence, and then every sentence.
 - A truncated sentence no longer takes the next one with it. The two
-  were joined and both lost to one `ChecksumMismatch`.
+  were joined and both lost to one `ChecksumMismatch`; when the next
+  sentence carried a TAG block, nothing more was yielded until the feed
+  went without a TAG block for longer than the buffer holds, and the
+  buffer overflowed.
 - In `OneShot`, a frame with no whole sentence no longer costs the frame
   after it. A truncated sentence was joined to the next frame and both
   were lost to one error; a TAG block that never closed stopped every
@@ -97,8 +104,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   cost the next one as `MissingStartDelimiter`; and a frame that held
   one TAG block and no sentence passed it on to the next frame, whose
   sentence was yielded with it or lost to `MalformedTagBlock`. A blank
-  frame and a frame of one TAG block yield `None` as before, and their
-  bytes are now released.
+  frame and a frame of one well-formed TAG block yield `None` as before,
+  and their bytes are now released.
 - The `EnvelopeError::BufferOverflow` doc said the parser discards up to
   the next start delimiter. It discards the oldest buffered bytes.
 

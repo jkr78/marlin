@@ -233,7 +233,9 @@ fn star_then_hex(i: &[u8]) -> IResult<&[u8], &[u8]> {
 }
 
 /// Decode two ASCII hex digits to a byte. Input is guaranteed length 2 and
-/// pre-validated as hex by the nom parser, so this function is infallible.
+/// pre-validated as hex by the caller (the nom parser for a sentence's
+/// checksum, `split_tag_block` for a TAG block's), so this function is
+/// infallible.
 fn decode_hex_byte(hex: &[u8]) -> u8 {
     let hi = decode_nibble(hex.first().copied().unwrap_or(0));
     let lo = decode_nibble(hex.get(1).copied().unwrap_or(0));
@@ -317,8 +319,9 @@ fn split_body(body: &[u8], start_delimiter: u8) -> Result<BodyParts<'_>, Envelop
 /// Strip a single trailing terminator sequence, if any.
 ///
 /// Recognizes `\r\n`, `\n`, and `\r`. Returns the input unchanged if no
-/// terminator is present. This is exposed at crate-internal scope so both
-/// modes can call it before handing a slice to [`parse_sentence`].
+/// terminator is present. This is exposed at crate-internal scope so that
+/// `OneShot` and `parse` can call it before handing a slice to
+/// [`parse_sentence`].
 pub(crate) fn strip_terminator(s: &[u8]) -> &[u8] {
     if s.ends_with(b"\r\n") {
         s.get(..s.len().saturating_sub(2)).unwrap_or(s)

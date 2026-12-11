@@ -14,12 +14,11 @@
 pub enum EnvelopeError {
     /// A sentence did not begin with `$` or `!`.
     ///
-    /// In `Streaming` mode this usually indicates junk bytes that have been
-    /// skipped; it is only yielded when no valid start delimiter can be
-    /// located in the available buffer. In `OneShot` mode it means the
-    /// caller fed bytes that do not look like a sentence at all. `parse`
-    /// also returns it for input with no sentence in it: blank, or
-    /// holding only TAG blocks.
+    /// `OneShot` and `parse` yield it for a frame that does not open with
+    /// `$`, `!` or a TAG block, junk before a whole sentence included.
+    /// `parse` also returns it for input with no sentence in it: blank,
+    /// or holding only well-formed TAG blocks. `Streaming` never yields
+    /// it: bytes before a start byte are skipped without an error.
     #[error("sentence did not begin with '$' or '!'")]
     MissingStartDelimiter,
 
@@ -59,8 +58,9 @@ pub enum EnvelopeError {
         found: u8,
     },
 
-    /// The sentence type (the three or more characters after the talker ID)
-    /// contained bytes that are not valid UTF-8.
+    /// The sentence type (the address after the talker, or the whole
+    /// address of a proprietary sentence) contained bytes that are not
+    /// valid UTF-8.
     ///
     /// Real NMEA sentence types are always ASCII, so this effectively means
     /// the input is corrupt.
@@ -91,8 +91,8 @@ pub enum EnvelopeError {
     ///
     /// `OneShot` and `parse` yield it for a TAG block that the frame ends
     /// inside, and for one followed by something other than a sentence or
-    /// another TAG block. A frame of TAG blocks and nothing else is valid:
-    /// `OneShot` yields `None` for it.
+    /// another TAG block. A frame of well-formed TAG blocks and nothing
+    /// else is valid: `OneShot` yields `None` for it.
     ///
     /// Note: a TAG block checksum *mismatch* does **not**
     /// produce this error — the sentence checksum is authoritative, and the

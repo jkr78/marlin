@@ -26,7 +26,7 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// start delimiter at all) are discarded. When the read cursor passes
 /// roughly half of the configured maximum buffer size, the buffer is
 /// compacted on the next `feed` — this keeps memory bounded without
-/// per-call quadratic rescanning.
+/// moving the buffer on every call.
 ///
 /// # Unfinished sentences
 ///
@@ -47,10 +47,13 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// TAG blocks stand between the cut one and the sentence, each yields the
 /// error too, and the sentence still has no TAG block.
 ///
-/// NMEA 0183 reserves those five bytes, so a conforming sentence holds
-/// none. A non-conforming one with `$`, `!` or `\` in a field is not
-/// yielded here, although [`OneShot`](crate::OneShot) accepts it: there the
-/// datagram marks where the sentence ends.
+/// NMEA 0183 reserves those five bytes, so a conforming sentence or TAG
+/// block holds none. A non-conforming sentence that holds one of them in
+/// a field, or a CR, LF, `$` or `!` in its TAG block's content, is not
+/// yielded whole here, although [`OneShot`](crate::OneShot) and
+/// [`parse`](crate::parse) accept it: there the frame marks where the
+/// sentence ends. A `\` in a TAG block's content closes the TAG block
+/// there too.
 ///
 /// A well-formed TAG block that closes before a line end has no sentence,
 /// which NMEA 0183 allows: it is skipped without an error. So is one that
@@ -92,11 +95,11 @@ impl Streaming {
 
     /// Create a parser with a specified maximum buffer size.
     ///
-    /// The initial allocation is smaller than `max_size`; the buffer grows
-    /// on demand and will not exceed `max_size`. If a feed would push the
-    /// buffer over `max_size`, the oldest bytes are dropped and an
-    /// [`EnvelopeError::BufferOverflow`] is emitted on the next
-    /// [`next_sentence`](SentenceSource::next_sentence).
+    /// The initial allocation is `max_size` or 4 KiB, whichever is
+    /// smaller; the buffer grows on demand and will not exceed `max_size`.
+    /// If a feed would push the buffer over `max_size`, the oldest bytes
+    /// are dropped and an [`EnvelopeError::BufferOverflow`] is emitted on
+    /// the next [`next_sentence`](SentenceSource::next_sentence).
     #[must_use]
     pub fn with_capacity(max_size: usize) -> Self {
         let initial = core::cmp::min(max_size, INITIAL_CAPACITY_HINT);
@@ -118,8 +121,9 @@ impl Streaming {
     /// joins the bytes of the next one. Called then, a count above zero
     /// means the datagram ended in an unfinished attempt, a sentence or a
     /// TAG block that had begun, and the count is that attempt's length.
-    /// A whole TAG block with neither a sentence nor a line end after it
-    /// is such an attempt: until one of them arrives it may be either.
+    /// A whole TAG block with nothing after it is such an attempt: until
+    /// a sentence, a line end or another TAG block arrives, the scanner
+    /// cannot tell which of them it stands before.
     /// A count of zero does not show the datagram was whole: an attempt
     /// that a line end cut was already yielded as an error, and one that
     /// lost its start to a buffer overflow is not counted.

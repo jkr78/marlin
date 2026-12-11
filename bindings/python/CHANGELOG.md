@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Nmea0183Parser.one_shot()` and `AisParser.one_shot()` decode it. They
   raised `EnvelopeError`; `AisParser` raised `AisError` with it as the
   cause.
+- `OneShotParser.next_sentence()` returns `None` for a frame of two or
+  more well-formed TAG blocks and no sentence, where it raised
+  `EnvelopeError` (`variant` `"malformed_tag_block"`). The one-shot
+  `Nmea0183Parser` and `AisParser` follow.
 
 ### Changed (BREAKING)
 
@@ -49,26 +53,40 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
     the fragment as before and once for the partial it discarded.
 - The message of a `ReassemblyError` for a timeout or an eviction was
   `multi-sentence reassembly timed out` for both; it now names which.
-- A streaming parser raises `EnvelopeError` for a sentence that never
-  finishes and keeps the sentence after it. A stream that starts inside
-  a TAG block raises for it (`variant` `"malformed_tag_block"`), once
-  more for each further TAG block before the sentence, and then yields
-  every sentence, where it yielded none; a truncated sentence raises
+- A streaming parser raises for a sentence that never finishes and
+  keeps the sentence after it: `StreamingParser` and
+  `Nmea0183Parser.streaming()` raise `EnvelopeError`, and
+  `AisParser.streaming()` raises `AisError` with it as the cause. A
+  stream that starts inside a TAG block raises for it (`variant`
+  `"malformed_tag_block"`), once more for each further TAG block before
+  the sentence, and then yields every sentence, where it yielded none
+  until the feed went without a TAG block for longer than the buffer
+  holds, and the buffer overflowed; a truncated sentence raises
   `"missing_checksum_delimiter"` and no longer takes the next sentence;
   a TAG block with no sentence directly after it raises when it is
   malformed itself or when something other than a line end or another
   TAG block follows it, where it was skipped.
 - `OneShotParser.next_sentence()` answers for the frame fed since its
   last answer and then releases it. A frame whose sentence or TAG block
-  is unfinished raises `EnvelopeError` (`variant`
-  `"missing_checksum_delimiter"`, `"invalid_checksum_digits"` or
-  `"malformed_tag_block"`), where it returned `None`, kept the bytes and
-  lost the next frame's sentence to them. A frame that is blank or holds
-  only TAG blocks returns `None` and no longer affects the next frame; a
-  frame of two or more TAG blocks raised `"malformed_tag_block"` before.
-  Code that fed one frame in two parts with a call between them no
-  longer gets its sentence: each call answers for the part fed before
-  it. Call once the frame is whole.
+  is unfinished, or that holds a malformed TAG block and nothing else,
+  raises `EnvelopeError` (`variant` `"missing_checksum_delimiter"`,
+  `"invalid_checksum_digits"` or `"malformed_tag_block"`). With at most
+  one TAG block in the frame it returned `None`, kept the bytes and
+  lost the next frame's sentence to them; with more, it raised
+  `"malformed_tag_block"`. A frame that is blank or holds only
+  well-formed TAG blocks returns `None` and no longer affects the next
+  frame. Code that fed one frame in two parts with a call between them
+  no longer gets its sentence, or gets it without its TAG block when the
+  call fell between the two: each call answers for the part fed before
+  it. Call once the frame is whole. The one-shot `Nmea0183Parser` and
+  `AisParser` change the same way; `AisParser` raises `AisError` with
+  the `EnvelopeError` as its cause.
+- After a truncated fragment of a multi-sentence message, `AisParser`
+  raises `ReassemblyError` for the fragment directly after it, streaming
+  or one-shot. That fragment was joined to the truncated one and lost
+  with it; when it carried a TAG block, a streaming parser yielded
+  nothing more until the feed went without a TAG block for longer than
+  the buffer holds.
 - `parse()` raises `variant` `"malformed_tag_block"` for a TAG block with
   something other than a sentence or another well-formed TAG block
   after it, where it raised `"missing_start_delimiter"`.

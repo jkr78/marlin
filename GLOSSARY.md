@@ -18,7 +18,8 @@ _Avoid_: line, record, packet
 
 **TAG block**:
 The NMEA 4.10 metadata prefix carried before a sentence, between
-backslashes and with its own checksum.
+backslashes and with its own checksum. A sentence may have several, and
+a TAG block may stand with no sentence after it.
 _Avoid_: tag prefix, header, TAG header
 
 **Talker**:

@@ -5,12 +5,15 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TagBlock<'a> {
     /// The bytes between the opening backslash and the `*` of the TAG
-    /// block's checksum, exclusive of both.
+    /// block's checksum, exclusive of both. Empty for `\*00\`, a TAG
+    /// block with no fields.
     pub content: &'a [u8],
 
     /// Whether the XOR of [`content`](Self::content) equals the TAG
     /// block's `*hh`. A mismatch never rejects the sentence (ADR-0006);
     /// a caller that wants to drop or count such sentences reads this.
+    /// When several TAG blocks precede a sentence, the others are not
+    /// judged.
     pub checksum_ok: bool,
 }
 

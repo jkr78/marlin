@@ -15,10 +15,11 @@ use crate::{parser, EnvelopeError, RawSentence, SentenceSource};
 /// fed since its last answer and releases them, so a frame never joins
 /// the next one:
 ///
-/// - a frame that holds a whole sentence yields the sentence;
+/// - a frame that starts with a whole sentence, after any TAG blocks,
+///   yields the sentence; bytes after its checksum are ignored;
 /// - a frame that is blank (empty once its terminator is stripped) or
-///   holds only TAG blocks yields `None`: NMEA 0183 allows a TAG block
-///   with no sentence after it, so neither is a fault;
+///   holds only well-formed TAG blocks yields `None`: NMEA 0183 allows a
+///   TAG block with no sentence after it, so neither is a fault;
 /// - any other frame yields the error [`parse`](crate::parse) gives for
 ///   the same bytes, such as
 ///   [`MissingChecksumDelimiter`](EnvelopeError::MissingChecksumDelimiter)

@@ -1,6 +1,7 @@
 //! Shared test helpers. Only compiled into test builds.
 //!
-//! Kept minimal on purpose — just sentence construction utilities.
+//! Kept minimal on purpose — just sentence and TAG block construction
+//! utilities, and the list of malformed TAG blocks.
 //! Assertions live in each test module.
 
 #![cfg(test)]

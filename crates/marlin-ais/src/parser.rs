@@ -146,7 +146,8 @@ where
     ///   [`AisReassembler`](crate::AisReassembler).
     /// - `Some(Err(..))` — other decoding failures (armor, bit reader,
     ///   payload length).
-    /// - `None` — nothing to yield until more bytes are fed; call
+    /// - `None` — nothing to yield until more bytes are fed or a
+    ///   [`tick`](Self::tick) times a partial out; call
     ///   [`feed`](Self::feed).
     pub fn next_message(&mut self) -> Option<Result<AisMessage, AisError>> {
         loop {

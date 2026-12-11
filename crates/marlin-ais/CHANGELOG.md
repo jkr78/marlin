@@ -54,8 +54,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   inside a TAG block, or a truncated sentence, no longer costs later
   sentences. See the `marlin-nmea-envelope` changelog.
 - A one-shot parser yields `AisError::Envelope` for a frame with a
-  truncated sentence, where it yielded nothing, and keeps the frame after
-  it: a truncated sentence no longer costs the next one. See the
+  truncated sentence and at most one TAG block, where it yielded
+  nothing, and keeps the frame after it: a truncated sentence no longer
+  costs the next one. See the `marlin-nmea-envelope` changelog.
+- After a truncated fragment of a multi-sentence message, the fragment
+  directly after it is now pulled and yields `ReassemblyOutOfOrder`, as
+  it already did after a fragment with a wrong checksum. It was joined
+  to the truncated one and lost with it; when it carried a TAG block, a
+  streaming parser yielded nothing more until the feed went without a
+  TAG block for longer than the buffer holds. See the
   `marlin-nmea-envelope` changelog.
 
 ## [0.3.0] - 2026-10-09

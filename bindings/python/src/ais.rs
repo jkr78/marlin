@@ -2322,9 +2322,12 @@ impl PyAisParser {
         Ok(())
     }
 
-    /// Return the next decoded AIS message, `None` if no complete message
-    /// is yet buffered, or raise `AisError` / `ReassemblyError` /
-    /// `EnvelopeError` on decode or reassembly failure.
+    /// Return the next decoded AIS message, or `None` when there is
+    /// nothing to yield until more bytes are fed or a partial times out.
+    /// Raises `AisError` or `ReassemblyError` on decode or reassembly
+    /// failure. An envelope failure is an `AisError` whose cause is the
+    /// `EnvelopeError`; a one-shot parser raises it for a frame with a
+    /// truncated sentence.
     ///
     /// A `ReassemblyError` is raised for a fragment out of order, and once
     /// for each partial the reassembler discards; its message names the

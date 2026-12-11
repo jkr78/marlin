@@ -19,20 +19,23 @@
 //!
 //! - [`OneShot`] — takes one frame at a time: the bytes fed before a
 //!   pull, which hold one sentence. The pull answers for the frame, with
-//!   the sentence or an error, and releases it. Designed for transports
-//!   that provide the framing themselves, such as single-sentence UDP
-//!   datagrams, where terminators are frequently absent.
+//!   the sentence, an error, or `None` when the frame holds no sentence
+//!   and no fault, and releases it. Designed for transports that provide
+//!   the framing themselves, such as single-sentence UDP datagrams, where
+//!   terminators are frequently absent.
 //!
 //! - [`Streaming`] — maintains an internal buffer, scans for sentence
 //!   boundaries, and yields sentences as they complete. Designed for
 //!   byte-stream transports (TCP, serial).
 //!
-//! Both go through the *same* nom-based parser core; the difference is
-//! buffer management, not parsing logic.
+//! Both share one nom-based parser core. They differ in how they find
+//! where a sentence ends (the end of the frame, or a scan that stops at
+//! the reserved bytes) and in what they do with junk and with input that
+//! holds no sentence.
 //!
 //! # Examples
 //!
-//! **One-shot, one sentence per datagram — no terminator required:**
+//! **One-shot, one sentence per frame — no terminator required:**
 //!
 //! ```
 //! use marlin_nmea_envelope::{OneShot, SentenceSource};
@@ -91,8 +94,9 @@
 //! # Feature flags
 //!
 //! - `tracing` *(off by default)* — emits `tracing` events for discarded
-//!   garbage, buffer overflows, and TAG block checksum mismatches. Add a
-//!   subscriber in the host application to see them.
+//!   garbage, skipped TAG blocks, cleared bytes, buffer overflows, and
+//!   TAG block checksum mismatches. Add a subscriber in the host
+//!   application to see them.
 //!
 //! # Architectural commitments
 //!
@@ -145,8 +149,9 @@ pub use tag_block::TagBlock;
 /// Any envelope-level failure — missing start delimiter, missing `*`,
 /// bad hex digits, checksum mismatch, malformed TAG block — surfaces
 /// as [`EnvelopeError`]. Input with no sentence in it, blank or holding
-/// only TAG blocks, is [`EnvelopeError::MissingStartDelimiter`]; it is the
-/// one input [`OneShot`] answers differently, with `None`.
+/// only well-formed TAG blocks, is
+/// [`EnvelopeError::MissingStartDelimiter`]; it is the one input
+/// [`OneShot`] answers differently, with `None`.
 pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
     let stripped = parser::strip_terminator(bytes);
     parser::parse_sentence(stripped)

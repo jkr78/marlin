@@ -1862,8 +1862,10 @@ impl PyNmea0183Parser {
         self.inner.feed(data);
     }
 
-    /// Return the next decoded message, `None` if no complete sentence is
-    /// buffered, or raise `EnvelopeError` / `DecodeError` on failure.
+    /// Return the next decoded message, or `None` when there is nothing
+    /// to yield until more bytes are fed. Raises `EnvelopeError` or
+    /// `DecodeError` on failure; a one-shot parser raises `EnvelopeError`
+    /// for a frame with a truncated sentence.
     fn next_message(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         // Convert the borrowed Nmea0183Message<'_> into an owned IR before
         // dropping the &mut borrow on `self.inner`. Otherwise the borrow

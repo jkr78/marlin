@@ -7,8 +7,8 @@ use crate::EnvelopeError;
 /// One trait covers both single-sentence (UDP-style) and streaming
 /// (TCP-style) parsers. The two implementations shipped with this crate,
 /// [`OneShot`](crate::OneShot) and [`Streaming`](crate::Streaming), differ
-/// only in how they manage their internal buffer; both route through the
-/// same parser core.
+/// in how they find where a sentence ends; both route through the same
+/// parser core.
 ///
 /// # Usage shape
 ///

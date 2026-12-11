@@ -13,9 +13,17 @@ sentence that never finishes; see
 `OneShot` no longer lets a frame with no whole sentence cost the next
 one; see
 [`OneShot` and frames with no whole sentence](#oneshot-and-frames-with-no-whole-sentence).
+`parse` and `OneShot` accept several TAG blocks before one sentence; see
+[`parse` and TAG blocks](#parse-and-tag-blocks).
+Two of the envelope changes do not compile until the caller follows
+them:
+[`EnvelopeError::Truncated` is removed](#envelopeerrortruncated-is-removed)
+and
+[`RawSentence::tag_block` is a `TagBlock`](#rawsentencetag_block-is-a-tagblock).
 `AisMessage` gains the repeat indicator and becomes `#[non_exhaustive]`;
 see
 [`AisMessage` carries the repeat indicator](#aismessage-carries-the-repeat-indicator).
+The Python bindings follow each of these; see [Python](#python).
 
 ```rust
 #[non_exhaustive]
@@ -90,12 +98,12 @@ attempt, which yields one error, and scanning resumes at that byte. The
 typed parsers wrap these as `AisError::Envelope` and
 `Nmea0183Error::Envelope`.
 
-| Input                                                                              | 0.3                                            | 0.4                                                |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
-| Stream starts inside a TAG block                                                   | nothing, for the rest of the stream            | `MalformedTagBlock`, then every sentence           |
-| Truncated sentence, then a good one                                                | `ChecksumMismatch`; the good one is lost       | `MissingChecksumDelimiter`, then the good one      |
-| Line end in place of a checksum digit                                              | `InvalidChecksumDigits`; may take the next `$` | `InvalidChecksumDigits`; the next sentence is kept |
-| Closed TAG block with no sentence directly after it, malformed or followed by junk | nothing                                        | `MalformedTagBlock`                                |
+| Input                                                                              | 0.3                                             | 0.4                                                |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
+| Stream starts inside a TAG block                                                   | nothing, while TAG blocks keep arriving         | `MalformedTagBlock`, then every sentence           |
+| Truncated sentence, then a good one                                                | `ChecksumMismatch`; the good one is lost        | `MissingChecksumDelimiter`, then the good one      |
+| Line end in place of a checksum digit                                              | `InvalidChecksumDigits`; may take the next `$`  | `InvalidChecksumDigits`; the next sentence is kept |
+| Closed TAG block with no sentence directly after it, malformed or followed by junk | nothing                                         | `MalformedTagBlock`                                |
 
 A well-formed TAG block that closes before a line end or before another
 TAG block is skipped without an error in both versions: NMEA 0183 4.10
@@ -104,6 +112,14 @@ before one sentence. Such a sentence is yielded with the last of them.
 A malformed TAG block directly before its sentence costs that sentence a
 `MalformedTagBlock` in both versions.
 
+On a feed with TAG blocks, 0.3 went silent for longer than the table
+says. In the first row's case, and in the second when the sentence after
+the truncated one carried a TAG block, it yielded nothing more until the
+feed went without a TAG block for longer than the buffer holds, and the
+buffer overflowed. The same happened in the third row's case when a
+single CR or LF stood in place of the first checksum digit and the next
+sentence carried a TAG block.
+
 The first sentence of a stream that starts inside a TAG block is yielded
 with `tag_block: None`, since its TAG block was cut. When that sentence
 has further TAG blocks after the cut one, each yields a
@@ -111,14 +127,30 @@ has further TAG blocks after the cut one, each yields a
 reads `c:` or `g:` from the TAG block already handles a sentence without
 one.
 
-A loop that counts envelope errors as a feed-quality signal sees more of
-them on a feed with truncated sentences, and one or more at the start of
-a connection that opens inside a TAG block.
+A loop that counts envelope errors as a feed-quality signal sees
+`MissingChecksumDelimiter` where it saw `ChecksumMismatch` for a
+truncated sentence, and one error for each truncated sentence where 0.3
+could fall silent after the first. Errors are new in three places: one
+or more at a TAG block that is cut, at the start of a connection or
+later; one for a closed TAG block with no sentence directly after it,
+when it is malformed or junk follows it, which 0.3 skipped; and one or
+more for a sentence with a reserved byte in a field, or with a `$`, `!`,
+CR or LF in its TAG block's content, which 0.3 yielded. A loop that
+stops at the first envelope error now stops on those.
 
-NMEA 0183 reserves `$`, `!` and `\`, so a conforming sentence holds none
-in a field. A non-conforming one that does is no longer yielded by
-`Streaming`; `OneShot` still accepts it, because the datagram marks where
-the sentence ends.
+NMEA 0183 reserves `$`, `!`, `\`, CR and LF, so a conforming sentence
+holds none in a field and a conforming TAG block none in its content. A
+non-conforming sentence with one of them in a field, or with a `$`, `!`,
+CR or LF in its TAG block's content, is no longer yielded whole by
+`Streaming`; `OneShot` and `parse` still accept it, because the frame
+marks where the sentence ends. A `\` in a TAG block's content closes the
+TAG block in all three.
+
+`Streaming::clear()` is new: a caller that feeds one datagram at a time
+calls it after pulling every sentence, where it had to build a new
+`Streaming`. It returns the number of unconsumed bytes it dropped: a
+count above zero then means the datagram ended inside a sentence or a
+TAG block, or with a whole TAG block that nothing follows.
 
 ## `OneShot` and frames with no whole sentence
 
@@ -128,33 +160,48 @@ releases them, so a frame never joins the next one. "Frame" is the entry
 of that name in [`GLOSSARY.md`](../GLOSSARY.md). The typed parsers wrap
 the errors as `AisError::Envelope` and `Nmea0183Error::Envelope`.
 
-| Frame                                  | 0.3                                                                                  | 0.4                                                |
-| -------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| Truncated sentence                     | `None`; the next frame is lost to `ChecksumMismatch`                                 | `MissingChecksumDelimiter`; the next frame is kept |
-| Ends in the checksum digits            | `None`; the next frame is lost to `InvalidChecksumDigits`                            | `InvalidChecksumDigits`; the next frame is kept    |
-| TAG block that never closes            | `None`, and for every later frame until one has a `\`                                | `MalformedTagBlock`; the next frame is kept        |
-| A terminator alone                     | `None`; the next frame is lost to `MissingStartDelimiter`                            | `None`; the next frame is kept                     |
-| One TAG block and no sentence          | `None`; the next frame's sentence is yielded with it, or lost to `MalformedTagBlock` | `None`; the next frame is kept                     |
-| Two or more TAG blocks and no sentence | `MalformedTagBlock`                                                                  | `None`                                             |
+| Frame                                              | 0.3                                                                                  | 0.4                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Truncated sentence                                 | `None`; the next frame is lost to `ChecksumMismatch`                                 | `MissingChecksumDelimiter`; the next frame is kept |
+| Ends in the checksum digits                        | `None`; the next frame is lost to `InvalidChecksumDigits`                            | `InvalidChecksumDigits`; the next frame is kept    |
+| TAG block that never closes                        | `None`, and for every later frame until one has a `\`                                | `MalformedTagBlock`; the next frame is kept        |
+| Malformed TAG block and nothing else               | `None`; the next frame is lost to `MalformedTagBlock`                                | `MalformedTagBlock`; the next frame is kept        |
+| A terminator alone                                 | `None`; the next frame is lost to `MissingStartDelimiter`                            | `None`; the next frame is kept                     |
+| One well-formed TAG block and no sentence          | `None`; the next frame's sentence is yielded with it, or lost to `MalformedTagBlock` | `None`; the next frame is kept                     |
+| Two or more well-formed TAG blocks and no sentence | `MalformedTagBlock`                                                                  | `None`                                             |
+
+The first four rows are frames with at most one TAG block. With two or
+more TAG blocks in the frame, 0.3 answered `MalformedTagBlock` at once
+and kept the next frame.
 
 A loop that feeds one frame and pulls until `None` needs no change. It
 sees an error where a frame was merged into the next without one.
 
 Code that fed one frame in two parts with a pull between them no longer
-gets its sentence: each pull answers for the part fed before it, as a
+gets its sentence, or gets it without its TAG block when the pull fell
+between the two: each pull answers for the part fed before it, as a
 frame of its own. Feed both parts, then pull: feeds made before a pull
 are joined into one frame, as before.
 
+## `parse` and TAG blocks
+
 `parse` answers as `OneShot` does for the same bytes, with one
-exception: for input with no sentence in it, blank or holding only TAG
-blocks, `parse` returns `MissingStartDelimiter` where `OneShot` yields
-`None`. `parse` returns `MalformedTagBlock` for a TAG block with
-something other than a sentence or another TAG block after it, where it
-returned `MissingStartDelimiter`.
+exception: for input with no sentence in it, blank or holding only
+well-formed TAG blocks, `parse` returns `MissingStartDelimiter` where
+`OneShot` yields `None`. `parse` returns `MalformedTagBlock` for a TAG
+block with something other than a sentence or another well-formed TAG
+block after it, where it returned `MissingStartDelimiter`.
 
 `OneShot` and `parse` now accept several TAG blocks before one sentence
 and return the sentence with the last of them, as `Streaming` does.
-`OneShot` answered `MalformedTagBlock` for such a frame.
+`OneShot` answered `MalformedTagBlock` for such a frame and `parse`
+`MissingStartDelimiter`. A faulty sentence after several TAG blocks gets
+its own error, such as `ChecksumMismatch`, where it got those.
+
+The fields of the earlier TAG blocks cannot be read in 0.4. On a
+sentence that a relay re-tagged, the last TAG block is the relay's own,
+so a caller that takes a time or a station from `c:` or `s:` gets the
+relay's or none, as for a sentence without a TAG block.
 
 ## `EnvelopeError::Truncated` is removed
 
@@ -185,11 +232,8 @@ A TAG block whose checksum mismatches is accepted as before (ADR-0006);
 whether or not the checksum matched. Code that builds a `RawSentence` by
 hand builds the `TagBlock` too; both have public fields only.
 
-`Streaming::clear()` is new: a caller that feeds one datagram at a time
-calls it after pulling every sentence, where it had to build a new
-`Streaming`. It returns the number of unconsumed bytes it dropped: a
-count above zero then means the datagram ended inside a sentence or a
-TAG block.
+`unix_time()` is `None` unless the `c:` value is whole digits. A `c:`
+with a decimal fraction is read from `fields()` or from `content`.
 
 ## `AisMessage` carries the repeat indicator
 
@@ -222,15 +266,23 @@ attributes. A replaced partial raises where it was silent, so
 `iter(strict=True)` stops on it, and a fragment out of order on an open
 partial raises twice.
 
-A streaming parser raises `EnvelopeError` for each unfinished sentence
-described above, so `iter(strict=True)` stops on a truncated sentence and on a
-connection that opens inside a TAG block.
+`StreamingParser` and `Nmea0183Parser.streaming()` raise `EnvelopeError`
+for each unfinished sentence described above, and `AisParser.streaming()`
+raises `AisError` with it as the cause. So `iter(strict=True)` now stops
+at a TAG block that is cut, at the start of a connection or later; on a
+closed TAG block with no sentence directly after it, when it is
+malformed or junk follows it, which 0.3 skipped; and on a sentence with
+a reserved byte in a field, or with a `$`, `!`, CR or LF in its TAG
+block's content, which 0.3 yielded.
 
 `OneShotParser.next_sentence()` raises `EnvelopeError` for a frame with
-a truncated sentence, where it returned `None`, and the frame after it
-is parsed on its own. `iter(strict=True)` on a one-shot parser stops on
-such a frame. `parse()` raises `"malformed_tag_block"` for a TAG block
-with something other than a sentence or another TAG block after it.
+a truncated sentence and at most one TAG block, where it returned
+`None`, and the frame after it is parsed on its own. `iter(strict=True)`
+on a one-shot parser stops on such a frame. The one-shot
+`Nmea0183Parser` and `AisParser` change the same way; `AisParser` raises
+`AisError` with the `EnvelopeError` as its cause. `parse()` raises
+`"malformed_tag_block"` for a TAG block with something other than a
+sentence or another well-formed TAG block after it.
 
 `RawSentence.tag_block` is still `bytes | None`. Three properties are
 new, `tag_block_checksum_ok`, `tag_block_source` and
