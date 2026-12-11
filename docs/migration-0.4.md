@@ -149,8 +149,12 @@ are joined into one frame, as before.
 exception: for input with no sentence in it, blank or holding only TAG
 blocks, `parse` returns `MissingStartDelimiter` where `OneShot` yields
 `None`. `parse` returns `MalformedTagBlock` for a TAG block with
-something other than a sentence after it, where it returned
-`MissingStartDelimiter`.
+something other than a sentence or another TAG block after it, where it
+returned `MissingStartDelimiter`.
+
+`OneShot` and `parse` now accept several TAG blocks before one sentence
+and return the sentence with the last of them, as `Streaming` does.
+`OneShot` answered `MalformedTagBlock` for such a frame.
 
 ## `EnvelopeError::Truncated` is removed
 
@@ -226,7 +230,7 @@ connection that opens inside a TAG block.
 a truncated sentence, where it returned `None`, and the frame after it
 is parsed on its own. `iter(strict=True)` on a one-shot parser stops on
 such a frame. `parse()` raises `"malformed_tag_block"` for a TAG block
-with something other than a sentence after it.
+with something other than a sentence or another TAG block after it.
 
 `RawSentence.tag_block` is still `bytes | None`. Three properties are
 new, `tag_block_checksum_ok`, `tag_block_source` and

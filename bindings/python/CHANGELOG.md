@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `marlin.envelope.StreamingParser.clear()` discards every buffered
   byte, for a caller that feeds one datagram at a time, and returns
   the number of unconsumed bytes it dropped.
+- A one-shot parser accepts a sentence that several TAG blocks precede.
+  `marlin.envelope.parse()` and `OneShotParser` return it with
+  `tag_block` the last of them, as `StreamingParser` does, and
+  `Nmea0183Parser.one_shot()` and `AisParser.one_shot()` decode it. They
+  raised `EnvelopeError`; `AisParser` raised `AisError` with it as the
+  cause.
 
 ### Changed (BREAKING)
 
@@ -64,7 +70,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   longer gets its sentence: each call answers for the part fed before
   it. Call once the frame is whole.
 - `parse()` raises `variant` `"malformed_tag_block"` for a TAG block with
-  something other than a sentence after it, where it raised
+  something other than a sentence or another well-formed TAG block
+  after it, where it raised `"missing_start_delimiter"`.
+- A faulty sentence that several TAG blocks precede raises with that
+  fault's own `variant`, such as `"checksum_mismatch"`, from a one-shot
+  parser and from `parse()`. A one-shot parser raised
+  `"malformed_tag_block"` for such a frame and `parse()`
   `"missing_start_delimiter"`.
 - `AisParser` raises `AisError` for a payload of 6 or 7 bits whose
   message type has no binding class. It yielded an `Other`. A payload

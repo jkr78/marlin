@@ -47,6 +47,14 @@ def _with_checksum(body: bytes, terminator: bytes = b"\r\n") -> bytes:
     return b"$" + body + b"*%02X" % x + terminator
 
 
+def _tag_block(content: bytes) -> bytes:
+    # A TAG block with a valid checksum, to put before a sentence.
+    x = 0
+    for b in content:
+        x ^= b
+    return b"\\" + content + b"*%02X\\" % x
+
+
 GGA_SENTENCE = b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n"
 PSXN_SENTENCE = _with_checksum(b"PSXN,23,1.5,-2.5,0.1,,,,")
 PRDID_SENTENCE = _with_checksum(b"PRDID,1.2,3.4,5.6")
@@ -301,6 +309,12 @@ def test_one_shot_parser_with_options() -> None:
     p.feed(GGA_SENTENCE)
     msg = p.next_message()
     assert isinstance(msg, Gga)
+
+
+def test_one_shot_parser_decodes_a_sentence_after_two_tag_blocks() -> None:
+    p = Nmea0183Parser.one_shot()
+    p.feed(_tag_block(b"c:1577836800") + _tag_block(b"s:relay") + GGA_SENTENCE)
+    assert isinstance(p.next_message(), Gga)
 
 
 def test_next_message_raises_on_bad_checksum() -> None:

@@ -33,6 +33,17 @@ def aivdm(
     return b"!" + body + b"*%02X\r\n" % x
 
 
+def tag_block(content: bytes) -> bytes:
+    """Build a TAG block with a valid checksum, to put before a sentence.
+
+    Mirror of ``marlin_ais::testing::tag_block``.
+    """
+    x = 0
+    for b in content:
+        x ^= b
+    return b"\\" + content + b"*%02X\\" % x
+
+
 # Classic Type 1 (position report A) from ITU-R M.1371 Annex 5, also used
 # by the Rust crate (crates/marlin-ais/src/parser.rs) and the envelope
 # fixture 03_aivdm_encapsulation.nmea. Raw rate of turn is -128.

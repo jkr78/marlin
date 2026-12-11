@@ -429,20 +429,9 @@ mod tests {
         build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
         build_with_terminator, build_with_wrong_checksum, closed_tag_block,
         closed_tag_block_with_bad_checksum, concat, unclosed_tag_block, xor_checksum,
+        MALFORMED_TAG_BLOCKS,
     };
     use crate::TagBlock;
-
-    /// Closed TAG blocks that are not `\content*hh\`: no `*`, empty, and a
-    /// checksum field that is not two hex digits.
-    const MALFORMED_TAG_BLOCKS: [&[u8]; 7] = [
-        b"\\c:1\\",
-        b"\\\\",
-        b"\\c:1*5\\",
-        b"\\c:1*ZZ\\",
-        b"\\c:1*555\\",
-        b"\\c:1*\\",
-        b"\\c:1*5Z\\",
-    ];
 
     // -----------------------------------------------------------------
     // Slice test (happy path, two sentences in one feed)

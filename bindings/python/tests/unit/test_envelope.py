@@ -208,6 +208,19 @@ def test_one_shot_frame_with_no_sentence_yields_none_and_keeps_the_next_frame() 
         assert s.tag_block is None
 
 
+def test_several_tag_blocks_before_a_sentence_yield_it_with_the_last() -> None:
+    frame = _tag_block(b"c:1577836800") + _tag_sentence(b"s:relay", b"GPGGA,1,2,3")
+
+    parsed = parse(frame)
+    assert parsed.sentence_type == "GGA"
+    assert parsed.tag_block == b"s:relay"
+
+    p = OneShotParser()
+    p.feed(frame)
+    pulled = p.next_sentence()
+    assert pulled is not None and pulled.tag_block == b"s:relay"
+
+
 def test_one_shot_iteration_over_a_truncated_frame() -> None:
     p = OneShotParser()
     p.feed(b"$GPGGA,1,2")

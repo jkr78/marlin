@@ -31,9 +31,22 @@ pub(crate) fn parse_raw(bytes: &[u8]) -> RawSentence<'_> {
 /// let hdt = decode_hdt(&raw).unwrap();
 /// ```
 pub(crate) fn build(body: &[u8]) -> Vec<u8> {
+    with_checksum(b'$', body)
+}
+
+/// Build `\<content>*<HH>\`: a TAG block with a valid checksum, to put in
+/// front of a sentence.
+pub(crate) fn tag_block(content: &[u8]) -> Vec<u8> {
+    let mut out = with_checksum(b'\\', content);
+    out.push(b'\\');
+    out
+}
+
+/// `<start><body>*<HH>`, `HH` being the XOR of `body` in upper-case hex.
+fn with_checksum(start: u8, body: &[u8]) -> Vec<u8> {
     let cksum = body.iter().fold(0u8, |acc, &b| acc ^ b);
     let mut out = Vec::with_capacity(body.len().saturating_add(4));
-    out.push(b'$');
+    out.push(start);
     out.extend_from_slice(body);
     out.push(b'*');
     for nib in [cksum >> 4, cksum & 0x0F] {

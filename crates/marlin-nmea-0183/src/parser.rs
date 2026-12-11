@@ -183,7 +183,7 @@ mod tests {
     use marlin_nmea_envelope::{EnvelopeError, OneShot, Streaming};
 
     use super::*;
-    use crate::testing::build;
+    use crate::testing::{build, tag_block};
     use crate::{FieldState, GgaFixQuality, PrdidData, PrdidDialect, PsxnLayout};
     use alloc::vec::Vec;
 
@@ -203,6 +203,18 @@ mod tests {
         assert_eq!(gga.talker, Some(*b"GP"));
         assert_eq!(gga.satellites_used, FieldState::Value(8));
         assert_eq!(gga.fix_quality, FieldState::Value(GgaFixQuality::GpsFix));
+    }
+
+    #[test]
+    fn one_shot_decodes_a_sentence_after_two_tag_blocks() {
+        let mut frame = tag_block(b"c:1577836800");
+        frame.extend_from_slice(&tag_block(b"s:relay"));
+        frame.extend_from_slice(&build(b"PRDID,1.0,2.0,180.0"));
+
+        let mut parser = Nmea0183Parser::new(OneShot::new());
+        parser.feed(&frame);
+        let msg = parser.next_message().unwrap().unwrap();
+        assert!(matches!(msg, Nmea0183Message::Prdid(_)), "got {msg:?}");
     }
 
     #[test]

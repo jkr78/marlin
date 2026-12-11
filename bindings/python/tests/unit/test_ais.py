@@ -51,6 +51,7 @@ from .ais_vectors import (
     AIVDM_TYPE21_GPSD_T21_1_FRAG2,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
     aivdm,
+    tag_block,
 )
 
 # ---------- int-backed enums ----------
@@ -664,6 +665,18 @@ def test_ais_message_repeat_indicator_from_the_parser() -> None:
     mirror = to_dataclass(msg)
     assert isinstance(mirror, AisMessageMirror)
     assert mirror.repeat_indicator == 2
+
+
+def test_one_shot_parser_decodes_a_sentence_after_two_tag_blocks() -> None:
+    p = AisParser.one_shot()
+    p.feed(
+        tag_block(b"c:1577836800")
+        + tag_block(b"s:relay")
+        + AIVDM_TYPE1_REPEAT_INDICATOR_2
+    )
+    msg = p.next_message()
+    assert msg is not None
+    assert msg.type_tag == "type1"
 
 
 # ---------- BitReader ----------

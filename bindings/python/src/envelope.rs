@@ -69,6 +69,8 @@ impl PyRawSentence {
         PyTuple::new(py, items)
     }
 
+    /// The content of the TAG block before the sentence. `None` without
+    /// a TAG block. When several precede the sentence, this is the last.
     #[getter]
     fn tag_block<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
         self.tag_block.as_deref().map(|b| PyBytes::new(py, b))

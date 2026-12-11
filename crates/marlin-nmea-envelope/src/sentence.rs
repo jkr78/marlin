@@ -51,7 +51,7 @@ use crate::TagBlock;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawSentence<'a> {
     /// The preceding NMEA 4.10 TAG block. `None` if no TAG block was
-    /// present.
+    /// present. When several precede the sentence, this is the last.
     pub tag_block: Option<TagBlock<'a>>,
 
     /// The sentence body from the start delimiter up to and including the

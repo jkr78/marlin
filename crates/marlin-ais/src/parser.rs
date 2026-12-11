@@ -207,7 +207,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        testing::{armor_encode, build_aivdm, BitWriter},
+        testing::{armor_encode, build_aivdm, tag_block, BitWriter},
         AisMessageBody, DiscardCause,
     };
     use alloc::vec::Vec;
@@ -242,6 +242,25 @@ mod tests {
         }
 
         p.feed(&sentence);
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type1(_)));
+    }
+
+    #[test]
+    fn one_shot_decodes_a_sentence_after_two_tag_blocks() {
+        let mut frame = tag_block(b"c:1577836800");
+        frame.extend_from_slice(&tag_block(b"s:relay"));
+        frame.extend_from_slice(&build_aivdm(
+            1,
+            1,
+            None,
+            Some(b'A'),
+            b"13aGmP0P00PD;88MD5MTDww@2<0L",
+            0,
+        ));
+
+        let mut p = AisFragmentParser::new(OneShot::new());
+        p.feed(&frame);
         let msg = p.next_message().unwrap().unwrap();
         assert!(matches!(msg.body, AisMessageBody::Type1(_)));
     }

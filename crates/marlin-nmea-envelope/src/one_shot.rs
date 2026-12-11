@@ -92,6 +92,13 @@ impl SentenceSource for OneShot {
             // Nothing was fed, or the frame holds no sentence and no
             // fault. Its bytes are released here, so that they cannot
             // join the next frame.
+            #[cfg(feature = "tracing")]
+            if !frame.is_empty() {
+                tracing::debug!(
+                    bytes = self.buf.len(),
+                    "released a frame of TAG blocks with no sentence"
+                );
+            }
             self.buf.clear();
             return None;
         }
@@ -120,8 +127,9 @@ mod tests {
         build_sentence, build_with_bad_tag_checksum, build_with_delim_and_term,
         build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
         build_with_terminator, build_with_wrong_checksum, closed_tag_block,
-        closed_tag_block_with_bad_checksum, concat, unclosed_tag_block,
+        closed_tag_block_with_bad_checksum, concat, unclosed_tag_block, MALFORMED_TAG_BLOCKS,
     };
+    use crate::Streaming;
 
     /// Feeds a whole tagged frame and asserts that it parses with its own
     /// TAG block: nothing of the frame before it is left in the parser.
@@ -481,6 +489,15 @@ mod tests {
             concat(&[&closed_tag_block(b"c:1577836800"), b"junk"]),
             concat(&[&good, &build_sentence(b"INHDT,100.0,T")]),
             concat(&[&good, b"junk"]),
+            concat(&[
+                &closed_tag_block(b"c:1577836800"),
+                &build_with_tag(b"s:relay", b"GPGGA,1,2,3"),
+            ]),
+            concat(&[
+                &closed_tag_block(b"c:1577836800"),
+                &closed_tag_block(b"s:relay"),
+                &build_with_wrong_checksum(b"GPGGA,1,2,3"),
+            ]),
         ];
         for frame in frames {
             let mut parser = OneShot::new();
@@ -589,6 +606,161 @@ mod tests {
             parser.next_sentence().unwrap().unwrap_err(),
             EnvelopeError::MalformedTagBlock
         );
+    }
+
+    // -----------------------------------------------------------------
+    // Several TAG blocks before one sentence
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn one_shot_yields_a_sentence_after_several_tag_blocks_with_the_last_one() {
+        // As a relay sends it: its own TAG block after the one that was
+        // there, directly before the sentence.
+        let relayed = build_with_tag(b"s:relay", b"INHDT,100.0,T");
+        let two = concat(&[&closed_tag_block(b"c:1577836800"), &relayed]);
+        let three = concat(&[&closed_tag_block(b"g:1-1-7"), &two]);
+        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
+        let bad_checksum = concat(&[
+            &closed_tag_block_with_bad_checksum(b"c:1577836800"),
+            &relayed,
+        ]);
+
+        for frame in [two, three, bad_checksum] {
+            let mut parser = OneShot::new();
+            parser.feed(&frame);
+            let s = parser.next_sentence().unwrap().unwrap();
+            let tag_block = s.tag_block.unwrap();
+            assert_eq!(tag_block.content, b"s:relay");
+            assert!(tag_block.checksum_ok);
+            assert_eq!(s.sentence_type, "HDT");
+        }
+    }
+
+    #[test]
+    fn one_shot_reports_the_checksum_of_the_last_of_several_tag_blocks() {
+        let frame = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &build_with_bad_tag_checksum(b"s:relay", b"INHDT,100.0,T"),
+        ]);
+        let mut parser = OneShot::new();
+        parser.feed(&frame);
+        let s = parser.next_sentence().unwrap().unwrap();
+        let tag_block = s.tag_block.unwrap();
+        assert_eq!(tag_block.content, b"s:relay");
+        assert!(!tag_block.checksum_ok);
+    }
+
+    #[test]
+    fn one_shot_gives_a_faulty_sentence_after_several_tag_blocks_its_own_error() {
+        let tag_blocks = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &closed_tag_block(b"s:relay"),
+        ]);
+        let good = build_sentence(b"INHDT,100.0,T");
+        let one_digit_short = &good[..good.len() - 1];
+
+        let mut parser = OneShot::new();
+        parser.feed(&concat(&[
+            &tag_blocks,
+            &build_with_wrong_checksum(b"INHDT,100.0,T"),
+        ]));
+        assert!(matches!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::ChecksumMismatch { .. }
+        ));
+
+        parser.feed(&concat(&[&tag_blocks, b"$INHDT,100.0"]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MissingChecksumDelimiter
+        );
+
+        parser.feed(&concat(&[&tag_blocks, one_digit_short]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::InvalidChecksumDigits
+        );
+    }
+
+    #[test]
+    fn one_shot_yields_malformed_tag_block_for_one_among_several() {
+        let relayed = build_with_tag(b"s:relay", b"INHDT,100.0,T");
+        let sentence = build_sentence(b"INHDT,100.0,T");
+        for malformed in MALFORMED_TAG_BLOCKS {
+            // Before a well-formed TAG block, and after one.
+            let first = concat(&[malformed, &relayed]);
+            let last = concat(&[&closed_tag_block(b"c:1577836800"), malformed, &sentence]);
+            for frame in [first, last] {
+                let mut parser = OneShot::new();
+                parser.feed(&frame);
+                assert_eq!(
+                    parser.next_sentence().unwrap().unwrap_err(),
+                    EnvelopeError::MalformedTagBlock,
+                    "frame {:?}",
+                    core::str::from_utf8(&frame)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_shot_yields_malformed_tag_block_for_junk_after_several_tag_blocks() {
+        let mut parser = OneShot::new();
+        parser.feed(&concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &closed_tag_block(b"s:relay"),
+            b"junk",
+        ]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+    }
+
+    #[test]
+    fn one_shot_and_streaming_agree_on_tag_blocks_before_a_sentence() {
+        let relayed = build_with_tag(b"s:relay", b"INHDT,100.0,T");
+        let sentence = build_sentence(b"INHDT,100.0,T");
+        let two_tag_blocks = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &closed_tag_block(b"s:relay"),
+        ]);
+        let frames = [
+            relayed.clone(),
+            concat(&[&closed_tag_block(b"c:1577836800"), &relayed]),
+            concat(&[
+                &closed_tag_block(b"g:1-1-7"),
+                &closed_tag_block(b"c:1577836800"),
+                &relayed,
+            ]),
+            concat(&[
+                &closed_tag_block_with_bad_checksum(b"c:1577836800"),
+                &relayed,
+            ]),
+            // A faulty sentence after two TAG blocks: its own error from both.
+            concat(&[
+                &two_tag_blocks,
+                &build_with_wrong_checksum(b"INHDT,100.0,T"),
+            ]),
+            concat(&[&two_tag_blocks, b"$INHDT,100.0"]),
+            concat(&[&two_tag_blocks, &sentence[..sentence.len() - 1]]),
+        ];
+        for frame in frames {
+            let mut one_shot = OneShot::new();
+            one_shot.feed(&frame);
+            let mut streaming = Streaming::new();
+            streaming.feed(&frame);
+            streaming.feed(b"\r\n");
+
+            let from_one_shot = one_shot.next_sentence();
+            assert!(
+                from_one_shot.is_some(),
+                "frame {:?}",
+                core::str::from_utf8(&frame)
+            );
+            assert_eq!(from_one_shot, streaming.next_sentence());
+            assert!(streaming.next_sentence().is_none());
+        }
     }
 
     // -----------------------------------------------------------------

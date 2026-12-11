@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   block's own `*hh` matched), and three readers that parse on request:
   `source()` for `s:`, `unix_time()` for `c:`, and `fields()` for every
   `(code, value)` pair.
+- `parse` and `OneShot` accept a sentence that several TAG blocks
+  precede, and return it with the last of them, as `Streaming` does.
+  NMEA 0183 4.10 allows several TAG blocks before one sentence.
+  `OneShot` answered `MalformedTagBlock` for it and `parse`
+  `MissingStartDelimiter`. A malformed TAG block among them is
+  `MalformedTagBlock`, as it was in `OneShot`.
 
 ### Changed (BREAKING)
 
@@ -62,9 +68,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   allows TAG blocks with no sentence after them.
 
 - `parse` returns `MalformedTagBlock` for a TAG block with something
-  other than a sentence after it, where it returned
-  `MissingStartDelimiter`. TAG blocks with nothing after them are still
-  `MissingStartDelimiter`.
+  other than a sentence or another well-formed TAG block after it,
+  where it returned `MissingStartDelimiter`. Well-formed TAG blocks
+  with nothing after them are still `MissingStartDelimiter`.
+
+- `OneShot` and `parse` answer a faulty sentence that several TAG
+  blocks precede with that fault's own error, such as
+  `ChecksumMismatch`. `OneShot` answered `MalformedTagBlock` for such a
+  frame and `parse` `MissingStartDelimiter`.
 
 - `EnvelopeError::Truncated` is removed. `OneShot`, `Streaming` and
   `parse` never returned it, so a match arm that names it never ran.

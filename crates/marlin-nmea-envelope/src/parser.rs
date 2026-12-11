@@ -28,7 +28,7 @@ use crate::{EnvelopeError, RawSentence, TagBlock};
 ///
 /// The input must:
 ///
-/// - begin with `$` or `!`, after an optional TAG block;
+/// - begin with `$` or `!`, after any TAG blocks;
 /// - contain `*` followed by two ASCII hex digits;
 /// - have any terminator (`\r\n`, `\n`, `\r`) already stripped by the
 ///   caller.
@@ -36,15 +36,15 @@ use crate::{EnvelopeError, RawSentence, TagBlock};
 /// Bytes beyond the second checksum digit are tolerated but ignored; the
 /// returned [`RawSentence::raw`] is the exact byte range that was consumed.
 pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
-    let (tag_block, remainder) = extract_tag_block(input)?;
+    let (tag_block, remainder) = extract_last_tag_block(input)?;
 
     let (after_start, start_delimiter) = start_delim(remainder).map_err(|_| {
-        if tag_block.is_none() || remainder.is_empty() || holds_only_tag_blocks(remainder) {
+        if tag_block.is_none() || remainder.is_empty() {
             // No sentence here: junk, nothing at all, or TAG blocks alone,
             // which are valid without one.
             EnvelopeError::MissingStartDelimiter
         } else {
-            // Something other than a sentence follows the TAG block.
+            // Something other than a sentence follows the TAG blocks.
             EnvelopeError::MalformedTagBlock
         }
     })?;
@@ -91,41 +91,45 @@ pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeEr
 /// is valid and holds no sentence. Any terminator must already be
 /// stripped by the caller.
 pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
-    let mut rest = input;
-    while let Ok(Some(parts)) = split_tag_block(rest) {
-        if parts.remainder.is_empty() {
-            return true;
-        }
-        rest = parts.remainder;
-    }
-    false
+    matches!(last_tag_block(input), Ok(Some((parts, _))) if parts.remainder.is_empty())
 }
 
-/// Peel a NMEA 4.10 TAG block (`\content*hh\`) off the front of `input`,
-/// if present. Returns the TAG block and the remaining input starting at
-/// the sentence's `$` or `!`.
+/// Peel the NMEA 4.10 TAG blocks (`\content*hh\`) off the front of
+/// `input`, if any. Returns the last of them and the input after it,
+/// which is where the sentence's `$` or `!` belongs.
+///
+/// NMEA 0183 allows several TAG blocks before one sentence. A sentence
+/// carries one here, the last, which is the one `Streaming` yields it
+/// with; the others are skipped, and only their structure is checked.
 ///
 /// Per ADR-0006, a TAG block with a mismatched checksum is **not**
 /// rejected: the content is kept, [`TagBlock::checksum_ok`] is `false`,
 /// and a `tracing::debug!` event is emitted when the `tracing` feature is
 /// enabled. Only structurally malformed TAG blocks (unterminated, missing
-/// `*`, or non-hex checksum digits) produce
-/// [`EnvelopeError::MalformedTagBlock`].
-fn extract_tag_block(input: &[u8]) -> Result<(Option<TagBlock<'_>>, &[u8]), EnvelopeError> {
-    let Some(parts) = split_tag_block(input)? else {
+/// `*`, or a checksum that is not two hex digits) produce
+/// [`EnvelopeError::MalformedTagBlock`], wherever they stand among the
+/// TAG blocks.
+fn extract_last_tag_block(input: &[u8]) -> Result<(Option<TagBlock<'_>>, &[u8]), EnvelopeError> {
+    // `before` is read only by the tracing event.
+    #[cfg_attr(not(feature = "tracing"), allow(unused_variables))]
+    let Some((parts, before)) = last_tag_block(input)?
+    else {
         return Ok((None, input));
     };
+    #[cfg(feature = "tracing")]
+    if before > 0 {
+        tracing::debug!(
+            tag_blocks = before,
+            "skipped the TAG blocks before the last one"
+        );
+    }
 
     let expected = decode_hex_byte(parts.checksum_digits);
     let computed = parts.content.iter().fold(0u8, |acc, &b| acc ^ b);
     let checksum_ok = expected == computed;
     #[cfg(feature = "tracing")]
     if !checksum_ok {
-        tracing::debug!(
-            expected,
-            computed,
-            "TAG block checksum mismatch; sentence kept, TAG block content preserved"
-        );
+        tracing::debug!(expected, computed, "TAG block checksum mismatch");
     }
 
     Ok((
@@ -135,6 +139,23 @@ fn extract_tag_block(input: &[u8]) -> Result<(Option<TagBlock<'_>>, &[u8]), Enve
         }),
         parts.remainder,
     ))
+}
+
+/// The last of the TAG blocks at the front of `input`, and how many stand
+/// before it. Structure only: no checksum is judged and nothing is
+/// reported through `tracing`. `None` when `input` does not open with a
+/// TAG block; [`EnvelopeError::MalformedTagBlock`] when any of them is
+/// malformed.
+fn last_tag_block(input: &[u8]) -> Result<Option<(TagBlockParts<'_>, usize)>, EnvelopeError> {
+    let Some(mut parts) = split_tag_block(input)? else {
+        return Ok(None);
+    };
+    let mut before = 0usize;
+    while let Some(next) = split_tag_block(parts.remainder)? {
+        parts = next;
+        before = before.saturating_add(1);
+    }
+    Ok(Some((parts, before)))
 }
 
 /// The pieces of a structurally sound TAG block at the front of an input.
@@ -151,7 +172,7 @@ struct TagBlockParts<'a> {
 /// its structure only. `None` when `input` does not open with `\`;
 /// [`EnvelopeError::MalformedTagBlock`] when the TAG block is
 /// unterminated, has no `*`, or does not end in two hex digits. Whether
-/// the checksum matches is left to [`extract_tag_block`], so this reports
+/// the checksum matches is left to [`extract_last_tag_block`], so this reports
 /// nothing through `tracing`.
 fn split_tag_block(input: &[u8]) -> Result<Option<TagBlockParts<'_>>, EnvelopeError> {
     if input.first() != Some(&b'\\') {
@@ -177,7 +198,8 @@ fn split_tag_block(input: &[u8]) -> Result<Option<TagBlockParts<'_>>, EnvelopeEr
     }
 
     // Absolute position of the closing `\` in `input` is 1 + close_off;
-    // the remainder (sentence body) begins one byte past that.
+    // the remainder begins one byte past that: a sentence, another TAG
+    // block, junk, or nothing.
     let remainder = input.get(close_off.saturating_add(2)..).unwrap_or(&[]);
     Ok(Some(TagBlockParts {
         content,

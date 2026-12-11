@@ -7,14 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Yield a sentence after several TAG blocks in OneShot and parse
-  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence.
-  `Streaming` yields the sentence with the last of them; `OneShot` and
-  `parse` answer `MalformedTagBlock` and lose it, as 0.3.0's `OneShot` did,
-  so the entry points disagree on valid input, and a relayed feed fed frame
-  by frame loses every sentence. Fix: both yield the sentence with the last
-  TAG block; a malformed TAG block among them, or junk after them, stays
-  `MalformedTagBlock`. No API change. [envelope][ready]
 - [ ] Queue BufferOverflow only when unconsumed bytes are dropped
   `Streaming::feed` queues `BufferOverflow` whenever the buffer and the new
   bytes exceed the maximum, also when every byte it then drops was already
@@ -27,10 +19,9 @@ commit that closes them.
 - [ ] Support TAG blocks alone and several TAG blocks per sentence
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
   TAG blocks with no sentence, which a group (`g:`) may include. The
-  envelope carries one TAG block per sentence: of several, `Streaming`
-  yields the sentence with the last, which on a relayed sentence is the
-  relay's own, and skips the others; `OneShot` and `parse` have a card of
-  their own for the same. A TAG block with no sentence is skipped and its
+  envelope carries one TAG block per sentence: of several it yields the
+  sentence with the last, which on a relayed sentence is the relay's own,
+  and skips the others. A TAG block with no sentence is skipped and its
   content lost. Needs an API decision first, since `RawSentence::tag_block`
   holds one TAG block; easier after the non_exhaustive card. No capture
   with either form is at hand. [envelope][draft]

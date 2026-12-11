@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   of the payload (bits 6-7), 0 to 3, for every message type including
   `AisMessageBody::Other`. `decode_message` reads it, so a caller no
   longer reads the bits itself.
+- A one-shot parser decodes a sentence that several TAG blocks precede,
+  where it yielded `AisError::Envelope`. See the `marlin-nmea-envelope`
+  changelog.
 
 ### Changed (BREAKING)
 

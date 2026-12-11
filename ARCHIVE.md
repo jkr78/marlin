@@ -3,6 +3,17 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Yield a sentence after several TAG blocks in OneShot and parse **DONE 2026-12-11**
+  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence.
+  `Streaming` yields the sentence with the last of them; `OneShot` and
+  `parse` answer `MalformedTagBlock` and lose it, as 0.3.0's `OneShot` did,
+  so the entry points disagree on valid input, and a relayed feed fed frame
+  by frame loses every sentence. [envelope][ready]
+  Landed: `parse` and `OneShot` yield the sentence with the last TAG block,
+  as `Streaming` does; a malformed TAG block among them, or junk after
+  them, stays `MalformedTagBlock`, and a fault in the sentence now gets
+  its own error. No API change. Not landed: carrying every TAG block,
+  which is the card for several TAG blocks per sentence.
 - [x] Skip a TAG block that another TAG block follows in Streaming **DONE 2026-12-11**
   NMEA 0183 4.10 (7.4.3, 7.8) allows several TAG blocks before one sentence;
   a relay adds its own after them. Since the unreleased 0.4 work `Streaming`

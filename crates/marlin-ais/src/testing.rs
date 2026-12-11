@@ -82,6 +82,14 @@ pub(crate) fn build_with_address(start: &[u8], address: &[u8], fields: &[u8]) ->
     build_from_body(start, &body)
 }
 
+/// Build `\<content>*<HH>\`: a TAG block with a valid checksum, to put in
+/// front of a sentence.
+pub(crate) fn tag_block(content: &[u8]) -> Vec<u8> {
+    let mut out = build_from_body(b"\\", content);
+    out.push(b'\\');
+    out
+}
+
 fn build_from_body(start: &[u8], body: &[u8]) -> Vec<u8> {
     let cksum = body.iter().fold(0u8, |acc, &b| acc ^ b);
     let mut out = Vec::with_capacity(body.len() + start.len() + 3);

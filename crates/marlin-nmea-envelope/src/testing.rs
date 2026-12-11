@@ -8,6 +8,19 @@
 
 use alloc::vec::Vec;
 
+/// Closed TAG blocks that are not `\content*hh\`: no `*`, empty, and a
+/// checksum field that is not two hex digits.
+pub(crate) const MALFORMED_TAG_BLOCKS: [&[u8]; 8] = [
+    b"\\c:1\\",
+    b"\\\\",
+    b"\\c:1*5\\",
+    b"\\c:1*ZZ\\",
+    b"\\c:1*555\\",
+    b"\\c:1*\\",
+    b"\\c:1*5Z\\",
+    b"\\c:1*Z5\\",
+];
+
 /// Build `$<body>*<HH>` with no terminator. `HH` is the XOR checksum of
 /// `body` as two uppercase hex digits.
 pub(crate) fn build_sentence(body: &[u8]) -> Vec<u8> {

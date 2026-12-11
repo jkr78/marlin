@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A one-shot parser decodes a sentence that several TAG blocks precede,
+  where it yielded `Nmea0183Error::Envelope`. See the
+  `marlin-nmea-envelope` changelog.
+
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).

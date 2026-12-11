@@ -90,9 +90,9 @@ pub enum EnvelopeError {
     /// block before the sentence.
     ///
     /// `OneShot` and `parse` yield it for a TAG block that the frame ends
-    /// inside, and for one followed by something other than its sentence,
-    /// a second TAG block before a sentence included. A frame of TAG
-    /// blocks and nothing else is valid: `OneShot` yields `None` for it.
+    /// inside, and for one followed by something other than a sentence or
+    /// another TAG block. A frame of TAG blocks and nothing else is valid:
+    /// `OneShot` yields `None` for it.
     ///
     /// Note: a TAG block checksum *mismatch* does **not**
     /// produce this error — the sentence checksum is authoritative, and the

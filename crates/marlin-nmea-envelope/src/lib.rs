@@ -130,7 +130,8 @@ pub use tag_block::TagBlock;
 /// a pre-framed byte slice in hand (e.g. one UDP datagram, or a slice
 /// extracted from a log file). It accepts:
 ///
-/// - Optional TAG block prefix (`\...*hh\`).
+/// - Optional TAG block prefix (`\...*hh\`). Of several TAG blocks before
+///   the sentence, the sentence is returned with the last.
 /// - Either `$` or `!` as the sentence start.
 /// - An optional trailing terminator (`\r\n`, `\n`, or `\r`).
 ///
@@ -373,7 +374,10 @@ mod parser_enum_tests {
 )]
 mod parse_tests {
     use super::{parse, EnvelopeError};
-    use crate::testing::{build_with_tag, closed_tag_block, concat};
+    use crate::testing::{
+        build_sentence, build_with_bad_tag_checksum, build_with_tag, build_with_wrong_checksum,
+        closed_tag_block, closed_tag_block_with_bad_checksum, concat, MALFORMED_TAG_BLOCKS,
+    };
 
     #[test]
     fn parse_reads_a_sentence_with_its_tag_block() {
@@ -387,9 +391,84 @@ mod parse_tests {
     }
 
     #[test]
-    fn parse_reports_junk_after_a_tag_block_as_malformed_tag_block() {
-        let bytes = concat(&[&closed_tag_block(b"c:1577836800"), b"junk"]);
-        assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+    fn parse_reads_a_sentence_after_several_tag_blocks_with_the_last_one() {
+        let relayed = build_with_tag(b"s:relay", b"GPGGA,1,2,3");
+        let two = concat(&[&closed_tag_block(b"c:1577836800"), &relayed]);
+        let three = concat(&[&closed_tag_block(b"g:1-1-7"), &two]);
+        for bytes in [two, three] {
+            let sentence = parse(&bytes).unwrap();
+            assert_eq!(sentence.sentence_type, "GGA");
+            assert_eq!(
+                sentence.tag_block.map(|t| t.content),
+                Some(b"s:relay".as_slice())
+            );
+        }
+    }
+
+    #[test]
+    fn parse_reports_the_checksum_of_the_last_of_several_tag_blocks() {
+        let first_mismatches = concat(&[
+            &closed_tag_block_with_bad_checksum(b"c:1577836800"),
+            &build_with_tag(b"s:relay", b"GPGGA,1,2,3"),
+        ]);
+        let last_mismatches = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &build_with_bad_tag_checksum(b"s:relay", b"GPGGA,1,2,3"),
+        ]);
+        for (bytes, checksum_ok) in [(first_mismatches, true), (last_mismatches, false)] {
+            let tag_block = parse(&bytes).unwrap().tag_block.unwrap();
+            assert_eq!(tag_block.content, b"s:relay");
+            assert_eq!(tag_block.checksum_ok, checksum_ok);
+        }
+    }
+
+    #[test]
+    fn parse_reports_a_malformed_tag_block_among_several() {
+        let relayed = build_with_tag(b"s:relay", b"GPGGA,1,2,3");
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        for malformed in MALFORMED_TAG_BLOCKS {
+            // Before a well-formed TAG block, and after one.
+            let first = concat(&[malformed, &relayed]);
+            let last = concat(&[&closed_tag_block(b"c:1577836800"), malformed, &sentence]);
+            for bytes in [first, last] {
+                assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+            }
+        }
+    }
+
+    #[test]
+    fn parse_gives_a_faulty_sentence_after_several_tag_blocks_its_own_error() {
+        let tag_blocks = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &closed_tag_block(b"s:relay"),
+        ]);
+        let good = build_sentence(b"GPGGA,1,2,3");
+
+        let wrong_checksum = concat(&[&tag_blocks, &build_with_wrong_checksum(b"GPGGA,1,2,3")]);
+        assert!(matches!(
+            parse(&wrong_checksum).unwrap_err(),
+            EnvelopeError::ChecksumMismatch { .. }
+        ));
+        let cut_before_the_star = concat(&[&tag_blocks, b"$GPGGA,1,2"]);
+        assert_eq!(
+            parse(&cut_before_the_star).unwrap_err(),
+            EnvelopeError::MissingChecksumDelimiter
+        );
+        let one_digit_short = concat(&[&tag_blocks, &good[..good.len() - 1]]);
+        assert_eq!(
+            parse(&one_digit_short).unwrap_err(),
+            EnvelopeError::InvalidChecksumDigits
+        );
+    }
+
+    #[test]
+    fn parse_reports_junk_after_tag_blocks_as_malformed_tag_block() {
+        let one = closed_tag_block(b"c:1577836800");
+        let two = concat(&[&one, &closed_tag_block(b"s:relay")]);
+        for tag_blocks in [one, two] {
+            let bytes = concat(&[&tag_blocks, b"junk"]);
+            assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+        }
     }
 
     #[test]
