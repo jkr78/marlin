@@ -146,17 +146,6 @@ commit that closes them.
   unpinned because it is not one, and the workspace lockfile is tracked.
   Tracking it changes the policy stated in the bindings `.gitignore`, so
   decide before the next release. [py][draft]
-- [ ] Align unit suffixes on numeric field names across the three crates
-  AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
-  KLV spells the unit out (`_degrees`, `_meters`, `_mps`); 0183 has its
-  own mix. One convention, applied everywhere, is a public rename of
-  most numeric fields, so it only makes sense inside a breaking release.
-  0.3.0 already changes every field's type for the field-state work and
-  is the natural moment. Decided 2026-10-08: an optional passenger, not
-  a gate. It needs its own design round and lands in 0.3.0 only if ready
-  before release prep starts; otherwise the next breaking minor. Missed
-  0.3.0: the design round had not started when release prep began on
-  2026-10-09, so it waits for the next breaking minor. [workspace][draft]
 - [ ] Decide what a duplicated tag in one ST 0601 local set decodes to
   `marlin_klv::decode` lets a later occurrence of a typed tag silently
   overwrite an earlier one, so a set with two Tag 13 items yields the

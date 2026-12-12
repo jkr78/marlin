@@ -46,7 +46,7 @@ pub struct St0601 {
     /// Tag 14: sensor longitude in degrees WGS84 (−180..=180; i32 on the wire,
     /// `i32::MIN` is the sentinel).
     pub sensor_longitude_deg: FieldState<f64>,
-    /// Tag 15: sensor true altitude in meters MSL (−900..=19000; u16 on the wire).
+    /// Tag 15: sensor true altitude in metres MSL (−900..=19000; u16 on the wire).
     pub sensor_true_altitude_m: FieldState<f64>,
     /// Tag 16: sensor horizontal field of view in degrees (0..=180; u16 on the wire).
     pub sensor_horizontal_fov_deg: FieldState<f64>,
@@ -60,9 +60,9 @@ pub struct St0601 {
     /// Tag 20: sensor relative roll in degrees (0..=360, clockwise from behind the
     /// camera; u32 on the wire).
     pub sensor_relative_roll_deg: FieldState<f64>,
-    /// Tag 21: slant range in meters (0..=5 000 000; u32 on the wire).
+    /// Tag 21: slant range in metres (0..=5 000 000; u32 on the wire).
     pub slant_range_m: FieldState<f64>,
-    /// Tag 22: target width in meters (0..=10 000; u16 on the wire).
+    /// Tag 22: target width in metres (0..=10 000; u16 on the wire).
     pub target_width_m: FieldState<f64>,
     /// Tag 23: frame center latitude in degrees WGS84 (−90..=90; i32 on the wire,
     /// `i32::MIN` is the sentinel).
@@ -70,7 +70,7 @@ pub struct St0601 {
     /// Tag 24: frame center longitude in degrees WGS84 (−180..=180; i32 on the wire,
     /// `i32::MIN` is the sentinel).
     pub frame_center_longitude_deg: FieldState<f64>,
-    /// Tag 25: frame center elevation in meters MSL (−900..=19000; u16 on the wire).
+    /// Tag 25: frame center elevation in metres MSL (−900..=19000; u16 on the wire).
     pub frame_center_elevation_m: FieldState<f64>,
     /// Tag 40: target location latitude in degrees WGS84 (−90..=90; i32 on the wire,
     /// `i32::MIN` is the sentinel).
@@ -78,7 +78,7 @@ pub struct St0601 {
     /// Tag 41: target location longitude in degrees WGS84 (−180..=180; i32 on the
     /// wire, `i32::MIN` is the sentinel).
     pub target_location_longitude_deg: FieldState<f64>,
-    /// Tag 42: target location elevation in meters MSL (−900..=19000; u16 on the wire).
+    /// Tag 42: target location elevation in metres MSL (−900..=19000; u16 on the wire).
     pub target_location_elevation_m: FieldState<f64>,
     /// Tags this crate does not type, preserved verbatim as `(tag, value)` in wire order
     /// and re-emitted on encode after the typed tags. The bytes of a known tag decoded

@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Align unit suffixes on numeric field names across the three crates **DONE 2026-12-12**
+  AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
+  KLV spells the unit out (`_degrees`, `_meters`, `_mps`); 0183 has its
+  own mix. One convention, applied everywhere, is a public rename of
+  most numeric fields, so it only makes sense inside a breaking release.
+  0.3.0 already changes every field's type for the field-state work and
+  is the natural moment. Decided 2026-10-08: an optional passenger, not
+  a gate. It needs its own design round and lands in 0.3.0 only if ready
+  before release prep starts; otherwise the next breaking minor. Missed
+  0.3.0: the design round had not started when release prep began on
+  2026-10-09, so it waits for the next breaking minor. [workspace][draft]
+  Landed for 0.4.0 (ADR-0014): a primitive number in one fixed unit ends
+  in a short token, `_deg`, `_m`, `_kn`, `_kmh`, `_mps`, `_s`, `_min`,
+  `_ms` or `_us`. AIS `speed_over_ground_kn`, `course_over_ground_deg`
+  and `true_heading_deg`; 0183 `speed_kn` and `tcpa_min`; KLV's nineteen
+  fields in `_deg` and `_m`, `precision_timestamp_us()` and `TagInfo.unit`
+  as the token. No unit newtypes and no alias for an old name. The TTM
+  `distance`, `speed` and `cpa` keep their names, since the sentence
+  gives their unit. PSXN's `roll_deg` and `pitch_deg` hold degrees under
+  every layout, which changed what the decoder returns for a layout
+  with the flag and a sine-encoded data field; the flag is
+  `angles_in_degrees`.
+  The Python repr labels and the spelling of identifiers are separate
+  cards.
 - [x] Mark the growing public structs non_exhaustive **DONE 2026-12-12**
   `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
   field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the

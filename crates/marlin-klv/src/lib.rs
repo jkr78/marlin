@@ -11,7 +11,7 @@
 //!
 //! # Design
 //! - **Engineering units:** every scaled [`St0601`] tag is a [`FieldState<f64>`] in
-//!   degrees, meters or m/s. Count → `f64` → count is exact for every count in each
+//!   degrees, metres or m/s. Count → `f64` → count is exact for every count in each
 //!   tag's width, so a decoded packet in framing order re-encodes to its source bytes.
 //! - **Field state:** an omitted tag is `NotAvailable`; the ST 0601 sentinel
 //!   (`i16::MIN` / `i32::MIN`) on a signed tag is `SenderError` with the raw code; a
