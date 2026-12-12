@@ -2,6 +2,9 @@
 
 /// The NMEA 4.10 TAG block that preceded a sentence, borrowed from the
 /// same buffer as the [`RawSentence`](crate::RawSentence) that carries it.
+///
+/// A parser is the usual source of one; [`TagBlock::new`] builds one from
+/// its parts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TagBlock<'a> {
     /// The bytes between the opening backslash and the `*` of the TAG
@@ -18,6 +21,17 @@ pub struct TagBlock<'a> {
 }
 
 impl<'a> TagBlock<'a> {
+    /// A TAG block with this content, and whether its checksum matched.
+    /// The checksum that was sent is not kept, so `checksum_ok` is taken
+    /// as given and not compared with `content`.
+    #[must_use]
+    pub fn new(content: &'a [u8], checksum_ok: bool) -> Self {
+        Self {
+            content,
+            checksum_ok,
+        }
+    }
+
     /// The fields of the TAG block as `(code, value)` pairs, in the order
     /// sent: `s:r1,c:5` yields `(b"s", b"r1")` and `(b"c", b"5")`.
     ///
@@ -81,10 +95,26 @@ impl<'a> TagBlock<'a> {
 mod tests {
     use alloc::vec::Vec;
 
+    use super::TagBlock;
     use crate::{
         parse,
         testing::{build_with_bad_tag_checksum, build_with_tag},
     };
+
+    #[test]
+    fn new_builds_what_the_parser_returns_for_either_checksum_result() {
+        let matched = build_with_tag(b"c:1577836800", b"GPGGA,1");
+        let mismatched = build_with_bad_tag_checksum(b"c:1577836800", b"GPGGA,1");
+
+        assert_eq!(
+            Some(TagBlock::new(b"c:1577836800", true)),
+            parse(&matched).unwrap().tag_block
+        );
+        assert_eq!(
+            Some(TagBlock::new(b"c:1577836800", false)),
+            parse(&mismatched).unwrap().tag_block
+        );
+    }
 
     #[test]
     fn tag_block_with_a_matching_checksum_reports_it_ok() {

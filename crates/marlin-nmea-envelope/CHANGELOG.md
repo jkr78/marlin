@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `OneShot` yields `None` for a frame that holds two or more well-formed
   TAG blocks and no sentence, where it yielded `MalformedTagBlock`.
   NMEA 0183 4.10 allows TAG blocks with no sentence after them.
+- `RawSentence::new` and `TagBlock::new` build the two types from their
+  parts, for a caller that holds an owned copy of a sentence and hands
+  it to a decoder. `RawSentence::new` takes `raw`, `start_delimiter`,
+  `talker`, `sentence_type` and `fields`, and leaves `tag_block` at
+  `None` and `checksum_ok` at `true`. Neither checks its arguments.
 
 ### Changed (BREAKING)
 

@@ -66,15 +66,10 @@ fn header(
     sequential_id: Option<u8>,
     channel: Option<u8>,
 ) -> AivdmHeader<'static> {
-    AivdmHeader {
-        is_own_ship: false,
-        fragment_count,
-        fragment_number,
-        sequential_id,
-        channel,
-        payload: b"0",
-        fill_bits: 0,
-    }
+    let mut header = AivdmHeader::new(fragment_count, fragment_number, b"0");
+    header.sequential_id = sequential_id;
+    header.channel = channel;
+    header
 }
 
 fuzz_target!(|data: &[u8]| {

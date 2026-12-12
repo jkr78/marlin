@@ -348,22 +348,23 @@ impl PyRawSentence {
     /// The returned view's lifetime is tied to `&self`, so the caller must
     /// consume it before the `PyRawSentence` is dropped.
     pub(crate) fn to_rust(&self) -> RawSentence<'_> {
-        RawSentence {
-            start_delimiter: self.start_delimiter,
-            talker: self.talker,
-            sentence_type: &self.sentence_type,
-            fields: self.fields.iter().map(Vec::as_slice).collect(),
-            tag_block: self.rust_tag_block(),
-            checksum_ok: self.checksum_ok,
-            raw: &self.raw,
-        }
+        let mut sentence = RawSentence::new(
+            &self.raw,
+            self.start_delimiter,
+            self.talker,
+            &self.sentence_type,
+            self.fields.iter().map(Vec::as_slice).collect(),
+        );
+        sentence.tag_block = self.rust_tag_block();
+        sentence.checksum_ok = self.checksum_ok;
+        sentence
     }
 
     fn rust_tag_block(&self) -> Option<TagBlock<'_>> {
-        Some(TagBlock {
-            content: self.tag_block.as_deref()?,
-            checksum_ok: self.tag_block_checksum_ok?,
-        })
+        Some(TagBlock::new(
+            self.tag_block.as_deref()?,
+            self.tag_block_checksum_ok?,
+        ))
     }
 }
 

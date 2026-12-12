@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A one-shot parser decodes a sentence that several TAG blocks precede,
   where it yielded `AisError::Envelope`. See the `marlin-nmea-envelope`
   changelog.
+- `AivdmHeader::new(fragment_count, fragment_number, payload)` builds
+  a header without a sentence, to feed `AisReassembler::feed_fragment`.
+  The other fields start as `!AIVDM,n,m,,,payload,0` gives them: not own
+  ship, no sequential id, no channel, no fill bits. A header with a
+  fragment count above 1 needs `sequential_id` assigned, or the
+  reassembler answers `AisError::MalformedWrapper`.
 
 ### Changed (BREAKING)
 
