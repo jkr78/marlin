@@ -7,6 +7,22 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Settle American or British spelling in identifiers
+  marlin-ais has `draught_m` next to `NavStatus::ConstrainedByDraft`.
+  `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`
+  are American while their docs say "kilometres" and "manoeuvre". Pick
+  one spelling for identifiers and rename the others. KLV's
+  `frame_center_*` follows MISB's own tag name and stays. Renaming a
+  field or a variant is breaking, so it belongs in a breaking minor.
+  [crates][draft]
+- [ ] Make the Python repr labels match the field names
+  A binding class's `__repr__` labels its values with names that match
+  neither the fields nor each other: `lat`, `lon` and `sog` in the AIS
+  position reports, `sog_kn` and `cog_true` in `Rmc`, `course_true` in
+  `Vtg`, `heading_magnetic` in `Hdg`, `roll` and `pitch` in `Psxn`, while
+  `Hdt` prints `heading_true_deg`. Label each value with its field name,
+  as ADR-0014 names them. Changes text a caller may log or compare, so
+  it is a Changed entry. [py][draft]
 - [ ] Replace lint allows with expect and a reason
   A lint is suppressed with `#[allow(...)]` and a comment for the reason,
   104 times in `crates/` and 28 in the Python bindings (2026-12-12).
