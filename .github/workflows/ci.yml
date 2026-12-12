@@ -36,6 +36,11 @@ jobs:
       - name: test
         run: just test
 
+      # `tracing` in the envelope and `bytes` in marlin-klv: the steps
+      # above build with the default features only.
+      - name: test (all features)
+        run: just test-all-features
+
       - name: lint
         run: just lint
 
@@ -65,6 +70,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.82
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --all-targets
+      - run: cargo build --workspace --all-targets --all-features
 
   fuzz-smoke:
     name: Fuzz smoke (nightly, 30s)

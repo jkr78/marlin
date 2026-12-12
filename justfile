@@ -19,20 +19,31 @@ default:
 build:
     cargo build --workspace --all-targets
 
-# Run the full test suite (unit + integration + doctests).
+# Run the test suite with the default features (unit + integration +
+# doctests).
 test:
     cargo test --workspace --all-targets
     cargo test --workspace --doc
 
-# Run tests with the `tracing` feature enabled so the feature-gated paths
-# get exercised. The compile cost is small; worth including locally.
+# Run the envelope tests with the `tracing` feature on. A quick local
+# check; `test-all-features` is the gate.
 test-tracing:
     cargo test -p marlin-nmea-envelope --features tracing
 
-# Run clippy across all targets with warnings promoted to errors. This is
-# the same gate the CI uses.
+# Run the tests with every cargo feature on (`tracing` in the envelope,
+# `bytes` in marlin-klv). `test` builds with the default features, so the
+# code and the tests behind a feature are compiled and run only here.
+test-all-features:
+    cargo test --workspace --all-targets --all-features
+    cargo test --workspace --doc --all-features
+
+# Run clippy across all targets with warnings promoted to errors, with
+# the default features and then with every feature: an unused item shows
+# only without the feature that uses it, and feature-gated code is linted
+# only with it. This is the same gate the CI uses.
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 # Check formatting without modifying files.
 fmt-check:
@@ -42,17 +53,32 @@ fmt-check:
 fmt: py-fmt
     cargo fmt --all
 
-# Build rustdoc with warnings promoted to errors. Matches CI.
+# Build rustdoc with warnings promoted to errors, with every feature on,
+# as docs.rs builds it: an item behind a feature is documented only then.
+# Matches CI.
 doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 
 # Open the rendered docs in the browser (local dev convenience).
 doc-open:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --open
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --open
 
-# Run everything CI runs, in order. Use before pushing. Includes the
-# workspace-excluded fuzz crate's fmt + clippy (stable — see below).
-ci: toolchain-check fmt-check build test lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check commit-check
+# Run what the check job of the CI workflow runs, in order, with the
+# toolchain and commit checks around it. Use before pushing. Includes the
+# workspace-excluded fuzz crate's fmt + clippy (stable — see below). That
+# workflow has two more jobs, which need other toolchains and are not run
+# here: `just msrv` (Rust 1.82) and the nightly fuzz smoke (`just fuzz
+# envelope 30`). The Python bindings have a workflow of their own;
+# `just py-ci` is its local gate.
+ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check commit-check
+
+# Build with the minimum supported Rust version, as CI's msrv job does:
+# with the default features, then with every feature. The version is
+# `rust-version` in the workspace Cargo.toml. Needs the toolchain:
+# `rustup toolchain install 1.82`.
+msrv:
+    RUSTFLAGS="-D warnings" cargo +1.82 build --workspace --all-targets
+    RUSTFLAGS="-D warnings" cargo +1.82 build --workspace --all-targets --all-features
 
 # CI builds with the newest stable rustc, so a local stable that is behind
 # it can pass here and go red there (a new clippy lint for 0.2.0, a changed
