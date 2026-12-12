@@ -269,10 +269,13 @@ say how to read them, so the crate refuses to guess.
   has the same shape under every layout: `id`, `token` (opaque bytes)
   and `heave_m` take their data field's state; `roll_deg` and
   `pitch_deg` are derived, a direct angle winning over a sine-encoded
-  one, and are `FieldState<f32>` too so the crate has one convention: a
-  role no data field carries is `NotAvailable`, a sine argument outside
-  ±1 or gimbal lock is `Invalid(Unparsable)`, and a sine-encoded roll
-  whose pitch source is not a value takes the pitch's state.
+  one, and hold degrees under every layout: a direct data field is
+  radians, or degrees when the layout's `angles_in_degrees` is set, and
+  the angle of a sine-encoded data field is converted either way. They
+  are `FieldState<f32>` too so the crate has one convention: a role no
+  data field carries is `NotAvailable`, a sine argument outside ±1 or
+  gimbal lock is `Invalid(Unparsable)`, and a sine-encoded roll whose
+  pitch source is not a value takes the pitch's state.
 - **PRDID** (motion, several vendors with incompatible field orders)
   decodes to `PrdidData::Raw` with the fields as bytes under the default
   `PrdidDialect::Unknown`; `DecodeOptions::with_prdid_dialect` selects

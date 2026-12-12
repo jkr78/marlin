@@ -145,6 +145,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `dataclasses.asdict()` and the name in the mirror's `repr()` change
   too. `repr()` of the `Vtg` binding class labels the speed `speed_kn=`,
   where it printed `speed_knots=`.
+- `Psxn.roll_deg` and `pitch_deg` hold degrees under every
+  `PsxnLayout`. The layout character `1` says the sensor sends its
+  direct roll and pitch data fields in degrees, and they are taken as
+  they are, as before. With `1`, a layout that has a sine-encoded data
+  field (`s` or `q`) gave radians for the angle recovered from it and
+  now gives degrees: `PsxnLayout.from_str("q1")` and a data field of
+  `-0.5` decode to a pitch of 30, where they gave 0.5236. A sine-encoded
+  roll beside a direct pitch (`ps1`) changes too: the cosine was taken
+  of the pitch as radians, and the pitch is degrees there.
 
 ## [0.3.0] - 2026-10-09
 

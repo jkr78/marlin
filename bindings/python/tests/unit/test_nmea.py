@@ -212,9 +212,9 @@ def test_psxn_layout_from_str_rphx() -> None:
     assert layout is not None
 
 
-def test_psxn_layout_from_str_with_radians_flag() -> None:
+def test_psxn_layout_from_str_with_degrees_flag() -> None:
     layout = PsxnLayout.from_str("rphx1")
-    assert layout is not None  # `1` sets raw_radians; successful parse
+    assert layout is not None  # `1` sets angles_in_degrees; successful parse
 
 
 def test_psxn_layout_from_str_invalid() -> None:
@@ -391,7 +391,7 @@ def test_decode_hdt_wrong_type_raises() -> None:
 
 def test_decode_psxn_with_layout() -> None:
     raw = parse(PSXN_SENTENCE)
-    layout = PsxnLayout.from_str("rphx1")  # radians flag — raw values pass through
+    layout = PsxnLayout.from_str("rphx1")  # `1`: direct angles are degrees already
     p = decode_psxn(raw, layout)
     assert isinstance(p, Psxn)
     assert p.id == FieldState.Value(23)

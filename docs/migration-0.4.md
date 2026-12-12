@@ -31,6 +31,8 @@ decoder crates; see
 Numbers are named for their unit in one way across the crates, which
 renames fields; see
 [Numbers end in a unit token](#numbers-end-in-a-unit-token).
+The PSXN angles are degrees under every layout; see
+[PSXN angles are always degrees](#psxn-angles-are-always-degrees).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -419,6 +421,49 @@ let field = match tag.unit {
 };
 ```
 
+## PSXN angles are always degrees
+
+`PsxnData::roll_deg` and `pitch_deg` could hold radians: the layout
+flag `raw_radians` (the character `1` of a layout string) left every
+angle unconverted. The flag is renamed `angles_in_degrees` and says
+what the sensor sends in its direct roll and pitch data fields. Unset,
+they are radians and the decoder converts them. Set, they are degrees
+and are taken as they are. The fields hold degrees either way.
+
+What to do depends on what the sensor sends, not on what the code set:
+
+- The sensor sends degrees, and the flag was set so they were left
+  alone. Rename the field; a layout string keeps its `1`.
+
+  ```rust
+  // 0.3
+  layout.raw_radians = true;
+
+  // 0.4
+  layout.angles_in_degrees = true;
+  ```
+
+- The sensor sends radians, and the flag was set to read radians.
+  Leave the flag unset, or drop the `1` from the layout string, and
+  convert the degrees back with `to_radians()`. The result can differ
+  from the number sent in its last bit or two. Do not keep the flag:
+  the direct angles would come out as before under a name that says
+  degrees, and a sine-encoded roll beside a direct pitch would decode
+  to a wrong angle.
+
+A layout with no sine-encoded data field decodes to the same numbers as
+in 0.3, with or without the flag. Two cases change, both with the flag
+set:
+
+- A sine-encoded data field (`s`, `q`). The angle recovered from it was
+  left in radians and is now converted: layout `q1` and a data field of
+  `-0.5` give a pitch of 30, where they gave 0.5236.
+- A sine-encoded roll beside a direct pitch (`ps1`). The decoder took
+  the cosine of the pitch as radians. With the flag set the pitch is
+  read as degrees and converted first, so the roll is right for a
+  sensor that sends degrees, where 0.3 was right for one that sends
+  radians.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -471,3 +516,10 @@ of `dataclasses.asdict()`.
 `repr()` of a `TagInfo` shows the new unit; no other binding class's
 `repr()` changes with these names. A dataclass mirror's `repr()` is the
 generated one: it prints the field names and follows them.
+
+`Psxn.roll_deg` and `pitch_deg` change with the Rust fields, in both
+cases above: with the character `1` in the string of a `PsxnLayout`, an
+angle recovered from an `s` or a `q` is degrees where it was radians,
+and a roll from an `s` beside a direct pitch is a different angle. The
+bindings do not expose the flag by name; for a sensor that sends
+radians, drop the `1` and convert with `math.radians()`.

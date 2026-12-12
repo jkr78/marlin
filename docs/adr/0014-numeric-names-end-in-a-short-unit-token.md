@@ -49,7 +49,12 @@ No token goes on:
   write in seconds or in milliseconds.
 
 A name with a token is a promise about the value: a field that has one
-holds that unit on every path.
+holds that unit on every path. PSXN tested it. Its layout had a flag
+that left the angles unconverted, so `roll_deg` and `pitch_deg` could
+hold radians. The flag now names the unit of the direct roll and pitch
+data fields, `angles_in_degrees`, and the decoder returns degrees
+whatever it is set to; an angle recovered from a sine-encoded data
+field is converted either way.
 
 The Python bindings use the same names as Rust. In KLV the unit string
 of a `TagInfo` is the token, so for a tag that has a unit its base name,

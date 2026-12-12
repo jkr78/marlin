@@ -1395,7 +1395,10 @@ impl From<PyPrdidDialect> for RustPrdidDialect {
 /// Frozen PSXN layout descriptor (binding class for `PsxnLayout`).
 ///
 /// Construct via the `from_str()` staticmethod with a legacy layout
-/// string like `"rphx"` or `"rphx1"` (case-insensitive).
+/// string like `"rphx"` or `"rphx1"` (case-insensitive). The character
+/// `1` says the sensor sends its direct roll and pitch in degrees;
+/// without it they are radians. `Psxn.roll_deg` and `pitch_deg` are in
+/// degrees either way.
 #[pyclass(name = "PsxnLayout", frozen, module = "marlin.nmea")]
 #[derive(Clone, Debug)]
 pub struct PyPsxnLayout {
@@ -1419,7 +1422,7 @@ impl PyPsxnLayout {
     }
 
     fn __repr__(&self) -> String {
-        // Reconstruct the legacy layout string from slot array + raw_radians flag.
+        // Reconstruct the legacy layout string from slot array + degrees flag.
         let mut layout_str = String::with_capacity(7);
         for slot in &self.inner.slots {
             let ch = match slot {
@@ -1435,7 +1438,7 @@ impl PyPsxnLayout {
         }
         // Trim trailing 'x' slots for readability (e.g. "rphx" not "rphxxx").
         let trimmed = layout_str.trim_end_matches('x');
-        if self.inner.raw_radians {
+        if self.inner.angles_in_degrees {
             format!("PsxnLayout(\"{trimmed}1\")")
         } else {
             format!("PsxnLayout(\"{trimmed}\")")
