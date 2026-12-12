@@ -236,9 +236,10 @@ impl FromStr for PsxnLayout {
 /// Minimum fields the wire format carries: `id, token, data0..data5`.
 const PSXN_MIN_FIELDS: usize = 8;
 
-/// Epsilon below which `cos(pitch)` is treated as zero (gimbal lock).
-/// At `|pitch| > ~89.99°` we can't recover roll from a sine-encoded
-/// data field. Matches the sign convention of [`libm::cosf`].
+/// Bound on `|cos(pitch)|` at and below which a sine-encoded roll is
+/// invalid (gimbal lock). It keeps the decoder from dividing by a cosine
+/// that is zero but for rounding, and is reached only within about
+/// 0.00006° of ±90°: a pitch of 89.99° still decodes a roll.
 const COS_PITCH_MIN: f32 = 1e-6;
 
 /// Radians to degrees. The quotient is kept as it is written:
@@ -695,6 +696,50 @@ mod tests {
         let raw = parse_raw(&bytes);
         let data = decode_psxn(&raw, &layout).expect("parse");
         assert_eq!(data.roll_deg, FieldState::Invalid(Invalid::Unparsable));
+    }
+
+    #[test]
+    fn decode_psxn_roll_sine_resolves_just_outside_the_gimbal_lock_bound() {
+        // pitch = 1.570_794_3 rad, 2e-6 rad short of π/2, so cos(pitch) is
+        // about 2e-6: twice the bound. A roll sine of 0.0 is a roll of zero.
+        let layout: PsxnLayout = "ps".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,1.5707943,0.0,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert_eq!(data.roll_deg, FieldState::Value(0.0));
+    }
+
+    #[test]
+    fn decode_psxn_roll_sine_resolves_at_a_pitch_of_89_99_degrees() {
+        // pitch = 89.99° = 1.570_621_8 rad, so cos(pitch) = 1.745e-4, well
+        // above the gimbal-lock bound. roll_sine = sin(10°) * cos(pitch)
+        // = 3.030_73e-5. The f32 nearest that pitch is up to 6e-8 rad off,
+        // which moves the recovered roll by a few thousandths of a degree.
+        let layout: PsxnLayout = "ps".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,1.5706218,0.0000303073,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert!(
+            (data.roll_deg.value().expect("a roll") - 10.0).abs() < 0.01,
+            "got {:?}",
+            data.roll_deg
+        );
+    }
+
+    #[test]
+    fn decode_psxn_roll_sine_resolves_at_a_pitch_of_90_01_degrees() {
+        // Past 90° the cosine is negative: pitch = 1.570_970_9 rad, cos(pitch)
+        // = -1.745e-4, roll_sine = sin(10°) * cos(pitch) = -3.030_73e-5. The
+        // bound is on the size of the cosine, so this decodes too.
+        let layout: PsxnLayout = "ps".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,1.5709709,-0.0000303073,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert!(
+            (data.roll_deg.value().expect("a roll") - 10.0).abs() < 0.01,
+            "got {:?}",
+            data.roll_deg
+        );
     }
 
     // -----------------------------------------------------------------
