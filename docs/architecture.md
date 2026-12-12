@@ -12,6 +12,17 @@ denies `clippy::exhaustive_structs`, so each new public struct makes the
 choice where it is declared. ADR-0013 has the rule, the structs on each
 side of it and the options weighed.
 
+## Numeric names
+
+A public field, getter or parameter that is a primitive number in one
+fixed unit ends in a short token for that unit: `_deg`, `_m`, `_kn`,
+`_kmh`, `_mps`, `_s`, `_min`, `_ms`, `_us`. The token is the last word,
+and the words before it follow the field's own standard. A typed value
+(`Timestamp`, `UtcTime`), a name that is itself the unit, a count, a
+number with no unit and a value whose unit the crate does not fix (the
+TTM `distance`) carry none. The Python bindings use the same names.
+ADR-0014 has the rule, the exemptions and the options weighed.
+
 ## marlin-field
 
 Leaf crate holding the field state type every decoder re-exports:
