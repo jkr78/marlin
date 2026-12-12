@@ -50,7 +50,7 @@ pub struct RmcData {
     /// field with the `E`/`W` hemisphere letter.
     pub longitude_deg: FieldState<f64>,
     /// Speed over ground in knots.
-    pub speed_knots: FieldState<f32>,
+    pub speed_kn: FieldState<f32>,
     /// Course over ground, true (degrees).
     pub course_true_deg: FieldState<f32>,
     /// UTC date (`ddmmyy`). The 2-digit year is preserved as raw —
@@ -141,7 +141,7 @@ pub fn decode_rmc(raw: &RawSentence<'_>) -> Result<RmcData, Nmea0183DecodeError>
         status: code(f[1], DataStatus::from_byte),
         latitude_deg: latitude(f[2], f[3]),
         longitude_deg: longitude(f[4], f[5]),
-        speed_knots: number(f[6]),
+        speed_kn: number(f[6]),
         course_true_deg: number(f[7]),
         date: number(f[8]),
         magnetic_variation_deg: signed_ew(f[9], f[10]),
@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(rmc.status, FieldState::Value(DataStatus::Active));
         assert!((rmc.latitude_deg.value().unwrap() - 48.1173).abs() < 0.0001);
         assert!((rmc.longitude_deg.value().unwrap() - 11.51667).abs() < 0.0001);
-        assert!((rmc.speed_knots.value().unwrap() - 22.4).abs() < 0.01);
+        assert!((rmc.speed_kn.value().unwrap() - 22.4).abs() < 0.01);
         assert!((rmc.course_true_deg.value().unwrap() - 84.4).abs() < 0.01);
         assert_eq!(
             rmc.date,
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!(rmc.status, FieldState::NotAvailable);
         assert_eq!(rmc.latitude_deg, FieldState::NotAvailable);
         assert_eq!(rmc.longitude_deg, FieldState::NotAvailable);
-        assert_eq!(rmc.speed_knots, FieldState::NotAvailable);
+        assert_eq!(rmc.speed_kn, FieldState::NotAvailable);
         assert_eq!(rmc.course_true_deg, FieldState::NotAvailable);
         assert_eq!(rmc.date, FieldState::NotAvailable);
         assert_eq!(rmc.magnetic_variation_deg, FieldState::NotAvailable);
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(rmc.status, unparsable());
         assert_eq!(rmc.latitude_deg, unparsable());
         assert_eq!(rmc.longitude_deg, unparsable());
-        assert_eq!(rmc.speed_knots, unparsable());
+        assert_eq!(rmc.speed_kn, unparsable());
         assert_eq!(rmc.course_true_deg, unparsable());
         assert_eq!(rmc.date, unparsable());
         assert_eq!(rmc.magnetic_variation_deg, unparsable());
@@ -366,7 +366,7 @@ mod tests {
     fn decode_rmc_unparsable_date_is_invalid_and_the_rest_decodes() {
         let rmc = decode(b"GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,231394,003.1,W,A");
         assert_eq!(rmc.date, FieldState::Invalid(Invalid::Unparsable));
-        assert!((rmc.speed_knots.value().unwrap() - 22.4).abs() < 0.01);
+        assert!((rmc.speed_kn.value().unwrap() - 22.4).abs() < 0.01);
     }
 
     #[test]
@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn decode_rmc_unparsable_speed_is_invalid() {
         let rmc = decode(b"GPRMC,123519,A,4807.038,N,01131.000,E,fast,084.4,230394,003.1,W,A");
-        assert_eq!(rmc.speed_knots, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(rmc.speed_kn, FieldState::Invalid(Invalid::Unparsable));
     }
 
     #[test]

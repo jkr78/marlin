@@ -185,7 +185,7 @@ impl<T> FieldState<T> {
 }
 
 /// A bare `T` is the value state, so a hand-built set is written
-/// `set.sensor_latitude_degrees = 60.1768.into()`.
+/// `set.sensor_latitude_deg = 60.1768.into()`.
 impl<T> From<T> for FieldState<T> {
     fn from(value: T) -> Self {
         Self::Value(value)

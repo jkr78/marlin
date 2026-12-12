@@ -95,7 +95,7 @@ while chunk := source.read(4096):
         if isinstance(msg, Gga):
             print(f"fix: {msg.latitude_deg.value}, {msg.longitude_deg.value}")
         elif isinstance(msg, Vtg):
-            print(f"speed: {msg.speed_knots.value} kn")
+            print(f"speed: {msg.speed_kn.value} kn")
         elif isinstance(msg, Hdt):
             print(f"heading: {msg.heading_true_deg.value}°")
 ```
@@ -163,7 +163,7 @@ variant classes:
 ```python
 from marlin.ais import RateOfTurn
 
-match body.speed_over_ground:
+match body.speed_over_ground_kn:
     case FieldState.Value(sog):
         print(f"{sog} kn")
     case FieldState.AtLeast(bound):
@@ -240,14 +240,14 @@ from marlin.klv import St0601, decode, encode
 from marlin.field import FieldState
 
 s = St0601(timestamp_us=1_700_000_000_000_000)
-s.sensor_latitude_degrees = 60.1768      # a bare number is FieldState.Value
-s.platform_heading_degrees = 159.97
-s.platform_pitch_degrees = None          # None is FieldState.NotAvailable()
+s.sensor_latitude_deg = 60.1768          # a bare number is FieldState.Value
+s.platform_heading_deg = 159.97
+s.platform_pitch_deg = None              # None is FieldState.NotAvailable()
 wire = encode(s)                          # bytes
 got = decode(wire)
-print(got.sensor_latitude_degrees.value, got.timestamp_us)
+print(got.sensor_latitude_deg.value, got.timestamp_us)
 
-match got.platform_roll_degrees:
+match got.platform_roll_deg:
     case FieldState.Value(roll):
         print(f"roll {roll}°")
     case FieldState.NotAvailable():
@@ -261,7 +261,7 @@ match got.platform_roll_degrees:
 ```
 
 `St0601` fields are properties in engineering units: set them with plain
-assignment (`s.sensor_latitude_degrees = ...`), never a `set_*` method
+assignment (`s.sensor_latitude_deg = ...`), never a `set_*` method
 call — none exist. A setter takes a number, `None` or a `FieldState`.
 `decode` raises `KlvError` for a structural reason only (framing, the
 checksum, the mandatory Tag 2 timestamp); a field's value never fails
@@ -342,8 +342,8 @@ def _default(value):
 ```
 
 A field state serializes as a dict with its `kind` and payload:
-`{"speed_knots": {"kind": "value", "value": 22.4}}`,
-`{"speed_over_ground": {"kind": "at_least", "bound": 102.2}}`,
+`{"speed_kn": {"kind": "value", "value": 22.4}}`,
+`{"speed_over_ground_kn": {"kind": "at_least", "bound": 102.2}}`,
 `{"hdop": {"kind": "not_available"}}`. An enum payload (`fix_quality`,
 `navigation_status`, `epfd`, etc.) is stored as its wire integer, which
 JSON encodes without help. The dict form is the one to `match` on

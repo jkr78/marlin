@@ -6,11 +6,11 @@
 //! $PSXN,<id>,<token>,<data0>,<data1>,<data2>,<data3>,<data4>,<data5>*hh
 //! ```
 //!
-//! The six `dataN` slots carry scalar numeric values whose **meaning is
-//! determined by install-time sensor configuration**, not by the
-//! sentence itself. Each slot may carry roll, pitch, heave, a sine-
-//! encoded variant of roll/pitch, or nothing — selected per-install by
-//! the motion-sensor operator.
+//! The six `dataN` wire fields, the data fields below, carry scalar
+//! numeric values whose **meaning is determined by install-time sensor
+//! configuration**, not by the sentence itself. Each data field may
+//! carry roll, pitch, heave, a sine-encoded variant of roll/pitch, or
+//! nothing — selected per-install by the motion-sensor operator.
 //!
 //! Callers configure this via a [`PsxnLayout`] and pass it to
 //! [`decode_psxn`]. The output is always the same [`PsxnData`] struct,
@@ -25,7 +25,7 @@
 //! - `token` is an opaque pass-through field. Owned bytes are returned
 //!   so callers can hold them after the [`RawSentence`] is dropped.
 //!
-//! # Sine-encoded slots (legacy "Hippy")
+//! # Sine-encoded data fields (legacy "Hippy")
 //!
 //! Some motion sensors don't emit Euler angles; they emit components
 //! of the gravity vector projected onto vessel axes. The
@@ -70,9 +70,9 @@ pub struct PsxnData {
     /// owned bytes so callers can keep it after the [`RawSentence`] is
     /// dropped. Never invalid: any bytes are the token.
     pub token: FieldState<Vec<u8>>,
-    /// Roll in degrees (or radians if [`PsxnLayout::raw_radians`] is set).
+    /// Roll in degrees, under every layout.
     pub roll_deg: FieldState<f32>,
-    /// Pitch in degrees (or radians if [`PsxnLayout::raw_radians`] is set).
+    /// Pitch in degrees, under every layout.
     pub pitch_deg: FieldState<f32>,
     /// Heave displacement in metres (positive = up by convention;
     /// verify against your sensor ICD).
@@ -80,22 +80,22 @@ pub struct PsxnData {
 }
 
 // ---------------------------------------------------------------------------
-// Slot / Layout
+// PsxnSlot / PsxnLayout
 // ---------------------------------------------------------------------------
 
-/// Meaning of one of the six `dataN` slots in a PSXN sentence.
+/// Meaning of one of the six `dataN` data fields in a PSXN sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PsxnSlot {
-    /// Slot carries roll directly. Interpreted as radians unless
-    /// [`PsxnLayout::raw_radians`] is `true`, in which case the raw
-    /// value is passed through unchanged.
+    /// The data field carries roll directly: in radians, or in degrees
+    /// when [`PsxnLayout::angles_in_degrees`] is `true`.
     Roll,
-    /// Slot carries pitch directly. Same unit convention as [`Self::Roll`].
+    /// The data field carries pitch directly. Same unit convention as
+    /// [`Self::Roll`].
     Pitch,
-    /// Slot carries heave displacement in metres.
+    /// The data field carries heave displacement in metres.
     Heave,
-    /// Slot carries the sine-encoded roll component
+    /// The data field carries the sine-encoded roll component
     /// `sin(roll) * cos(pitch)`.
     ///
     /// The decoder recovers roll via `asin(value / cos(pitch))`. This
@@ -108,17 +108,18 @@ pub enum PsxnSlot {
     /// Legacy Python called this `rollHippy`. The encoding is common
     /// on TSS-family hydrographic sensors.
     RollSineEncoded,
-    /// Slot carries the negated sine of pitch: `-sin(pitch)`.
+    /// The data field carries the negated sine of pitch: `-sin(pitch)`.
     ///
     /// The decoder recovers pitch via `asin(-value)`. Legacy Python
     /// called this `pitchHippy`.
     PitchSineEncoded,
-    /// Slot is present on the wire but has no defined meaning — read
-    /// and discarded.
+    /// The data field is present on the wire but has no defined meaning
+    /// — read and discarded.
     Ignored,
 }
 
-/// Configuration for how PSXN `dataN` slots map to motion quantities.
+/// Configuration for how PSXN `dataN` data fields map to motion
+/// quantities.
 ///
 /// One layout applies for the lifetime of a sensor install; all PSXN
 /// sentences from that sensor are decoded with the same layout. In a
@@ -127,14 +128,18 @@ pub enum PsxnSlot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PsxnLayout {
-    /// Per-slot meaning. `slots[0]` corresponds to wire field `data0`
+    /// Meaning of each data field: `slots[0]` is that of `data0`
     /// (overall sentence field index 2).
     pub slots: [PsxnSlot; 6],
-    /// `true` — the sensor emits angles already in the final unit
-    /// (typically radians); decoder leaves values unchanged.
-    /// `false` (default) — angles are in radians on the wire and the
-    /// decoder converts them to degrees. Mirrors the legacy `1` flag.
-    pub raw_radians: bool,
+    /// The unit of the data fields a [`PsxnSlot::Roll`] or a
+    /// [`PsxnSlot::Pitch`] names. `false` (default) — the sensor sends
+    /// them in radians and the decoder converts them to degrees. `true`
+    /// — the sensor already sends degrees and the decoder takes them as
+    /// they are. Set by the character `1` of a layout string.
+    ///
+    /// A sine-encoded data field is not an angle and is not affected:
+    /// the angle recovered from it is in degrees either way.
+    pub angles_in_degrees: bool,
 }
 
 impl Default for PsxnLayout {
@@ -150,7 +155,7 @@ impl Default for PsxnLayout {
                 PsxnSlot::Ignored,
                 PsxnSlot::Ignored,
             ],
-            raw_radians: false,
+            angles_in_degrees: false,
         }
     }
 }
@@ -167,8 +172,8 @@ pub enum ParsePsxnLayoutError {
     /// are `r`, `p`, `h`, `s`, `q`, `x`, `1` (case-insensitive).
     #[error("unknown PSXN layout character '{0}'")]
     UnknownChar(char),
-    /// The string described more than 6 data slots.
-    #[error("PSXN layout string has more than 6 data slots")]
+    /// The string described more than 6 data fields.
+    #[error("PSXN layout string has more than 6 data fields")]
     TooManySlots,
 }
 
@@ -179,7 +184,7 @@ impl FromStr for PsxnLayout {
     ///
     /// Recognised characters (case-insensitive):
     ///
-    /// | Char | Slot meaning |
+    /// | Char | Data field meaning |
     /// | --- | --- |
     /// | `r` | [`PsxnSlot::Roll`] |
     /// | `p` | [`PsxnSlot::Pitch`] |
@@ -187,19 +192,19 @@ impl FromStr for PsxnLayout {
     /// | `s` | [`PsxnSlot::RollSineEncoded`] (legacy "rollHippy") |
     /// | `q` | [`PsxnSlot::PitchSineEncoded`] (legacy "pitchHippy") |
     /// | `x` | [`PsxnSlot::Ignored`] |
-    /// | `1` | Flag: set [`PsxnLayout::raw_radians`] to `true` |
+    /// | `1` | Flag: set [`PsxnLayout::angles_in_degrees`] to `true` |
     ///
     /// The `1` flag may appear anywhere in the string and does not
-    /// consume a slot. Any slot positions not populated by the string
-    /// default to [`PsxnSlot::Ignored`].
+    /// stand for a data field. Any data field the string does not reach
+    /// is [`PsxnSlot::Ignored`].
     #[allow(clippy::indexing_slicing)] // idx is explicitly bounded by `idx >= 6` check
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut slots = [PsxnSlot::Ignored; 6];
-        let mut raw_radians = false;
+        let mut angles_in_degrees = false;
         let mut idx = 0usize;
         for ch in s.chars() {
             if ch == '1' {
-                raw_radians = true;
+                angles_in_degrees = true;
                 continue;
             }
             if idx >= 6 {
@@ -217,7 +222,10 @@ impl FromStr for PsxnLayout {
             slots[idx] = slot;
             idx = idx.saturating_add(1);
         }
-        Ok(Self { slots, raw_radians })
+        Ok(Self {
+            slots,
+            angles_in_degrees,
+        })
     }
 }
 
@@ -230,12 +238,20 @@ const PSXN_MIN_FIELDS: usize = 8;
 
 /// Epsilon below which `cos(pitch)` is treated as zero (gimbal lock).
 /// At `|pitch| > ~89.99°` we can't recover roll from a sine-encoded
-/// slot. Matches the sign convention of [`libm::cosf`].
+/// data field. Matches the sign convention of [`libm::cosf`].
 const COS_PITCH_MIN: f32 = 1e-6;
+
+/// Radians to degrees. The quotient is kept as it is written:
+/// `f32::to_degrees` multiplies by a constant one ulp away, which would
+/// move most decoded angles by their last bit.
+const RAD_TO_DEG: f32 = 180.0 / core::f32::consts::PI;
+
+/// Degrees to radians.
+const DEG_TO_RAD: f32 = core::f32::consts::PI / 180.0;
 
 /// Decode a `$PSXN` sentence using the provided layout.
 ///
-/// The layout tells the decoder which quantity each `dataN` slot
+/// The layout tells the decoder which quantity each `dataN` data field
 /// carries; see [`PsxnLayout`] for the configuration options and
 /// [`PsxnData`] for the output shape.
 ///
@@ -289,20 +305,42 @@ pub fn decode_psxn(
         }
     }
 
+    // A direct data field is in the unit the layout names. Its number is
+    // kept as sent when that unit is degrees, so no rounding is added.
+    let direct_to_deg = |angle: f32| {
+        if layout.angles_in_degrees {
+            angle
+        } else {
+            angle * RAD_TO_DEG
+        }
+    };
+    let direct_to_rad = |angle: f32| {
+        if layout.angles_in_degrees {
+            angle * DEG_TO_RAD
+        } else {
+            angle
+        }
+    };
+
     // Resolve pitch first — it's needed to de-encode sine-encoded roll.
     // A direct data field wins unless it is not available; then the
-    // sine-encoded data field's state is used.
-    let pitch_rad = match pitch_direct {
-        FieldState::NotAvailable => match pitch_sine {
-            FieldState::Value(ps) => asin_or_invalid(-ps),
-            other => other,
-        },
-        direct => direct,
+    // sine-encoded data field's state is used. Pitch is resolved twice:
+    // radians for `cos` below, degrees for the field. Converting one from
+    // the other would add rounding.
+    let (pitch_rad, pitch_deg) = match pitch_direct {
+        FieldState::NotAvailable => {
+            let rad = match pitch_sine {
+                FieldState::Value(ps) => asin_or_invalid(-ps),
+                other => other,
+            };
+            (rad, rad.map(|p| p * RAD_TO_DEG))
+        }
+        direct => (direct.map(direct_to_rad), direct.map(direct_to_deg)),
     };
 
     // Resolve roll the same way. For the sine-encoded path we need
     // cos(pitch); a pitch that is not a value hands its state to roll.
-    let roll_rad = match roll_direct {
+    let roll_deg = match roll_direct {
         FieldState::NotAvailable => match (roll_sine, pitch_rad) {
             (FieldState::Value(rs), FieldState::Value(p)) => {
                 let cp = libm::cosf(p);
@@ -310,27 +348,20 @@ pub fn decode_psxn(
                     // Gimbal lock — can't recover roll from the sine form.
                     FieldState::Invalid(Invalid::Unparsable)
                 } else {
-                    asin_or_invalid(rs / cp)
+                    asin_or_invalid(rs / cp).map(|r| r * RAD_TO_DEG)
                 }
             }
             (FieldState::Value(_), pitch) => pitch,
             (other, _) => other,
         },
-        direct => direct,
-    };
-
-    // Apply radians→degrees conversion unless the layout opted out.
-    let factor = if layout.raw_radians {
-        1.0
-    } else {
-        180.0 / core::f32::consts::PI
+        direct => direct.map(direct_to_deg),
     };
 
     Ok(PsxnData {
         id,
         token,
-        roll_deg: roll_rad.map(|r| r * factor),
-        pitch_deg: pitch_rad.map(|p| p * factor),
+        roll_deg,
+        pitch_deg,
         heave_m,
     })
 }
@@ -357,6 +388,8 @@ fn asin_or_invalid(arg: f32) -> FieldState<f32> {
     clippy::indexing_slicing
 )]
 mod tests {
+    use alloc::string::ToString;
+
     use super::*;
     use crate::testing::{build, parse_raw, unparsable};
 
@@ -395,6 +428,17 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
+    fn decode_psxn_radians_to_degrees_is_exact_to_the_bit() {
+        // 0.5 rad * (180 / π) in f32 is 28.647888, bits 0x41e5_2ee0. A
+        // conversion by `f32::to_degrees` gives 0x41e5_2ee1.
+        let bytes = build(b"PSXN,10,,0.5,-0.5,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &PsxnLayout::default()).expect("parse");
+        assert_eq!(data.roll_deg.value().map(f32::to_bits), Some(0x41e5_2ee0));
+        assert_eq!(data.pitch_deg.value().map(f32::to_bits), Some(0xc1e5_2ee0));
+    }
+
+    #[test]
     fn decode_psxn_all_empty_data_fields_are_not_available() {
         let bytes = build(b"PSXN,,,,,,,,");
         let raw = parse_raw(&bytes);
@@ -429,21 +473,52 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // raw_radians flag disables degree conversion
+    // angles_in_degrees: the direct data fields are degrees already
     // -----------------------------------------------------------------
 
     #[test]
-    fn decode_psxn_raw_radians_preserves_wire_values() {
+    fn decode_psxn_angles_in_degrees_takes_direct_angles_as_sent() {
         let layout = PsxnLayout {
-            raw_radians: true,
+            angles_in_degrees: true,
             ..PsxnLayout::default()
         };
-        let bytes = build(b"PSXN,10,t,0.1,0.2,0.3,,,");
+        let bytes = build(b"PSXN,10,t,12.5,-3.25,0.3,,,");
         let raw = parse_raw(&bytes);
         let data = decode_psxn(&raw, &layout).expect("parse");
-        // Not multiplied by 180/π — raw value preserved.
-        assert!((data.roll_deg.value().unwrap() - 0.1).abs() < 0.001);
-        assert!((data.pitch_deg.value().unwrap() - 0.2).abs() < 0.001);
+        // Not multiplied by 180/π: the number on the wire is the field.
+        assert_eq!(data.roll_deg, FieldState::Value(12.5));
+        assert_eq!(data.pitch_deg, FieldState::Value(-3.25));
+    }
+
+    #[test]
+    fn decode_psxn_angles_in_degrees_converts_a_sine_encoded_pitch_too() {
+        // pitch_sine = -sin(30°) = -0.5. The data field is no angle, so the
+        // flag does not apply to it: asin gives π/6 and the field holds 30°.
+        let layout: PsxnLayout = "q1".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,-0.5,,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert!(
+            (data.pitch_deg.value().unwrap() - 30.0).abs() < 0.001,
+            "got {:?}",
+            data.pitch_deg
+        );
+    }
+
+    #[test]
+    fn decode_psxn_angles_in_degrees_de_encodes_roll_with_a_direct_pitch() {
+        // Direct pitch 30° and roll_sine = sin(10°) * cos(30°) = 0.150_384.
+        // cos must be taken of 30°, not of 30 rad, to recover roll = 10°.
+        let layout: PsxnLayout = "ps1".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,30.0,0.150384,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert_eq!(data.pitch_deg, FieldState::Value(30.0));
+        assert!(
+            (data.roll_deg.value().unwrap() - 10.0).abs() < 0.001,
+            "got {:?}",
+            data.roll_deg
+        );
     }
 
     // -----------------------------------------------------------------
@@ -462,7 +537,7 @@ mod tests {
                 PsxnSlot::Ignored,
                 PsxnSlot::Ignored,
             ],
-            raw_radians: false,
+            angles_in_degrees: false,
         };
         let bytes = build(b"PSXN,10,,-0.5,,,,,");
         let raw = parse_raw(&bytes);
@@ -499,7 +574,7 @@ mod tests {
                 PsxnSlot::Ignored,
                 PsxnSlot::Ignored,
             ],
-            raw_radians: false,
+            angles_in_degrees: false,
         };
         let bytes = build(b"PSXN,10,,0.3,,,,,");
         let raw = parse_raw(&bytes);
@@ -544,13 +619,29 @@ mod tests {
                 PsxnSlot::Ignored,
                 PsxnSlot::Ignored,
             ],
-            raw_radians: false,
+            angles_in_degrees: false,
         };
         let bytes = build(b"PSXN,10,,0.0,0.17365,,,,");
         let raw = parse_raw(&bytes);
         let data = decode_psxn(&raw, &layout).expect("parse");
         assert!((data.roll_deg.value().unwrap() - 10.0).abs() < 0.1);
         assert_eq!(data.pitch_deg, FieldState::Value(0.0));
+    }
+
+    #[test]
+    fn decode_psxn_roll_sine_with_a_direct_pitch_in_radians_resolves() {
+        // Direct pitch 0.523_599 rad = 30° and roll_sine = sin(10°) * cos(30°)
+        // = 0.150_384. Without the flag cos is taken of the number as sent.
+        let layout: PsxnLayout = "ps".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,0.523599,0.150384,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert!((data.pitch_deg.value().unwrap() - 30.0).abs() < 0.001);
+        assert!(
+            (data.roll_deg.value().unwrap() - 10.0).abs() < 0.001,
+            "got {:?}",
+            data.roll_deg
+        );
     }
 
     #[test]
@@ -585,13 +676,25 @@ mod tests {
                 PsxnSlot::Ignored,
                 PsxnSlot::Ignored,
             ],
-            raw_radians: false,
+            angles_in_degrees: false,
         };
         let bytes = build(b"PSXN,10,,1.5707963,0.5,,,,");
         let raw = parse_raw(&bytes);
         let data = decode_psxn(&raw, &layout).expect("parse");
         assert_eq!(data.roll_deg, FieldState::Invalid(Invalid::Unparsable));
         assert!((data.pitch_deg.value().unwrap() - 90.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn decode_psxn_gimbal_lock_makes_a_zero_sine_roll_invalid() {
+        // pitch = π/2 rad, so cos(pitch) is -4.4e-8 in f32. A roll sine of
+        // 0.0 over it is -0.0, inside ±1: only the check on cos(pitch)
+        // keeps the decoder from reporting a roll of zero.
+        let layout: PsxnLayout = "ps".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,1.5707964,0.0,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert_eq!(data.roll_deg, FieldState::Invalid(Invalid::Unparsable));
     }
 
     // -----------------------------------------------------------------
@@ -652,15 +755,15 @@ mod tests {
         assert_eq!(parsed.slots[3], PsxnSlot::Ignored);
         assert_eq!(parsed.slots[4], PsxnSlot::Ignored);
         assert_eq!(parsed.slots[5], PsxnSlot::Ignored);
-        assert!(!parsed.raw_radians);
+        assert!(!parsed.angles_in_degrees);
         assert_eq!(parsed, PsxnLayout::default());
     }
 
     #[test]
-    fn layout_from_str_flag_1_sets_raw_radians_anywhere_in_string() {
+    fn layout_from_str_flag_1_sets_angles_in_degrees_anywhere_in_string() {
         for s in ["rphx1", "1rphx", "rp1hx"] {
             let parsed: PsxnLayout = s.parse().expect("parse");
-            assert!(parsed.raw_radians, "for input {s:?}");
+            assert!(parsed.angles_in_degrees, "for input {s:?}");
         }
     }
 
@@ -688,11 +791,22 @@ mod tests {
     }
 
     #[test]
-    fn layout_from_str_rejects_too_many_slots() {
+    fn layout_from_str_rejects_more_than_six_data_fields() {
         match "rphxrph".parse::<PsxnLayout>() {
             Err(ParsePsxnLayoutError::TooManySlots) => {}
             other => panic!("expected TooManySlots, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn layout_from_str_error_for_seven_data_fields_displays_the_count() {
+        let error = "rphxrph"
+            .parse::<PsxnLayout>()
+            .expect_err("seven data fields");
+        assert_eq!(
+            error.to_string(),
+            "PSXN layout string has more than 6 data fields"
+        );
     }
 
     // -----------------------------------------------------------------
@@ -714,20 +828,19 @@ mod tests {
     }
 
     #[test]
-    fn decode_with_custom_layout_applies_configured_slots() {
-        // Layout `qpxxxx` with raw_radians flag — only PitchSineEncoded in slot 0.
+    fn decode_with_custom_layout_applies_the_configured_layout() {
+        // Layout `q1`: PitchSineEncoded for `data0`, and the degrees flag.
         let layout: PsxnLayout = "q1".parse().expect("layout parse");
         let opts = crate::DecodeOptions::default().with_psxn_layout(layout);
-        // pitch_sine = -sin(π/6) = -0.5 → pitch = π/6 rad = 0.5236.
+        // pitch_sine = -sin(30°) = -0.5 → pitch = 30°.
         let bytes = build(b"PSXN,10,tok,-0.5,,,,,");
         let raw = parse_raw(&bytes);
         let msg = crate::decode_with(&raw, &opts).expect("dispatcher");
         match msg {
             crate::Nmea0183Message::Psxn(d) => {
-                // raw_radians on → value kept in radians.
-                assert!(
-                    (d.pitch_deg.value().unwrap() - core::f32::consts::FRAC_PI_6).abs() < 0.001
-                );
+                // The configured layout was used: the default has no
+                // sine-encoded data field and would leave pitch not available.
+                assert!((d.pitch_deg.value().unwrap() - 30.0).abs() < 0.001);
             }
             other => panic!("expected Psxn, got {other:?}"),
         }

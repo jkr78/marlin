@@ -18,13 +18,14 @@ no wire integer. A client reads a field through `isinstance`, `match`, or
 the base-class surface: `kind` (the snake-case tag from the Rust
 `Kind::name()`, so the two languages share one table), `value` and
 `value_or_bound` (the Rust accessors, `None` outside their states), `__eq__`
-and `__hash__`. There is no `__bool__` override: `if msg.speed_over_ground:`
-is always true, which the changelog names as a trap, because a falsy
-`NotAvailable` would make `Value(0.0)` indistinguishable from it.
+and `__hash__`. There is no `__bool__` override:
+`if msg.speed_over_ground_kn:` is always true, which the changelog names as
+a trap, because a falsy `NotAvailable` would make `Value(0.0)`
+indistinguishable from it.
 
 One runtime class serves every payload. The stub declares
 `FieldState(Generic[_T])` with the variants as nested `@final` classes on
-their own TypeVars, so a message stub says `speed_over_ground:
+their own TypeVars, so a message stub says `speed_over_ground_kn:
 FieldState[float]`; pyright narrows an `isinstance` check to
 `Value[float]`, mypy to `Value[Any]`, and both type the base `value`
 exactly. Payload type safety lives on the write side: constructors and

@@ -28,6 +28,11 @@ see
 The public structs that can grow become `#[non_exhaustive]` in all four
 decoder crates; see
 [Structs that are `#[non_exhaustive]`](#structs-that-are-non_exhaustive).
+Numbers are named for their unit in one way across the crates, which
+renames fields; see
+[Numbers end in a unit token](#numbers-end-in-a-unit-token).
+The PSXN angles are degrees under every layout; see
+[PSXN angles are always degrees](#psxn-angles-are-always-degrees).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -309,7 +314,7 @@ let set = St0601 {
 
 // 0.4
 let mut set = St0601::new(timestamp_us);
-set.sensor_latitude_degrees = FieldState::Value(60.1768);
+set.sensor_latitude_deg = FieldState::Value(60.1768);
 ```
 
 ```rust
@@ -368,6 +373,97 @@ assert_eq!(text.parse::<UtcTime>(), Err(ParseUtcTimeError));
 assert!(matches!(text.parse::<UtcTime>(), Err(ParseUtcTimeError { .. })));
 ```
 
+## Numbers end in a unit token
+
+A field, getter or parameter that is a number in one fixed unit ends in
+a short token for the unit (ADR-0014). The old name is gone; there is no
+alias. For a field only the name changes: the type, the unit and the
+value are as in 0.3.
+
+| Crate | 0.3 | 0.4 | On |
+|---|---|---|---|
+| `marlin-ais` | `speed_over_ground` | `speed_over_ground_kn` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB`, `SarAircraftPositionReport` |
+| `marlin-ais` | `course_over_ground` | `course_over_ground_deg` | the same four |
+| `marlin-ais` | `true_heading` | `true_heading_deg` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB` |
+| `marlin-nmea-0183` | `speed_knots` | `speed_kn` | `RmcData`, `VtgData` |
+| `marlin-nmea-0183` | `tcpa` | `tcpa_min` | `TtmData` |
+| `marlin-klv` | the 14 fields in `_degrees`, as `sensor_latitude_degrees` | `_deg`, as `sensor_latitude_deg` | `St0601` |
+| `marlin-klv` | the 5 fields in `_meters`, as `slant_range_meters` | `_m`, as `slant_range_m` | `St0601` |
+| `marlin-klv` | `precision_timestamp()` | `precision_timestamp_us()` | the crate root |
+
+```rust
+// 0.3
+let knots = report.speed_over_ground.value();
+
+// 0.4
+let knots = report.speed_over_ground_kn.value();
+```
+
+In KLV one value changes with the names. `TagInfo.unit` is the token
+that ends the field name, where it was a word: `"deg"` for `"degrees"`,
+`"m"` for `"meters"`, `"us"` for `"microseconds"`; `"mps"` is as it was.
+For a tag that has a unit, `name`, an underscore and `unit` give the
+name of the `St0601` field, Tag 2 included (`timestamp_us`). Code that
+shows `unit` to a person, or compares it with a word, changes.
+
+```rust
+// 0.3
+let field = match (tag.number, tag.unit) {
+    (2, _) => "timestamp_us".to_string(), // "timestamp" + "microseconds"
+    (_, Some(unit)) => format!("{}_{unit}", tag.name),
+    (_, None) => tag.name.to_string(),
+};
+
+// 0.4
+let field = match tag.unit {
+    Some(unit) => format!("{}_{unit}", tag.name),
+    None => tag.name.to_string(),
+};
+```
+
+## PSXN angles are always degrees
+
+`PsxnData::roll_deg` and `pitch_deg` could hold radians: the layout
+flag `raw_radians` (the character `1` of a layout string) left every
+angle unconverted. The flag is renamed `angles_in_degrees` and says
+what the sensor sends in its direct roll and pitch data fields. Unset,
+they are radians and the decoder converts them. Set, they are degrees
+and are taken as they are. The fields hold degrees either way.
+
+What to do depends on what the sensor sends, not on what the code set:
+
+- The sensor sends degrees, and the flag was set so they were left
+  alone. Rename the field; a layout string keeps its `1`.
+
+  ```rust
+  // 0.3
+  layout.raw_radians = true;
+
+  // 0.4
+  layout.angles_in_degrees = true;
+  ```
+
+- The sensor sends radians, and the flag was set to read radians.
+  Leave the flag unset, or drop the `1` from the layout string, and
+  convert the degrees back with `to_radians()`. The result can differ
+  from the number sent in its last bit or two. Do not keep the flag:
+  the direct angles would come out as before under a name that says
+  degrees, and a sine-encoded roll beside a direct pitch would decode
+  to a wrong angle.
+
+A layout with no sine-encoded data field decodes to the same numbers as
+in 0.3, with or without the flag. Two cases change, both with the flag
+set:
+
+- A sine-encoded data field (`s`, `q`). The angle recovered from it was
+  left in radians and is now converted: layout `q1` and a data field of
+  `-0.5` give a pitch of 30, where they gave 0.5236.
+- A sine-encoded roll beside a direct pitch (`ps1`). The decoder took
+  the cosine of the pitch as radians. With the flag set the pitch is
+  read as degrees and converted first, so the roll is right for a
+  sensor that sends degrees, where 0.3 was right for one that sends
+  radians.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -407,3 +503,23 @@ optional fourth argument, so existing calls work. `repr()` shows it, and
 the dataclass mirror has the field, so a consumer that compares whole
 dicts sees one more key. A 6- or 7-bit payload of a type with no
 binding class raises `AisError`, where it gave an `Other`.
+
+Every name in the table of
+[Numbers end in a unit token](#numbers-end-in-a-unit-token) changes the
+same way in Python: the property, the constructor keyword where the
+class takes the field in its constructor, and the field of the
+dataclass mirror where the class has one, and with the mirror the key
+of `dataclasses.asdict()`.
+`marlin.klv.precision_timestamp_us` and the `unit` of a
+`marlin.klv.TagInfo` change as in Rust.
+`repr()` of a `marlin.nmea.Vtg` labels its speed `speed_kn=`, and
+`repr()` of a `TagInfo` shows the new unit; no other binding class's
+`repr()` changes with these names. A dataclass mirror's `repr()` is the
+generated one: it prints the field names and follows them.
+
+`Psxn.roll_deg` and `pitch_deg` change with the Rust fields, in both
+cases above: with the character `1` in the string of a `PsxnLayout`, an
+angle recovered from an `s` or a `q` is degrees where it was radians,
+and a roll from an `s` beside a direct pitch is a different angle. The
+bindings do not expose the flag by name; for a sensor that sends
+radians, drop the `1` and convert with `math.radians()`.

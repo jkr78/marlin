@@ -13,9 +13,10 @@ use crate::st0601::St0601;
 
 /// Metadata for one ST 0601 tag this crate decodes into a typed field: its wire
 /// number, the [`St0601`] field base name (e.g. `"sensor_latitude"`, the
-/// field name minus its unit suffix), and its engineering unit. Sourced from
-/// the codec's own tag table, so it cannot drift from what
-/// [`decode`](crate::decode) actually does.
+/// field name minus its unit suffix), and its engineering unit. For a tag that
+/// has a unit, the name, an underscore and the unit give the field name
+/// (`sensor_latitude_deg`, `timestamp_us`). Sourced from the codec's own tag
+/// table, so it cannot drift from what [`decode`](crate::decode) actually does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TagInfo {
@@ -23,8 +24,9 @@ pub struct TagInfo {
     pub number: u8,
     /// [`St0601`] field base name, e.g. `"sensor_latitude"`.
     pub name: &'static str,
-    /// Engineering unit (`"degrees"`, `"meters"`, `"mps"`, `"microseconds"`),
-    /// or `None` for unit-less tags such as the LS version.
+    /// Engineering unit, as the token that ends the field name: `"deg"`
+    /// (degrees), `"m"` (metres), `"mps"` (metres per second) or `"us"`
+    /// (microseconds). `None` for unit-less tags such as the LS version.
     pub unit: Option<&'static str>,
 }
 
@@ -47,7 +49,7 @@ macro_rules! scaled_tags {
         /// Tag 65 (LS version) — bracket them. Adding a scaled tag numbered below 65
         /// keeps the slice sorted automatically.
         pub const TAGS: &[TagInfo] = &[
-            TagInfo { number: 2, name: "timestamp", unit: Some("microseconds") },
+            TagInfo { number: 2, name: "timestamp", unit: Some("us") },
             $(
                 TagInfo { number: $tag, name: $name, unit: Some($unit) },
             )+
@@ -128,25 +130,25 @@ macro_rules! scaled_tags {
 
 scaled_tags! {
     {
-        tag: 5, field: platform_heading_degrees, name: "platform_heading",
+        tag: 5, field: platform_heading_deg, name: "platform_heading",
         wire: u16, reader: crate::ber::read_u16, sentinel: None,
         decode: |c: u16| FieldState::Value(crate::scale::u16_to_units(c, 360.0)),
         encode: |v: f64| crate::scale::units_to_u16(v, 360.0),
-        range: (0.0, 360.0), unit: "degrees"
+        range: (0.0, 360.0), unit: "deg"
     },
     {
-        tag: 6, field: platform_pitch_degrees, name: "platform_pitch",
+        tag: 6, field: platform_pitch_deg, name: "platform_pitch",
         wire: i16, reader: crate::ber::read_i16, sentinel: Some(i16::MIN),
         decode: |c: i16| crate::scale::i16_field(c, 20.0),
         encode: |v: f64| crate::scale::units_to_i16(v, 20.0),
-        range: (-20.0, 20.0), unit: "degrees"
+        range: (-20.0, 20.0), unit: "deg"
     },
     {
-        tag: 7, field: platform_roll_degrees, name: "platform_roll",
+        tag: 7, field: platform_roll_deg, name: "platform_roll",
         wire: i16, reader: crate::ber::read_i16, sentinel: Some(i16::MIN),
         decode: |c: i16| crate::scale::i16_field(c, 50.0),
         encode: |v: f64| crate::scale::units_to_i16(v, 50.0),
-        range: (-50.0, 50.0), unit: "degrees"
+        range: (-50.0, 50.0), unit: "deg"
     },
     {
         tag: 8, field: platform_true_airspeed_mps, name: "platform_true_airspeed",
@@ -156,116 +158,116 @@ scaled_tags! {
         range: (0.0, 255.0), unit: "mps"
     },
     {
-        tag: 13, field: sensor_latitude_degrees, name: "sensor_latitude",
+        tag: 13, field: sensor_latitude_deg, name: "sensor_latitude",
         wire: i32, reader: crate::ber::read_i32, sentinel: Some(i32::MIN),
         decode: |c: i32| crate::scale::i32_field(c, 90.0),
         encode: |v: f64| crate::scale::units_to_i32(v, 90.0),
-        range: (-90.0, 90.0), unit: "degrees"
+        range: (-90.0, 90.0), unit: "deg"
     },
     {
-        tag: 14, field: sensor_longitude_degrees, name: "sensor_longitude",
+        tag: 14, field: sensor_longitude_deg, name: "sensor_longitude",
         wire: i32, reader: crate::ber::read_i32, sentinel: Some(i32::MIN),
         decode: |c: i32| crate::scale::i32_field(c, 180.0),
         encode: |v: f64| crate::scale::units_to_i32(v, 180.0),
-        range: (-180.0, 180.0), unit: "degrees"
+        range: (-180.0, 180.0), unit: "deg"
     },
     {
-        tag: 15, field: sensor_true_altitude_meters, name: "sensor_true_altitude",
+        tag: 15, field: sensor_true_altitude_m, name: "sensor_true_altitude",
         wire: u16, reader: crate::ber::read_u16, sentinel: None,
         decode: |c: u16| FieldState::Value(crate::scale::u16_offset_to_units(c, 19900.0, -900.0)),
         encode: |v: f64| crate::scale::units_to_u16_offset(v, 19900.0, -900.0),
-        range: (-900.0, 19000.0), unit: "meters"
+        range: (-900.0, 19000.0), unit: "m"
     },
     {
-        tag: 16, field: sensor_horizontal_fov_degrees, name: "sensor_horizontal_fov",
+        tag: 16, field: sensor_horizontal_fov_deg, name: "sensor_horizontal_fov",
         wire: u16, reader: crate::ber::read_u16, sentinel: None,
         decode: |c: u16| FieldState::Value(crate::scale::u16_to_units(c, 180.0)),
         encode: |v: f64| crate::scale::units_to_u16(v, 180.0),
-        range: (0.0, 180.0), unit: "degrees"
+        range: (0.0, 180.0), unit: "deg"
     },
     {
-        tag: 17, field: sensor_vertical_fov_degrees, name: "sensor_vertical_fov",
+        tag: 17, field: sensor_vertical_fov_deg, name: "sensor_vertical_fov",
         wire: u16, reader: crate::ber::read_u16, sentinel: None,
         decode: |c: u16| FieldState::Value(crate::scale::u16_to_units(c, 180.0)),
         encode: |v: f64| crate::scale::units_to_u16(v, 180.0),
-        range: (0.0, 180.0), unit: "degrees"
+        range: (0.0, 180.0), unit: "deg"
     },
     {
-        tag: 18, field: sensor_relative_azimuth_degrees, name: "sensor_relative_azimuth",
+        tag: 18, field: sensor_relative_azimuth_deg, name: "sensor_relative_azimuth",
         wire: u32, reader: crate::ber::read_u32, sentinel: None,
         decode: |c: u32| FieldState::Value(crate::scale::u32_to_units(c, 360.0)),
         encode: |v: f64| crate::scale::units_to_u32(v, 360.0),
-        range: (0.0, 360.0), unit: "degrees"
+        range: (0.0, 360.0), unit: "deg"
     },
     {
-        tag: 19, field: sensor_relative_elevation_degrees, name: "sensor_relative_elevation",
+        tag: 19, field: sensor_relative_elevation_deg, name: "sensor_relative_elevation",
         wire: i32, reader: crate::ber::read_i32, sentinel: Some(i32::MIN),
         decode: |c: i32| crate::scale::i32_field(c, 180.0),
         encode: |v: f64| crate::scale::units_to_i32(v, 180.0),
-        range: (-180.0, 180.0), unit: "degrees"
+        range: (-180.0, 180.0), unit: "deg"
     },
     {
-        tag: 20, field: sensor_relative_roll_degrees, name: "sensor_relative_roll",
+        tag: 20, field: sensor_relative_roll_deg, name: "sensor_relative_roll",
         wire: u32, reader: crate::ber::read_u32, sentinel: None,
         decode: |c: u32| FieldState::Value(crate::scale::u32_to_units(c, 360.0)),
         encode: |v: f64| crate::scale::units_to_u32(v, 360.0),
-        range: (0.0, 360.0), unit: "degrees"
+        range: (0.0, 360.0), unit: "deg"
     },
     {
-        tag: 21, field: slant_range_meters, name: "slant_range",
+        tag: 21, field: slant_range_m, name: "slant_range",
         wire: u32, reader: crate::ber::read_u32, sentinel: None,
         decode: |c: u32| FieldState::Value(crate::scale::u32_to_units(c, 5_000_000.0)),
         encode: |v: f64| crate::scale::units_to_u32(v, 5_000_000.0),
-        range: (0.0, 5_000_000.0), unit: "meters"
+        range: (0.0, 5_000_000.0), unit: "m"
     },
     {
-        tag: 22, field: target_width_meters, name: "target_width",
+        tag: 22, field: target_width_m, name: "target_width",
         wire: u16, reader: crate::ber::read_u16, sentinel: None,
         decode: |c: u16| FieldState::Value(crate::scale::u16_to_units(c, 10_000.0)),
         encode: |v: f64| crate::scale::units_to_u16(v, 10_000.0),
-        range: (0.0, 10_000.0), unit: "meters"
+        range: (0.0, 10_000.0), unit: "m"
     },
     {
-        tag: 23, field: frame_center_latitude_degrees, name: "frame_center_latitude",
+        tag: 23, field: frame_center_latitude_deg, name: "frame_center_latitude",
         wire: i32, reader: crate::ber::read_i32, sentinel: Some(i32::MIN),
         decode: |c: i32| crate::scale::i32_field(c, 90.0),
         encode: |v: f64| crate::scale::units_to_i32(v, 90.0),
-        range: (-90.0, 90.0), unit: "degrees"
+        range: (-90.0, 90.0), unit: "deg"
     },
     {
-        tag: 24, field: frame_center_longitude_degrees, name: "frame_center_longitude",
+        tag: 24, field: frame_center_longitude_deg, name: "frame_center_longitude",
         wire: i32, reader: crate::ber::read_i32, sentinel: Some(i32::MIN),
         decode: |c: i32| crate::scale::i32_field(c, 180.0),
         encode: |v: f64| crate::scale::units_to_i32(v, 180.0),
-        range: (-180.0, 180.0), unit: "degrees"
+        range: (-180.0, 180.0), unit: "deg"
     },
     {
-        tag: 25, field: frame_center_elevation_meters, name: "frame_center_elevation",
+        tag: 25, field: frame_center_elevation_m, name: "frame_center_elevation",
         wire: u16, reader: crate::ber::read_u16, sentinel: None,
         decode: |c: u16| FieldState::Value(crate::scale::u16_offset_to_units(c, 19900.0, -900.0)),
         encode: |v: f64| crate::scale::units_to_u16_offset(v, 19900.0, -900.0),
-        range: (-900.0, 19000.0), unit: "meters"
+        range: (-900.0, 19000.0), unit: "m"
     },
     {
-        tag: 40, field: target_location_latitude_degrees, name: "target_location_latitude",
+        tag: 40, field: target_location_latitude_deg, name: "target_location_latitude",
         wire: i32, reader: crate::ber::read_i32, sentinel: Some(i32::MIN),
         decode: |c: i32| crate::scale::i32_field(c, 90.0),
         encode: |v: f64| crate::scale::units_to_i32(v, 90.0),
-        range: (-90.0, 90.0), unit: "degrees"
+        range: (-90.0, 90.0), unit: "deg"
     },
     {
-        tag: 41, field: target_location_longitude_degrees, name: "target_location_longitude",
+        tag: 41, field: target_location_longitude_deg, name: "target_location_longitude",
         wire: i32, reader: crate::ber::read_i32, sentinel: Some(i32::MIN),
         decode: |c: i32| crate::scale::i32_field(c, 180.0),
         encode: |v: f64| crate::scale::units_to_i32(v, 180.0),
-        range: (-180.0, 180.0), unit: "degrees"
+        range: (-180.0, 180.0), unit: "deg"
     },
     {
-        tag: 42, field: target_location_elevation_meters, name: "target_location_elevation",
+        tag: 42, field: target_location_elevation_m, name: "target_location_elevation",
         wire: u16, reader: crate::ber::read_u16, sentinel: None,
         decode: |c: u16| FieldState::Value(crate::scale::u16_offset_to_units(c, 19900.0, -900.0)),
         encode: |v: f64| crate::scale::units_to_u16_offset(v, 19900.0, -900.0),
-        range: (-900.0, 19000.0), unit: "meters"
+        range: (-900.0, 19000.0), unit: "m"
     },
 }
 
@@ -314,7 +316,7 @@ mod decode_tests {
         let packet = KlvBuilder::new().timestamp(1).tag(7, &[0x80, 0x00]).build();
         let set = decode(&packet).expect("decode");
         assert_eq!(
-            set.platform_roll_degrees,
+            set.platform_roll_deg,
             FieldState::SenderError(RawCode(-32768))
         );
     }
@@ -328,7 +330,7 @@ mod decode_tests {
             .build();
         let set = decode(&packet).expect("decode");
         assert_eq!(
-            set.sensor_latitude_degrees,
+            set.sensor_latitude_deg,
             FieldState::SenderError(RawCode(-2_147_483_648))
         );
     }
@@ -342,20 +344,16 @@ mod decode_tests {
             FieldState::NotAvailable,
             "u8"
         );
+        assert_eq!(set.platform_heading_deg, FieldState::NotAvailable, "u16");
+        assert_eq!(set.platform_pitch_deg, FieldState::NotAvailable, "i16");
         assert_eq!(
-            set.platform_heading_degrees,
-            FieldState::NotAvailable,
-            "u16"
-        );
-        assert_eq!(set.platform_pitch_degrees, FieldState::NotAvailable, "i16");
-        assert_eq!(
-            set.sensor_relative_azimuth_degrees,
+            set.sensor_relative_azimuth_deg,
             FieldState::NotAvailable,
             "u32"
         );
-        assert_eq!(set.sensor_latitude_degrees, FieldState::NotAvailable, "i32");
+        assert_eq!(set.sensor_latitude_deg, FieldState::NotAvailable, "i32");
         assert_eq!(
-            set.sensor_true_altitude_meters,
+            set.sensor_true_altitude_m,
             FieldState::NotAvailable,
             "u16 offset"
         );
@@ -372,7 +370,7 @@ mod decode_tests {
             .build();
         let set = decode(&packet).expect("decode");
         assert_eq!(
-            set.sensor_latitude_degrees,
+            set.sensor_latitude_deg,
             FieldState::Invalid(Invalid::Unparsable)
         );
         assert_eq!(set.unknown, vec![(13, vec![0x01, 0x02, 0x03])]);
@@ -390,7 +388,7 @@ mod decode_tests {
             .tag(13, &[0x01, 0x02, 0x03])
             .build();
         let set = decode(&packet).expect("decode");
-        assert!(matches!(set.sensor_latitude_degrees, FieldState::Value(_)));
+        assert!(matches!(set.sensor_latitude_deg, FieldState::Value(_)));
         assert_eq!(set.unknown, vec![(13, vec![0x01, 0x02, 0x03])]);
 
         let mut re_encoded = Vec::new();
@@ -407,7 +405,7 @@ mod decode_tests {
             .tag(13, &[0x40, 0x00, 0x00, 0x00])
             .build();
         let set = decode(&packet).expect("decode");
-        assert!(matches!(set.sensor_latitude_degrees, FieldState::Value(_)));
+        assert!(matches!(set.sensor_latitude_deg, FieldState::Value(_)));
         assert_eq!(set.unknown, vec![(13, vec![0x01, 0x02, 0x03])]);
 
         // Not framing order, so not byte-exact; the re-encoded set re-decodes equal.
@@ -421,7 +419,7 @@ mod decode_tests {
         // 0x71c2 = 29122 → 159.97436484321355° (klvdata expected value)
         let packet = KlvBuilder::new().timestamp(1).tag(5, &[0x71, 0xC2]).build();
         let set = decode(&packet).expect("decode");
-        let deg = set.platform_heading_degrees.value().expect("heading");
+        let deg = set.platform_heading_deg.value().expect("heading");
         assert!((deg - 159.974_364_843_213_55).abs() < 1e-9, "got {deg}");
     }
 
@@ -433,8 +431,8 @@ mod decode_tests {
             .tag(13, &[0x80, 0x00, 0x00, 0x01]) // -2147483647
             .build();
         let set = decode(&packet).expect("decode");
-        assert_eq!(set.platform_roll_degrees, FieldState::Value(50.0));
-        assert_eq!(set.sensor_latitude_degrees, FieldState::Value(-90.0));
+        assert_eq!(set.platform_roll_deg, FieldState::Value(50.0));
+        assert_eq!(set.sensor_latitude_deg, FieldState::Value(-90.0));
     }
 
     #[test]
@@ -445,11 +443,8 @@ mod decode_tests {
             .tag(25, &[0xFF, 0xFF])
             .build();
         let set = decode(&packet).expect("decode");
-        assert_eq!(set.sensor_true_altitude_meters, FieldState::Value(-900.0));
-        assert_eq!(
-            set.frame_center_elevation_meters,
-            FieldState::Value(19000.0)
-        );
+        assert_eq!(set.sensor_true_altitude_m, FieldState::Value(-900.0));
+        assert_eq!(set.frame_center_elevation_m, FieldState::Value(19000.0));
     }
 }
 
@@ -483,48 +478,44 @@ mod encode_tests {
     fn values_round_trip_within_one_lsb_in_every_width() {
         let mut set = St0601::new(1);
         set.platform_true_airspeed_mps = FieldState::Value(77.0);
-        set.platform_heading_degrees = FieldState::Value(159.97);
-        set.platform_roll_degrees = FieldState::Value(-12.34);
-        set.sensor_relative_azimuth_degrees = FieldState::Value(359.999);
-        set.sensor_latitude_degrees = FieldState::Value(60.1768);
-        set.sensor_true_altitude_meters = FieldState::Value(5000.5);
+        set.platform_heading_deg = FieldState::Value(159.97);
+        set.platform_roll_deg = FieldState::Value(-12.34);
+        set.sensor_relative_azimuth_deg = FieldState::Value(359.999);
+        set.sensor_latitude_deg = FieldState::Value(60.1768);
+        set.sensor_true_altitude_m = FieldState::Value(5000.5);
         let back = round_trip(&set);
         let within = |state: FieldState<f64>, want: f64, lsb: f64| {
             let got = state.value().expect("value");
             assert!((got - want).abs() <= lsb, "{want} -> {got} (lsb {lsb})");
         };
         within(back.platform_true_airspeed_mps, 77.0, 0.0);
-        within(back.platform_heading_degrees, 159.97, 360.0 / 65535.0);
-        within(back.platform_roll_degrees, -12.34, 50.0 / 32767.0);
+        within(back.platform_heading_deg, 159.97, 360.0 / 65535.0);
+        within(back.platform_roll_deg, -12.34, 50.0 / 32767.0);
         within(
-            back.sensor_relative_azimuth_degrees,
+            back.sensor_relative_azimuth_deg,
             359.999,
             360.0 / 4_294_967_295.0,
         );
-        within(
-            back.sensor_latitude_degrees,
-            60.1768,
-            90.0 / 2_147_483_647.0,
-        );
-        within(back.sensor_true_altitude_meters, 5000.5, 19900.0 / 65535.0);
+        within(back.sensor_latitude_deg, 60.1768, 90.0 / 2_147_483_647.0);
+        within(back.sensor_true_altitude_m, 5000.5, 19900.0 / 65535.0);
     }
 
     #[test]
     fn range_ends_encode_and_decode_exactly() {
         let mut set = St0601::new(1);
-        set.platform_heading_degrees = FieldState::Value(360.0);
-        set.platform_roll_degrees = FieldState::Value(-50.0);
-        set.sensor_latitude_degrees = FieldState::Value(90.0);
-        set.sensor_true_altitude_meters = FieldState::Value(-900.0);
-        set.slant_range_meters = FieldState::Value(5_000_000.0);
+        set.platform_heading_deg = FieldState::Value(360.0);
+        set.platform_roll_deg = FieldState::Value(-50.0);
+        set.sensor_latitude_deg = FieldState::Value(90.0);
+        set.sensor_true_altitude_m = FieldState::Value(-900.0);
+        set.slant_range_m = FieldState::Value(5_000_000.0);
         assert_eq!(round_trip(&set), set);
     }
 
     #[test]
     fn own_sentinel_round_trips_as_a_sender_error() {
         let mut set = St0601::new(1);
-        set.platform_pitch_degrees = FieldState::SenderError(RawCode(i16::MIN.into()));
-        set.frame_center_longitude_degrees = FieldState::SenderError(RawCode(i32::MIN.into()));
+        set.platform_pitch_deg = FieldState::SenderError(RawCode(i16::MIN.into()));
+        set.frame_center_longitude_deg = FieldState::SenderError(RawCode(i32::MIN.into()));
         assert_eq!(round_trip(&set), set);
     }
 
@@ -532,7 +523,7 @@ mod encode_tests {
     fn u16_value_outside_range_is_rejected() {
         for v in [-0.001, 360.001, f64::NAN] {
             let mut set = St0601::new(1);
-            set.platform_heading_degrees = FieldState::Value(v);
+            set.platform_heading_deg = FieldState::Value(v);
             assert_eq!(
                 encode_err(&set),
                 KlvEncodeError::OutOfRange { tag: 5 },
@@ -545,7 +536,7 @@ mod encode_tests {
     fn i16_value_outside_range_is_rejected() {
         for v in [-50.001, 50.001, f64::NAN] {
             let mut set = St0601::new(1);
-            set.platform_roll_degrees = FieldState::Value(v);
+            set.platform_roll_deg = FieldState::Value(v);
             assert_eq!(
                 encode_err(&set),
                 KlvEncodeError::OutOfRange { tag: 7 },
@@ -571,7 +562,7 @@ mod encode_tests {
     fn i32_value_outside_range_is_rejected() {
         for v in [-90.0001, 90.0001, f64::NAN] {
             let mut set = St0601::new(1);
-            set.sensor_latitude_degrees = FieldState::Value(v);
+            set.sensor_latitude_deg = FieldState::Value(v);
             assert_eq!(
                 encode_err(&set),
                 KlvEncodeError::OutOfRange { tag: 13 },
@@ -584,7 +575,7 @@ mod encode_tests {
     fn u32_value_outside_range_is_rejected() {
         for v in [-0.001, 5_000_000.001, f64::NAN] {
             let mut set = St0601::new(1);
-            set.slant_range_meters = FieldState::Value(v);
+            set.slant_range_m = FieldState::Value(v);
             assert_eq!(
                 encode_err(&set),
                 KlvEncodeError::OutOfRange { tag: 21 },
@@ -597,7 +588,7 @@ mod encode_tests {
     fn offset_value_outside_range_is_rejected() {
         for v in [-900.001, 19000.001, f64::NAN] {
             let mut set = St0601::new(1);
-            set.target_location_elevation_meters = FieldState::Value(v);
+            set.target_location_elevation_m = FieldState::Value(v);
             assert_eq!(
                 encode_err(&set),
                 KlvEncodeError::OutOfRange { tag: 42 },
@@ -609,7 +600,7 @@ mod encode_tests {
     #[test]
     fn over_range_bound_is_unencodable() {
         let mut set = St0601::new(1);
-        set.sensor_latitude_degrees = FieldState::AtLeast(90.0);
+        set.sensor_latitude_deg = FieldState::AtLeast(90.0);
         assert_eq!(
             encode_err(&set),
             KlvEncodeError::Unencodable {
@@ -622,7 +613,7 @@ mod encode_tests {
     #[test]
     fn undefined_raw_code_is_unencodable() {
         let mut set = St0601::new(1);
-        set.sensor_latitude_degrees = FieldState::Invalid(Invalid::Undefined(RawCode(7)));
+        set.sensor_latitude_deg = FieldState::Invalid(Invalid::Undefined(RawCode(7)));
         assert_eq!(
             encode_err(&set),
             KlvEncodeError::Unencodable {
@@ -636,7 +627,7 @@ mod encode_tests {
     fn foreign_sender_error_code_is_unencodable() {
         // i16::MIN is Tag 6's sentinel, not Tag 13's.
         let mut set = St0601::new(1);
-        set.sensor_latitude_degrees = FieldState::SenderError(RawCode(i16::MIN.into()));
+        set.sensor_latitude_deg = FieldState::SenderError(RawCode(i16::MIN.into()));
         assert_eq!(
             encode_err(&set),
             KlvEncodeError::Unencodable {
@@ -649,7 +640,7 @@ mod encode_tests {
     #[test]
     fn sender_error_on_an_unsigned_tag_is_unencodable() {
         let mut set = St0601::new(1);
-        set.platform_heading_degrees = FieldState::SenderError(RawCode(0x8000));
+        set.platform_heading_deg = FieldState::SenderError(RawCode(0x8000));
         assert_eq!(
             encode_err(&set),
             KlvEncodeError::Unencodable {
@@ -662,7 +653,7 @@ mod encode_tests {
     #[test]
     fn unparsable_field_emits_nothing_and_unknown_carries_the_bytes() {
         let mut set = St0601::new(1);
-        set.platform_roll_degrees = FieldState::Invalid(Invalid::Unparsable);
+        set.platform_roll_deg = FieldState::Invalid(Invalid::Unparsable);
         set.unknown.push((7, vec![0x01, 0x02, 0x03]));
         let back = round_trip(&set);
         assert_eq!(back, set);
@@ -671,24 +662,8 @@ mod encode_tests {
     #[test]
     fn unparsable_field_with_no_kept_bytes_re_decodes_as_not_available() {
         let mut set = St0601::new(1);
-        set.platform_roll_degrees = FieldState::Invalid(Invalid::Unparsable);
-        assert_eq!(
-            round_trip(&set).platform_roll_degrees,
-            FieldState::NotAvailable
-        );
-    }
-
-    #[test]
-    fn table_names_are_the_field_names_without_the_unit_suffix() {
-        for (name, field) in super::FIELD_NAMES {
-            let suffix = field
-                .strip_prefix(name)
-                .expect("name is a prefix of the field");
-            assert!(
-                ["_degrees", "_meters", "_mps"].contains(&suffix),
-                "{field}: suffix {suffix:?}"
-            );
-        }
+        set.platform_roll_deg = FieldState::Invalid(Invalid::Unparsable);
+        assert_eq!(round_trip(&set).platform_roll_deg, FieldState::NotAvailable);
     }
 }
 
@@ -700,7 +675,10 @@ mod encode_tests {
     clippy::indexing_slicing
 )]
 mod registry_tests {
+    use alloc::{format, vec::Vec};
+
     use super::{tag_name, tag_number, tags};
+    use crate::st0601::St0601;
 
     #[test]
     fn covers_all_22_decodable_tags_in_ascending_order() {
@@ -726,7 +704,33 @@ mod registry_tests {
         let version = tags().iter().find(|t| t.number == 65).expect("tag 65");
         assert_eq!(version.unit, None, "version is unit-less");
         let timestamp = tags().iter().find(|t| t.number == 2).expect("tag 2");
-        assert_eq!(timestamp.unit, Some("microseconds"));
+        assert_eq!(timestamp.unit, Some("us"));
+    }
+
+    #[test]
+    fn name_underscore_unit_is_the_field_name_for_every_tag_with_a_unit() {
+        // The name of an `St0601` field as a string; it stops compiling if
+        // the field is renamed.
+        macro_rules! field_name {
+            ($field:ident) => {{
+                let _ = |set: &St0601| set.$field;
+                stringify!($field)
+            }};
+        }
+        // Tag 2 is framed outside the table, so its field is named here.
+        let fields: Vec<(&str, &str)> = super::FIELD_NAMES
+            .iter()
+            .copied()
+            .chain([("timestamp", field_name!(timestamp_us))])
+            .collect();
+
+        let with_unit = tags().iter().filter(|t| t.unit.is_some()).count();
+        assert_eq!(fields.len(), with_unit, "every tag with a unit is checked");
+        for (name, field) in fields {
+            let tag = tags().iter().find(|t| t.name == name).expect("in TAGS");
+            let unit = tag.unit.expect("a tag with a suffixed field has a unit");
+            assert_eq!(format!("{name}_{unit}"), field);
+        }
     }
 
     #[test]
@@ -746,7 +750,7 @@ mod registry_tests {
 
     #[test]
     fn sample_scaled_tag_is_named_from_the_field_base_name() {
-        // Base name, not the field: `sensor_latitude`, not `sensor_latitude_degrees`.
+        // Base name, not the field: `sensor_latitude`, not `sensor_latitude_deg`.
         assert_eq!(tag_number("sensor_latitude"), Some(13));
         assert_eq!(tag_name(13), Some("sensor_latitude"));
     }
@@ -755,7 +759,7 @@ mod registry_tests {
     fn absent_names_and_numbers_return_none() {
         assert_eq!(tag_number("not_a_tag"), None);
         assert_eq!(
-            tag_number("sensor_latitude_degrees"),
+            tag_number("sensor_latitude_deg"),
             None,
             "field, not base name"
         );

@@ -53,6 +53,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   discarded. A continuation with no partial on its key still gives the
   one error.
 - `AisReassembler::in_flight()` is renamed `held_partials()`.
+- Eleven fields end in the token of their unit, as ADR-0014 names
+  numbers. `speed_over_ground` is `speed_over_ground_kn` and
+  `course_over_ground` is `course_over_ground_deg`, on `PositionReportA`,
+  `PositionReportB`, `ExtendedPositionReportB` and
+  `SarAircraftPositionReport`; `true_heading` is `true_heading_deg`, on
+  the first three. Only the names change.
 - `AisMessage` is `#[non_exhaustive]` and has the new
   `repeat_indicator` field: a struct literal outside the crate no longer
   compiles, and a pattern on it needs `..`.

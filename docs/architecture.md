@@ -12,6 +12,17 @@ denies `clippy::exhaustive_structs`, so each new public struct makes the
 choice where it is declared. ADR-0013 has the rule, the structs on each
 side of it and the options weighed.
 
+## Numeric names
+
+A public field, getter or parameter that is a primitive number in one
+fixed unit ends in a short token for that unit: `_deg`, `_m`, `_kn`,
+`_kmh`, `_mps`, `_s`, `_min`, `_ms`, `_us`. The token is the last word,
+and the words before it follow the field's own standard. A typed value
+(`Timestamp`, `UtcTime`), a name that is itself the unit, a count, a
+number with no unit and a value whose unit the crate does not fix (the
+TTM `distance`) carry none. The Python bindings use the same names.
+ADR-0014 has the rule, the exemptions and the options weighed.
+
 ## marlin-field
 
 Leaf crate holding the field state type every decoder re-exports:
@@ -95,7 +106,7 @@ no shared envelope layer to sit on. Its only marlin dependency is
   (non_exhaustive, `Clone`): a field state the tag cannot carry, a value
   outside the tag's range or NaN.
 - `st0601` — the encode/decode orchestrator. Owns `St0601` and
-  `St0601::new`, `UAS_LS_KEY`, `encode`, `decode`, `precision_timestamp`,
+  `St0601::new`, `UAS_LS_KEY`, `encode`, `decode`, `precision_timestamp_us`,
   and (behind the `bytes` feature) `encode_to_bytes`. Composes `ber` +
   `scale` + `tags` + `checksum`.
 
@@ -103,14 +114,13 @@ no shared envelope layer to sit on. Its only marlin dependency is
 
 `St0601` holds engineering units. Every scaled tag is a `FieldState<f64>`
 in degrees, metres or metres per second, named for its unit
-(`sensor_latitude_degrees`, `slant_range_meters`,
-`platform_true_airspeed_mps`); `version` is a `FieldState<u8>`;
-`timestamp_us` is a plain `u64`, the one mandatory field. No wire counts
-are stored: count → `f64` → count is exact for every count in each
-tag's width, so nothing is lost. `St0601::new(timestamp_us)` is the
-constructor, with every optional field `NotAvailable` and `unknown`
-empty; there is no `Default`, and a field is assigned directly
-(`set.sensor_latitude_degrees = 60.1768.into()`).
+(`sensor_latitude_deg`, `slant_range_m`, `platform_true_airspeed_mps`);
+`version` is a `FieldState<u8>`; `timestamp_us` is a plain `u64`, the
+one mandatory field. No wire counts are stored: count → `f64` → count is
+exact for every count in each tag's width, so nothing is lost.
+`St0601::new(timestamp_us)` is the constructor, with every optional
+field `NotAvailable` and `unknown` empty; there is no `Default`, and a
+field is assigned directly (`set.sensor_latitude_deg = 60.1768.into()`).
 
 The states a tag can be in:
 
@@ -259,10 +269,13 @@ say how to read them, so the crate refuses to guess.
   has the same shape under every layout: `id`, `token` (opaque bytes)
   and `heave_m` take their data field's state; `roll_deg` and
   `pitch_deg` are derived, a direct angle winning over a sine-encoded
-  one, and are `FieldState<f32>` too so the crate has one convention: a
-  role no data field carries is `NotAvailable`, a sine argument outside
-  ±1 or gimbal lock is `Invalid(Unparsable)`, and a sine-encoded roll
-  whose pitch source is not a value takes the pitch's state.
+  one, and hold degrees under every layout: a direct data field is
+  radians, or degrees when the layout's `angles_in_degrees` is set, and
+  the angle of a sine-encoded data field is converted either way. They
+  are `FieldState<f32>` too so the crate has one convention: a role no
+  data field carries is `NotAvailable`, a sine argument outside ±1 or
+  gimbal lock is `Invalid(Unparsable)`, and a sine-encoded roll whose
+  pitch source is not a value takes the pitch's state.
 - **PRDID** (motion, several vendors with incompatible field orders)
   decodes to `PrdidData::Raw` with the fields as bytes under the default
   `PrdidDialect::Unknown`; `DecodeOptions::with_prdid_dialect` selects

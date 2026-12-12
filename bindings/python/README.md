@@ -104,21 +104,21 @@ parser yields a complete `AisMessage` only when the last fragment arrives.
 from marlin.klv import St0601, decode, encode
 
 s = St0601(timestamp_us=1_700_000_000_000_000)
-s.sensor_latitude_degrees = 60.1768      # a bare number is FieldState.Value
-s.platform_heading_degrees = 159.97
+s.sensor_latitude_deg = 60.1768          # a bare number is FieldState.Value
+s.platform_heading_deg = 159.97
 wire = encode(s)                          # bytes; KlvEncodeError if out of range
 got = decode(wire)
-print(got.sensor_latitude_degrees.value, got.timestamp_us)
+print(got.sensor_latitude_deg.value, got.timestamp_us)
 ```
 
 `St0601` fields are properties in engineering units, not setter methods:
-assign `s.sensor_latitude_degrees = ...` (a number, `None` for not
+assign `s.sensor_latitude_deg = ...` (a number, `None` for not
 available, or a `FieldState`). `decode` raises `KlvError` for a
 structural reason only (bad key, truncated bytes, checksum missing or
 mismatched, Tag 2 absent or the wrong length); a field's value never
 fails the set. `encode` raises `KlvEncodeError` for a value outside its
 tag's range or a field state the wire cannot carry.
-`precision_timestamp(data)` reads Tag 2 alone, without verifying the
+`precision_timestamp_us(data)` reads Tag 2 alone, without verifying the
 checksum, for callers that only need a cheap timestamp peek.
 
 ## AIS clock modes

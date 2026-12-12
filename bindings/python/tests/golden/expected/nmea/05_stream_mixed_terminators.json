@@ -35,7 +35,7 @@
       "kind": "value",
       "value": 0.0
     },
-    "speed_knots": {
+    "speed_kn": {
       "__class__": "Value",
       "kind": "value",
       "value": 0.0

@@ -11,7 +11,7 @@
 //!
 //! # Design
 //! - **Engineering units:** every scaled [`St0601`] tag is a [`FieldState<f64>`] in
-//!   degrees, meters or m/s. Count → `f64` → count is exact for every count in each
+//!   degrees, metres or m/s. Count → `f64` → count is exact for every count in each
 //!   tag's width, so a decoded packet in framing order re-encodes to its source bytes.
 //! - **Field state:** an omitted tag is `NotAvailable`; the ST 0601 sentinel
 //!   (`i16::MIN` / `i32::MIN`) on a signed tag is `SenderError` with the raw code; a
@@ -27,14 +27,14 @@
 //! use marlin_klv::{FieldState, St0601};
 //!
 //! let mut set = St0601::new(1_700_000_000_000_000);
-//! set.sensor_latitude_degrees = FieldState::Value(60.1768);
-//! set.platform_heading_degrees = 159.97.into();
+//! set.sensor_latitude_deg = FieldState::Value(60.1768);
+//! set.platform_heading_deg = 159.97.into();
 //! let mut wire = Vec::new();
 //! marlin_klv::encode(&set, &mut wire)?;
 //! let decoded = marlin_klv::decode(&wire)?;
-//! let latitude = decoded.sensor_latitude_degrees.value().expect("sent as a value");
+//! let latitude = decoded.sensor_latitude_deg.value().expect("sent as a value");
 //! assert!((latitude - 60.1768).abs() < 1e-6);
-//! assert_eq!(decoded.platform_pitch_degrees, FieldState::NotAvailable);
+//! assert_eq!(decoded.platform_pitch_deg, FieldState::NotAvailable);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 #![no_std]
@@ -57,5 +57,5 @@ pub use error::{KlvDecodeError, KlvEncodeError};
 pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 #[cfg(feature = "bytes")]
 pub use st0601::encode_to_bytes;
-pub use st0601::{decode, encode, precision_timestamp, St0601, UAS_LS_KEY};
+pub use st0601::{decode, encode, precision_timestamp_us, St0601, UAS_LS_KEY};
 pub use tags::{tag_name, tag_number, tags, TagInfo};

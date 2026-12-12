@@ -52,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the stub is a `Literal` of the eight tags. A Rust error the bindings
   do not name, which `"other"` stood for, raises the `ValueError` for
   an unsupported variant, a bug in the bindings to report.
+- The docstring of the `marlin.field` stub showed a setter on an AIS
+  property. Only `marlin.klv.St0601` has setters; the example now uses
+  one of its properties.
 
 ### Changed (BREAKING)
 
@@ -118,6 +121,49 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   fields after `tag_block`: `tag_block_checksum_ok`, `tag_block_source`
   and `tag_block_unix_time`. Code that builds the mirror itself passes
   them; `to_dataclass` fills them.
+- `speed_over_ground_kn` and `course_over_ground_deg` replace
+  `speed_over_ground` and `course_over_ground` on `PositionReportA`,
+  `PositionReportB`, `ExtendedPositionReportB` and
+  `SarAircraftPositionReport`, and `true_heading_deg` replaces
+  `true_heading` on the first three. The property, the constructor
+  keyword and the field of the dataclass mirror take the new name, and
+  with the mirror the key of `dataclasses.asdict()` and the names in
+  the mirror's `repr()`. `repr()` of the binding classes is unchanged.
+- The scaled properties of `marlin.klv.St0601` end in a short token for
+  their unit: the fourteen in `_degrees` end in `_deg`
+  (`sensor_latitude_deg`) and the five in `_meters` end in `_m`
+  (`slant_range_m`). `platform_true_airspeed_mps` and `timestamp_us`
+  keep their names.
+- `marlin.klv.precision_timestamp` is renamed `precision_timestamp_us`.
+- `marlin.klv.TagInfo.unit` is the token that ends the property name:
+  `"deg"` where it was `"degrees"`, `"m"` where it was `"meters"` and
+  `"us"` where it was `"microseconds"`; `"mps"` is unchanged.
+  `f"{name}_{unit}"` is the name of the `St0601` property of every tag
+  that has a unit, Tag 2 included. `repr()` of a `TagInfo` shows the new
+  string.
+- `speed_kn` replaces `speed_knots` on `marlin.nmea.Rmc` and `Vtg`: the
+  property, the constructor keyword and the field of the dataclass
+  mirror. `tcpa_min` replaces `tcpa` on `Ttm`: the property and the
+  field of the mirror. With a mirror's field, the key of
+  `dataclasses.asdict()` and the name in the mirror's `repr()` change
+  too. `repr()` of the `Vtg` binding class labels the speed `speed_kn=`,
+  where it printed `speed_knots=`.
+- `Psxn.roll_deg` and `pitch_deg` hold degrees under every
+  `PsxnLayout`. The layout character `1` says the sensor sends its
+  direct roll and pitch data fields in degrees, and they are taken as
+  they are, as before. With `1`, a layout that has a sine-encoded data
+  field (`s` or `q`) gave radians for the angle recovered from it and
+  now gives degrees: `PsxnLayout.from_str("q1")` and a data field of
+  `-0.5` decode to a pitch of 30, where they gave 0.5236. A sine-encoded
+  roll beside a direct pitch (`ps1`) changes too: the cosine was taken
+  of the pitch as radians, and the pitch is degrees there.
+
+### Changed
+
+- `PsxnLayout.from_str` raises `ValueError` with the message "PSXN
+  layout string has more than 6 data fields" for a string that names
+  more than six of the PSXN `dataN` wire fields, where the message said
+  "data slots".
 
 ## [0.3.0] - 2026-10-09
 

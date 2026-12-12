@@ -3,7 +3,7 @@
     "__class__": "AisMessage",
     "body": {
       "__class__": "PositionReportA",
-      "course_over_ground": {
+      "course_over_ground_deg": {
         "__class__": "Value",
         "kind": "value",
         "value": 110.69999694824219
@@ -38,7 +38,7 @@
         "__class__": "NotAvailable",
         "kind": "not_available"
       },
-      "speed_over_ground": {
+      "speed_over_ground_kn": {
         "__class__": "Value",
         "kind": "value",
         "value": 0.0
@@ -51,7 +51,7 @@
           "second": 40
         }
       },
-      "true_heading": {
+      "true_heading_deg": {
         "__class__": "NotAvailable",
         "kind": "not_available"
       }

@@ -7,6 +7,22 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Settle American or British spelling in identifiers
+  marlin-ais has `draught_m` next to `NavStatus::ConstrainedByDraft`.
+  `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`
+  are American while their docs say "kilometres" and "manoeuvre". Pick
+  one spelling for identifiers and rename the others. KLV's
+  `frame_center_*` follows MISB's own tag name and stays. Renaming a
+  field or a variant is breaking, so it belongs in a breaking minor.
+  [crates][draft]
+- [ ] Make the Python repr labels match the field names
+  A binding class's `__repr__` labels its values with names that match
+  neither the fields nor each other: `lat`, `lon` and `sog` in the AIS
+  position reports, `sog_kn` and `cog_true` in `Rmc`, `course_true` in
+  `Vtg`, `heading_magnetic` in `Hdg`, `roll` and `pitch` in `Psxn`, while
+  `Hdt` prints `heading_true_deg`. Label each value with its field name,
+  as ADR-0014 names them. Changes text a caller may log or compare, so
+  it is a Changed entry. [py][draft]
 - [ ] Replace lint allows with expect and a reason
   A lint is suppressed with `#[allow(...)]` and a comment for the reason,
   104 times in `crates/` and 28 in the Python bindings (2026-12-12).
@@ -130,17 +146,6 @@ commit that closes them.
   unpinned because it is not one, and the workspace lockfile is tracked.
   Tracking it changes the policy stated in the bindings `.gitignore`, so
   decide before the next release. [py][draft]
-- [ ] Align unit suffixes on numeric field names across the three crates
-  AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
-  KLV spells the unit out (`_degrees`, `_meters`, `_mps`); 0183 has its
-  own mix. One convention, applied everywhere, is a public rename of
-  most numeric fields, so it only makes sense inside a breaking release.
-  0.3.0 already changes every field's type for the field-state work and
-  is the natural moment. Decided 2026-10-08: an optional passenger, not
-  a gate. It needs its own design round and lands in 0.3.0 only if ready
-  before release prep starts; otherwise the next breaking minor. Missed
-  0.3.0: the design round had not started when release prep began on
-  2026-10-09, so it waits for the next breaking minor. [workspace][draft]
 - [ ] Decide what a duplicated tag in one ST 0601 local set decodes to
   `marlin_klv::decode` lets a later occurrence of a typed tag silently
   overwrite an earlier one, so a set with two Tag 13 items yields the

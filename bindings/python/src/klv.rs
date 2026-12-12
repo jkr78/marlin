@@ -13,7 +13,7 @@ use crate::field::{field_arg, from_py, repr_state, to_py, PyFieldState};
 /// assign fields, then `klv.encode(...)`; or obtain one from `klv.decode(...)`.
 ///
 /// Every scaled tag is a `FieldState[float]` property in engineering units
-/// (`sensor_latitude_degrees`, `slant_range_meters`, ...): an omitted tag reads
+/// (`sensor_latitude_deg`, `slant_range_m`, ...): an omitted tag reads
 /// `FieldState.NotAvailable()`, the ST 0601 sentinel on a signed tag
 /// `FieldState.SenderError(code)`, a known tag with the wrong wire length
 /// `FieldState.Invalid(None)` with its bytes kept in `unknown`. A setter takes
@@ -100,60 +100,62 @@ macro_rules! st0601_methods {
 }
 
 st0601_methods! {
-    { platform_heading_degrees, set_platform_heading_degrees,
+    { platform_heading_deg, set_platform_heading_deg,
       "Tag 5: platform heading in degrees (0..=360)." },
-    { platform_pitch_degrees, set_platform_pitch_degrees,
+    { platform_pitch_deg, set_platform_pitch_deg,
       "Tag 6: platform pitch in degrees (-20..=20); \
        the sentinel reads `FieldState.SenderError(-32768)`." },
-    { platform_roll_degrees, set_platform_roll_degrees,
+    { platform_roll_deg, set_platform_roll_deg,
       "Tag 7: platform roll in degrees (-50..=50); \
        the sentinel reads `FieldState.SenderError(-32768)`." },
     { platform_true_airspeed_mps, set_platform_true_airspeed_mps,
       "Tag 8: platform true airspeed in m/s (0..=255)." },
-    { sensor_latitude_degrees, set_sensor_latitude_degrees,
+    { sensor_latitude_deg, set_sensor_latitude_deg,
       "Tag 13: sensor latitude in degrees WGS84 (-90..=90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
-    { sensor_longitude_degrees, set_sensor_longitude_degrees,
+    { sensor_longitude_deg, set_sensor_longitude_deg,
       "Tag 14: sensor longitude in degrees WGS84 (-180..=180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
-    { sensor_true_altitude_meters, set_sensor_true_altitude_meters,
-      "Tag 15: sensor true altitude in meters MSL (-900..=19000)." },
-    { sensor_horizontal_fov_degrees, set_sensor_horizontal_fov_degrees,
+    { sensor_true_altitude_m, set_sensor_true_altitude_m,
+      "Tag 15: sensor true altitude in metres MSL (-900..=19000)." },
+    { sensor_horizontal_fov_deg, set_sensor_horizontal_fov_deg,
       "Tag 16: sensor horizontal field of view in degrees (0..=180)." },
-    { sensor_vertical_fov_degrees, set_sensor_vertical_fov_degrees,
+    { sensor_vertical_fov_deg, set_sensor_vertical_fov_deg,
       "Tag 17: sensor vertical field of view in degrees (0..=180)." },
-    { sensor_relative_azimuth_degrees, set_sensor_relative_azimuth_degrees,
+    { sensor_relative_azimuth_deg, set_sensor_relative_azimuth_deg,
       "Tag 18: sensor relative azimuth in degrees (0..=360)." },
-    { sensor_relative_elevation_degrees, set_sensor_relative_elevation_degrees,
+    { sensor_relative_elevation_deg, set_sensor_relative_elevation_deg,
       "Tag 19: sensor relative elevation in degrees (-180..=180, negative = below horizon); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
-    { sensor_relative_roll_degrees, set_sensor_relative_roll_degrees,
+    { sensor_relative_roll_deg, set_sensor_relative_roll_deg,
       "Tag 20: sensor relative roll in degrees (0..=360, clockwise from behind the camera)." },
-    { slant_range_meters, set_slant_range_meters,
-      "Tag 21: slant range in meters (0..=5000000)." },
-    { target_width_meters, set_target_width_meters,
-      "Tag 22: target width in meters (0..=10000)." },
-    { frame_center_latitude_degrees, set_frame_center_latitude_degrees,
+    { slant_range_m, set_slant_range_m,
+      "Tag 21: slant range in metres (0..=5000000)." },
+    { target_width_m, set_target_width_m,
+      "Tag 22: target width in metres (0..=10000)." },
+    { frame_center_latitude_deg, set_frame_center_latitude_deg,
       "Tag 23: frame center latitude in degrees WGS84 (-90..=90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
-    { frame_center_longitude_degrees, set_frame_center_longitude_degrees,
+    { frame_center_longitude_deg, set_frame_center_longitude_deg,
       "Tag 24: frame center longitude in degrees WGS84 (-180..=180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
-    { frame_center_elevation_meters, set_frame_center_elevation_meters,
-      "Tag 25: frame center elevation in meters MSL (-900..=19000)." },
-    { target_location_latitude_degrees, set_target_location_latitude_degrees,
+    { frame_center_elevation_m, set_frame_center_elevation_m,
+      "Tag 25: frame center elevation in metres MSL (-900..=19000)." },
+    { target_location_latitude_deg, set_target_location_latitude_deg,
       "Tag 40: target location latitude in degrees WGS84 (-90..=90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
-    { target_location_longitude_degrees, set_target_location_longitude_degrees,
+    { target_location_longitude_deg, set_target_location_longitude_deg,
       "Tag 41: target location longitude in degrees WGS84 (-180..=180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
-    { target_location_elevation_meters, set_target_location_elevation_meters,
-      "Tag 42: target location elevation in meters MSL (-900..=19000)." },
+    { target_location_elevation_m, set_target_location_elevation_m,
+      "Tag 42: target location elevation in metres MSL (-900..=19000)." },
 }
 
 /// Read-only metadata for one ST 0601 tag: its wire `number`, the `St0601`
 /// field base `name` (e.g. `"sensor_latitude"`), and its engineering `unit`
-/// (`"degrees"` / `"meters"` / `"mps"` / `"microseconds"`, or `None`).
+/// as the token that ends the property name (`"deg"`, `"m"`, `"mps"`, `"us"`,
+/// or `None`). For a tag that has a unit, `f"{name}_{unit}"` is the name of
+/// its `St0601` property.
 #[pyclass(name = "TagInfo", frozen, eq, hash, module = "marlin.klv")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyTagInfo {
@@ -231,8 +233,8 @@ fn encode<'py>(py: Python<'py>, set: &PySt0601) -> PyResult<Bound<'py, PyBytes>>
 /// Cheap Tag 2 peek: return the precision timestamp (microseconds) without
 /// verifying the checksum. `None` when Tag 2 is absent.
 #[pyfunction]
-fn precision_timestamp(py: Python<'_>, data: &[u8]) -> PyResult<Option<u64>> {
-    marlin_klv::precision_timestamp(data).map_err(|err| klv_err(py, err))
+fn precision_timestamp_us(py: Python<'_>, data: &[u8]) -> PyResult<Option<u64>> {
+    marlin_klv::precision_timestamp_us(data).map_err(|err| klv_err(py, err))
 }
 
 pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -242,7 +244,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add("UAS_LS_KEY", PyBytes::new(py, &marlin_klv::UAS_LS_KEY))?;
     m.add_function(wrap_pyfunction!(decode, &m)?)?;
     m.add_function(wrap_pyfunction!(encode, &m)?)?;
-    m.add_function(wrap_pyfunction!(precision_timestamp, &m)?)?;
+    m.add_function(wrap_pyfunction!(precision_timestamp_us, &m)?)?;
     m.add_function(wrap_pyfunction!(tags, &m)?)?;
     m.add_function(wrap_pyfunction!(tag_number, &m)?)?;
     m.add_function(wrap_pyfunction!(tag_name, &m)?)?;

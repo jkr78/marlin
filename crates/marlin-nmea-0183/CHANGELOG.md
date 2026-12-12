@@ -42,6 +42,29 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   returns. `Err(ParseUtcTimeError)` can no longer be written outside the
   crate; match `Err(ParseUtcTimeError { .. })`. `UtcTime` and `UtcDate`
   are unchanged.
+- Three fields end in the token of their unit, as ADR-0014 names
+  numbers: `RmcData::speed_knots` and `VtgData::speed_knots` are
+  `speed_kn`, and `TtmData::tcpa`, which is in minutes, is `tcpa_min`.
+  Only the names change. The TTM `distance`, `speed` and `cpa` keep
+  theirs: their unit is the one the sentence's `units` field gives.
+- `PsxnLayout::raw_radians` is renamed `angles_in_degrees`, and says
+  what the sensor sends in its direct roll and pitch data fields:
+  radians, which the decoder converts, or degrees, which it takes as
+  they are. The layout character `1` sets it, as before. For a layout
+  with no sine-encoded data field the decoded numbers are unchanged.
+- `PsxnData::roll_deg` and `pitch_deg` hold degrees under every layout.
+  With the flag set, a layout that has a sine-encoded data field gave
+  radians for the angle recovered from it, and now gives degrees: layout
+  `q1` and a data field of `-0.5` decode to a pitch of 30, where they
+  gave 0.5236.
+  A sine-encoded roll beside a direct pitch took the cosine of the
+  pitch as radians with the flag set; the pitch is degrees there and is
+  now converted first, so the roll changes too.
+
+### Changed
+
+- The message of `ParsePsxnLayoutError::TooManySlots` reads "PSXN layout
+  string has more than 6 data fields", where it said "data slots".
 
 ## [0.3.0] - 2026-10-09
 

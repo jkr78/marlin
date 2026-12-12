@@ -185,14 +185,19 @@ def test_vtg_constructs_and_reads() -> None:
         talker=b"GP",
         course_true_deg=123.4,
         course_magnetic_deg=None,
-        speed_knots=5.5,
+        speed_kn=5.5,
         speed_kmh=10.2,
         mode=VtgMode.AUTONOMOUS,
     )
     assert v.talker == b"GP"
     assert v.mode == FieldState.Value(VtgMode.AUTONOMOUS)
     assert v.course_magnetic_deg == FieldState.NotAvailable()
-    assert v.speed_knots.value == pytest.approx(5.5)
+    assert v.speed_kn.value == pytest.approx(5.5)
+
+
+def test_vtg_repr_labels_the_speed_with_its_field_name() -> None:
+    v = Vtg(talker=b"GP", speed_kn=5.5)
+    assert "speed_kn=FieldState.Value(5.5)" in repr(v)
 
 
 def test_hdt_constructs_and_reads() -> None:
@@ -207,14 +212,19 @@ def test_psxn_layout_from_str_rphx() -> None:
     assert layout is not None
 
 
-def test_psxn_layout_from_str_with_radians_flag() -> None:
+def test_psxn_layout_from_str_with_degrees_flag() -> None:
     layout = PsxnLayout.from_str("rphx1")
-    assert layout is not None  # `1` sets raw_radians; successful parse
+    assert layout is not None  # `1` sets angles_in_degrees; successful parse
 
 
 def test_psxn_layout_from_str_invalid() -> None:
     with pytest.raises(ValueError):
         PsxnLayout.from_str("not-a-layout-@@@")
+
+
+def test_psxn_layout_from_str_with_seven_data_fields_says_so() -> None:
+    with pytest.raises(ValueError, match="more than 6 data fields"):
+        PsxnLayout.from_str("rphxrph")
 
 
 def test_decode_options_builder() -> None:
@@ -365,7 +375,7 @@ def test_decode_vtg_wrong_type_decodes_with_invalid_fields() -> None:
     raw = parse(GGA_SENTENCE)
     vtg = decode_vtg(raw)
     assert isinstance(vtg, Vtg)
-    assert vtg.speed_knots == FieldState.Invalid(None)
+    assert vtg.speed_kn == FieldState.Invalid(None)
     assert vtg.mode == FieldState.Invalid(None)
 
 
@@ -386,7 +396,7 @@ def test_decode_hdt_wrong_type_raises() -> None:
 
 def test_decode_psxn_with_layout() -> None:
     raw = parse(PSXN_SENTENCE)
-    layout = PsxnLayout.from_str("rphx1")  # radians flag — raw values pass through
+    layout = PsxnLayout.from_str("rphx1")  # `1`: direct angles are degrees already
     p = decode_psxn(raw, layout)
     assert isinstance(p, Psxn)
     assert p.id == FieldState.Value(23)
@@ -432,7 +442,7 @@ def test_rmc_full_with_mode_decodes() -> None:
     assert m.utc == FieldState.Value(UtcTime(12, 35, 19, 0))
     assert m.latitude_deg.value == pytest.approx(48.1173, abs=1e-4)
     assert m.longitude_deg.value == pytest.approx(11.51667, abs=1e-4)
-    assert m.speed_knots.value == pytest.approx(22.4, abs=1e-2)
+    assert m.speed_kn.value == pytest.approx(22.4, abs=1e-2)
     assert m.course_true_deg.value == pytest.approx(84.4, abs=1e-2)
     assert m.date == FieldState.Value(UtcDate(day=23, month=3, year_yy=94))
     assert m.magnetic_variation_deg.value == pytest.approx(-3.1, abs=1e-2)
@@ -460,7 +470,7 @@ def test_rmc_one_bad_field_is_invalid_and_the_rest_decodes() -> None:
     m = p.next_message()
     assert isinstance(m, Rmc)
     assert m.magnetic_variation_deg == FieldState.Invalid(None)
-    assert m.speed_knots.value == pytest.approx(22.4, abs=1e-2)
+    assert m.speed_kn.value == pytest.approx(22.4, abs=1e-2)
 
 
 def test_rmc_empty_status_is_not_available_and_unnamed_byte_is_invalid() -> None:

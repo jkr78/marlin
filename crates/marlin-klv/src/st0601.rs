@@ -21,7 +21,7 @@ pub const UAS_LS_KEY: [u8; 16] = [
 /// round-trip via [`St0601::unknown`], so broadening the typed set is additive.
 ///
 /// Build one with [`St0601::new`] and assign the fields directly:
-/// `set.sensor_latitude_degrees = FieldState::Value(60.1768)`.
+/// `set.sensor_latitude_deg = FieldState::Value(60.1768)`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct St0601 {
@@ -31,55 +31,55 @@ pub struct St0601 {
     /// Tag 65: UAS LS document version number.
     pub version: FieldState<u8>,
     /// Tag 5: platform heading in degrees (0..=360; u16 on the wire).
-    pub platform_heading_degrees: FieldState<f64>,
+    pub platform_heading_deg: FieldState<f64>,
     /// Tag 6: platform pitch in degrees (−20..=20; i16 on the wire, `i16::MIN` is the
     /// sentinel).
-    pub platform_pitch_degrees: FieldState<f64>,
+    pub platform_pitch_deg: FieldState<f64>,
     /// Tag 7: platform roll in degrees (−50..=50; i16 on the wire, `i16::MIN` is the
     /// sentinel).
-    pub platform_roll_degrees: FieldState<f64>,
+    pub platform_roll_deg: FieldState<f64>,
     /// Tag 8: platform true airspeed in m/s (0..=255; u8 on the wire, identity).
     pub platform_true_airspeed_mps: FieldState<f64>,
     /// Tag 13: sensor latitude in degrees WGS84 (−90..=90; i32 on the wire,
     /// `i32::MIN` is the sentinel).
-    pub sensor_latitude_degrees: FieldState<f64>,
+    pub sensor_latitude_deg: FieldState<f64>,
     /// Tag 14: sensor longitude in degrees WGS84 (−180..=180; i32 on the wire,
     /// `i32::MIN` is the sentinel).
-    pub sensor_longitude_degrees: FieldState<f64>,
-    /// Tag 15: sensor true altitude in meters MSL (−900..=19000; u16 on the wire).
-    pub sensor_true_altitude_meters: FieldState<f64>,
+    pub sensor_longitude_deg: FieldState<f64>,
+    /// Tag 15: sensor true altitude in metres MSL (−900..=19000; u16 on the wire).
+    pub sensor_true_altitude_m: FieldState<f64>,
     /// Tag 16: sensor horizontal field of view in degrees (0..=180; u16 on the wire).
-    pub sensor_horizontal_fov_degrees: FieldState<f64>,
+    pub sensor_horizontal_fov_deg: FieldState<f64>,
     /// Tag 17: sensor vertical field of view in degrees (0..=180; u16 on the wire).
-    pub sensor_vertical_fov_degrees: FieldState<f64>,
+    pub sensor_vertical_fov_deg: FieldState<f64>,
     /// Tag 18: sensor relative azimuth in degrees (0..=360; u32 on the wire).
-    pub sensor_relative_azimuth_degrees: FieldState<f64>,
+    pub sensor_relative_azimuth_deg: FieldState<f64>,
     /// Tag 19: sensor relative elevation in degrees (−180..=180, negative = below
     /// horizon; i32 on the wire, `i32::MIN` is the sentinel).
-    pub sensor_relative_elevation_degrees: FieldState<f64>,
+    pub sensor_relative_elevation_deg: FieldState<f64>,
     /// Tag 20: sensor relative roll in degrees (0..=360, clockwise from behind the
     /// camera; u32 on the wire).
-    pub sensor_relative_roll_degrees: FieldState<f64>,
-    /// Tag 21: slant range in meters (0..=5 000 000; u32 on the wire).
-    pub slant_range_meters: FieldState<f64>,
-    /// Tag 22: target width in meters (0..=10 000; u16 on the wire).
-    pub target_width_meters: FieldState<f64>,
+    pub sensor_relative_roll_deg: FieldState<f64>,
+    /// Tag 21: slant range in metres (0..=5 000 000; u32 on the wire).
+    pub slant_range_m: FieldState<f64>,
+    /// Tag 22: target width in metres (0..=10 000; u16 on the wire).
+    pub target_width_m: FieldState<f64>,
     /// Tag 23: frame center latitude in degrees WGS84 (−90..=90; i32 on the wire,
     /// `i32::MIN` is the sentinel).
-    pub frame_center_latitude_degrees: FieldState<f64>,
+    pub frame_center_latitude_deg: FieldState<f64>,
     /// Tag 24: frame center longitude in degrees WGS84 (−180..=180; i32 on the wire,
     /// `i32::MIN` is the sentinel).
-    pub frame_center_longitude_degrees: FieldState<f64>,
-    /// Tag 25: frame center elevation in meters MSL (−900..=19000; u16 on the wire).
-    pub frame_center_elevation_meters: FieldState<f64>,
+    pub frame_center_longitude_deg: FieldState<f64>,
+    /// Tag 25: frame center elevation in metres MSL (−900..=19000; u16 on the wire).
+    pub frame_center_elevation_m: FieldState<f64>,
     /// Tag 40: target location latitude in degrees WGS84 (−90..=90; i32 on the wire,
     /// `i32::MIN` is the sentinel).
-    pub target_location_latitude_degrees: FieldState<f64>,
+    pub target_location_latitude_deg: FieldState<f64>,
     /// Tag 41: target location longitude in degrees WGS84 (−180..=180; i32 on the
     /// wire, `i32::MIN` is the sentinel).
-    pub target_location_longitude_degrees: FieldState<f64>,
-    /// Tag 42: target location elevation in meters MSL (−900..=19000; u16 on the wire).
-    pub target_location_elevation_meters: FieldState<f64>,
+    pub target_location_longitude_deg: FieldState<f64>,
+    /// Tag 42: target location elevation in metres MSL (−900..=19000; u16 on the wire).
+    pub target_location_elevation_m: FieldState<f64>,
     /// Tags this crate does not type, preserved verbatim as `(tag, value)` in wire order
     /// and re-emitted on encode after the typed tags. The bytes of a known tag decoded
     /// with the wrong wire length also land here, beside its `Invalid(Unparsable)`
@@ -98,26 +98,26 @@ impl St0601 {
         Self {
             timestamp_us,
             version: FieldState::NotAvailable,
-            platform_heading_degrees: FieldState::NotAvailable,
-            platform_pitch_degrees: FieldState::NotAvailable,
-            platform_roll_degrees: FieldState::NotAvailable,
+            platform_heading_deg: FieldState::NotAvailable,
+            platform_pitch_deg: FieldState::NotAvailable,
+            platform_roll_deg: FieldState::NotAvailable,
             platform_true_airspeed_mps: FieldState::NotAvailable,
-            sensor_latitude_degrees: FieldState::NotAvailable,
-            sensor_longitude_degrees: FieldState::NotAvailable,
-            sensor_true_altitude_meters: FieldState::NotAvailable,
-            sensor_horizontal_fov_degrees: FieldState::NotAvailable,
-            sensor_vertical_fov_degrees: FieldState::NotAvailable,
-            sensor_relative_azimuth_degrees: FieldState::NotAvailable,
-            sensor_relative_elevation_degrees: FieldState::NotAvailable,
-            sensor_relative_roll_degrees: FieldState::NotAvailable,
-            slant_range_meters: FieldState::NotAvailable,
-            target_width_meters: FieldState::NotAvailable,
-            frame_center_latitude_degrees: FieldState::NotAvailable,
-            frame_center_longitude_degrees: FieldState::NotAvailable,
-            frame_center_elevation_meters: FieldState::NotAvailable,
-            target_location_latitude_degrees: FieldState::NotAvailable,
-            target_location_longitude_degrees: FieldState::NotAvailable,
-            target_location_elevation_meters: FieldState::NotAvailable,
+            sensor_latitude_deg: FieldState::NotAvailable,
+            sensor_longitude_deg: FieldState::NotAvailable,
+            sensor_true_altitude_m: FieldState::NotAvailable,
+            sensor_horizontal_fov_deg: FieldState::NotAvailable,
+            sensor_vertical_fov_deg: FieldState::NotAvailable,
+            sensor_relative_azimuth_deg: FieldState::NotAvailable,
+            sensor_relative_elevation_deg: FieldState::NotAvailable,
+            sensor_relative_roll_deg: FieldState::NotAvailable,
+            slant_range_m: FieldState::NotAvailable,
+            target_width_m: FieldState::NotAvailable,
+            frame_center_latitude_deg: FieldState::NotAvailable,
+            frame_center_longitude_deg: FieldState::NotAvailable,
+            frame_center_elevation_m: FieldState::NotAvailable,
+            target_location_latitude_deg: FieldState::NotAvailable,
+            target_location_longitude_deg: FieldState::NotAvailable,
+            target_location_elevation_m: FieldState::NotAvailable,
             unknown: Vec::new(),
         }
     }
@@ -233,7 +233,7 @@ pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
 /// microsecond value. Returns `Ok(None)` when absent and
 /// [`KlvDecodeError::BadTimestamp`] when present but not 8 bytes. Does NOT verify
 /// the checksum.
-pub fn precision_timestamp(input: &[u8]) -> Result<Option<u64>, KlvDecodeError> {
+pub fn precision_timestamp_us(input: &[u8]) -> Result<Option<u64>, KlvDecodeError> {
     let (mut offset, end) = frame(input)?;
     while offset < end {
         let tag = *input.get(offset).ok_or(KlvDecodeError::Truncated {
@@ -351,8 +351,8 @@ mod encode_tests {
     #[test]
     fn failed_encode_leaves_out_untouched() {
         let mut set = St0601::new(1);
-        set.platform_heading_degrees = FieldState::Value(12.5);
-        set.sensor_latitude_degrees = FieldState::Value(90.0001);
+        set.platform_heading_deg = FieldState::Value(12.5);
+        set.sensor_latitude_deg = FieldState::Value(90.0001);
         let mut out = vec![0xDE, 0xAD];
         let err = encode(&set, &mut out).expect_err("latitude is out of range");
         assert_eq!(err, KlvEncodeError::OutOfRange { tag: 13 });
@@ -403,8 +403,8 @@ mod decode_tests {
     fn round_trip_preserves_all_typed_fields() {
         let mut set = St0601::new(0x1122_3344_5566_7788);
         set.version = FieldState::Value(11);
-        set.platform_heading_degrees = FieldState::Value(360.0);
-        set.platform_pitch_degrees = FieldState::Value(-20.0);
+        set.platform_heading_deg = FieldState::Value(360.0);
+        set.platform_pitch_deg = FieldState::Value(-20.0);
         let mut buf = Vec::new();
         encode(&set, &mut buf).expect("encode");
         let decoded = decode(&buf).expect("decode");
@@ -566,7 +566,7 @@ mod decode_tests {
     clippy::indexing_slicing,
     clippy::cast_possible_truncation
 )]
-mod precision_timestamp_tests {
+mod precision_timestamp_us_tests {
     use super::*;
 
     use crate::testing::KlvBuilder;
@@ -578,7 +578,7 @@ mod precision_timestamp_tests {
             .version(1)
             .build_bad_checksum();
         assert_eq!(
-            precision_timestamp(&packet),
+            precision_timestamp_us(&packet),
             Ok(Some(0x0102_0304_0506_0708))
         );
     }
@@ -587,22 +587,22 @@ mod precision_timestamp_tests {
     fn absent_timestamp_returns_none() {
         // A valid-keyed local set whose only item is Tag 65 (no Tag 2).
         let packet = KlvBuilder::new().version(9).build();
-        assert_eq!(precision_timestamp(&packet), Ok(None));
+        assert_eq!(precision_timestamp_us(&packet), Ok(None));
     }
 
     #[test]
     fn wrong_length_timestamp_is_bad_timestamp() {
         let packet = KlvBuilder::new().tag(2, &[0; 4]).build();
         assert_eq!(
-            precision_timestamp(&packet),
+            precision_timestamp_us(&packet),
             Err(KlvDecodeError::BadTimestamp)
         );
     }
 
     #[test]
     fn truncated_input_errors_without_panicking() {
-        assert!(precision_timestamp(&[0x06, 0x0E]).is_err());
-        assert!(precision_timestamp(&UAS_LS_KEY).is_err());
+        assert!(precision_timestamp_us(&[0x06, 0x0E]).is_err());
+        assert!(precision_timestamp_us(&UAS_LS_KEY).is_err());
     }
 }
 
@@ -630,7 +630,7 @@ mod bytes_feature_tests {
     #[test]
     fn encode_to_bytes_reports_encode_errors() {
         let mut set = St0601::new(5);
-        set.sensor_latitude_degrees = FieldState::Value(f64::NAN);
+        set.sensor_latitude_deg = FieldState::Value(f64::NAN);
         assert_eq!(
             encode_to_bytes(&set),
             Err(KlvEncodeError::OutOfRange { tag: 13 })

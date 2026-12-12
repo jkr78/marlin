@@ -584,7 +584,7 @@ pub struct PyVtg {
     talker: Option<[u8; 2]>,
     course_true_deg: FieldState<f32>,
     course_magnetic_deg: FieldState<f32>,
-    speed_knots: FieldState<f32>,
+    speed_kn: FieldState<f32>,
     speed_kmh: FieldState<f32>,
     mode: FieldState<PyVtgMode>,
 }
@@ -596,7 +596,7 @@ impl PyVtg {
         talker,
         course_true_deg = None,
         course_magnetic_deg = None,
-        speed_knots = None,
+        speed_kn = None,
         speed_kmh = None,
         mode = None,
     ))]
@@ -604,7 +604,7 @@ impl PyVtg {
         talker: Option<&[u8]>,
         course_true_deg: Option<&Bound<'_, PyAny>>,
         course_magnetic_deg: Option<&Bound<'_, PyAny>>,
-        speed_knots: Option<&Bound<'_, PyAny>>,
+        speed_kn: Option<&Bound<'_, PyAny>>,
         speed_kmh: Option<&Bound<'_, PyAny>>,
         mode: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
@@ -612,7 +612,7 @@ impl PyVtg {
             talker: normalize_talker(talker)?,
             course_true_deg: field_arg(course_true_deg)?,
             course_magnetic_deg: field_arg(course_magnetic_deg)?,
-            speed_knots: field_arg(speed_knots)?,
+            speed_kn: field_arg(speed_kn)?,
             speed_kmh: field_arg(speed_kmh)?,
             mode: field_arg(mode)?,
         })
@@ -631,8 +631,8 @@ impl PyVtg {
         to_py(py, self.course_magnetic_deg)
     }
     #[getter]
-    fn speed_knots(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.speed_knots)
+    fn speed_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_kn)
     }
     #[getter]
     fn speed_kmh(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -645,10 +645,10 @@ impl PyVtg {
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         Ok(format!(
-            "Vtg(talker={}, course_true={}, speed_knots={}, mode={})",
+            "Vtg(talker={}, course_true={}, speed_kn={}, mode={})",
             repr_talker(self.talker),
             repr_state(py, self.course_true_deg)?,
-            repr_state(py, self.speed_knots)?,
+            repr_state(py, self.speed_kn)?,
             repr_state(py, self.mode)?,
         ))
     }
@@ -662,7 +662,7 @@ impl TryFrom<VtgData> for PyVtg {
             talker: d.talker,
             course_true_deg: d.course_true_deg,
             course_magnetic_deg: d.course_magnetic_deg,
-            speed_knots: d.speed_knots,
+            speed_kn: d.speed_kn,
             speed_kmh: d.speed_kmh,
             mode: enum_state(d.mode)?,
         })
@@ -812,7 +812,7 @@ pub struct PyTtm {
     course_deg: FieldState<f32>,
     course_reference: FieldState<PyAngleReference>,
     cpa: FieldState<f32>,
-    tcpa: FieldState<f32>,
+    tcpa_min: FieldState<f32>,
     units: FieldState<PyDistanceUnits>,
     name: FieldState<String>,
     status: FieldState<PyTargetStatus>,
@@ -860,8 +860,8 @@ impl PyTtm {
         to_py(py, self.cpa)
     }
     #[getter]
-    fn tcpa(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.tcpa)
+    fn tcpa_min(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.tcpa_min)
     }
     #[getter]
     fn units(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -913,7 +913,7 @@ impl TryFrom<TtmData> for PyTtm {
             course_deg: d.course_deg,
             course_reference: enum_state(d.course_reference)?,
             cpa: d.cpa,
-            tcpa: d.tcpa,
+            tcpa_min: d.tcpa_min,
             units: enum_state(d.units)?,
             name: d.name,
             status: enum_state(d.status)?,
@@ -1024,7 +1024,7 @@ pub struct PyRmc {
     status: FieldState<PyDataStatus>,
     latitude_deg: FieldState<f64>,
     longitude_deg: FieldState<f64>,
-    speed_knots: FieldState<f32>,
+    speed_kn: FieldState<f32>,
     course_true_deg: FieldState<f32>,
     date: FieldState<PyUtcDate>,
     magnetic_variation_deg: FieldState<f32>,
@@ -1042,7 +1042,7 @@ impl PyRmc {
         status = None,
         latitude_deg = None,
         longitude_deg = None,
-        speed_knots = None,
+        speed_kn = None,
         course_true_deg = None,
         date = None,
         magnetic_variation_deg = None,
@@ -1055,7 +1055,7 @@ impl PyRmc {
         status: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
         longitude_deg: Option<&Bound<'_, PyAny>>,
-        speed_knots: Option<&Bound<'_, PyAny>>,
+        speed_kn: Option<&Bound<'_, PyAny>>,
         course_true_deg: Option<&Bound<'_, PyAny>>,
         date: Option<&Bound<'_, PyAny>>,
         magnetic_variation_deg: Option<&Bound<'_, PyAny>>,
@@ -1068,7 +1068,7 @@ impl PyRmc {
             status: field_arg(status)?,
             latitude_deg: field_arg(latitude_deg)?,
             longitude_deg: field_arg(longitude_deg)?,
-            speed_knots: field_arg(speed_knots)?,
+            speed_kn: field_arg(speed_kn)?,
             course_true_deg: field_arg(course_true_deg)?,
             date: field_arg(date)?,
             magnetic_variation_deg: field_arg(magnetic_variation_deg)?,
@@ -1098,8 +1098,8 @@ impl PyRmc {
         to_py(py, self.longitude_deg)
     }
     #[getter]
-    fn speed_knots(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.speed_knots)
+    fn speed_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_kn)
     }
     #[getter]
     fn course_true_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1129,7 +1129,7 @@ impl PyRmc {
             repr_state(py, self.status)?,
             repr_state(py, self.latitude_deg)?,
             repr_state(py, self.longitude_deg)?,
-            repr_state(py, self.speed_knots)?,
+            repr_state(py, self.speed_kn)?,
             repr_state(py, self.course_true_deg)?,
         ))
     }
@@ -1145,7 +1145,7 @@ impl TryFrom<RmcData> for PyRmc {
             status: enum_state(d.status)?,
             latitude_deg: d.latitude_deg,
             longitude_deg: d.longitude_deg,
-            speed_knots: d.speed_knots,
+            speed_kn: d.speed_kn,
             course_true_deg: d.course_true_deg,
             date: d.date.map(PyUtcDate::from),
             magnetic_variation_deg: d.magnetic_variation_deg,
@@ -1296,7 +1296,7 @@ impl PyUnknown {
 
 // ---------- PsxnSlot / PrdidDialect enums ----------
 
-/// Meaning of one of the six `dataN` slots in a PSXN sentence
+/// Meaning of one of the six `dataN` wire fields in a PSXN sentence
 /// (binding class for `PsxnSlot`).
 #[pyclass(name = "PsxnSlot", frozen, eq, eq_int, hash, module = "marlin.nmea")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1395,7 +1395,10 @@ impl From<PyPrdidDialect> for RustPrdidDialect {
 /// Frozen PSXN layout descriptor (binding class for `PsxnLayout`).
 ///
 /// Construct via the `from_str()` staticmethod with a legacy layout
-/// string like `"rphx"` or `"rphx1"` (case-insensitive).
+/// string like `"rphx"` or `"rphx1"` (case-insensitive). The character
+/// `1` says the sensor sends its direct roll and pitch in degrees;
+/// without it they are radians. `Psxn.roll_deg` and `pitch_deg` are in
+/// degrees either way.
 #[pyclass(name = "PsxnLayout", frozen, module = "marlin.nmea")]
 #[derive(Clone, Debug)]
 pub struct PyPsxnLayout {
@@ -1405,7 +1408,7 @@ pub struct PyPsxnLayout {
 #[pymethods]
 impl PyPsxnLayout {
     /// Parse a legacy layout string. Raises `ValueError` on unrecognised
-    /// characters or more than 6 slots.
+    /// characters or a string that names more than six `dataN` wire fields.
     //
     // The `from_str` name follows the Rust `FromStr` impl for Python-side
     // symmetry; silence `should_implement_trait` since the trait is
@@ -1419,7 +1422,8 @@ impl PyPsxnLayout {
     }
 
     fn __repr__(&self) -> String {
-        // Reconstruct the legacy layout string from slot array + raw_radians flag.
+        // Reconstruct the legacy layout string from the `slots` array and
+        // the degrees flag.
         let mut layout_str = String::with_capacity(7);
         for slot in &self.inner.slots {
             let ch = match slot {
@@ -1433,9 +1437,9 @@ impl PyPsxnLayout {
             };
             layout_str.push(ch);
         }
-        // Trim trailing 'x' slots for readability (e.g. "rphx" not "rphxxx").
+        // Trim trailing 'x' characters for readability ("rph", not "rphxxx").
         let trimmed = layout_str.trim_end_matches('x');
-        if self.inner.raw_radians {
+        if self.inner.angles_in_degrees {
             format!("PsxnLayout(\"{trimmed}1\")")
         } else {
             format!("PsxnLayout(\"{trimmed}\")")
