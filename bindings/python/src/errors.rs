@@ -76,7 +76,6 @@ fn envelope_variant(err: &RustEnvelopeError) -> (&'static str, String) {
         }
         RustEnvelopeError::TalkerTooShort => ("talker_too_short", err.to_string()),
         RustEnvelopeError::MalformedTagBlock => ("malformed_tag_block", err.to_string()),
-        RustEnvelopeError::Truncated => ("truncated", err.to_string()),
         RustEnvelopeError::BufferOverflow => ("buffer_overflow", err.to_string()),
         _ => ("other", err.to_string()),
     }
@@ -91,10 +90,10 @@ pub(crate) fn decode_err(err: RustNmea0183DecodeError) -> PyErr {
 /// Reassembly-related variants map to `ReassemblyError`; everything else
 /// to `AisError`. Envelope-wrapped failures preserve `__cause__`.
 pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
-    use marlin_ais::AisError::{Envelope, ReassemblyOutOfOrder, ReassemblyTimeout};
+    use marlin_ais::AisError::{Envelope, ReassemblyDiscarded, ReassemblyOutOfOrder};
     let msg = err.to_string();
     match err {
-        ReassemblyTimeout | ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
+        ReassemblyDiscarded(_) | ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
         Envelope(inner) => {
             let pyerr = AisError::new_err(msg);
             let cause = envelope_err(py, inner);

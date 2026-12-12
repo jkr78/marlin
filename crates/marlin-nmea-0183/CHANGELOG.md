@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `TagBlock`, `EnvelopeError` and `SentenceSource` are re-exported from
+  the crate root, beside `RawSentence` and the sentence sources. A crate
+  that depends on `marlin-nmea-0183` alone can name the type of
+  `RawSentence::tag_block`, match the error `Nmea0183Error::Envelope`
+  carries, and feed and pull a source.
+- A one-shot parser decodes a sentence that several TAG blocks precede,
+  where it yielded `Nmea0183Error::Envelope`. See the
+  `marlin-nmea-envelope` changelog.
+
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- A streaming parser yields `Nmea0183Error::Envelope` for a sentence that
+  never finishes, and keeps the sentence after it: a stream that starts
+  inside a TAG block, or a truncated sentence, no longer costs later
+  sentences. See the `marlin-nmea-envelope` changelog.
+- A one-shot parser yields `Nmea0183Error::Envelope` for a frame with a
+  truncated sentence and at most one TAG block, where it yielded
+  nothing, and keeps the frame after it: a truncated sentence no longer
+  costs the next one. See the `marlin-nmea-envelope` changelog.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

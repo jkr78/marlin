@@ -1,8 +1,8 @@
 # Fuzz regression seeds
 
-This directory holds a small set of libfuzzer-discovered inputs that
-must continue to parse without panic on every release. It is the
-regression corpus.
+This directory holds a small set of inputs, found by libfuzzer or
+curated by hand, that must continue to parse without panic on every
+release. It is the regression corpus.
 
 ## What lives here
 
@@ -14,20 +14,23 @@ characters that exercise the state machine without any payload to
 distract from it. `nmea_0183_decode` and `klv_decode` hold hand-curated
 inputs instead, because a blind run rarely produces a well-formed
 sentence or a checksum-valid set, and without one the round-trip
-assertions never run.
+assertions never run. `envelope` holds four hand-curated inputs
+beside its minimized ones, for the same reason: a blind run rarely
+builds a sentence that parses after TAG blocks.
 
 | Target | Examples |
 | --- | --- |
-| `envelope` | `!` (truncated AIS start), `$` (truncated NMEA start), `$*` (start + checksum, no body), `!!` (double start) |
+| `envelope` | `!` (truncated AIS start), `$` (truncated NMEA start), `$*` (start + checksum, no body), `$$` (double start), two line ends; hand-curated: a tagged sentence, two TAG blocks before a `!` sentence, a TAG block before a line end, two TAG blocks alone |
 | `ais_armor` | `\0`, `\003` (control bytes through the 6-bit alphabet) |
 | `ais_bit_reader` | 2-byte payloads exercising past-end saturation |
 | `ais_parser` | Truncations of the full envelope→armor→decode pipeline |
 | `nmea_0183_decode` | Well-formed sentences with a not-available, invalid or half-filled paired field (hand-curated, not libfuzzer-minimized) |
 | `klv_decode` | Checksum-valid ST 0601 sets: every typed tag, every signed-tag sentinel, wrong-length and duplicate tags, the minimal set (hand-curated, not libfuzzer-minimized; a blind run rarely produces a valid Tag 1) |
 
-Filenames are SHA1 hashes of the input content. The hashes are stable
-across hosts; renaming would lose the link back to the libfuzzer entry
-that originally discovered each case.
+Filenames are SHA1 hashes of the input content, the name libfuzzer
+gives a corpus entry. The hashes are stable across hosts; renaming a
+libfuzzer-found seed would lose the link back to the entry that
+discovered the case.
 
 ## How they get used
 

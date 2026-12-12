@@ -59,6 +59,37 @@
 //! the strict-by-default decoding of the proprietary sentences (PSXN
 //! layout, PRDID dialect).
 //!
+//! # Envelope types
+//!
+//! The envelope types a caller handles are re-exported, so a crate that
+//! depends on `marlin-nmea-0183` alone can name them: the sentence
+//! sources and the [`SentenceSource`] trait they are driven through,
+//! [`RawSentence`] with its [`TagBlock`], and [`EnvelopeError`], which
+//! [`Nmea0183Error::Envelope`] carries.
+//!
+//! ```
+//! use marlin_nmea_0183::{
+//!     EnvelopeError, Nmea0183Error, Nmea0183Parser, OneShot, SentenceSource, TagBlock,
+//! };
+//!
+//! // A source is fed and pulled through `SentenceSource`; the sentence
+//! // it yields has the TAG block that preceded it.
+//! let mut source = OneShot::new();
+//! source.feed(b"\\s:r003669959,c:1577836800*70\\$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47");
+//! let sentence = source.next_sentence().unwrap().unwrap();
+//! let tag_block: TagBlock<'_> = sentence.tag_block.unwrap();
+//! assert_eq!(tag_block.source(), Some(b"r003669959".as_slice()));
+//!
+//! // A frame cut before its checksum reaches the caller as an envelope
+//! // error.
+//! let mut parser = Nmea0183Parser::new(OneShot::new());
+//! parser.feed(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08");
+//! assert!(matches!(
+//!     parser.next_message(),
+//!     Some(Err(Nmea0183Error::Envelope(EnvelopeError::MissingChecksumDelimiter)))
+//! ));
+//! ```
+//!
 //! # Extension
 //!
 //! Each sentence type has a **public** per-sentence decoder
@@ -114,9 +145,13 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
 // Re-export the envelope types a caller needs alongside this crate:
 // the sentence sources `Nmea0183Parser` wraps (`Parser` for a source
-// mode chosen at runtime), and `RawSentence` for pattern-matching
-// `Nmea0183Message::Unknown`.
-pub use marlin_nmea_envelope::{OneShot, Parser, RawSentence, Streaming};
+// mode chosen at runtime) and the trait they are driven through,
+// `RawSentence` for pattern-matching `Nmea0183Message::Unknown` with the
+// type of its `tag_block`, and the error `Nmea0183Error::Envelope`
+// carries.
+pub use marlin_nmea_envelope::{
+    EnvelopeError, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+};
 
 use marlin_nmea_envelope::RawSentence as Raw;
 

@@ -151,7 +151,10 @@ fn golden_tagged_sentence_via_one_shot() {
     let mut parser = OneShot::new();
     parser.feed(TAGGED);
     let s = parser.next_sentence().unwrap().unwrap();
-    assert_eq!(s.tag_block, Some(b"c:1577836800".as_slice()));
+    assert_eq!(
+        s.tag_block.map(|t| t.content),
+        Some(b"c:1577836800".as_slice())
+    );
     assert_eq!(s.sentence_type, "GGA");
     // Raw must NOT include the TAG prefix.
     assert!(s.raw.starts_with(b"$GPGGA"));
@@ -162,7 +165,10 @@ fn golden_tagged_sentence_via_streaming() {
     let mut parser = Streaming::new();
     parser.feed(TAGGED);
     let s = parser.next_sentence().unwrap().unwrap();
-    assert_eq!(s.tag_block, Some(b"c:1577836800".as_slice()));
+    assert_eq!(
+        s.tag_block.map(|t| t.content),
+        Some(b"c:1577836800".as_slice())
+    );
     assert_eq!(s.sentence_type, "GGA");
     assert!(parser.next_sentence().is_none());
 }

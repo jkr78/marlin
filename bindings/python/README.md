@@ -43,7 +43,9 @@ for sentence in parser:
     # GP GGA True
 ```
 
-`OneShotParser` handles UDP datagrams (no `\r\n` required). `parse()` is a
+`OneShotParser` handles UDP datagrams that carry one sentence each (no
+`\r\n` required); for datagrams with several, feed a `StreamingParser`
+and `clear()` it after each. `parse()` is a
 one-call convenience for a single complete sentence.
 
 ## Quickstart: NMEA typed decode
@@ -123,9 +125,9 @@ checksum, for callers that only need a cheap timestamp peek.
 
 Fragment reassembly has three timeout behaviours, selected at construction.
 
-**No timeout** — fragments are buffered until the 16-slot eviction cap is
-reached. The oldest incomplete group is discarded when a 17th arrives. No
-clock reads occur:
+**No timeout** — a partial is held until it completes or is discarded.
+With 16 partials open, the next one evicts the oldest. No clock reads
+occur:
 
 ```python
 parser = AisParser.streaming()          # timeout_ms omitted → no timeout
@@ -149,7 +151,7 @@ tests, simulators, and any environment where `time` is patched:
 parser = AisParser.streaming(timeout_ms=60_000, clock="manual")
 
 parser.feed(fragment_bytes)
-parser.tick(now_ms=current_time_ms)     # expire stale groups at this instant
+parser.tick(now_ms=current_time_ms)     # time out stale partials at this instant
 for msg in parser:
     ...
 ```
@@ -166,8 +168,10 @@ Every exception is a `MarlinError` subclass (importable from `marlin`):
 - `DecodeError` — a typed NMEA sentence with fewer fields than its
   decoder's floor; a bad field is a field state, never an error
 - `AisError` — AIS armor or bit-level decode failure
-- `ReassemblyError` — fragment reassembly violation (out-of-order or
-  timeout eviction)
+- `ReassemblyError` — a fragment out of order, or a partial the
+  reassembler discarded (replaced, timed out, evicted, or broken by a
+  fragment out of order); the message names the cause and how many
+  fragments the partial held
 - `KlvError` — a KLV decode failed for a structural reason (bad
   local-set key, truncated bytes, checksum missing or mismatched, Tag 2
   absent or the wrong length); `variant` names the reason

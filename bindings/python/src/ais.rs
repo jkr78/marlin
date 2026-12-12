@@ -2025,9 +2025,9 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
 // ---------- AisMessage (wrapper) ----------
 
 /// Typed AIS message as surfaced by the parser: `is_own_ship` flag,
-/// a string discriminator preserving the underlying AIS message type
-/// (since Types 1/2/3 share one body struct), and the decoded body
-/// pyclass.
+/// the repeat indicator (0 to 3), a string discriminator preserving
+/// the underlying AIS message type (since Types 1/2/3 share one body
+/// struct), and the decoded body pyclass.
 ///
 /// Construct in Python for testing or via `from_rust` from the parser.
 #[pyclass(name = "AisMessage", frozen, module = "marlin.ais")]
@@ -2036,17 +2036,25 @@ pub struct PyAisMessage {
     is_own_ship: bool,
     type_tag: String,
     body: Py<PyAny>,
+    repeat_indicator: u8,
 }
 
 #[pymethods]
 impl PyAisMessage {
     #[new]
-    fn new(is_own_ship: bool, type_tag: String, body: Py<PyAny>) -> Self {
+    #[pyo3(signature = (is_own_ship, type_tag, body, repeat_indicator = 0))]
+    fn new(is_own_ship: bool, type_tag: String, body: Py<PyAny>, repeat_indicator: u8) -> Self {
         Self {
             is_own_ship,
             type_tag,
             body,
+            repeat_indicator,
         }
+    }
+
+    #[getter]
+    fn repeat_indicator(&self) -> u8 {
+        self.repeat_indicator
     }
 
     #[getter]
@@ -2069,8 +2077,8 @@ impl PyAisMessage {
 
     fn __repr__(&self) -> String {
         format!(
-            "AisMessage(type_tag={:?}, is_own_ship={})",
-            self.type_tag, self.is_own_ship,
+            "AisMessage(type_tag={:?}, is_own_ship={}, repeat_indicator={})",
+            self.type_tag, self.is_own_ship, self.repeat_indicator,
         )
     }
 }
@@ -2085,6 +2093,7 @@ impl PyAisMessage {
             is_own_ship: msg.is_own_ship,
             type_tag,
             body,
+            repeat_indicator: msg.repeat_indicator,
         })
     }
 
@@ -2245,7 +2254,7 @@ fn build_reassembler(timeout_ms: Option<u64>, clock_mode: ClockMode) -> AisReass
 /// AIS parser with multi-fragment reassembly and selectable clock source.
 ///
 /// Three clock modes:
-/// - `timeout_ms=None`: no eviction; the reassembler's clock is never
+/// - `timeout_ms=None`: no timeout; the reassembler's clock is never
 ///   advanced.
 /// - `timeout_ms=t, clock="auto"` (default): reads `time.monotonic_ns`
 ///   and ticks the reassembler at the start of every `next_message()` call.
@@ -2297,8 +2306,8 @@ impl PyAisParser {
 
     /// Manual-clock tick — advance the reassembler's clock to `now_ms`.
     ///
-    /// Partials last touched more than `timeout_ms` ago are evicted here; each
-    /// eviction surfaces as a `ReassemblyError` from a later
+    /// Partials last touched more than `timeout_ms` ago are discarded here;
+    /// each timeout surfaces as a `ReassemblyError` from a later
     /// `next_message()` call.
     ///
     /// Only valid when the parser was built with `clock="manual"`.
@@ -2313,9 +2322,17 @@ impl PyAisParser {
         Ok(())
     }
 
-    /// Return the next decoded AIS message, `None` if no complete message
-    /// is yet buffered, or raise `AisError` / `ReassemblyError` /
-    /// `EnvelopeError` on decode or reassembly failure.
+    /// Return the next decoded AIS message, or `None` when there is
+    /// nothing to yield until more bytes are fed or a partial times out.
+    /// Raises `AisError` or `ReassemblyError` on decode or reassembly
+    /// failure. An envelope failure is an `AisError` whose cause is the
+    /// `EnvelopeError`; a one-shot parser raises it for a frame with a
+    /// truncated sentence.
+    ///
+    /// A `ReassemblyError` is raised for a fragment out of order, and once
+    /// for each partial the reassembler discards; its message names the
+    /// cause (replaced, timed out, evicted, out of order) and how many
+    /// fragments the partial held.
     fn next_message(&mut self, py: Python<'_>) -> PyResult<Option<PyAisMessage>> {
         if let Some(now) = self.auto_time_ms(py)? {
             self.tick_inner(now);

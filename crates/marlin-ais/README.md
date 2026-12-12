@@ -32,7 +32,9 @@ floor or reassembly.
 `AisFragmentParser` takes bytes and yields `AisMessage` values. It
 reassembles multi-sentence messages keyed on `(channel,
 sequential_id)`, evicts the oldest partial once 16 are open, and can
-expire partials by age when you supply a clock.
+time partials out by age when you supply a clock. Every partial it
+discards comes back as an `AisError::ReassemblyDiscarded` record with
+the cause and the fragments the partial held.
 
 ## Quickstart
 
@@ -57,8 +59,9 @@ while let Some(result) = parser.next_message() {
 ```
 
 `Streaming` is the source mode for byte streams (TCP, serial).
-`OneShot` is the one-shot source mode, for datagrams: one sentence per
-`feed`, no trailing `\r\n` needed. To pick the source mode at runtime,
+`OneShot` is the one-shot source mode, for framed transports such as UDP
+datagrams: one sentence per frame, with or without a trailing `\r\n`. A
+frame is the bytes fed before a pull. To pick the source mode at runtime,
 wrap `Parser`, the envelope's mode enum, which this crate re-exports:
 
 ```rust

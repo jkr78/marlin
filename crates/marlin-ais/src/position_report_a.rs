@@ -254,7 +254,7 @@ pub fn decode_position_report_a(
     let mut r = BitReader::new(bits, total_bits);
     // msg_type (6 bits) — dispatched on externally; we consume and ignore.
     let _ = r.u(6);
-    // repeat indicator (2 bits) — not exposed on the typed struct.
+    // repeat indicator (2 bits) — `decode_message` puts it on `AisMessage`.
     let _ = r.u(2);
 
     // u(30) fits easily in u32.
@@ -387,7 +387,7 @@ mod tests {
     fn build_pra(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, u64::from(f.msg_type));
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(f.mmsi));
         w.u(4, u64::from(f.nav));
         w.i(8, i64::from(f.rot));

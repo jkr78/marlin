@@ -83,7 +83,7 @@ pub fn decode_position_report_b(
     }
     let mut r = BitReader::new(bits, total_bits);
     let _ = r.u(6); // msg_type
-    let _ = r.u(2); // repeat
+    let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _ = r.u(8); // reserved (spec says "reserved for regional applications")
 

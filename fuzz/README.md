@@ -17,6 +17,7 @@ cargo +nightly fuzz run envelope       -- -max_total_time=60
 cargo +nightly fuzz run ais_armor      -- -max_total_time=60
 cargo +nightly fuzz run ais_bit_reader -- -max_total_time=60
 cargo +nightly fuzz run ais_parser     -- -max_total_time=60
+cargo +nightly fuzz run ais_reassembler -- -max_total_time=60
 cargo +nightly fuzz run nmea_0183_decode -- -max_total_time=60
 
 # Via just:
@@ -29,10 +30,11 @@ just fuzz-release              # one CPU-hour per target, before a release
 
 | Name             | Fuzzes                                                   |
 | ---------------- | -------------------------------------------------------- |
-| `envelope`       | `Streaming::feed` + `next_sentence` loop                 |
+| `envelope`       | `Streaming` feed, pull and `clear`; `OneShot` against `parse` |
 | `ais_armor`      | `armor::decode(payload, fill_bits)`                      |
 | `ais_bit_reader` | `BitReader::{u,i,b,string}` over arbitrary packed bytes  |
 | `ais_parser`     | Full `AisFragmentParser<Streaming>` pipeline (envelope → AIVDM wrapper → reassembler → armor → typed decode) |
+| `ais_reassembler` | `AisReassembler` under arbitrary headers and ticks; asserts every fragment fed is completed, errored, counted in a discard record or held |
 | `nmea_0183_decode` | `marlin_nmea_envelope::parse` → `marlin_nmea_0183::decode`; asserts the only decode error is `NotEnoughFields` |
 
 ## What is being fuzzed
@@ -42,6 +44,14 @@ into the parser and drain every available sentence. Successful parses and
 errors are both acceptable outcomes; the only failure mode is a crash
 (panic, UB, OOM). `nmea_0183_decode` adds a property: a typed decode
 fails only for too few fields, never for a field's value.
+`ais_reassembler` adds another: after every step, fragments fed =
+completed + errored + discarded + held. `envelope` adds five: a cleared
+`Streaming` yields what a new one yields; a stream that fits the buffer
+yields the same, and leaves the same bytes unconsumed, whether it is fed
+whole or in two parts; `OneShot` answers for a frame as `parse` does,
+and yields nothing exactly when the frame holds no sentence and no
+fault; feeds made before a pull are one frame, which gets one answer; a
+frame never costs the next one.
 
 ## Workspace relationship
 

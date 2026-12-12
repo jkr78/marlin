@@ -7,6 +7,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `marlin.envelope.RawSentence` has three read-only properties for the
+  TAG block, each `None` without one: `tag_block_checksum_ok` (whether
+  the TAG block's own checksum matched; a mismatch never rejects the
+  sentence), `tag_block_source` (the `s:` field as sent) and
+  `tag_block_unix_time` (the `c:` field as sent, in seconds or
+  milliseconds as the sender wrote it; `None` when it is not a whole
+  number below 2**64). When the TAG block gives `s:` or `c:` more than
+  once, the last one is read. `as_dict()` carries the same three keys.
+  `tag_block` is unchanged.
+- `marlin.ais.AisMessage.repeat_indicator`: the repeat indicator of the
+  message, 0 to 3, for every message type including `Other`. The
+  constructor takes it as an optional fourth argument, 0 by default.
+  The dataclass mirror has the same field with the same default, so
+  `dataclasses.asdict()` of an `AisMessage` has one more key, and
+  `repr()` shows it.
+- `marlin.envelope.StreamingParser.clear()` discards every buffered
+  byte, for a caller that feeds one datagram at a time, and returns
+  the number of unconsumed bytes it dropped.
+- A one-shot parser accepts a sentence that several TAG blocks precede.
+  `marlin.envelope.parse()` and `OneShotParser` return it with
+  `tag_block` the last of them, as `StreamingParser` does, and
+  `Nmea0183Parser.one_shot()` and `AisParser.one_shot()` decode it. They
+  raised `EnvelopeError`; `AisParser` raised `AisError` with it as the
+  cause.
+- `OneShotParser.next_sentence()` returns `None` for a frame of two or
+  more well-formed TAG blocks and no sentence, where it raised
+  `EnvelopeError` (`variant` `"malformed_tag_block"`). The one-shot
+  `Nmea0183Parser` and `AisParser` follow.
+
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- `AisParser` raises one `ReassemblyError` for every partial the
+  reassembler discards, and the message names the cause and the
+  fragments the partial held, as in `multi-sentence reassembly discarded
+  a partial (replaced, fragments held: 2)`. Two inputs raise where they
+  did not:
+  - a replaced partial (a new fragment 1 on a channel and sequential id
+    that has a partial open) was discarded silently, and now raises;
+    `iter(strict=True)` stops on it;
+  - a fragment out of order on an open partial raises twice, once for
+    the fragment as before and once for the partial it discarded.
+- The message of a `ReassemblyError` for a timeout or an eviction was
+  `multi-sentence reassembly timed out` for both; it now names which.
+- A streaming parser raises for a sentence that never finishes and
+  keeps the sentence after it: `StreamingParser` and
+  `Nmea0183Parser.streaming()` raise `EnvelopeError`, and
+  `AisParser.streaming()` raises `AisError` with it as the cause. A
+  stream that starts inside a TAG block raises for it (`variant`
+  `"malformed_tag_block"`), once more for each further TAG block before
+  the sentence, and then yields every sentence, where it yielded none
+  until the feed went without a TAG block for longer than the buffer
+  holds, and the buffer overflowed; a truncated sentence raises
+  `"missing_checksum_delimiter"` and no longer takes the next sentence;
+  a TAG block with no sentence directly after it raises when it is
+  malformed itself or when something other than a line end or another
+  TAG block follows it, where it was skipped.
+- `OneShotParser.next_sentence()` answers for the frame fed since its
+  last answer and then releases it. A frame whose sentence or TAG block
+  is unfinished, or that holds a malformed TAG block and nothing else,
+  raises `EnvelopeError` (`variant` `"missing_checksum_delimiter"`,
+  `"invalid_checksum_digits"` or `"malformed_tag_block"`). With at most
+  one TAG block in the frame it returned `None`, kept the bytes and
+  lost the next frame's sentence to them; with more, it raised
+  `"malformed_tag_block"`. A frame that is blank or holds only
+  well-formed TAG blocks returns `None` and no longer affects the next
+  frame. Code that fed one frame in two parts with a call between them
+  no longer gets its sentence, or gets it without its TAG block when the
+  call fell between the two: each call answers for the part fed before
+  it. Call once the frame is whole. The one-shot `Nmea0183Parser` and
+  `AisParser` change the same way; `AisParser` raises `AisError` with
+  the `EnvelopeError` as its cause.
+- After a truncated fragment of a multi-sentence message, `AisParser`
+  raises `ReassemblyError` for the fragment directly after it, streaming
+  or one-shot. That fragment was joined to the truncated one and lost
+  with it; when it carried a TAG block, a streaming parser yielded
+  nothing more until the feed went without a TAG block for longer than
+  the buffer holds.
+- `parse()` raises `variant` `"malformed_tag_block"` for a TAG block with
+  something other than a sentence or another well-formed TAG block
+  after it, where it raised `"missing_start_delimiter"`.
+- A faulty sentence that several TAG blocks precede raises with that
+  fault's own `variant`, such as `"checksum_mismatch"`, from a one-shot
+  parser and from `parse()`. A one-shot parser raised
+  `"malformed_tag_block"` for such a frame and `parse()`
+  `"missing_start_delimiter"`.
+- `AisParser` raises `AisError` for a payload of 6 or 7 bits whose
+  message type has no binding class. It yielded an `Other`. A payload
+  that short has no repeat indicator.
+- The `marlin.dataclasses.RawSentence` mirror has three new required
+  fields after `tag_block`: `tag_block_checksum_ok`, `tag_block_source`
+  and `tag_block_unix_time`. Code that builds the mirror itself passes
+  them; `to_dataclass` fills them.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

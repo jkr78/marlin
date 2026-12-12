@@ -7,6 +7,114 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Streaming::clear()` discards every buffered byte and any queued
+  `BufferOverflow`, keeping the allocation. A caller that feeds one
+  datagram at a time pulls every sentence and then clears, so a
+  truncated datagram never joins the bytes of the next one. It returns
+  the number of unconsumed bytes it dropped. When every sentence was
+  pulled first and the count is above zero, the datagram ended inside
+  a sentence or a TAG block, or with a TAG block that had neither a
+  sentence nor a line end after it.
+- `TagBlock`, the TAG block of a sentence: `content` (the bytes that
+  `RawSentence::tag_block` used to be), `checksum_ok` (whether the TAG
+  block's own `*hh` matched), and three readers that parse on request:
+  `source()` for `s:`, `unix_time()` for `c:`, and `fields()` for every
+  `(code, value)` pair. `unix_time()` is `None` unless the value is
+  whole digits: a `c:` with a decimal fraction is read through
+  `fields()`. `source()` and `unix_time()` read the last `s:` and `c:`
+  of a TAG block that gives one more than once, as IEC 61162-450
+  (edition 1.1, 7.2.3.1) rules for a code that expects one value;
+  `fields()` yields them all.
+- `parse` and `OneShot` accept a sentence that several TAG blocks
+  precede, and return it with the last of them, as `Streaming` does.
+  NMEA 0183 4.10 allows several TAG blocks before one sentence.
+  `OneShot` answered `MalformedTagBlock` for it and `parse`
+  `MissingStartDelimiter`. A malformed TAG block among them is
+  `MalformedTagBlock`, as it was in `OneShot`.
+- `OneShot` yields `None` for a frame that holds two or more well-formed
+  TAG blocks and no sentence, where it yielded `MalformedTagBlock`.
+  NMEA 0183 4.10 allows TAG blocks with no sentence after them.
+
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- `RawSentence::tag_block` is `Option<TagBlock<'a>>`, where it was
+  `Option<&'a [u8]>`. The bytes are `tag_block.content`. A sentence whose
+  TAG block checksum mismatches is still accepted (ADR-0006), and
+  `TagBlock::checksum_ok` now says so; the checksum is computed with or
+  without the `tracing` feature.
+
+- `Streaming` no longer lets a sentence or its TAG block cross a line
+  end. A CR, LF, `$`, `!` or `\` that arrives before the TAG block
+  closes, before the sentence's `*`, or in place of a checksum digit ends
+  the attempt, and scanning resumes at that byte. Each abandoned attempt
+  yields one error: `MalformedTagBlock`, `MissingChecksumDelimiter` or
+  `InvalidChecksumDigits`. A closed TAG block with no sentence directly
+  after it yields `MalformedTagBlock` when it is malformed itself, or
+  when junk follows it; it was skipped without an error. A well-formed
+  TAG block that closes before a line end or before another TAG block
+  is skipped, as in 0.3: NMEA 0183 4.10 allows a TAG block with no
+  sentence after it, and several TAG blocks before one sentence. Such a
+  sentence is yielded with the last of them, as in 0.3.
+
+- `OneShot` ends the frame at the pull (ADR-0012). `next_sentence`
+  answers for the bytes fed since its last answer and releases them. A
+  frame whose sentence or TAG block is unfinished, or that holds a
+  malformed TAG block and nothing else, yields the error `parse` gives
+  for the same bytes (`MissingChecksumDelimiter`,
+  `InvalidChecksumDigits` or `MalformedTagBlock`). With at most one TAG
+  block in the frame it yielded `None` and kept the bytes; with more,
+  `MalformedTagBlock`. A caller that fed one frame in two parts with a
+  pull between them no longer gets its sentence, or gets it without its
+  TAG block when the pull fell between the two: each pull answers for
+  the part fed before it, as a frame of its own. Pull once the frame is
+  whole. Feeds made before a pull are joined into one frame, as before.
+
+- `parse` returns `MalformedTagBlock` for a TAG block with something
+  other than a sentence or another well-formed TAG block after it,
+  where it returned `MissingStartDelimiter`. Well-formed TAG blocks
+  with nothing after them are still `MissingStartDelimiter`.
+
+- `OneShot` and `parse` answer a faulty sentence that several TAG
+  blocks precede with that fault's own error, such as
+  `ChecksumMismatch`. `OneShot` answered `MalformedTagBlock` for such a
+  frame and `parse` `MissingStartDelimiter`.
+
+- `EnvelopeError::Truncated` is removed. `OneShot`, `Streaming` and
+  `parse` never returned it, so a match arm that names it never ran.
+  Code that names the variant no longer compiles: delete the arm.
+
+### Fixed
+
+- A stream that started inside a TAG block yielded nothing and no error
+  until the feed went without a TAG block for longer than the buffer
+  holds, and the buffer overflowed: each closing backslash was paired
+  with the next TAG block's opening one. It now yields
+  `MalformedTagBlock` for that TAG block, once more for each further TAG
+  block before the sentence, and then every sentence.
+- A truncated sentence no longer takes the next one with it. The two
+  were joined and both lost to one `ChecksumMismatch`; when the next
+  sentence carried a TAG block, nothing more was yielded until the feed
+  went without a TAG block for longer than the buffer holds, and the
+  buffer overflowed.
+- In `OneShot`, a frame with no whole sentence no longer costs the frame
+  after it. A truncated sentence was joined to the next frame and both
+  were lost to one error; a TAG block that never closed stopped every
+  later frame until one carried a `\`; a frame of a terminator alone
+  cost the next one as `MissingStartDelimiter`; and a frame that held
+  one TAG block and no sentence passed it on to the next frame, whose
+  sentence was yielded with it or lost to `MalformedTagBlock`. A blank
+  frame and a frame of one well-formed TAG block yield `None` as before,
+  and their bytes are now released.
+- The `EnvelopeError::BufferOverflow` doc said the parser discards up to
+  the next start delimiter. It discards the oldest buffered bytes.
+- The crate docs and the README said there is no allocation on the
+  sentence hot path. `RawSentence::fields` is a `Vec`, allocated for
+  each sentence that has fields; the bytes of the sentence are borrowed.
+
 ## [0.3.0] - 2026-10-09
 
 ### Changed (BREAKING)

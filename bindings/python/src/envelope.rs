@@ -4,7 +4,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyModule, PyTuple};
 use pyo3::wrap_pyfunction;
 
-use marlin_nmea_envelope::{parse as rust_parse, OneShot, RawSentence, SentenceSource, Streaming};
+use marlin_nmea_envelope::{
+    parse as rust_parse, OneShot, RawSentence, SentenceSource, Streaming, TagBlock,
+};
 
 use crate::errors::envelope_err;
 
@@ -22,6 +24,7 @@ pub struct PyRawSentence {
     sentence_type: String,
     fields: Vec<Vec<u8>>,
     tag_block: Option<Vec<u8>>,
+    tag_block_checksum_ok: Option<bool>,
     checksum_ok: bool,
     raw: Vec<u8>,
 }
@@ -34,7 +37,8 @@ impl PyRawSentence {
             talker: s.talker,
             sentence_type: s.sentence_type.to_string(),
             fields: s.fields.iter().map(|f| f.to_vec()).collect(),
-            tag_block: s.tag_block.map(<[u8]>::to_vec),
+            tag_block: s.tag_block.map(|t| t.content.to_vec()),
+            tag_block_checksum_ok: s.tag_block.map(|t| t.checksum_ok),
             checksum_ok: s.checksum_ok,
             raw: s.raw.to_vec(),
         }
@@ -65,9 +69,34 @@ impl PyRawSentence {
         PyTuple::new(py, items)
     }
 
+    /// The content of the TAG block before the sentence. `None` without
+    /// a TAG block. When several precede the sentence, this is the last.
     #[getter]
     fn tag_block<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
         self.tag_block.as_deref().map(|b| PyBytes::new(py, b))
+    }
+
+    /// Whether the TAG block's own checksum matched. `None` without a
+    /// TAG block. A mismatch never rejects the sentence.
+    #[getter]
+    fn tag_block_checksum_ok(&self) -> Option<bool> {
+        self.tag_block_checksum_ok
+    }
+
+    /// The TAG block's `s:` field as sent, if it has one; the last one
+    /// if it has several.
+    #[getter]
+    fn tag_block_source<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
+        let source = self.rust_tag_block()?.source()?;
+        Some(PyBytes::new(py, source))
+    }
+
+    /// The last `c:` field of the TAG block as sent (seconds or
+    /// milliseconds). `None` if the TAG block has none, or if the last
+    /// one is not a whole number below 2**64.
+    #[getter]
+    fn tag_block_unix_time(&self) -> Option<u64> {
+        self.rust_tag_block()?.unix_time()
     }
 
     #[getter]
@@ -103,13 +132,18 @@ impl PyRawSentence {
         d.set_item("sentence_type", self.sentence_type())?;
         d.set_item("fields", self.fields(py)?)?;
         d.set_item("tag_block", self.tag_block(py))?;
+        d.set_item("tag_block_checksum_ok", self.tag_block_checksum_ok)?;
+        d.set_item("tag_block_source", self.tag_block_source(py))?;
+        d.set_item("tag_block_unix_time", self.tag_block_unix_time())?;
         d.set_item("checksum_ok", self.checksum_ok)?;
         d.set_item("raw", self.raw(py))?;
         Ok(d)
     }
 }
 
-/// One-shot envelope parser: designed for datagram-shaped input.
+/// One-shot envelope parser, for framed transports such as UDP datagrams.
+/// A frame is the bytes fed before a call to `next_sentence`, and holds
+/// one sentence.
 #[pyclass(name = "OneShotParser", module = "marlin.envelope")]
 pub struct PyOneShotParser {
     inner: OneShot,
@@ -128,8 +162,11 @@ impl PyOneShotParser {
         self.inner.feed(data);
     }
 
-    /// Return the next parsed sentence, or `None` if none is buffered.
-    /// Raises `EnvelopeError` if the buffered bytes failed to parse.
+    /// Answer for the frame fed since the last answer: its sentence, or
+    /// `None` when nothing was fed or the frame holds no sentence (it is
+    /// blank, or holds only well-formed TAG blocks). Raises
+    /// `EnvelopeError` for any other frame, a truncated sentence included.
+    /// The frame is then released, so it never affects the next one.
     fn next_sentence(&mut self, py: Python<'_>) -> PyResult<Option<PyRawSentence>> {
         match self.inner.next_sentence() {
             None => Ok(None),
@@ -188,6 +225,12 @@ impl PyStreamingParser {
 
     fn feed(&mut self, data: &[u8]) {
         self.inner.feed(data);
+    }
+
+    /// Discard every buffered byte, so a truncated datagram never joins
+    /// the next one. Returns how many unconsumed bytes were dropped.
+    fn clear(&mut self) -> usize {
+        self.inner.clear()
     }
 
     fn next_sentence(&mut self, py: Python<'_>) -> PyResult<Option<PyRawSentence>> {
@@ -302,16 +345,26 @@ impl PyRawSentence {
             talker: self.talker,
             sentence_type: &self.sentence_type,
             fields: self.fields.iter().map(Vec::as_slice).collect(),
-            tag_block: self.tag_block.as_deref(),
+            tag_block: self.rust_tag_block(),
             checksum_ok: self.checksum_ok,
             raw: &self.raw,
         }
+    }
+
+    fn rust_tag_block(&self) -> Option<TagBlock<'_>> {
+        Some(TagBlock {
+            content: self.tag_block.as_deref()?,
+            checksum_ok: self.tag_block_checksum_ok?,
+        })
     }
 }
 
 /// Convenience: parse a single complete sentence from `bytes`.
 /// Equivalent to constructing an `OneShotParser`, feeding the bytes, and
-/// taking the first result. Raises `EnvelopeError` on parse failure.
+/// taking the first result, except for input with no sentence in it
+/// (blank, or holding only well-formed TAG blocks): the parser returns
+/// `None` for it, and this raises. Raises `EnvelopeError` on parse
+/// failure.
 #[pyfunction]
 #[pyo3(name = "parse")]
 fn py_parse(py: Python<'_>, data: &[u8]) -> PyResult<PyRawSentence> {

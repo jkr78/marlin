@@ -9,7 +9,7 @@
 //!    for a source mode chosen at runtime.
 //! 2. [`parse_aivdm_wrapper`](crate::parse_aivdm_wrapper) to pull the
 //!    AIVDM/AIVDO header out of each `RawSentence`.
-//! 3. [`AisReassembler`] to glue multi-fragment messages back together.
+//! 3. [`AisReassembler`] to reassemble multi-fragment messages.
 //! 4. [`decode_message`](crate::decode_message) to turn the armored
 //!    payload into a typed [`AisMessage`].
 //!
@@ -43,7 +43,7 @@ use crate::{
 /// on it.
 ///
 /// Carries its own [`AisReassembler`] so multi-sentence messages are
-/// transparently glued back together. Each [`next_message`](Self::next_message)
+/// reassembled transparently. Each [`next_message`](Self::next_message)
 /// call either yields a complete [`AisMessage`], an error, or `None`
 /// (no complete message available yet).
 #[derive(Debug)]
@@ -82,15 +82,15 @@ impl<P> AisFragmentParser<P> {
     }
 
     /// Borrow the reassembler — useful for diagnostics
-    /// ([`AisReassembler::in_flight`](crate::AisReassembler::in_flight)).
+    /// ([`AisReassembler::held_partials`](crate::AisReassembler::held_partials)).
     #[must_use]
     pub fn reassembler(&self) -> &AisReassembler {
         &self.reassembler
     }
 
-    /// Advance the reassembler's clock to `now_ms`, evicting partials
-    /// past their TTL. Each eviction surfaces as
-    /// `Err(AisError::ReassemblyTimeout)` from the following
+    /// Advance the reassembler's clock to `now_ms`, discarding partials
+    /// past the age limit. Each timeout surfaces as
+    /// `Err(AisError::ReassemblyDiscarded(_))` from the following
     /// [`next_message`](Self::next_message) calls, and fragments pulled
     /// after this call are stamped with `now_ms`.
     ///
@@ -106,7 +106,7 @@ impl<P> AisFragmentParser<P> {
     }
 
     /// Unwrap back to the underlying envelope parser. The reassembler
-    /// and any in-flight partials are dropped.
+    /// and any partials it holds are dropped, with no discard record.
     #[must_use]
     pub fn into_inner(self) -> P {
         self.inner
@@ -136,19 +136,24 @@ where
     ///   that mix AIS and NMEA on the same channel should run a
     ///   `marlin_nmea_0183::Nmea0183Parser` alongside this one, or strip
     ///   non-AIS traffic before feeding here.
-    /// - `Some(Err(AisError::Reassembly...))` — fragment-ordering issue
-    ///   or an eviction (slots full, or past the TTL as of the last
-    ///   [`tick`](Self::tick); see
-    ///   [`AisReassembler`](crate::AisReassembler)).
+    /// - `Some(Err(AisError::ReassemblyOutOfOrder))` — the fragment
+    ///   just pulled was out of order.
+    /// - `Some(Err(AisError::ReassemblyDiscarded(_)))` — the
+    ///   reassembler discarded a partial, by replacement, timeout,
+    ///   eviction or a fragment out of order. One per discarded
+    ///   partial, so an out-of-order fragment on an open partial gives
+    ///   two results: its own error, then the partial's record. See
+    ///   [`AisReassembler`](crate::AisReassembler).
     /// - `Some(Err(..))` — other decoding failures (armor, bit reader,
     ///   payload length).
-    /// - `None` — no complete sentence is buffered yet; call
-    ///   [`feed`](Self::feed) with more bytes.
+    /// - `None` — nothing to yield until more bytes are fed or a
+    ///   [`tick`](Self::tick) times a partial out; call
+    ///   [`feed`](Self::feed).
     pub fn next_message(&mut self) -> Option<Result<AisMessage, AisError>> {
         loop {
-            // Evictions queued by the previous feed or by `tick` surface
-            // before the next sentence is pulled, so they are never
-            // reordered past the fragment that follows them.
+            // Discard records queued by the previous feed or by `tick`
+            // surface before the next sentence is pulled, so they are
+            // never reordered past the fragment that follows them.
             if let Some(err) = self.reassembler.take_pending_error() {
                 return Some(Err(err));
             }
@@ -199,10 +204,13 @@ impl<P: Default> Default for AisFragmentParser<P> {
     clippy::indexing_slicing
 )]
 mod tests {
-    use marlin_nmea_envelope::{OneShot, Streaming};
+    use marlin_nmea_envelope::{EnvelopeError, OneShot, Streaming};
 
     use super::*;
-    use crate::{testing::build_aivdm, AisMessageBody};
+    use crate::{
+        testing::{armor_encode, build_aivdm, tag_block, BitWriter},
+        AisMessageBody, DiscardCause,
+    };
     use alloc::vec::Vec;
 
     // -----------------------------------------------------------------
@@ -220,6 +228,42 @@ mod tests {
             other => panic!("expected Type1, got {other:?}"),
         }
         assert!(!msg.is_own_ship);
+    }
+
+    #[test]
+    fn one_shot_truncated_frame_is_an_envelope_error_and_the_next_frame_decodes() {
+        let mut p = AisFragmentParser::new(OneShot::new());
+        let sentence = build_aivdm(1, 1, None, Some(b'A'), b"13aGmP0P00PD;88MD5MTDww@2<0L", 0);
+        let cut_before_the_star = &sentence[..sentence.len() - 3];
+
+        p.feed(cut_before_the_star);
+        match p.next_message().unwrap() {
+            Err(AisError::Envelope(EnvelopeError::MissingChecksumDelimiter)) => {}
+            other => panic!("expected MissingChecksumDelimiter, got {other:?}"),
+        }
+
+        p.feed(&sentence);
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type1(_)));
+    }
+
+    #[test]
+    fn one_shot_decodes_a_sentence_after_two_tag_blocks() {
+        let mut frame = tag_block(b"c:1577836800");
+        frame.extend_from_slice(&tag_block(b"s:relay"));
+        frame.extend_from_slice(&build_aivdm(
+            1,
+            1,
+            None,
+            Some(b'A'),
+            b"13aGmP0P00PD;88MD5MTDww@2<0L",
+            0,
+        ));
+
+        let mut p = AisFragmentParser::new(OneShot::new());
+        p.feed(&frame);
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type1(_)));
     }
 
     // -----------------------------------------------------------------
@@ -295,6 +339,33 @@ mod tests {
         assert!(p.next_message().is_none());
     }
 
+    #[test]
+    fn a_reassembled_message_carries_its_repeat_indicator() {
+        // A 424-bit Type 5 with repeat indicator 2, armored and cut
+        // into two fragments.
+        let mut w = BitWriter::new();
+        w.u(6, 5);
+        w.u(2, 2);
+        w.u(30, 257_123_456);
+        for _ in 0..6 {
+            w.u(64, 0);
+        }
+        w.u(2, 0);
+        let (bits, total_bits) = w.finish();
+        let (payload, fill_bits) = armor_encode(&bits, total_bits);
+        let (first, second) = payload.split_at(40);
+
+        let mut p = AisFragmentParser::new(Streaming::new());
+        p.feed(&build_aivdm(2, 1, Some(3), Some(b'A'), first, 0));
+        p.feed(b"\r\n");
+        p.feed(&build_aivdm(2, 2, Some(3), Some(b'A'), second, fill_bits));
+        p.feed(b"\r\n");
+
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type5(_)));
+        assert_eq!(msg.repeat_indicator, 2);
+    }
+
     // -----------------------------------------------------------------
     // Multi-fragment fed across two feeds (simulating a slow UDP /
     // serial arrival) — wrapper must hold state across feed calls.
@@ -358,10 +429,45 @@ mod tests {
         combined.extend_from_slice(b"\r\n");
         p.feed(&combined);
 
-        match p.next_message().unwrap() {
-            Err(AisError::ReassemblyOutOfOrder) => {}
-            other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
+        // Two results: the error for fragment 3, then the record of the
+        // partial it discarded, which held one fragment.
+        assert_eq!(p.next_message(), Some(Err(AisError::ReassemblyOutOfOrder)));
+        match p.next_message() {
+            Some(Err(AisError::ReassemblyDiscarded(d))) => {
+                assert_eq!(d.cause, DiscardCause::OutOfOrder);
+                assert_eq!(d.fragments, 1);
+                assert_eq!(d.channel, Some(b'A'));
+                assert_eq!(d.sequential_id, 4);
+            }
+            other => panic!("expected ReassemblyDiscarded, got {other:?}"),
         }
+        assert!(p.next_message().is_none());
+    }
+
+    #[test]
+    fn streaming_replacement_surfaces_a_record_and_the_new_message_completes() {
+        let mut p = AisFragmentParser::new(Streaming::new());
+        // Fragment 1 twice on (A, 6): the second replaces the first's
+        // partial, then completes with fragment 2.
+        let frag1 = build_aivdm(2, 1, Some(6), Some(b'A'), TYPE5_FRAG_A, 0);
+        let frag2 = build_aivdm(2, 2, Some(6), Some(b'A'), TYPE5_FRAG_B, 2);
+        let mut combined = Vec::new();
+        for frag in [&frag1, &frag1, &frag2] {
+            combined.extend_from_slice(frag);
+            combined.extend_from_slice(b"\r\n");
+        }
+        p.feed(&combined);
+
+        match p.next_message() {
+            Some(Err(AisError::ReassemblyDiscarded(d))) => {
+                assert_eq!(d.cause, DiscardCause::Replaced);
+                assert_eq!(d.fragments, 1);
+            }
+            other => panic!("expected ReassemblyDiscarded, got {other:?}"),
+        }
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type5(_)));
+        assert!(p.next_message().is_none());
     }
 
     // -----------------------------------------------------------------
@@ -521,17 +627,18 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Reassembler eviction: ReassemblyTimeout surfaces via next_message
+    // Eviction: the discard record surfaces via next_message
     // -----------------------------------------------------------------
 
     #[test]
-    fn streaming_surfaces_reassembly_timeout_from_eviction() {
+    fn streaming_surfaces_the_record_of_an_eviction() {
         // Small reassembler → easy to overflow in one test.
         let inner = Streaming::new();
         let reasm = AisReassembler::with_max_partials(2);
         let mut p = AisFragmentParser::with_reassembler(inner, reasm);
 
-        // Three first-fragments on different seq_ids → evicts the oldest.
+        // Three first fragments on different sequential ids: the third
+        // evicts the oldest partial.
         let f1 = build_aivdm(2, 1, Some(1), Some(b'A'), b"aa", 0);
         let f2 = build_aivdm(2, 1, Some(2), Some(b'A'), b"bb", 0);
         let f3 = build_aivdm(2, 1, Some(3), Some(b'A'), b"cc", 0);
@@ -542,21 +649,24 @@ mod tests {
         }
         p.feed(&combined);
 
-        // Fragments accepted silently, then the eviction timeout
+        // Every fragment is accepted, then the eviction's record
         // surfaces on the next poll.
-        match p.next_message().unwrap() {
-            Err(AisError::ReassemblyTimeout) => {}
-            other => panic!("expected ReassemblyTimeout, got {other:?}"),
+        match p.next_message() {
+            Some(Err(AisError::ReassemblyDiscarded(d))) => {
+                assert_eq!(d.cause, DiscardCause::Evicted);
+                assert_eq!(d.sequential_id, 1);
+            }
+            other => panic!("expected ReassemblyDiscarded, got {other:?}"),
         }
         assert!(p.next_message().is_none());
     }
 
     // -----------------------------------------------------------------
-    // Clock: tick drives the reassembler's TTL, next_message surfaces it
+    // Clock: tick drives the timeout, next_message surfaces the record
     // -----------------------------------------------------------------
 
     #[test]
-    fn tick_evicts_stale_partial_and_next_message_surfaces_it() {
+    fn tick_times_out_stale_partial_and_next_message_surfaces_it() {
         let inner = Streaming::new();
         let reasm = AisReassembler::with_timeout_ms(16, 1_000);
         let mut p = AisFragmentParser::with_reassembler(inner, reasm);
@@ -566,16 +676,19 @@ mod tests {
         p.feed(&build_aivdm(2, 1, Some(1), Some(b'A'), b"aa", 0));
         p.feed(b"\r\n");
         assert!(p.next_message().is_none());
-        assert_eq!(p.reassembler().in_flight(), 1);
+        assert_eq!(p.reassembler().held_partials(), 1);
 
-        // Time jumps past the timeout without fragment 2 arriving: the
-        // tick evicts the partial, the next poll returns the queued
-        // ReassemblyTimeout.
+        // Time jumps past the age limit without fragment 2 arriving:
+        // the tick discards the partial, the next poll returns the
+        // queued record.
         p.tick(5_000);
-        assert_eq!(p.reassembler().in_flight(), 0);
-        match p.next_message().unwrap() {
-            Err(AisError::ReassemblyTimeout) => {}
-            other => panic!("expected ReassemblyTimeout, got {other:?}"),
+        assert_eq!(p.reassembler().held_partials(), 0);
+        match p.next_message() {
+            Some(Err(AisError::ReassemblyDiscarded(d))) => {
+                assert_eq!(d.cause, DiscardCause::TimedOut);
+                assert_eq!(d.fragments, 1);
+            }
+            other => panic!("expected ReassemblyDiscarded, got {other:?}"),
         }
         assert!(p.next_message().is_none());
     }
@@ -593,7 +706,7 @@ mod tests {
         p.feed(b"\r\n");
         assert!(p.next_message().is_none());
 
-        // Time advanced 5s — still under the 10s TTL.
+        // Time advanced 5s — still under the 10s age limit.
         p.tick(5_000);
         p.feed(&build_aivdm(2, 2, Some(2), Some(b'A'), TYPE5_FRAG_B, 2));
         p.feed(b"\r\n");
@@ -602,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn tick_through_envelope_parser_enum_evicts_stale_partial() {
+    fn tick_through_envelope_parser_enum_times_out_stale_partial() {
         let reasm = AisReassembler::with_timeout_ms(16, 1_000);
         let mut p =
             AisFragmentParser::with_reassembler(marlin_nmea_envelope::Parser::streaming(), reasm);
@@ -611,9 +724,11 @@ mod tests {
         p.feed(b"\r\n");
         assert!(p.next_message().is_none());
         p.tick(5_000);
-        match p.next_message().unwrap() {
-            Err(AisError::ReassemblyTimeout) => {}
-            other => panic!("expected ReassemblyTimeout, got {other:?}"),
+        match p.next_message() {
+            Some(Err(AisError::ReassemblyDiscarded(d))) => {
+                assert_eq!(d.cause, DiscardCause::TimedOut);
+            }
+            other => panic!("expected ReassemblyDiscarded, got {other:?}"),
         }
     }
 
@@ -642,6 +757,6 @@ mod tests {
         ));
         let msg = p.next_message().unwrap().unwrap();
         assert!(matches!(msg.body, AisMessageBody::Type1(_)));
-        assert_eq!(p.reassembler().in_flight(), 0);
+        assert_eq!(p.reassembler().held_partials(), 0);
     }
 }

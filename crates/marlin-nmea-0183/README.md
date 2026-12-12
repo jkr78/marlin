@@ -41,8 +41,9 @@ while let Some(result) = parser.next_message() {
 ```
 
 `Streaming` is the source mode for byte streams (TCP, serial).
-`OneShot` is the one-shot source mode, for datagrams: one sentence per
-`feed`, no trailing `\r\n` needed. To pick the source mode at runtime,
+`OneShot` is the one-shot source mode, for framed transports such as UDP
+datagrams: one sentence per frame, with or without a trailing `\r\n`. A
+frame is the bytes fed before a pull. To pick the source mode at runtime,
 wrap `Parser`, the envelope's mode enum, which this crate re-exports.
 `with_options` configures the strict-by-default decoding of the
 proprietary sentences (PSXN layout, PRDID dialect):
@@ -92,7 +93,7 @@ pub enum MyMsg<'a> {
     Unknown(RawSentence<'a>),
 }
 
-pub fn decode(raw: &RawSentence) -> MyMsg<'_> {
+pub fn decode<'a>(raw: &RawSentence<'a>) -> MyMsg<'a> {
     match raw.sentence_type {
         "GGA"   => decode_gga(raw).map(MyMsg::Gga).unwrap_or(MyMsg::Unknown(raw.clone())),
         "HDT"   => decode_hdt(raw).map(MyMsg::Hdt).unwrap_or(MyMsg::Unknown(raw.clone())),

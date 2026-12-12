@@ -14,10 +14,11 @@
 pub enum EnvelopeError {
     /// A sentence did not begin with `$` or `!`.
     ///
-    /// In `Streaming` mode this usually indicates junk bytes that have been
-    /// skipped; it is only yielded when no valid start delimiter can be
-    /// located in the available buffer. In `OneShot` mode it means the
-    /// caller fed bytes that do not look like a sentence at all.
+    /// `OneShot` and `parse` yield it for a frame that does not open with
+    /// `$`, `!` or a TAG block, junk before a whole sentence included.
+    /// `parse` also returns it for input with no sentence in it: blank,
+    /// or holding only well-formed TAG blocks. `Streaming` never yields
+    /// it: bytes before a start byte are skipped without an error.
     #[error("sentence did not begin with '$' or '!'")]
     MissingStartDelimiter,
 
@@ -25,13 +26,21 @@ pub enum EnvelopeError {
     ///
     /// The `*` introduces the two-digit hex checksum. Without it the
     /// sentence cannot be validated.
+    ///
+    /// In `Streaming` mode the sentence body ends at a CR, LF, `$`, `!` or
+    /// `\`; this variant means one of them arrived before the `*`, as
+    /// after a truncated sentence. `OneShot` and `parse` yield it for a
+    /// frame that ends before the `*`.
     #[error("sentence is missing the '*' checksum delimiter")]
     MissingChecksumDelimiter,
 
     /// The two characters following `*` were not valid hexadecimal digits.
     ///
     /// Hex digits are case-insensitive (both `*5A` and `*5a` are accepted);
-    /// only non-hex bytes trigger this variant.
+    /// only non-hex bytes trigger this variant. In `Streaming` mode that
+    /// includes a CR, LF, `$`, `!` or `\` in a digit's place. `OneShot`
+    /// and `parse` also yield it for a frame that ends before the second
+    /// digit.
     #[error("checksum digits after '*' are not valid hexadecimal")]
     InvalidChecksumDigits,
 
@@ -49,8 +58,9 @@ pub enum EnvelopeError {
         found: u8,
     },
 
-    /// The sentence type (the three or more characters after the talker ID)
-    /// contained bytes that are not valid UTF-8.
+    /// The sentence type (the address after the talker, or the whole
+    /// address of a proprietary sentence) contained bytes that are not
+    /// valid UTF-8.
     ///
     /// Real NMEA sentence types are always ASCII, so this effectively means
     /// the input is corrupt.
@@ -72,6 +82,18 @@ pub enum EnvelopeError {
     /// separator inside the TAG block, or invalid hex digits in the TAG
     /// block's own checksum.
     ///
+    /// In `Streaming` mode it is also yielded for a TAG block that a CR,
+    /// LF, `$` or `!` interrupts before its closing backslash, and for one
+    /// that closes with something other than a sentence, a line end or
+    /// another TAG block after it. A stream that starts inside a TAG block
+    /// yields it for the closing backslash, and again for each further TAG
+    /// block before the sentence.
+    ///
+    /// `OneShot` and `parse` yield it for a TAG block that the frame ends
+    /// inside, and for one followed by something other than a sentence or
+    /// another TAG block. A frame of well-formed TAG blocks and nothing
+    /// else is valid: `OneShot` yields `None` for it.
+    ///
     /// Note: a TAG block checksum *mismatch* does **not**
     /// produce this error — the sentence checksum is authoritative, and the
     /// TAG block content is preserved even if its own checksum is wrong.
@@ -79,19 +101,12 @@ pub enum EnvelopeError {
     #[error("TAG block prefix is malformed")]
     MalformedTagBlock,
 
-    /// In `OneShot` mode: the accumulated bytes do not form a complete
-    /// sentence (the `*` and two checksum digits have not yet arrived).
-    ///
-    /// Callers may feed more bytes and retry.
-    #[error("sentence is truncated (missing checksum)")]
-    Truncated,
-
     /// In `Streaming` mode: the internal buffer reached its configured
     /// maximum size without producing a complete sentence.
     ///
-    /// The parser discards buffered data up to the next candidate start
-    /// delimiter and continues. Callers may treat this as a data-quality
-    /// signal from the upstream feed.
+    /// The parser discards the oldest buffered bytes to make room and
+    /// continues. Callers may treat this as a data-quality signal from the
+    /// upstream feed.
     #[error("streaming buffer overflowed its configured maximum size")]
     BufferOverflow,
 }

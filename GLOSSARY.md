@@ -18,7 +18,8 @@ _Avoid_: line, record, packet
 
 **TAG block**:
 The NMEA 4.10 metadata prefix carried before a sentence, between
-backslashes and with its own checksum.
+backslashes and with its own checksum. A sentence may have several, and
+a TAG block may stand with no sentence after it.
 _Avoid_: tag prefix, header, TAG header
 
 **Talker**:
@@ -38,24 +39,52 @@ _Avoid_: defragmentation, stitching
 A multi-fragment AIS message whose fragments have not all arrived.
 _Avoid_: in-flight message, pending message, incomplete message
 
+**Discard**:
+The reassembler giving up a partial before it completes, for any cause:
+replacement, timeout, eviction, or a fragment out of order.
+_Avoid_: drop, loss, eviction (one cause only)
+
+**Discard record**:
+The reassembler's report of one discard: the cause, the fragments the
+partial held, and its channel and sequential id.
+_Avoid_: discard event, drop report
+
+**Replacement**:
+The discard of a partial because a new first fragment arrived on its
+channel and sequential id.
+_Avoid_: restart, interruption, overwrite
+
+**Timeout**:
+The discard of a partial that waited longer than the age limit for its
+next fragment.
+_Avoid_: expiry, time eviction, TTL (in prose)
+
 **Eviction**:
-Discarding a partial before it completes, because it aged out or the
-reassembler's slots were full.
-_Avoid_: expiry (one cause only), drop
+The discard of the oldest partial because the reassembler's slots were
+full when a new one opened.
+_Avoid_: slot eviction, timeout (a different cause), drop
+
+**Frame**:
+The bytes a caller hands a **one-shot** parser as one unit, delimited by the
+transport or by the caller: a UDP datagram, or one line of a line-delimited
+source.
+_Avoid_: datagram (one kind of frame), line (one kind of frame), packet
 
 **Source mode**:
-Whether a parser takes one complete sentence per feed or buffers a byte
-stream; chosen when the parser is built. The modes are one-shot and streaming.
+Whether a parser takes one **frame** at a time or buffers a byte stream;
+chosen when the parser is built. The modes are one-shot and streaming.
 _Avoid_: parser mode, runtime mode, dispatch mode
 
 **One-shot**:
-The source mode for framed transports such as UDP datagrams: each feed
-carries exactly one sentence.
+The source mode for framed transports whose every **frame** is one sentence,
+such as single-sentence UDP datagrams. Each frame is answered for on its
+own and never joins the next.
 _Avoid_: single-shot, datagram mode, oneshot
 
 **Streaming**:
-The source mode for byte streams such as TCP or serial: feeds carry any
-number of whole or partial sentences and the parser finds the boundaries.
+The source mode for byte streams such as TCP or serial, and for datagrams
+that carry more than one sentence: feeds carry any number of whole or
+partial sentences and the parser finds the boundaries.
 _Avoid_: buffered mode, stream mode
 
 **Own ship**:
@@ -128,7 +157,8 @@ the pair)
 
 **Plain field**:
 A wire field the sender cannot put in any state but value, such as a one-bit
-flag or an opaque bit block, so it is decoded without a field state.
+flag, the **repeat indicator** or an opaque bit block, so it is decoded
+without a field state.
 _Avoid_: raw field, bare field, flag (as a category)
 
 **Status field**:
@@ -243,6 +273,12 @@ _Avoid_: regional, regional reserved
 The optional tail of an AtoN name beyond its first 20 characters. One name
 on the wire in two pieces, never a second field.
 _Avoid_: extended name, name part 2
+
+**Repeat indicator**:
+How many times a message has been relayed by a repeater station, 0 to 3,
+carried by every message type; 3 also tells repeaters not to relay it again.
+A **plain field**.
+_Avoid_: repeat count, hop count, repeat (alone, in prose)
 
 ### Python bindings
 

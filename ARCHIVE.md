@@ -1,0 +1,614 @@
+# Marlin — closed TODO cards
+
+Cards closed in `TODO.md` move here in the commit that closes them,
+newest on top.
+
+- [x] Yield the fields of a sentence without allocating **CANCELLED 2026-12-12** no consumer needs it; reopen when a profile shows the field list or a target has no allocator
+  `RawSentence::fields` is a `Vec<&[u8]>`, allocated for every sentence
+  that has fields; the crate docs claimed no allocation on that path until
+  2026-12-12. Removing it changes a public field (to an iterator over the
+  fields, or a list of fixed capacity), so it is breaking, and the typed
+  crates index `fields` throughout. May not be needed: no consumer has
+  reported the cost, and the crates need `alloc` anyway. Short of that,
+  sizing the `Vec` from the comma count would make it one allocation where
+  it now grows as it fills, with no API change. [envelope][draft]
+- [x] Yield a sentence after several TAG blocks in OneShot and parse **DONE 2026-12-11**
+  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence.
+  `Streaming` yields the sentence with the last of them; `OneShot` and
+  `parse` answer `MalformedTagBlock` and lose it, as 0.3.0's `OneShot` did,
+  so the entry points disagree on valid input, and a relayed feed fed frame
+  by frame loses every sentence. [envelope][ready]
+  Landed: `parse` and `OneShot` yield the sentence with the last TAG block,
+  as `Streaming` does; a malformed TAG block among them, or junk after
+  them, stays `MalformedTagBlock`, and a fault in the sentence now gets
+  its own error. No API change. Not landed: carrying every TAG block,
+  which is the card for several TAG blocks per sentence.
+- [x] Skip a TAG block that another TAG block follows in Streaming **DONE 2026-12-11**
+  NMEA 0183 4.10 (7.4.3, 7.8) allows several TAG blocks before one sentence;
+  a relay adds its own after them. Since the unreleased 0.4 work `Streaming`
+  yields `MalformedTagBlock` for every TAG block but the last: one error per
+  sentence on such a feed, where 0.3 gave none (compared 2026-12-11 over ten
+  such sentences: 0 errors in 0.3.0, 10 now). [envelope][ready]
+  Landed: a well-formed TAG block followed by another is skipped without an
+  error, as in 0.3, and the sentence is yielded with the last one; several
+  before a line end yield nothing. Not landed: carrying them all, and
+  `OneShot` and `parse`, which still lose such a sentence; both are in the
+  card for several TAG blocks per sentence.
+- [x] Tell a whole TAG block from a cut datagram in Streaming::clear **CANCELLED 2026-12-11** the count is true and documented; reopen when a consumer reports false cut counts
+  A caller that feeds one datagram, pulls every sentence and clears reads a
+  count above zero as a datagram that ended inside a sentence or a TAG
+  block. A datagram that ends with a whole TAG block and no line end gives
+  the same count: the scanner cannot know whether its sentence is coming.
+  The bytes were dropped unconsumed, so the count is true, and the rustdoc
+  states the case. A fix needs a call by which the caller says the datagram
+  ended. May not be needed: no capture ends a datagram that way. Reopen
+  when a consumer that clears per datagram reports such counts.
+  [envelope][draft]
+- [x] Skip a TAG block with no sentence after it in Streaming **DONE 2026-12-11**
+  NMEA 0183 4.10 (7.3, 7.4.3) allows a TAG block with no sentence after it.
+  Since the unreleased 0.4 work `Streaming` yields `MalformedTagBlock` for a
+  TAG block that closes before a line end; 0.3 skipped it. A feed that
+  sends them would show as a run of errors. [envelope][ready]
+  Landed: a well-formed TAG block followed by CR or LF is skipped without
+  an error, as in 0.3. A malformed one, junk or another TAG block after
+  the closing backslash, an unclosed TAG block and a stream that starts
+  inside one stay `MalformedTagBlock`. Not landed: two TAG blocks before a
+  line end still yield one error; that is in the card for several TAG
+  blocks per sentence.
+- [x] End the one-shot frame at the pull **DONE 2026-12-11**
+  `OneShot` answers `None` for a frame with no whole sentence and keeps the
+  bytes, so the next frame joins them: a truncated sentence takes the next
+  one with it, a TAG block that never closes stops every later frame until
+  one carries a `\`, and a frame that holds only a TAG block passes it to
+  the next frame's sentence. [envelope][ready]
+  Landed: a pull answers for the bytes fed since the last answer and
+  releases them, with the error `parse` gives for them (ADR-0012); a frame
+  that is blank or holds only well-formed TAG blocks yields `None`; `parse`
+  reports junk after a TAG block as `MalformedTagBlock`. A pull between two
+  halves of a frame now answers for each half on its own.
+- [x] Remove or emit EnvelopeError::Truncated **DONE 2026-12-11**
+  The variant is never constructed. Its rustdoc says `OneShot` returns it for
+  an incomplete sentence, which yields `None`; the Python bindings map it to
+  `"truncated"`. 0.2.0 removed two AIS variants for the same reason. Leaning
+  remove: `Streaming::clear` returns the dropped byte count, which already
+  signals a cut datagram. Breaking either way, so decide before the next
+  breaking release. [envelope][draft]
+  Landed: the variant is removed, and the Python bindings' arm for it.
+  Not landed: `Streaming::clear` does not cover `OneShot`, where a frame
+  with no whole sentence still takes the next one with it. Carried into
+  `TODO.md` as "End the one-shot frame at the pull".
+- [x] Expose the nmea-0183 field helpers for downstream proprietary decoders **CANCELLED 2026-12-10** no downstream decoder needs them and publishing freezes their shape; reopen when one asks
+  The crate docs promise an extension story: a downstream crate builds
+  its own enum and delegates to the public per-sentence decoders. A
+  decoder for a sentence this crate does not know still needs the
+  field-level primitives (number, letter code, paired coordinate, text),
+  and those live in a private `util` module (its doc line used to
+  claim it was public; corrected with the field-state work). The
+  `FieldState` producers (`number`, `code`, `text`, `paired`,
+  `reference_target`) landed there in 0.3.0 as `pub(crate)`; the
+  shared-crate trait surface settled on no construction helper in
+  `marlin-field`, so publishing means freezing these producers' shape.
+  May not be needed: no downstream user has asked, and nexus decodes
+  nothing proprietary beyond PSXN and PRDID, which this crate already
+  covers. [marlin-nmea-0183][draft]
+- [x] Generate each binding class from one field list **CANCELLED 2026-12-10** saves typing, not drift; reopen when a batch of message types arrives
+  A field of a binding class is written 5 times in `bindings/python/src/ais.rs`
+  and `src/nmea.rs`: the `#[pyclass]` struct, the `#[pyo3(signature = ...)]`
+  list, the `#[new]` parameters, the `Self { ... }` body, and the `From<Rust…>`
+  impl. One `macro_rules!` invocation listing each field once can generate all
+  of it; tried 2026-10-03 on `SarAircraftPositionReport`, clean under the
+  crate's clippy lints, same behaviour on Python 3.9 and 3.13. Defaults must be
+  captured as `$($default:tt)::+`, not `$default:expr`, or the Python text
+  signature shows `...`; a default like `-1` needs another form. Untried on the
+  classes that carry a sum type (`PositionReportA`, `StaticDataB24B`;
+  ADR-0009). May not be
+  worth doing: the compiler already catches a field missing from the struct
+  literal or the `From` impl, so this saves typing, not drift. Revisit when a
+  batch of new message types arrives. Split from "Write each Python message field once per layer". The KLV
+  side repeats the twenty scaled tags in the `St0601` binding macro, the
+  `marlin.klv` stub and the `klv_encode` fuzz generator; a test keeps the
+  binding's property set in step with the codec's tag registry. [py][draft]
+- [x] Simplify the three-step lookup in `AisReassembler::append_to_partial` **CANCELLED 2026-12-10** folded into "Decide whether a repeated fragment should discard its partial", which changes the same function
+  `position` → `get(idx)` → `get_mut(idx)` with three identical
+  `else { return Err(ReassemblyOutOfOrder) }` fallbacks exists only to dodge
+  `clippy::indexing_slicing`. Review of 7ba309f suggested one `iter_mut()`
+  `position`-plus-`remove` reshaping. Judgement call: the current form is clippy
+  clean and the fallbacks are unreachable, so re-check whether the ceremony
+  still bothers anyone before doing the work.
+- [x] Add a present-field enumeration view to marlin-klv St0601 **CANCELLED 2026-12-10** the tag registry covers enumeration; reopen when a consumer asks
+  Ergonomic convenience only, no wire semantics: a `present()` / `items()`
+  view yielding the tags a decoded set actually carries, so consumers stop
+  reflecting over `raw_*` attribute names. Deferred — not codec territory and
+  the suite has no precedent for enumerating a decoded value's fields (you read
+  named fields, as with `AisMessage`). Do it for ergonomics if/when wanted,
+  the same way the AIS parser helpers exist for ergonomics. Once the G1 tag
+  registry landed, consumers can already enumerate against the authoritative
+  table instead of a naming convention.
+- [x] Add a checksum-free KLV structural reader if faulty senders appear **CANCELLED 2026-12-10** no real stream has failed strict decode; reopen when one does
+  Only if real streams arrive with absent/bad BCC or foreign framing that
+  strict `decode` rejects: a clearly-named, separate reader (Rust first, then
+  a Python binding) that walks UL + BER-TLV and yields raw `(tag, value)`
+  items WITHOUT verifying the checksum — never a mode of `decode`. Tension:
+  this relaxes the crate's strict-by-default contract, and every other
+  iterator in the suite surfaces validation errors as `Err` and recovers
+  rather than surrendering the guarantee. If built, first extract the shared
+  TLV walk (see the decode/precision_timestamp dedup task) so this is not a
+  fourth copy, and have it report the checksum outcome rather than silently
+  dropping it. Hopefully unnecessary; bosun keeps a local fallback meanwhile.
+- [x] Let Python callers construct marlin-klv unknown tags **CANCELLED 2026-12-10** no encode-side use; reopen when one appears
+  The `St0601.unknown` PyO3 getter is read-only, so Python can decode and
+  round-trip unknown tags but cannot build a set with unknown tags from
+  scratch. Add a setter (or an `add_unknown(tag, value)` method) if a
+  Python encode-side use case needs it.
+- [x] Dedupe decode/precision_timestamp item-walk in marlin-klv **CANCELLED 2026-12-10** eight shared lines remain now that `frame()` is shared; reopen when a third walker is added
+  `st0601.rs::decode` and `st0601.rs::precision_timestamp` both walk
+  the TLV item list with near-identical loops. A shared helper is the
+  obvious cleanup, but a walker over borrowed item slices can hit a
+  borrow-checker lifetime trap when a second such method tries to
+  delegate to it. Prototype the extraction before committing to it.
+- [x] Expose the repeat indicator on decoded AIS messages **DONE 2026-12-10**
+  No decoded type carries the repeat indicator (bits 6-7 of the payload),
+  so a caller that compares relayed copies of one broadcast reads the bits
+  itself. Add it to `AisMessage` or to each body. Wanted by ais-ingest,
+  which does not wait for it. [ais][ready]
+  Landed: `AisMessage::repeat_indicator`, read once in `decode_message`
+  so `Other` carries it too; `AisMessage` is `#[non_exhaustive]`, and the
+  dispatcher needs 8 bits; `AisMessage.repeat_indicator` in the Python
+  bindings.
+- [x] Add Streaming::clear to discard buffered bytes **DONE 2026-12-10**
+  A datagram caller feeds one datagram, pulls every sentence, and must
+  drop what is left so a truncated datagram never joins the next sender's
+  bytes. `Streaming` has no way to do that today, and `OneShot` yields only
+  the first sentence of a datagram. Needed by ais-ingest v1.
+  [envelope][ready]
+  Landed: `Streaming::clear()`, which also drops a queued
+  `BufferOverflow`, keeps the allocation and returns the unconsumed
+  bytes it dropped, and `StreamingParser.clear()` in the Python bindings.
+- [x] Expose the TAG block checksum status on RawSentence **DONE 2026-12-10**
+  The envelope accepts a sentence whose TAG block checksum mismatches
+  (ADR-0006) and reports it only as a `tracing` debug event, and only with
+  that feature on. `RawSentence::tag_block` carries the content without its
+  `*hh`, so a strict caller cannot re-check it. Add a `tag_block_checksum_ok`
+  flag or surface the `*hh` so callers can reject or log on their own terms.
+  Non-breaking if added as a new field behind the existing shape. [envelope][draft]
+  Landed: `RawSentence::tag_block` is a `TagBlock` with `checksum_ok`
+  beside `content`, computed with or without the `tracing` feature;
+  `tag_block_checksum_ok` in the Python bindings. Breaking after all,
+  since the status sits with the content it describes.
+- [x] Parse NMEA 4.10 TAG blocks in marlin-nmea-envelope **DONE 2026-12-10**
+  `RawSentence.tag_block` is raw bytes; consumers parse `c:` (Unix seconds)
+  themselves. A typed TAG block (`c:`, `s:`, `d:`, `g:`, `n:`, `r:`, `t:`) removes
+  that code. Independent of AIS; own feature.
+  Landed: `TagBlock::source()` for `s:`, `unix_time()` for `c:` and
+  `fields()` for every `(code, value)` pair, all parsed on request. The
+  other five codes are read through `fields()`; a typed reader for one
+  is an added method when a caller needs it.
+- [x] Keep the TAG block of a sentence that follows a cut one **CANCELLED 2026-12-10** no capture shows the input
+  In `Streaming`, an unclosed TAG block directly followed by a tagged
+  sentence with no line end between them yields two `MalformedTagBlock`
+  and the sentence with `tag_block: None`: the second backslash is taken
+  as the close of the first block. Resuming at the closing backslash
+  after an orphaned TAG block would give one error and keep the TAG
+  block, but a genuine orphaned TAG block would then yield two errors.
+  Reopen if a capture or an ais-ingest report shows TAG blocks cut with
+  no line end before the next tagged sentence. Found in the review of the
+  Streaming resync rule. 2026-12-11: the same input arises when a stream
+  opens inside any TAG block but the last of a sentence. [envelope][draft]
+- [x] Stop Streaming losing sync for good inside a TAG block **DONE 2026-12-10**
+  `scan` (`marlin-nmea-envelope/src/streaming.rs`) looks for a TAG block's
+  closing `\`, the sentence's `*` and the two checksum digits across line
+  ends. A stream that starts inside a TAG block yields nothing more, with
+  no error (0 of 7,544 messages on a capture started 9 bytes in), and a
+  truncated line takes the next good one. Fix: CR, LF, `$`, `!` or `\`
+  ends an unfinished attempt in all three places, and scanning resumes at
+  that byte. Each abandoned attempt yields one existing error
+  (`MalformedTagBlock`, `MissingChecksumDelimiter` or
+  `InvalidChecksumDigits`); an orphaned TAG block is no longer silent.
+  Needed by ais-ingest v1. [envelope][ready]
+  Landed: the rule in `scan` for the TAG block, the sentence body and the
+  checksum digits, one error per abandoned attempt, a test that cuts a
+  tagged stream at every byte of its first line, and the 0.4 migration
+  guide.
+- [x] Reject reserved bytes in a sentence body in parse_sentence **CANCELLED 2026-12-10** one-shot has no sync to lose
+  Streaming ends an attempt at `$`, `!` or `\`, so it does not yield a
+  sentence with one of them in a field; one-shot still accepts it, because
+  `parse_sentence` takes any byte before `*`. Not aligned: the datagram
+  gives one-shot the boundary, and rejecting would drop sentences whose
+  checksum verifies. Reopen if a consumer reports the same bytes accepted
+  in one source mode and refused in the other, or if strict checking is
+  added to `parse_sentence` for another reason. Found while grilling the
+  Streaming resync rule. 2026-12-11: the same holds for CR and LF in a
+  field, and for `$`, `!`, CR and LF in a TAG block's content.
+  [envelope][draft]
+- [x] Report each partial the reassembler discards **DONE 2026-12-10**
+  `AisReassembler` discards a partial in four ways and says too little:
+  replacement is silent, timeout and eviction both queue
+  `ReassemblyTimeout`, and none gives a fragment count. Queue one
+  `AisError::ReassemblyDiscarded(DiscardedPartial)` per discard, with
+  `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), `fragments`,
+  `channel` and `sequential_id`; remove `ReassemblyTimeout`.
+  `feed_fragment`'s result speaks for the fed fragment only. Holds: fed =
+  completed + errored + discarded + held. Breaking; no feature flag.
+  Absorbs "Report slot-full eviction under its own error". Wanted by
+  ais-ingest. [ais][ready]
+  Landed: the record for all four causes, `ReassemblyTimeout` removed, the
+  accounting tested in the crate and by the `ais_reassembler` fuzz target,
+  ADR-0011 and the 0.4 migration guide, then `held_fragments()` and the
+  rename of `in_flight()` to `held_partials()`.
+- [x] Report slot-full eviction under its own error, not ReassemblyTimeout **DONE 2026-12-10**
+  `AisReassembler::open_partial` queues `AisError::ReassemblyTimeout` when
+  the slot cap evicts the oldest partial, although no time passed. The two
+  evictions are told apart only by whether `with_timeout_ms` was set. A
+  separate variant (or one `ReassemblyEvicted { reason }`) would name the
+  cause; `AisError` is `non_exhaustive`, so adding one is not breaking for
+  matchers, but the Python `ReassemblyError` message text would change.
+  Found while grilling the reassembly clock change. [ais][draft]
+  Landed inside "Report each partial the reassembler discards": an eviction
+  is a `ReassemblyDiscarded` record with `DiscardCause::Evicted`.
+- [x] Run every fuzz target in the fuzz-release recipe **DONE 2026-10-09**
+  `just fuzz-release` ran the envelope, the three AIS targets and
+  `nmea_0183_decode`; `klv_decode` and `klv_encode` (added for 0.3.0)
+  were missing, and the release checklist says to run that recipe before
+  any tag push. Both joined at the same one-hour budget and the full set
+  ran once for 0.3.0 (the seven targets in parallel, one CPU-hour each):
+  2.45 B executions in all (envelope 149 M, ais_armor 785 M,
+  ais_bit_reader 142 M, ais_parser 25 M, nmea_0183_decode 681 M,
+  klv_decode 417 M, klv_encode 251 M), zero panics, zero sanitizer hits,
+  zero artifacts. [ci][0.3.0]
+- [x] Give every crate error type a crate or operation prefix **DONE 2026-10-09**
+  The workspace names its error enums three ways: crate prefix
+  (`AisError`, `Nmea0183Error`), operation prefix (`DecodeError` in
+  marlin-nmea-0183) and bare `Error` (marlin-klv, marlin-nmea-envelope).
+  Pick one convention and apply it everywhere. The operation prefix
+  pairs naturally with the `EncodeError` the field-state work adds to
+  marlin-klv, whose `Error` is already changing shape in 0.3.0, so that
+  release is the natural moment. Decided 2026-10-08: it rides 0.3.0 in
+  its own short design round. The marlin-klv encode work landed first
+  (2026-10-08) with `EncodeError` named under today's operation-prefix
+  convention beside the bare `Error`; the round renames whichever side
+  the convention does not match. Landed 2026-10-09 as the crate prefix,
+  with an operation word where a crate has two (ADR-0010):
+  `EnvelopeError`, `KlvDecodeError`, `KlvEncodeError` and
+  `Nmea0183DecodeError`; `AisError` and `Nmea0183Error` unchanged;
+  `PsxnLayoutParseError` became `ParsePsxnLayoutError` to match its two
+  `ParseUtc*Error` siblings. Python exception names unchanged.
+  docs/architecture.md carried the old names until the 0.3.0 doc sweep.
+  [workspace][0.3.0]
+- [x] Add a three-way sentinel reading across all AIS types **DONE 2026-10-08**
+  Landed as the field state (ADR-0008) in 0.3.0, across all three decoder
+  crates: every field the wire can put in a non-value state is a
+  `FieldState<T>` in marlin-ais, marlin-nmea-0183 and marlin-klv, with the
+  raw code inside the invalid and sender-error states; the AIS timestamp is
+  `FieldState<Timestamp>` with codes 61–63 as `PositioningStatus`; the two
+  0183 status-field smells closed with the 0183 migration (an empty status
+  byte is not available; GGA quality of two or more bytes is invalid, never
+  a sentence failure); KLV reads the ST 0601 sentinel as a sender error.
+  Nothing deferred: the typed `ShipType` and the readable duplicate KLV tag
+  were never part of this card and keep their own.
+  value / not available / invalid on every numeric field, with a typed timestamp
+  (codes 60–63) folded in. Requested by nexus; deferred from the Type 9/21 feature
+  because it changes every field type (breaking) and revises the sentinel policy,
+  which today says the raw code is not exposed. ADR-0001 records it. Needs its
+  own grill before any code. The same design covers two 0183 status-field
+  smells: an empty RMC status byte decodes to the fabricated
+  `DataStatus::Other(0)` instead of not available, and GGA fix quality treats
+  an empty field as `Invalid` but fails the sentence on two or more bytes.
+- [x] Stop tracked docs from mentioning untracked documents **DONE 2026-10-06**
+  Sixty rustdoc, README, test, tooling and example comments cite the local
+  requirements document by section, two test comments cite local design
+  specs, and TODO.md cites local tickets and the glossary. None of those
+  documents are in git, so no reader of the repository can follow them. Drop
+  or restate each, track the glossary, record the two rationales that have
+  no other home (advisory TAG block checksum, saturating past-end bit reads)
+  as ADRs. Enforced at review, not by a committed check, which would have to
+  name the documents itself. Landed: ADR-0006 and ADR-0007, the glossary
+  tracked, every mention restated or dropped, and `.gitignore` no longer
+  names agent files that the local exclude list already covers. [docs]
+- [x] Remove the never-constructed Type24Part enum **DONE 2026-10-06**
+  `Type24Part` was defined in `static_data_b.rs` and re-exported from `lib.rs` but
+  never constructed: dispatch uses `StaticDataB::{PartA, PartB, Reserved}`.
+  Removal is breaking; the Type 9/21 branch declined it on 2026-10-02 in favour
+  of this card. Removed in the still-open 0.2.0 Unreleased window, beside the
+  `AisError::UnknownMessageType` removal.
+- [x] Make `just py-ci` self-sufficient **DONE 2026-10-04**
+  `just py-ci` failed on a fresh checkout: `maturin` and `pyright` came from
+  PATH and the virtualenv had neither. Every Python recipe now runs its tools
+  as `{{py}} -m <tool>` from one virtualenv, `.venv` at the repo root by
+  default (the one CI and `pyrightconfig.json` use), and `just py-setup`
+  creates it and installs the `dev` extra, which now includes `maturin`.
+  Another interpreter: `just py_venv=/abs/path py-setup py-ci`; run that way
+  on Python 3.9 and 3.13. `bindings/python/.venv` (uv, no pip) is no longer
+  used by any recipe. The CI workflow installs the same `dev` extra list,
+  read from `pyproject.toml`; it still runs its steps inline, not through
+  `just py-ci`.
+- [x] Write each Python message field once per layer **DONE 2026-10-03**
+  A field was written about 11 times across three
+  layers. What landed: the public stubs are checked against the runtime by
+  `mypy.stubtest` (its own card); `marlin.dataclasses` converts with
+  one generic converter that pairs a binding class with the dataclass mirror
+  of the same name, guarded by
+  `bindings/python/tests/unit/test_dataclass_agreement.py`, so adding a message
+  there is one dataclass and one `__all__` entry; docs and comments
+  say "binding class" and "dataclass mirror". Not done: the binding
+  class still writes each field 5 times (its own card), and the stubs stay
+  hand-written because no stub generator fits (PyO3's is experimental and
+  rejects function-declared modules, `pyo3-stub-gen` needs Python 3.10 against
+  our `abi3-py39`). [py]
+- [x] Gate the Python stubs with mypy.stubtest **DONE 2026-10-03**
+  `just py-type-check` and the CI type-check job run
+  `python -m mypy.stubtest marlin --ignore-missing-stub` with
+  `bindings/python/stubtest-allowlist.txt`. Of the 475 findings (Python 3.13,
+  mypy 1.20.2), 346 went by declaring constructors as `__new__`, 55 by marking
+  every binding class `@final` (which also cleared the 55 `@disjoint_base`
+  findings), and 18 by making `__eq__` positional-only. Removing the `__init__`
+  noise exposed one real disagreement: the stubs for `Gga`, `Vtg`, `Hdt`, and
+  `Unknown` marked constructor parameters keyword-only where the runtime takes
+  them positionally; the stubs now follow the runtime. The allowlist has two
+  entries: `marlin.ais.ClockMode` (a two-value `Literal` alias reported as "is
+  not a Union") and, on Python 3.9 only, `marlin.aio.AsyncIterator`. The second
+  forces `--ignore-unused-allowlist`, so a stale entry is not reported. [py]
+- [x] Fix pre-existing marlin-py stub/export gaps **DONE 2026-07-07**
+  Found during the radar-sentence review.
+  Two unrelated pre-existing drifts surfaced while adding HDG/TTM/TLL:
+  (1) `bindings/python/python/marlin/_core.pyi` `Nmea0183Parser.next_message`
+  return-type union omits `Gll` and `Rmc` (present on `__next__` and the public
+  alias, missing only here). (2) `bindings/python/python/marlin/dataclasses.py`
+  `__all__` omits `Gll`, `Rmc`, and `UtcDate` (classes exist and are used but
+  aren't exported). Both are latent-only (no runtime break today). Small fix.
+- [x] Export marlin.klv tag registry + UAS_LS_KEY **DONE 2026-07-07**
+  Codec-owned metadata, exposed so consumers stop re-deriving it. Rust:
+  `tags()` / `tag_number()` / `tag_name()` + `TagInfo`, macro-generated from
+  the `scaled_tags!` table (drift-free) plus Tag 2 and Tag 65. Python:
+  same three functions + `TagInfo`, and the `UAS_LS_KEY` module constant.
+- [x] Investigate pyright errors in test_context_managers.py, test_envelope.py **DONE 2026-07-07**
+  Ran project pyright (`standard` mode): found 24 errors across three files.
+  Root cause of the possibly-unbound findings: parser `__exit__` stubs typed
+  `-> bool` (the Rust always returns `false`), so pyright assumed exceptions
+  might be suppressed → with-body vars possibly-unbound. Fixed at the root by
+  typing all 8 `__exit__` stubs `-> Literal[False]`. `test_envelope.py`
+  optional-access narrowed with `assert s is not None`; the intentional
+  frozen-property assignment got a scoped `# pyright: ignore`. Also caught +
+  fixed 11 self-introduced pyright errors in `test_radar.py` (missing
+  `isinstance(msg, Ttm)` narrowing — mypy passed but pyright standard flagged
+  it). Pyright now 0 errors; mypy --strict + 181 pytest still green.
+- [x] Add a bindings/python Rust fmt/clippy CI gate **DONE 2026-07-06**
+  `bindings/python` is workspace-excluded (root `Cargo.toml`:
+  `exclude = ["fuzz", "bindings/python"]`), so `just ci` never runs
+  `cargo fmt --check` / `cargo clippy -D warnings` against its Rust
+  source. Needs its own recipe/CI step.
+- [x] Gate the fuzz crate Rust with fmt + clippy **DONE 2026-07-06**
+  Same workspace-exclusion gap as the bindings crate. Added
+  `just fuzz-fmt-check` / `fuzz-lint` (wired into `just ci`) plus fmt +
+  clippy steps in the `ci.yml` check job. Runs on stable — nightly is
+  only needed to run the fuzzer, not to lint the harnesses.
+
+---
+
+## Status sections retired 2026-12-10
+
+These sections of `TODO.md` predate the card format. They are kept as
+written; each open item was carried into `TODO.md` as a card or closed
+here.
+
+### Crate status at a glance
+
+State per crate; test counts live in `just ci` and `just py-ci` output,
+not here, so they cannot go stale.
+
+| Crate | State |
+| --- | --- |
+| `marlin-field`         | ✅ **Feature-complete** — `FieldState<T>` with the five states, `Kind`, `RawCode`, `Invalid`; `no_std` without `alloc`; first released in 0.3.0 |
+| `marlin-nmea-envelope` | ✅ **Feature-complete** — framing, checksum, `Parser` as the one runtime source mode (ADR-0005) |
+| `marlin-nmea-0183`     | ✅ **Feature-complete** — GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN, PRDID; every optional field a `FieldState` since 0.3.0 |
+| `marlin-ais`           | ✅ **Feature-complete** — Types 1/2/3, 5, 9, 18, 19, 21, 24A/24B, reassembly keyed on `(channel, sequential_id)` with clock-based timeout, `AisFragmentParser` wrapper, fuzz coverage; every optional field a `FieldState` since 0.3.0 |
+| `marlin-klv`           | ✅ **Feature-complete** — ST 0601 decode and fallible encode, scaled tags as `FieldState<f64>` in engineering units since 0.3.0 |
+| `marlin-py` (Python bindings) | ✅ **Feature-complete** — mirrors the four decoders and `marlin.field.FieldState`, dataclass mirrors, stubs checked by mypy, pyright and stubtest |
+
+---
+
+### `marlin-nmea-envelope`
+
+#### Done
+
+- [x] `SentenceSource` trait with GAT for zero-copy borrows
+- [x] `OneShot` (datagram) + `Streaming` (TCP/serial) — one shared nom parser core
+- [x] `Parser` enum for runtime dispatch without `Box<dyn>` (0.2.0: implements `SentenceSource`; the only mode enum in the workspace, ADR-0005)
+- [x] TAG block recognition (`\...*hh\`) with advisory checksum (ADR-0006)
+- [x] `$P…` proprietary detection → `talker = None`
+- [x] `pub fn parse(&[u8])` convenience entry point
+- [x] `#![no_std]` with `extern crate alloc`
+- [x] `tracing` feature gate (off by default)
+- [x] Full rustdoc, README
+- [x] cargo-fuzz target (60 s smoke run: 3.97 M execs, 0 panics)
+- [x] 7 golden-file fixtures under `tests/fixtures/`
+
+#### Remaining (non-blocking polish)
+
+- [x] Owned `RawSentence::to_owned()` → `RawSentence<'static>` (future work) **CANCELLED 2026-12-10** no consumer asks; reopen when one needs an owned sentence
+- [x] `criterion` benchmark suite (nice-to-have) **CANCELLED 2026-12-10** no performance question is open
+- [x] Dedicated `no_std` compile-test CI job **CANCELLED 2026-12-10** carried into `TODO.md` as "Build the lib crates for a target without std in CI"
+- [x] Optional `serde` feature behind a flag (post-v1.0) **CANCELLED 2026-12-10** no consumer asks; the notes below stand
+  Covers the wire types of every crate, including the `marlin-ais` structs (not
+  only the envelope). nexus maps into its own model by hand and does not need it
+  (noted 2026-10-02).
+  `marlin-field` gains the feature in the same change: the message structs
+  cannot derive without it (noted 2026-10-08).
+- [x] `arbitrary` derive for `RawSentence` (helps structure-aware fuzzing of higher crates) **CANCELLED 2026-12-10** reopen when a fuzz target needs structured input
+
+---
+
+### `marlin-nmea-0183`
+
+#### Done
+
+- [x] `Nmea0183Message` enum (non_exhaustive) with `Unknown(RawSentence)` variant
+- [x] `DecodeError` (non_exhaustive, thiserror, per-field-index reporting)
+- [x] **GGA** — fix quality, satellites, HDOP, altitude, geoid, DGPS fields
+- [x] **VTG** — pre-2.3 + 2.3+ forms; `VtgMode` with every recognized indicator
+- [x] **HDT** — true heading
+- [x] **HDG** — magnetic heading, deviation and variation as signed degrees (`E` positive) (added v0.1.4 2026-07-07)
+- [x] **TTM** — radar/ARPA tracked target, `AngleReference` / `DistanceUnits` / `AcquisitionType` / `TargetStatus` enums, optional NMEA 3.0 trailing fields (added v0.1.4 2026-07-07)
+- [x] **TLL** — radar/ARPA target position with optional trailing fields (added v0.1.4 2026-07-07)
+- [x] **PSXN** — install-configured 6-slot layout (`PsxnLayout`), `PsxnSlot` variants including TSS sine-encoded roll/pitch, `FromStr` for legacy `"rphx1"` strings
+- [x] **PRDID** — two dialect structs (`PitchRollHeading`, `RollPitchHeading`) + `PrdidDialect::Unknown` strict default emitting `PrdidData::Raw`
+- [x] `UtcTime` with ms resolution
+- [x] Coordinate decode (ddmm.mmmm + hemisphere → signed decimal degrees)
+- [x] `DecodeOptions` with `with_psxn_layout` / `with_prdid_dialect` builders
+- [x] `decode` (default options) + `decode_with` (explicit options)
+- [x] `Nmea0183Parser<P>` generic wrapper (0.2.0: the crate's own `Parser` enum removed, wraps the envelope's instead, ADR-0005)
+- [x] `Nmea0183Error` unified error
+- [x] Per-sentence `decode_*` functions public (extension points)
+- [x] Full rustdoc, README
+
+#### Remaining (non-blocking)
+
+- [x] **RMC** — recommended minimum (UTC + date + position + speed + course + magnetic variation), pre-2.3 / 2.3+ / 4.10+ forms (added v0.1.1 2026-05-08)
+- [x] **GLL** — geographic position with validity status and optional 2.3+ mode (added v0.1.1 2026-05-08)
+- [x] Additional NMEA sentences: GSA, GSV, ZDA, DBT, MWV **CANCELLED 2026-12-10** carried into `TODO.md` as "Decode GSA, GSV, ZDA, DBT and MWV in marlin-nmea-0183"
+- [x] Golden-file fixtures from real receivers (synthetic today) **CANCELLED 2026-12-10** carried into `TODO.md` as "Add golden fixtures from real NMEA 0183 receivers"
+- [x] Example program under `examples/` showing log-file replay **CANCELLED 2026-12-10** the READMEs carry quickstarts; reopen when a user asks
+
+---
+
+### `marlin-ais`
+
+#### Done
+
+- [x] `AisError` (non_exhaustive, thiserror) — envelope/armor/wrapper/payload variants plus the two reassembly variants `ReassemblyOutOfOrder` and `ReassemblyTimeout`, all emitted. `UnknownMessageType` (never emitted; unrouted types go to `Other`) and `ReassemblyChannelMismatch` (unreachable once partials are keyed on channel) removed in 0.2.0
+- [x] `armor::decode` + `armor::decode_char` — ASCII-to-6-bit alphabet per IEC 61162-1
+- [x] `BitReader<'a>` — `u(n)`, `i(n)` (two's-complement at field width), `b()`, `string(chars)` (AIS Table 47), `remaining()`
+- [x] Past-end reads yield saturating zeros (panic-free contract, ADR-0007)
+- [x] `AivdmHeader` + `parse_aivdm_wrapper` — fragment count, sequential id, channel, payload, fill bits; `is_own_ship` distinguishes `!AIVDM` from `!AIVDO`
+- [x] **Type 1/2/3** — `PositionReportA` + `NavStatus` + `ManeuverIndicator` + `rate_of_turn: Option<RateOfTurn>` (a measured rate, or `NoIndicator(TurnDirection)` for ±127; 0.2.0 fix: ±127 used to decode as ±720 °/min) + lat/lon/COG/heading sentinels → `None`
+- [x] **Type 5** — `StaticAndVoyageA` + `AisVersion` + `Eta` + per-sub-field sentinels, 424-bit payload
+- [x] **Type 9** — `SarAircraftPositionReport` + `AltitudeSensor`: altitude and SOG as whole-unit `Option<u16>`, 168 bits, ITU-R M.1371-5 Annex 8 §3.7, Table 59 (0.2.0)
+- [x] **Type 18** — `PositionReportB` with Class B capability flags
+- [x] **Type 19** — `ExtendedPositionReportB` (Class B extended position report with static tail: name, ship type, dimensions, EPFD). 312 bits, ITU-R M.1371-5 Annex 8 §3.17, Table 71
+- [x] **Type 21** — `AidToNavigationReport` + `AtonType` (32 codes, Table 74): variable length 272–360 bits, name joined with its optional extension, ITU-R M.1371-5 Annex 8 §3.19, Table 73 (0.2.0)
+- [x] **Type 24A / 24B** — `StaticDataB24A` + `StaticDataB24B` + `decode_static_data_b` dispatcher (routes on part-number field). Part B `extent: Type24BExtent` is dimensions, or the mother-ship MMSI for an auxiliary craft (`98MIDxxxx`, ADR-0002), and `epfd` is decoded (0.2.0)
+- [x] Shared `Dimensions` + `EpfdType` + `trim_ais_string` helpers; public `sentinel` wire codes and `is_auxiliary_craft_mmsi` (0.2.0, ADR-0001)
+- [x] **`AisMessage` wrapper + `AisMessageBody` enum + top-level `decode_message` / `decode`** — `AisMessage { is_own_ship, body }`; bit-level `decode_message(bits, total_bits, is_own_ship)` primitive; `decode(&RawSentence)` single-fragment convenience; routes Type 1/2/3/5/9/18/19/21/24A/24B to typed variants, everything else (reserved Type 24 parts and unknown msg_type values) to `Other { msg_type, raw_payload, total_bits }`
+- [x] **Multi-sentence reassembly** (`AisReassembler`) — fragment buffers keyed on `(channel, sequential_id)` for every lookup (0.2.0 fix: continuation fragments used to match on sequential id alone, so the same id live on A and B lost both messages); in-order enforcement; bounded-slots eviction (`DEFAULT_MAX_PARTIALS = 16`) plus optional clock-based TTL via `with_timeout_ms`/`tick(now_ms)` (caller owns the clock and the reassembler stores the last tick, ADR-0004 — keeps sans-I/O + `no_std`); `VecDeque<AisError>` pending-queue so multiple simultaneous evictions each surface one `ReassemblyTimeout`
+- [x] **`AisFragmentParser<P>` generic wrapper** — mirrors `Nmea0183Parser` pattern (0.2.0: the crate's own `Parser` enum removed, wraps the envelope's instead, ADR-0005); composes envelope → `parse_aivdm_wrapper` → `AisReassembler` → `armor::decode` → `decode_message` into a single `feed`/`next_message` loop; surfaces reassembly timeouts between fragments. `tick(now_ms)` passthrough drives the reassembler clock for time-based expiry
+- [x] **cargo-fuzz targets** — `ais_armor`, `ais_bit_reader`, `ais_parser`. 15 s smoke runs each: 9 M / 1.5 M / 1.25 M executions, zero panics. `just fuzz-smoke-all` and `just fuzz-release` wrap up the set
+
+#### Remaining (non-blocking)
+
+- [x] Golden-file fixtures from real AIS feeds (aishub / marinetraffic public samples) **CANCELLED 2026-12-10** carried into `TODO.md` as "Add golden fixtures from real AIS feeds"
+  Source material kept outside the repo: `~/devel/j/captures/kystverket-2026-10-02.nmea`
+  (Kystverket open feed, 203 s, 9 047 lines, 174 single-sentence Type 21, 0 Type 9;
+  NLOD licence, attribution required). The 2026-09-22 capture (465 Type 21) is
+  gone. The Type 9/21 feature ships gpsd BSD vectors only (2026-10-02).
+- [x] Example program decoding an AIVDM log **CANCELLED 2026-12-10** the READMEs carry quickstarts; reopen when a user asks
+
+---
+
+### Open API design questions
+
+#### Resolved
+
+- [x] **Proprietary sentence address parsing (`$PSXN`, `$PRDID`).** `RawSentence::talker: Option<[u8; 2]>`; for `$P…`, `talker = None`, `sentence_type` carries the full address including `P`.
+- [x] **PSXN — install-configured layout, not fake subtypes.** `PsxnLayout` + `PsxnSlot` with TSS sine-encoded variants; `FromStr` for legacy Python config strings.
+- [x] **PRDID — two dialects + strict-default.** `PrdidDialect::Unknown` (default) emits `PrdidData::Raw`.
+
+#### Open
+
+- [x] **Checksum enforcement policy.** [envelope][ready] **CANCELLED 2026-12-10** carried into `TODO.md` as "Add a checksum policy to the envelope Parser"
+  Today's parser is strict. Legacy devices emit `*00` as a "checksum disabled" sentinel or omit the checksum entirely. Decided 2026-10-07 during the field-state design: the knob lives on `marlin_nmea_envelope::Parser` only, strict by default; a relaxed parser yields a mismatching or unverifiable sentence as `Ok(RawSentence)` with `checksum_ok = false`. The typed crates (0183, AIS) never re-check and carry no knob of their own; typed messages do not gain a `checksum_ok` field. KLV `decode` never gets a knob (see the checksum-free reader card). Still to pick when built: whether `*00` is treated as "unverified" only under the relaxed policy (option A) or always (option B). Not urgent — matters at TCMS integration.
+
+- [x] **`Error::Truncated` activation.** **CANCELLED 2026-12-10** carried into `TODO.md` as "Remove or emit EnvelopeError::Truncated"
+  Variant defined but never emitted. Current behavior: partial `OneShot` buffers return `None`. For explicit "datagram truncated" signalling, add `flush()` on `OneShot`. Low priority; UDP callers handle by timeout today.
+
+---
+
+### Documentation / infra
+
+- [x] Workspace `README.md`
+- [x] Per-crate `README.md` (envelope, nmea-0183, ais)
+- [x] `justfile` for common recipes
+- [x] GitHub Actions CI (build + test + clippy + fmt + doc + MSRV 1.82 + 30 s fuzz smoke)
+- [x] Per-crate `CHANGELOG.md` for the Rust crates (envelope, nmea-0183, ais), starting at 0.1.0. The Python binding's CHANGELOG already lives at `bindings/python/CHANGELOG.md`.
+- [x] `docs.rs` metadata (`package.metadata.docs.rs`) for feature-aware docs at publish time
+
+---
+
+### `marlin-py` (Python bindings)
+
+#### Done
+
+##### Core surface
+
+- [x] Scaffold: PyO3 0.27 + maturin, `cdylib` named `_core`
+- [x] Error hierarchy: `MarlinError` → `{Envelope,Decode,Ais,Reassembly}Error`
+- [x] Envelope: `RawSentence`, `OneShotParser`, `StreamingParser`, `parse()`
+- [x] NMEA typed: `Nmea0183Parser`, `Gga/Gll/Hdg/Hdt/Rmc/Tll/Ttm/Vtg/Psxn/Prdid/Unknown`,
+      enums, `DecodeOptions`, per-sentence extension-point functions
+- [x] AIS typed: `AisParser` (three clock modes), `AisMessage`, all
+      message variants (Types 9 and 21 added in 0.2.0; field-level sum
+      types flattened per ADR-0003), `BitReader`
+
+##### Ergonomics
+
+- [x] Context manager support (`__enter__` / `__exit__`) on every parser
+      (`with OneShotParser() as p:`, `with StreamingParser() as p:`,
+      `with Nmea0183Parser.streaming() as p:`, `with AisParser.streaming() as p:`)
+- [x] Async iterator helpers in `marlin.aio`: `aiter_sentences`,
+      `aiter_nmea_messages`, `aiter_ais_messages` for `asyncio.StreamReader`
+- [x] `@dataclass`-style frozen mirrors in `marlin.dataclasses` with
+      `to_dataclass(msg)` dispatcher — JSON / msgspec / dataclasses-asdict
+      friendly. Covers all typed runtime classes: envelope RawSentence, NMEA
+      Gga/Gll/Hdg/Hdt/Rmc/Tll/Ttm/Vtg/Psxn/Prdid/Unknown, AIS message
+      variants (Types 9 and 21 included), and AisMessage
+      wrapper. Enums serialize as integer values.
+
+##### Quality + tooling
+
+- [x] `.pyi` stubs, `py.typed`, mypy --strict CI gate
+- [x] pytest unit + golden round-trip + hypothesis panic-freedom
+- [x] CI: wheels for Linux x86_64/aarch64, macOS universal2, Windows x86_64
+
+##### Documentation + examples
+
+- [x] Six example programs (four core demos + stdin reader + live AIS dashboard)
+- [x] `bindings/python/GUIDE.md` — usage guide covering streaming, asyncio
+      integration, per-protocol filtering, context managers, and dataclass
+      serialization
+- [x] `bindings/python/CHANGELOG.md` following Keep-a-Changelog format
+
+#### Deferred (post-v0.1)
+
+- [x] PyPI publish (name reservation, release workflow). Distribution name: `marlin-py` (the bare `marlin` was taken by an unrelated project). Published 2026-04-28: [marlin-py 0.1.0 on PyPI](https://pypi.org/project/marlin-py/). Trusted Publishing via GitHub OIDC; future tag pushes auto-publish through `.github/workflows/python-bindings.yml`
+- [x] JSON / msgspec helper submodule **CANCELLED 2026-12-10** the dataclass mirrors cover it; reopen when a user asks
+- [x] Structure-aware fuzzing integration (once Rust crates gain **CANCELLED 2026-12-10** reopen when a fuzz target needs structured input
+      `arbitrary::Arbitrary` derives)
+
+---
+
+### Pre-release checklist (v0.1.0 → published)
+
+Must complete before publishing to crates.io:
+
+- [x] One CPU-hour fuzz run on each of `envelope`, `ais_armor`, `ais_bit_reader`, `ais_parser`, zero findings. Completed 2026-04-28: 2.69 B total executions across the four targets (envelope 306 M, ais_armor 1.79 B, ais_bit_reader 341 M, ais_parser 251 M), zero panics, zero sanitizer hits, zero artifacts. Re-run with `just fuzz-release` before any future tag push.
+- [x] Replace synthetic fixtures with ≥ 5 real captures per sentence / message type. Document source of each in fixtures README **CANCELLED 2026-12-10** carried into `TODO.md` as the three golden-fixture cards
+- [x] **Validate PSXN decoder against real captures.** Implementation matches legacy Python semantics but hasn't been cross-checked against a live Seapath/MRU feed. Candidates: `$PSXN,10,...` with known roll/pitch/heave; `$PSXN,11,...` quality-0 variant; any TCMS source using an `sqh` layout **CANCELLED 2026-12-10** carried into `TODO.md` as "Validate the PSXN decoder against a live capture"
+- [x] **Validate PRDID dialects against real captures.** Dialect orderings come from public integration guides and TSS/Teledyne convention reading. Need live samples from each hardware type **CANCELLED 2026-12-10** carried into `TODO.md` as "Validate the PRDID dialects against live captures"
+- [x] Validate AIS decoders against real AIVDM captures — specifically lat/lon sign handling and 27/28-bit signed coordinate edge cases **CANCELLED 2026-12-10** carried into `TODO.md` as "Add golden fixtures from real AIS feeds"
+- [x] MSRV double-check: whole workspace compiles on 1.82 (verified 2026-04-28)
+- [x] Curate fuzz corpus down to a small regression suite; commit it. Lives at `fuzz/seeds/<target>/`; auto-bootstrapped on every `just fuzz`
+- [x] Resolve remaining open API questions (checksum policy, `Error::Truncated`) so we don't ship with breaking changes imminent **CANCELLED 2026-12-10** carried into `TODO.md` as the checksum policy and `EnvelopeError::Truncated` cards
+- [x] Reserve final crate names on crates.io. Published 2026-04-28: [marlin-nmea-envelope 0.1.0](https://crates.io/crates/marlin-nmea-envelope), [marlin-nmea-0183 0.1.0](https://crates.io/crates/marlin-nmea-0183), [marlin-ais 0.1.0](https://crates.io/crates/marlin-ais)
+- [x] Tag `v0.1.0`, draft release notes from commit history. **Tag created locally, not pushed; awaiting fuzz-release pass.**
+
+---
+
+### Out of scope for v0.1.0
+
+Tracked here so we don't forget:
+
+- AIS message types beyond 1/2/3/5/9/18/19/21/24A/24B
+- AIS Type 24 part-A/part-B pairing (higher-layer concern)
+- Additional NMEA sentences (GSA, GSV, ZDA, DBT, MWV, etc.)
+- NMEA 2000 (entirely separate protocol; would be a new crate)
+- Encoding / serialization (v0.1 is read-only)
+- WASM target verification
+- `no_std` embedded profile verification on bare-metal target

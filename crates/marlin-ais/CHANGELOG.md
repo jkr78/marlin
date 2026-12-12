@@ -7,6 +7,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `TagBlock`, `EnvelopeError` and `SentenceSource` are re-exported from
+  the crate root, beside `RawSentence` and the sentence sources. A crate
+  that depends on `marlin-ais` alone can name the type of
+  `RawSentence::tag_block`, match the error `AisError::Envelope`
+  carries, and feed and pull a source.
+- `DiscardedPartial` and `DiscardCause` (re-exported from the crate
+  root): the record of a partial the reassembler discarded, with the
+  `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), the
+  `fragments` the partial held, and its `channel` and `sequential_id`.
+  With the records, every fragment fed to `AisReassembler` is accounted
+  for: fragments fed = completed + errored + discarded + held
+  (ADR-0011).
+- `AisReassembler::held_fragments()`: the fragments in the partials
+  currently held, the last term of that count.
+- `AisMessage::repeat_indicator` (`u8`): the repeat indicator
+  of the payload (bits 6-7), 0 to 3, for every message type including
+  `AisMessageBody::Other`. `decode_message` reads it, so a caller no
+  longer reads the bits itself.
+- A one-shot parser decodes a sentence that several TAG blocks precede,
+  where it yielded `AisError::Envelope`. See the `marlin-nmea-envelope`
+  changelog.
+
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- `AisError::ReassemblyDiscarded(DiscardedPartial)` replaces
+  `AisError::ReassemblyTimeout`, which is removed. One is queued for
+  every discarded partial, from `AisReassembler::take_pending_error` and
+  `AisFragmentParser::next_message`. A timeout and an eviction, which
+  both gave `ReassemblyTimeout`, are told apart by `cause`.
+- A replacement (a new fragment 1 on a channel and sequential id that
+  has a partial open) queues a record. It was silent.
+- A fragment out of order on an open partial gives two results: its own
+  `ReassemblyOutOfOrder` as before, then the record of the partial it
+  discarded. A continuation with no partial on its key still gives the
+  one error.
+- `AisReassembler::in_flight()` is renamed `held_partials()`.
+- `AisMessage` is `#[non_exhaustive]` and has the new
+  `repeat_indicator` field: a struct literal outside the crate no longer
+  compiles, and a pattern on it needs `..`.
+- `decode_message` (and so `decode` and `AisFragmentParser`) needs 8
+  bits, the message type and the repeat indicator. A 6- or 7-bit payload
+  of a type the crate does not decode gives
+  `AisError::PayloadTooShort`. It gave `AisMessageBody::Other`.
+- A streaming parser yields `AisError::Envelope` for a sentence that
+  never finishes, and keeps the sentence after it: a stream that starts
+  inside a TAG block, or a truncated sentence, no longer costs later
+  sentences. See the `marlin-nmea-envelope` changelog.
+- A one-shot parser yields `AisError::Envelope` for a frame with a
+  truncated sentence and at most one TAG block, where it yielded
+  nothing, and keeps the frame after it: a truncated sentence no longer
+  costs the next one. See the `marlin-nmea-envelope` changelog.
+- After a truncated fragment of a multi-sentence message, the fragment
+  directly after it is now pulled and yields `ReassemblyOutOfOrder`, as
+  it already did after a fragment with a wrong checksum. It was joined
+  to the truncated one and lost with it; when it carried a TAG block, a
+  streaming parser yielded nothing more until the feed went without a
+  TAG block for longer than the buffer holds. See the
+  `marlin-nmea-envelope` changelog.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

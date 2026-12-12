@@ -11,6 +11,9 @@ mod field;
 mod klv;
 mod nmea;
 
+// The function's name is the extension module's import name, `marlin._core`;
+// the `#[pymodule]` expansion is what refers to it.
+#[allow(clippy::used_underscore_items)]
 #[pymodule]
 fn _core(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;

@@ -1,17 +1,18 @@
 //! Shared parser core used by every [`SentenceSource`](crate::SentenceSource)
 //! implementation in this crate.
 //!
-//! Given a byte slice that already represents one complete framed NMEA 0183
-//! sentence (terminator stripped by the caller), [`parse_sentence`] extracts
-//! the envelope fields and verifies the XOR checksum. It performs no buffer
+//! Given a byte slice that holds one frame or one scanned sentence
+//! (terminator stripped by the caller), [`parse_sentence`] extracts the
+//! envelope fields and verifies the XOR checksum. It performs no buffer
 //! management and no boundary detection — those are the responsibility of
 //! `OneShot` and `Streaming`.
 //!
 //! Uses `nom` complete combinators for the structural pieces and direct
 //! byte operations for the one-pass XOR and field split. The
-//! `nom::*::streaming` variants are intentionally avoided: sentence
-//! boundaries are found by the buffer scanner first, so the grammar only
-//! ever sees a complete slice and never needs `Err::Incomplete`.
+//! `nom::*::streaming` variants are intentionally avoided: the slice is
+//! all there is. `Streaming` finds the sentence boundaries first, and a
+//! frame from `OneShot` or `parse` ends where the caller says, so a
+//! sentence that is cut short is an error here, never `Err::Incomplete`.
 
 use alloc::vec::Vec;
 
@@ -21,13 +22,13 @@ use nom::{
     IResult, Parser,
 };
 
-use crate::{EnvelopeError, RawSentence};
+use crate::{EnvelopeError, RawSentence, TagBlock};
 
 /// Parse one complete framed sentence.
 ///
 /// The input must:
 ///
-/// - begin with `$` or `!`;
+/// - begin with `$` or `!`, after any TAG blocks;
 /// - contain `*` followed by two ASCII hex digits;
 /// - have any terminator (`\r\n`, `\n`, `\r`) already stripped by the
 ///   caller.
@@ -35,10 +36,18 @@ use crate::{EnvelopeError, RawSentence};
 /// Bytes beyond the second checksum digit are tolerated but ignored; the
 /// returned [`RawSentence::raw`] is the exact byte range that was consumed.
 pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
-    let (tag_block, remainder) = extract_tag_block(input)?;
+    let (tag_block, remainder) = extract_last_tag_block(input)?;
 
-    let (after_start, start_delimiter) =
-        start_delim(remainder).map_err(|_| EnvelopeError::MissingStartDelimiter)?;
+    let (after_start, start_delimiter) = start_delim(remainder).map_err(|_| {
+        if tag_block.is_none() || remainder.is_empty() {
+            // No sentence here: junk, nothing at all, or TAG blocks alone,
+            // which are valid without one.
+            EnvelopeError::MissingStartDelimiter
+        } else {
+            // Something other than a sentence follows the TAG blocks.
+            EnvelopeError::MalformedTagBlock
+        }
+    })?;
 
     let (after_body, body) =
         body_up_to_star(after_start).map_err(|_| EnvelopeError::MissingChecksumDelimiter)?;
@@ -76,19 +85,98 @@ pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeEr
     })
 }
 
-/// Peel a NMEA 4.10 TAG block (`\content*hh\`) off the front of `input`,
-/// if present. Returns the captured content slice (bytes between the
-/// opening `\` and the `*`, exclusive of both) and the remaining input
-/// starting at the sentence's `$` or `!`.
+/// Whether `input` is one or more well-formed TAG blocks and nothing else.
+///
+/// NMEA 0183 allows a TAG block with no sentence after it, so such input
+/// is valid and holds no sentence. Any terminator must already be
+/// stripped by the caller.
+pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
+    matches!(last_tag_block(input), Ok(Some((parts, _))) if parts.remainder.is_empty())
+}
+
+/// Peel the NMEA 4.10 TAG blocks (`\content*hh\`) off the front of
+/// `input`, if any. Returns the last of them and the input after it,
+/// which is where the sentence's `$` or `!` belongs.
+///
+/// NMEA 0183 allows several TAG blocks before one sentence. A sentence
+/// carries one here, the last, which is the one `Streaming` yields it
+/// with; the others are skipped, and only their structure is checked.
 ///
 /// Per ADR-0006, a TAG block with a mismatched checksum is **not**
-/// rejected — the content is preserved and the mismatch is surfaced only
-/// as a `tracing::debug!` event when the `tracing` feature is enabled.
-/// Only structurally malformed TAG blocks (unterminated, missing `*`, or
-/// non-hex checksum digits) produce [`EnvelopeError::MalformedTagBlock`].
-fn extract_tag_block(input: &[u8]) -> Result<(Option<&[u8]>, &[u8]), EnvelopeError> {
-    if input.first() != Some(&b'\\') {
+/// rejected: the content is kept, [`TagBlock::checksum_ok`] is `false`,
+/// and a `tracing::debug!` event is emitted when the `tracing` feature is
+/// enabled. Only structurally malformed TAG blocks (unterminated, missing
+/// `*`, or a checksum that is not two hex digits) produce
+/// [`EnvelopeError::MalformedTagBlock`], wherever they stand among the
+/// TAG blocks.
+fn extract_last_tag_block(input: &[u8]) -> Result<(Option<TagBlock<'_>>, &[u8]), EnvelopeError> {
+    // `before` is read only by the tracing event.
+    #[cfg_attr(not(feature = "tracing"), allow(unused_variables))]
+    let Some((parts, before)) = last_tag_block(input)?
+    else {
         return Ok((None, input));
+    };
+    #[cfg(feature = "tracing")]
+    if before > 0 {
+        tracing::debug!(
+            tag_blocks = before,
+            "skipped the TAG blocks before the last one"
+        );
+    }
+
+    let expected = decode_hex_byte(parts.checksum_digits);
+    let computed = parts.content.iter().fold(0u8, |acc, &b| acc ^ b);
+    let checksum_ok = expected == computed;
+    #[cfg(feature = "tracing")]
+    if !checksum_ok {
+        tracing::debug!(expected, computed, "TAG block checksum mismatch");
+    }
+
+    Ok((
+        Some(TagBlock {
+            content: parts.content,
+            checksum_ok,
+        }),
+        parts.remainder,
+    ))
+}
+
+/// The last of the TAG blocks at the front of `input`, and how many stand
+/// before it. Structure only: no checksum is judged and nothing is
+/// reported through `tracing`. `None` when `input` does not open with a
+/// TAG block; [`EnvelopeError::MalformedTagBlock`] when any of them is
+/// malformed.
+fn last_tag_block(input: &[u8]) -> Result<Option<(TagBlockParts<'_>, usize)>, EnvelopeError> {
+    let Some(mut parts) = split_tag_block(input)? else {
+        return Ok(None);
+    };
+    let mut before = 0usize;
+    while let Some(next) = split_tag_block(parts.remainder)? {
+        parts = next;
+        before = before.saturating_add(1);
+    }
+    Ok(Some((parts, before)))
+}
+
+/// The pieces of a structurally sound TAG block at the front of an input.
+struct TagBlockParts<'a> {
+    /// The bytes between the opening `\` and the `*`.
+    content: &'a [u8],
+    /// The two hex digits after the `*`.
+    checksum_digits: &'a [u8],
+    /// The input after the closing `\`.
+    remainder: &'a [u8],
+}
+
+/// Split a TAG block (`\content*hh\`) off the front of `input`, checking
+/// its structure only. `None` when `input` does not open with `\`;
+/// [`EnvelopeError::MalformedTagBlock`] when the TAG block is
+/// unterminated, has no `*`, or does not end in two hex digits. Whether
+/// the checksum matches is left to [`extract_last_tag_block`], so this reports
+/// nothing through `tracing`.
+fn split_tag_block(input: &[u8]) -> Result<Option<TagBlockParts<'_>>, EnvelopeError> {
+    if input.first() != Some(&b'\\') {
+        return Ok(None);
     }
 
     let after_open = input.get(1..).unwrap_or(&[]);
@@ -102,34 +190,22 @@ fn extract_tag_block(input: &[u8]) -> Result<(Option<&[u8]>, &[u8]), EnvelopeErr
         .iter()
         .position(|&b| b == b'*')
         .ok_or(EnvelopeError::MalformedTagBlock)?;
-    let tag_body = tag_content.get(..star_off).unwrap_or(&[]);
-    let tag_hex = tag_content.get(star_off.saturating_add(1)..).unwrap_or(&[]);
+    let content = tag_content.get(..star_off).unwrap_or(&[]);
+    let checksum_digits = tag_content.get(star_off.saturating_add(1)..).unwrap_or(&[]);
 
-    if tag_hex.len() != 2 || !tag_hex.iter().all(u8::is_ascii_hexdigit) {
+    if checksum_digits.len() != 2 || !checksum_digits.iter().all(u8::is_ascii_hexdigit) {
         return Err(EnvelopeError::MalformedTagBlock);
     }
 
-    // Verify the TAG block's own checksum. Per ADR-0006 a mismatch
-    // is advisory, not fatal: we emit a tracing event (if the feature is
-    // enabled) but still accept the content. When the `tracing` feature
-    // is off the whole block compiles to nothing.
-    #[cfg(feature = "tracing")]
-    {
-        let expected = decode_hex_byte(tag_hex);
-        let computed = tag_body.iter().fold(0u8, |acc, &b| acc ^ b);
-        if expected != computed {
-            tracing::debug!(
-                expected,
-                computed,
-                "TAG block checksum mismatch; sentence kept, TAG block content preserved"
-            );
-        }
-    }
-
     // Absolute position of the closing `\` in `input` is 1 + close_off;
-    // the remainder (sentence body) begins one byte past that.
+    // the remainder begins one byte past that: a sentence, another TAG
+    // block, junk, or nothing.
     let remainder = input.get(close_off.saturating_add(2)..).unwrap_or(&[]);
-    Ok((Some(tag_body), remainder))
+    Ok(Some(TagBlockParts {
+        content,
+        checksum_digits,
+        remainder,
+    }))
 }
 
 fn start_delim(i: &[u8]) -> IResult<&[u8], u8> {
@@ -157,7 +233,9 @@ fn star_then_hex(i: &[u8]) -> IResult<&[u8], &[u8]> {
 }
 
 /// Decode two ASCII hex digits to a byte. Input is guaranteed length 2 and
-/// pre-validated as hex by the nom parser, so this function is infallible.
+/// pre-validated as hex by the caller (the nom parser for a sentence's
+/// checksum, `split_tag_block` for a TAG block's), so this function is
+/// infallible.
 fn decode_hex_byte(hex: &[u8]) -> u8 {
     let hi = decode_nibble(hex.first().copied().unwrap_or(0));
     let lo = decode_nibble(hex.get(1).copied().unwrap_or(0));
@@ -241,8 +319,9 @@ fn split_body(body: &[u8], start_delimiter: u8) -> Result<BodyParts<'_>, Envelop
 /// Strip a single trailing terminator sequence, if any.
 ///
 /// Recognizes `\r\n`, `\n`, and `\r`. Returns the input unchanged if no
-/// terminator is present. This is exposed at crate-internal scope so both
-/// modes can call it before handing a slice to [`parse_sentence`].
+/// terminator is present. This is exposed at crate-internal scope so that
+/// `OneShot` and `parse` can call it before handing a slice to
+/// [`parse_sentence`].
 pub(crate) fn strip_terminator(s: &[u8]) -> &[u8] {
     if s.ends_with(b"\r\n") {
         s.get(..s.len().saturating_sub(2)).unwrap_or(s)

@@ -7,11 +7,13 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 - Locates NMEA 0183 sentence boundaries in a byte feed
 - Verifies the XOR checksum (bytes between `$`/`!` and `*`)
 - Splits the payload into fields (empty fields preserved as empty slices)
-- Recognizes NMEA 4.10 TAG block prefixes (`\...*hh\`) and captures
-  their raw content bytes
+- Recognizes NMEA 4.10 TAG block prefixes (`\...*hh\`): the content,
+  whether its checksum matched, and the `s:` and `c:` fields on request
 - Exposes a unified [`SentenceSource`] trait with two implementations:
-  - [`OneShot`] — one complete sentence per `feed` (for UDP datagrams)
-  - [`Streaming`] — buffered scanning for TCP-style byte streams
+  - [`OneShot`] — one frame at a time, each holding one sentence (for
+    single-sentence UDP datagrams)
+  - [`Streaming`] — buffered scanning for TCP-style byte streams, and
+    for datagrams that carry several sentences
 - Plus a [`Parser`] enum, itself a `SentenceSource`, for choosing the
   source mode at runtime with zero-cost static dispatch
 
@@ -23,7 +25,7 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 
 ## Quickstart
 
-### UDP-datagram mode (one sentence per `feed`, no terminator required)
+### One-shot (one sentence per frame, no terminator required)
 
 ```rust
 use marlin_nmea_envelope::{OneShot, SentenceSource};
@@ -35,7 +37,7 @@ assert_eq!(sentence.sentence_type, "GGA");
 assert!(sentence.checksum_ok);
 ```
 
-### TCP-stream mode (multiple sentences per feed, terminators consumed)
+### Streaming (multiple sentences per feed, terminators consumed)
 
 ```rust
 use marlin_nmea_envelope::{Streaming, SentenceSource};
@@ -71,14 +73,16 @@ while let Some(Ok(s)) = parser.next_sentence() { ... }
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
-| `tracing` | off | Emits `tracing` events for discarded garbage, buffer overflows, and TAG block checksum mismatches. Add a subscriber in the host application to see them. |
+| `tracing` | off | Emits `tracing` events for discarded garbage, skipped TAG blocks, cleared bytes, buffer overflows, and TAG block checksum mismatches. Add a subscriber in the host application to see them. |
 
 ## Architectural commitments
 
 - **Sans-I/O** — no sockets, no runtime, no file handles.
 - **One parser core** shared by both modes.
 - **`complete` nom parsers** only — no `Err::Incomplete` propagation.
-- **Zero-copy** borrows; no allocation on the sentence hot path.
+- **Zero-copy** borrows: a `RawSentence` borrows its bytes from the
+  parser's internal buffer, or from the slice given to `parse`. The list
+  of its fields is a `Vec`, allocated for each sentence that has fields.
 - **TAG block checksum mismatches are advisory**, not fatal (ADR-0006).
 - **Panic-free** on all inputs; verified by cargo-fuzz.
 

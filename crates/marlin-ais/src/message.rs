@@ -5,9 +5,10 @@
 //! - [`decode_message`] — bit-level primitive. Takes an already-armored
 //!   bit buffer (as produced by [`crate::armor::decode`] or by an
 //!   eventual multi-sentence reassembler), peeks the 6-bit `msg_type`
-//!   field, and routes to the appropriate per-type decoder. The
-//!   `is_own_ship` flag is envelope metadata the caller supplies from
-//!   the [`AivdmHeader`](crate::AivdmHeader).
+//!   field and the 2-bit repeat indicator, and routes to the
+//!   appropriate per-type decoder. The `is_own_ship` flag is envelope
+//!   metadata the caller supplies from the
+//!   [`AivdmHeader`](crate::AivdmHeader).
 //!
 //! - [`decode`] — single-fragment convenience over a [`RawSentence`].
 //!   Runs the full `parse_aivdm_wrapper → armor::decode → decode_message`
@@ -29,21 +30,34 @@ use crate::{
     SarAircraftPositionReport, StaticAndVoyageA, StaticDataB, StaticDataB24A, StaticDataB24B,
 };
 
-/// A fully decoded AIS message with envelope metadata.
+/// Width of the `msg_type` field at the head of every payload.
+const MSG_TYPE_BITS: usize = 6;
+
+/// Width of the repeat indicator, which follows `msg_type`.
+const REPEAT_INDICATOR_BITS: usize = 2;
+
+/// A fully decoded AIS message: what every message carries, plus the
+/// body of its type.
 ///
-/// The payload sits in `body`; `is_own_ship` carries the `!AIVDM` vs
-/// `!AIVDO` distinction from the envelope. The split exists
-/// because the two pieces have different sources — `body` is
-/// bit-level decode, `is_own_ship` is a wrapper-tag boolean — and
-/// because any other envelope metadata (channel, fragment count)
-/// would sit alongside `is_own_ship` if it were ever exposed.
+/// `is_own_ship` (the `!AIVDM` vs `!AIVDO` distinction from the
+/// envelope) and `repeat_indicator` (bits 6-7 of the payload) hold for
+/// every message type; `body` holds what is specific to one. The
+/// repeat indicator sits here and not on each body struct so that
+/// [`AisMessageBody::Other`], which has no body struct, carries it too.
+///
+/// `#[non_exhaustive]` so another field common to every message
+/// (channel, fragment count) can be added in a minor version.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct AisMessage {
     /// `true` if the source sentence was `!AIVDO` (own-ship loopback),
     /// `false` if `!AIVDM` (received from another vessel). The AIS
     /// binary payload layout is identical in both cases; only the
     /// envelope tag differs.
     pub is_own_ship: bool,
+    /// How many times a repeater station has relayed the message, 0 to
+    /// 3. 3 also tells repeaters not to relay it again.
+    pub repeat_indicator: u8,
     /// The decoded message body.
     pub body: AisMessageBody,
 }
@@ -98,38 +112,39 @@ pub enum AisMessageBody {
     },
 }
 
-/// Minimum bits needed to read a `msg_type` field.
-const MSG_TYPE_BITS: usize = 6;
-
 /// Bit-level AIS message dispatcher.
 ///
-/// Peeks the 6-bit `msg_type` at the head of `bits`, routes to the
-/// per-type decoder, and wraps the result in [`AisMessage`] with the
+/// Peeks the 6-bit `msg_type` and the 2-bit repeat indicator at the
+/// head of `bits`, routes to the per-type decoder, and wraps the
+/// result in [`AisMessage`] with the repeat indicator and the
 /// caller-provided `is_own_ship` flag.
 ///
 /// Each per-type decoder independently re-consumes the
-/// `msg_type + repeat` prefix; the peek here does not advance a
-/// shared cursor.
+/// `msg_type` and repeat indicator prefix; the peek here does not
+/// advance a shared cursor.
 ///
 /// # Errors
 ///
-/// - [`AisError::PayloadTooShort`] if `total_bits < 6`
-///   (can't read `msg_type`) or if the per-type decoder's own minimum
-///   is not met.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 8`
+///   (can't read `msg_type` and the repeat indicator) or if the
+///   per-type decoder's own minimum is not met.
 /// - Any error surfaced by the selected per-type decoder.
 pub fn decode_message(
     bits: &[u8],
     total_bits: usize,
     is_own_ship: bool,
 ) -> Result<AisMessage, AisError> {
-    if total_bits < MSG_TYPE_BITS {
+    if total_bits < MSG_TYPE_BITS + REPEAT_INDICATOR_BITS {
         return Err(AisError::PayloadTooShort);
     }
     // Use BitReader to honour the saturating-zero contract even on
-    // pathological inputs (empty slice with total_bits >= 6). The
+    // pathological inputs (empty slice with total_bits >= 8). The
     // reader's own bounds check prevents out-of-bounds indexing.
+    let mut prefix = BitReader::new(bits, total_bits);
     #[allow(clippy::cast_possible_truncation)]
-    let msg_type = (BitReader::new(bits, total_bits).u(MSG_TYPE_BITS) & 0x3F) as u8;
+    let msg_type = (prefix.u(MSG_TYPE_BITS) & 0x3F) as u8;
+    #[allow(clippy::cast_possible_truncation)]
+    let repeat_indicator = (prefix.u(REPEAT_INDICATOR_BITS) & 0b11) as u8;
 
     let body = match msg_type {
         1 => AisMessageBody::Type1(decode_position_report_a(bits, total_bits)?),
@@ -148,7 +163,11 @@ pub fn decode_message(
         _ => other_payload(msg_type, bits, total_bits),
     };
 
-    Ok(AisMessage { is_own_ship, body })
+    Ok(AisMessage {
+        is_own_ship,
+        repeat_indicator,
+        body,
+    })
 }
 
 /// Decode a single-fragment AIS sentence end-to-end.
@@ -212,7 +231,7 @@ mod tests {
     fn build_class_a_position_report(msg_type: u8, mmsi: u32) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, u64::from(msg_type));
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(mmsi));
         w.u(4, 0); // nav status
         w.i(8, -128); // rot sentinel
@@ -233,7 +252,7 @@ mod tests {
     fn build_type5(mmsi: u32) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 5); // msg_type
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(mmsi));
         // Pad remaining 386 bits with zeros. BitWriter tops out at u(64,..)
         // per call, so split into chunks.
@@ -317,7 +336,7 @@ mod tests {
     ) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, u64::from(msg_type));
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(mmsi));
         let mut remaining = total_bits - 38;
         while remaining > 0 {
@@ -547,11 +566,12 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Truncated input: too few bits to read msg_type
+    // Truncated input: too few bits to read msg_type and the
+    // repeat indicator
     // -----------------------------------------------------------------
 
     #[test]
-    fn rejects_input_shorter_than_msg_type_field() {
+    fn rejects_input_shorter_than_the_msg_type_and_repeat_indicator() {
         let buf = [0u8];
         match decode_message(&buf, 4, false) {
             Err(AisError::PayloadTooShort) => {}
@@ -560,16 +580,117 @@ mod tests {
     }
 
     #[test]
-    fn accepts_msg_type_peek_at_exactly_six_bits_even_on_short_type() {
-        // 6 bits gets us msg_type = 5 (0b000101). Type 5 needs 424
-        // bits, so the per-type decoder must then reject with
-        // PayloadTooShort — dispatcher must not panic between peek
-        // and dispatch.
-        let buf = [0b0001_0100]; // top 6 bits = 000101 = 5
-        match decode_message(&buf, 6, false) {
+    fn rejects_seven_bits_which_cannot_hold_the_repeat_indicator() {
+        // msg_type 42 is not decoded, so only the dispatcher's own
+        // floor can reject it: bit 7 is missing.
+        let buf = [0b1010_1010]; // top 6 bits = 101010 = 42
+        match decode_message(&buf, 7, false) {
+            Err(AisError::PayloadTooShort) => {}
+            other => panic!("expected PayloadTooShort, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn eight_bits_of_a_decoded_type_fail_in_the_per_type_decoder() {
+        // 8 bits pass the dispatcher's floor with msg_type 5. Type 5
+        // needs 424 bits, so its decoder rejects the payload; the
+        // dispatcher must not panic between peek and dispatch.
+        let mut w = BitWriter::new();
+        w.u(6, 5);
+        w.u(2, 0);
+        let (bits, total) = w.finish();
+        match decode_message(&bits, total, false) {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort from type-5 decoder, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn eight_bits_of_an_unknown_type_give_other_with_the_repeat_indicator() {
+        let mut w = BitWriter::new();
+        w.u(6, 42);
+        w.u(2, 3);
+        let (bits, total) = w.finish();
+        let msg = decode_message(&bits, total, false).unwrap();
+        assert_eq!(msg.repeat_indicator, 3);
+        match msg.body {
+            AisMessageBody::Other {
+                msg_type,
+                total_bits,
+                ..
+            } => {
+                assert_eq!(msg_type, 42);
+                assert_eq!(total_bits, 8);
+            }
+            other => panic!("expected Other, got {other:?}"),
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Repeat indicator: bits 6-7 of every message type
+    // -----------------------------------------------------------------
+
+    /// Build a 168-bit payload with `msg_type` and `repeat_indicator`
+    /// set and every other bit zero.
+    fn build_with_repeat_indicator(
+        msg_type: u8,
+        repeat_indicator: u8,
+    ) -> (alloc::vec::Vec<u8>, usize) {
+        let mut w = BitWriter::new();
+        w.u(6, u64::from(msg_type));
+        w.u(2, u64::from(repeat_indicator));
+        w.u(64, 0);
+        w.u(64, 0);
+        w.u(32, 0);
+        w.finish()
+    }
+
+    #[test]
+    fn a_decoded_type_carries_each_repeat_indicator_value() {
+        for repeat_indicator in 0..=3 {
+            let (bits, total) = build_with_repeat_indicator(1, repeat_indicator);
+            let msg = decode_message(&bits, total, false).unwrap();
+            assert!(matches!(msg.body, AisMessageBody::Type1(_)));
+            assert_eq!(msg.repeat_indicator, repeat_indicator);
+        }
+    }
+
+    #[test]
+    fn an_undecoded_type_carries_each_repeat_indicator_value() {
+        for repeat_indicator in 0..=3 {
+            let (bits, total) = build_with_repeat_indicator(42, repeat_indicator);
+            let msg = decode_message(&bits, total, false).unwrap();
+            assert!(matches!(msg.body, AisMessageBody::Other { .. }));
+            assert_eq!(msg.repeat_indicator, repeat_indicator);
+        }
+    }
+
+    /// Pins the armored form of a Type 1 payload with repeat indicator
+    /// 2 (MMSI 123456789, every other field zero) so the Python unit
+    /// test `test_ais_message_repeat_indicator_from_the_parser`
+    /// (bindings) can decode the same bits without a Python-side bit
+    /// packer.
+    #[test]
+    fn repeat_indicator_payload_armors_to_known_string() {
+        let mut w = BitWriter::new();
+        w.u(6, 1);
+        w.u(2, 2);
+        w.u(30, 123_456_789);
+        w.u(64, 0);
+        w.u(64, 0);
+        w.u(2, 0);
+        let (bits, total) = w.finish();
+        let armored = b"1Qmg=5@000000000000000000000";
+        assert_eq!(
+            crate::testing::armor_encode(&bits, total),
+            (armored.to_vec(), 0)
+        );
+        assert_eq!(
+            decode_message(&bits, total, false)
+                .unwrap()
+                .repeat_indicator,
+            2
+        );
     }
 
     // -----------------------------------------------------------------

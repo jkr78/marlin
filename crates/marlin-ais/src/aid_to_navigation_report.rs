@@ -269,7 +269,7 @@ pub fn decode_aid_to_navigation_report(
     }
     let mut r = BitReader::new(bits, total_bits);
     let _ = r.u(6); // msg_type
-    let _ = r.u(2); // repeat
+    let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let aton_type = AtonType::from_u5((r.u(5) & 0x1F) as u8);
     let mut name = r.string(NAME_CHARS);
@@ -390,7 +390,7 @@ mod tests {
     fn build_type21(f: &Fields) -> (Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 21); // msg_type
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(f.mmsi));
         w.u(5, u64::from(f.aton_type));
         write_ais_str(&mut w, f.name, NAME_CHARS);

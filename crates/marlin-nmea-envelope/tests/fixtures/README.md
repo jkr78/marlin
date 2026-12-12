@@ -20,11 +20,13 @@ implemented.
 | `06_tagged_sentence.nmea` | `\c:1577836800*XX\$GPGGA...` — NMEA 4.10 TAG block with valid checksum | Synthetic (timestamp tag format per IEC 61162-450) |
 | `07_streaming_with_garbage.nmea` | Garbage bytes → `$GPGGA` → more garbage → `$INHDT` (streaming-recovery test) | Synthetic |
 
-> **Note on fixture 07:** the "garbage" bytes deliberately avoid `$` and `!`,
-> since both are valid sentence-start delimiters (`$` for data, `!` for
-> encapsulation). A `!` embedded in otherwise-garbage bytes would cause
-> the scanner to latch onto it and swallow data up to the next `*` — this
-> is correct parser behavior, just rarely what tests want.
+> **Note on fixture 07:** the "garbage" bytes deliberately avoid `$`, `!`
+> and the backslash, since each starts an attempt (`$` for data, `!` for
+> encapsulation, the backslash for a TAG block). One of them embedded in
+> otherwise-garbage bytes would yield one error for the attempt it
+> starts (`MissingChecksumDelimiter`, or `MalformedTagBlock` for a
+> backslash) — this is correct parser behavior, just rarely what tests
+> want.
 
 ## Checksum verification
 

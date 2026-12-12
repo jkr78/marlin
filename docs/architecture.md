@@ -281,9 +281,9 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
   boolean, and 6-bit-ASCII string fields (ITU-R M.1371-5 Annex 8 §3,
   Table 47). A read past the end returns zeros and never panics.
 - `reassembly` — `AisReassembler` joins multi-sentence payloads.
-- `message` — `AisMessage { is_own_ship, body }`, the `AisMessageBody`
-  enum, and the dispatcher: `decode_message` for a bit buffer, `decode`
-  for a single-fragment `RawSentence`.
+- `message` — `AisMessage { is_own_ship, repeat_indicator, body }`, the
+  `AisMessageBody` enum, and the dispatcher: `decode_message` for a bit
+  buffer, `decode` for a single-fragment `RawSentence`.
 - `parser` — `AisFragmentParser<P>` runs the whole pipeline over any
   envelope `SentenceSource`. For a source mode chosen at runtime it
   wraps the envelope's `Parser` enum, which the crate re-exports; the
@@ -367,21 +367,29 @@ consumer pairs by MMSI.
 ### Reassembly
 
 `AisReassembler` keys each open partial on `(channel, sequential_id)`
-for every lookup, so the same sequential id can be live on channels A
+for every lookup, so the same sequential id can be open on channels A
 and B at once. A single-fragment sentence returns immediately and
 touches no state.
 
 - Fragments must arrive in order. A fragment that is out of order, or a
   continuation with no partial on its key, yields
-  `AisError::ReassemblyOutOfOrder` and drops the partial.
+  `AisError::ReassemblyOutOfOrder` and discards the partial on its key,
+  if one is open.
+- A first fragment on a key that has a partial open replaces it.
 - At most `DEFAULT_MAX_PARTIALS` (16) partials are open. One more
-  evicts the oldest and queues `AisError::ReassemblyTimeout`.
-- Expiry by age is opt-in. `with_timeout_ms` sets the limit. The crate
+  evicts the oldest.
+- Timeout is opt-in. `with_timeout_ms` sets the age limit. The crate
   never reads a clock, so the caller advances it with `tick(now_ms)`
   (also on `AisFragmentParser`); the reassembler keeps that
   time and stamps each fragment with it (ADR-0004). A partial opened
-  before the first tick has no stamp and can only be evicted by the
-  slot cap.
+  before the first tick has no stamp and never times out.
+- The result of `feed_fragment` speaks for the fed fragment only. Every
+  discarded partial queues one
+  `AisError::ReassemblyDiscarded(DiscardedPartial)` with the cause
+  (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`) and the fragments the
+  partial held, so fragments fed = completed + errored + discarded +
+  held. See
+  [ADR-0011](adr/0011-discarded-partials-are-queued-records.md).
 
 ### Python binding class policy
 

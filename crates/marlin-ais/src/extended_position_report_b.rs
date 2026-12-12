@@ -87,7 +87,7 @@ pub fn decode_extended_position_report_b(
     }
     let mut r = BitReader::new(bits, total_bits);
     let _ = r.u(6); // msg_type
-    let _ = r.u(2); // repeat
+    let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _ = r.u(8); // reserved
 
@@ -199,7 +199,7 @@ mod tests {
     fn build_t19(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 19); // msg_type
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(f.mmsi));
         w.u(8, 0); // reserved
         w.u(10, u64::from(f.sog));

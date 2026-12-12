@@ -321,7 +321,7 @@ mod tests {
     fn build_type5(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 5); // msg_type
-        w.u(2, 0); // repeat
+        w.u(2, 0); // repeat indicator
         w.u(30, u64::from(f.mmsi));
         w.u(2, u64::from(f.ais_version));
         w.u(30, u64::from(f.imo));

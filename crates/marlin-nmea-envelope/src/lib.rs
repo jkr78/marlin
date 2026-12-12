@@ -17,21 +17,25 @@
 //! Two sentence sources ship with this crate, both satisfying the same
 //! [`SentenceSource`] trait:
 //!
-//! - [`OneShot`] — assumes each `feed` call (or a small number of them)
-//!   delivers exactly one complete sentence. Designed for datagram
-//!   transports (UDP) where framing is provided by the transport itself,
-//!   and terminators are frequently absent.
+//! - [`OneShot`] — takes one frame at a time: the bytes fed before a
+//!   pull, which hold one sentence. The pull answers for the frame, with
+//!   the sentence, an error, or `None` when the frame holds no sentence
+//!   and no fault, and releases it. Designed for transports that provide
+//!   the framing themselves, such as single-sentence UDP datagrams, where
+//!   terminators are frequently absent.
 //!
 //! - [`Streaming`] — maintains an internal buffer, scans for sentence
 //!   boundaries, and yields sentences as they complete. Designed for
 //!   byte-stream transports (TCP, serial).
 //!
-//! Both go through the *same* nom-based parser core; the difference is
-//! buffer management, not parsing logic.
+//! Both share one nom-based parser core. They differ in how they find
+//! where a sentence ends (the end of the frame, or a scan that stops at
+//! the reserved bytes) and in what they do with junk and with input that
+//! holds no sentence.
 //!
 //! # Examples
 //!
-//! **One-shot / UDP-style — no terminator required:**
+//! **One-shot, one sentence per frame — no terminator required:**
 //!
 //! ```
 //! use marlin_nmea_envelope::{OneShot, SentenceSource};
@@ -90,15 +94,19 @@
 //! # Feature flags
 //!
 //! - `tracing` *(off by default)* — emits `tracing` events for discarded
-//!   garbage, buffer overflows, and TAG block checksum mismatches. Add a
-//!   subscriber in the host application to see them.
+//!   garbage, skipped TAG blocks, cleared bytes, buffer overflows, and
+//!   TAG block checksum mismatches. Add a subscriber in the host
+//!   application to see them.
 //!
 //! # Architectural commitments
 //!
 //! - Sans-I/O: no sockets, no runtime, no file handles.
 //! - One parser core shared by both modes.
 //! - `complete` nom parsers only — no `Err::Incomplete` propagation.
-//! - Zero-copy borrows; no allocation on the sentence hot path.
+//! - Zero-copy borrows: a [`RawSentence`] borrows its bytes from the
+//!   parser's internal buffer, or from the slice given to [`parse`]. The
+//!   list of its fields is a `Vec`, allocated for each sentence that has
+//!   fields.
 //! - TAG block checksum mismatches are advisory, not fatal (ADR-0006).
 
 #![no_std]
@@ -111,6 +119,7 @@ mod parser;
 mod sentence;
 mod source;
 mod streaming;
+mod tag_block;
 
 #[cfg(test)]
 pub(crate) mod testing;
@@ -120,6 +129,7 @@ pub use one_shot::OneShot;
 pub use sentence::RawSentence;
 pub use source::SentenceSource;
 pub use streaming::{Streaming, DEFAULT_MAX_BUFFER_SIZE};
+pub use tag_block::TagBlock;
 
 /// Parse a single complete NMEA 0183 sentence from a byte slice.
 ///
@@ -127,7 +137,8 @@ pub use streaming::{Streaming, DEFAULT_MAX_BUFFER_SIZE};
 /// a pre-framed byte slice in hand (e.g. one UDP datagram, or a slice
 /// extracted from a log file). It accepts:
 ///
-/// - Optional TAG block prefix (`\...*hh\`).
+/// - Optional TAG block prefix (`\...*hh\`). Of several TAG blocks before
+///   the sentence, the sentence is returned with the last.
 /// - Either `$` or `!` as the sentence start.
 /// - An optional trailing terminator (`\r\n`, `\n`, or `\r`).
 ///
@@ -140,7 +151,10 @@ pub use streaming::{Streaming, DEFAULT_MAX_BUFFER_SIZE};
 ///
 /// Any envelope-level failure — missing start delimiter, missing `*`,
 /// bad hex digits, checksum mismatch, malformed TAG block — surfaces
-/// as [`EnvelopeError`].
+/// as [`EnvelopeError`]. Input with no sentence in it, blank or holding
+/// only well-formed TAG blocks, is
+/// [`EnvelopeError::MissingStartDelimiter`]; it is the one input
+/// [`OneShot`] answers differently, with `None`.
 pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
     let stripped = parser::strip_terminator(bytes);
     parser::parse_sentence(stripped)
@@ -148,8 +162,8 @@ pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
 
 /// A [`SentenceSource`] whose source mode is chosen at runtime.
 ///
-/// Use this when the source mode is a configuration choice — "if the
-/// transport is UDP, use one-shot; if TCP, use streaming" — and the
+/// Use this when the source mode is a configuration choice — "if each
+/// datagram is one sentence, use one-shot; else use streaming" — and the
 /// caller does not want generics in their signatures. `Parser`
 /// implements [`SentenceSource`] itself, so anything generic over a
 /// source, including the typed parsers in `marlin-nmea-0183` and
@@ -356,5 +370,179 @@ mod parser_enum_tests {
         let bytes = build_sentence(b"GPGGA,1");
         assert!(yields_one(&mut Parser::one_shot(), &bytes));
         assert!(yields_one(&mut Parser::streaming(), &bytes));
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
+mod parse_tests {
+    use super::{parse, EnvelopeError};
+    use crate::testing::{
+        build_sentence, build_with_bad_tag_checksum, build_with_tag, build_with_wrong_checksum,
+        closed_tag_block, closed_tag_block_with_bad_checksum, concat, xor_checksum,
+        MALFORMED_TAG_BLOCKS,
+    };
+
+    #[test]
+    fn parse_reads_a_sentence_with_its_tag_block() {
+        let bytes = build_with_tag(b"c:1577836800", b"GPGGA,1,2,3");
+        let sentence = parse(&bytes).unwrap();
+        assert_eq!(sentence.sentence_type, "GGA");
+        assert_eq!(
+            sentence.tag_block.map(|t| t.content),
+            Some(b"c:1577836800".as_slice())
+        );
+    }
+
+    #[test]
+    fn parse_reads_a_sentence_after_several_tag_blocks_with_the_last_one() {
+        let relayed = build_with_tag(b"s:relay", b"GPGGA,1,2,3");
+        let two = concat(&[&closed_tag_block(b"c:1577836800"), &relayed]);
+        let three = concat(&[&closed_tag_block(b"g:1-1-7"), &two]);
+        for bytes in [two, three] {
+            let sentence = parse(&bytes).unwrap();
+            assert_eq!(sentence.sentence_type, "GGA");
+            assert_eq!(
+                sentence.tag_block.map(|t| t.content),
+                Some(b"s:relay".as_slice())
+            );
+        }
+    }
+
+    #[test]
+    fn parse_reports_the_checksum_of_the_last_of_several_tag_blocks() {
+        let first_mismatches = concat(&[
+            &closed_tag_block_with_bad_checksum(b"c:1577836800"),
+            &build_with_tag(b"s:relay", b"GPGGA,1,2,3"),
+        ]);
+        let last_mismatches = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &build_with_bad_tag_checksum(b"s:relay", b"GPGGA,1,2,3"),
+        ]);
+        for (bytes, checksum_ok) in [(first_mismatches, true), (last_mismatches, false)] {
+            let tag_block = parse(&bytes).unwrap().tag_block.unwrap();
+            assert_eq!(tag_block.content, b"s:relay");
+            assert_eq!(tag_block.checksum_ok, checksum_ok);
+        }
+    }
+
+    #[test]
+    fn parse_reports_a_malformed_tag_block_among_several() {
+        let relayed = build_with_tag(b"s:relay", b"GPGGA,1,2,3");
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        for malformed in MALFORMED_TAG_BLOCKS {
+            // Before a well-formed TAG block, and after one.
+            let first = concat(&[malformed, &relayed]);
+            let last = concat(&[&closed_tag_block(b"c:1577836800"), malformed, &sentence]);
+            for bytes in [first, last] {
+                assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+            }
+        }
+    }
+
+    #[test]
+    fn parse_gives_a_faulty_sentence_after_several_tag_blocks_its_own_error() {
+        let tag_blocks = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &closed_tag_block(b"s:relay"),
+        ]);
+        let good = build_sentence(b"GPGGA,1,2,3");
+
+        let wrong_checksum = concat(&[&tag_blocks, &build_with_wrong_checksum(b"GPGGA,1,2,3")]);
+        assert!(matches!(
+            parse(&wrong_checksum).unwrap_err(),
+            EnvelopeError::ChecksumMismatch { .. }
+        ));
+        let cut_before_the_star = concat(&[&tag_blocks, b"$GPGGA,1,2"]);
+        assert_eq!(
+            parse(&cut_before_the_star).unwrap_err(),
+            EnvelopeError::MissingChecksumDelimiter
+        );
+        let one_digit_short = concat(&[&tag_blocks, &good[..good.len() - 1]]);
+        assert_eq!(
+            parse(&one_digit_short).unwrap_err(),
+            EnvelopeError::InvalidChecksumDigits
+        );
+    }
+
+    #[test]
+    fn parse_reports_junk_after_tag_blocks_as_malformed_tag_block() {
+        let one = closed_tag_block(b"c:1577836800");
+        let two = concat(&[&one, &closed_tag_block(b"s:relay")]);
+        for tag_blocks in [one, two] {
+            let bytes = concat(&[&tag_blocks, b"junk"]);
+            assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+        }
+    }
+
+    #[test]
+    fn parse_finds_no_sentence_in_tag_blocks_alone() {
+        // TAG blocks with no sentence after them are valid, and hold no
+        // sentence for `parse` to return.
+        let one = closed_tag_block(b"c:1577836800");
+        let two = concat(&[&closed_tag_block(b"g:1-2-7"), &one]);
+        for tag_blocks in [one, two] {
+            assert_eq!(
+                parse(&tag_blocks).unwrap_err(),
+                EnvelopeError::MissingStartDelimiter
+            );
+        }
+    }
+
+    #[test]
+    fn parse_finds_no_sentence_in_blank_input() {
+        for blank in [b"".as_slice(), b"\r\n", b"\n", b"\r"] {
+            assert_eq!(
+                parse(blank).unwrap_err(),
+                EnvelopeError::MissingStartDelimiter
+            );
+        }
+    }
+
+    #[test]
+    fn parse_finds_no_sentence_in_tag_blocks_with_a_terminator() {
+        for terminator in [b"\r\n".as_slice(), b"\n", b"\r"] {
+            let bytes = concat(&[&closed_tag_block(b"c:1577836800"), terminator]);
+            assert_eq!(
+                parse(&bytes).unwrap_err(),
+                EnvelopeError::MissingStartDelimiter
+            );
+        }
+    }
+
+    #[test]
+    fn parse_takes_the_first_star_of_a_tag_block_for_its_checksum() {
+        // `c:1*5`, then `*hh` with hh the XOR of `c:1*5`: a TAG block if the
+        // last star opened the checksum, malformed since the first one does.
+        let two_stars = closed_tag_block(b"c:1*5");
+        let bytes = concat(&[&two_stars, &build_sentence(b"GPGGA,1,2,3")]);
+        assert_eq!(parse(&bytes).unwrap_err(), EnvelopeError::MalformedTagBlock);
+    }
+
+    #[test]
+    fn parse_reads_a_tag_block_with_no_content() {
+        let bytes = concat(&[&closed_tag_block(b""), &build_sentence(b"GPGGA,1,2,3")]);
+        let tag_block = parse(&bytes).unwrap().tag_block.unwrap();
+        assert_eq!(tag_block.content, b"");
+        assert!(tag_block.checksum_ok);
+    }
+
+    #[test]
+    fn parse_names_the_declared_and_the_computed_checksum_in_a_mismatch() {
+        // The sentence declares 0x00; the XOR of its body is not zero.
+        let computed = xor_checksum(b"GPGGA,1");
+        assert_ne!(computed, 0x00);
+        assert_eq!(
+            parse(b"$GPGGA,1*00").unwrap_err(),
+            EnvelopeError::ChecksumMismatch {
+                expected: 0x00,
+                found: computed,
+            }
+        );
     }
 }

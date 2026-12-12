@@ -46,7 +46,8 @@ pub enum Nmea0183Error {
 ///
 /// This wrapper:
 ///
-/// - Owns an envelope parser (`OneShot` or `Streaming`).
+/// - Owns an envelope parser (`OneShot`, `Streaming`, or `Parser`, which
+///   is either).
 /// - Carries [`DecodeOptions`] for ambiguous sentences (PSXN, PRDID).
 /// - Exposes the same `feed` / `next_message` shape at every layer.
 ///
@@ -128,8 +129,8 @@ impl<P> Nmea0183Parser<P> {
 }
 
 // The core feed / next_message impl. Constrained to sources that emit
-// RawSentence values — that's `OneShot` and `Streaming` from the
-// envelope crate.
+// RawSentence values — that's `OneShot`, `Streaming` and `Parser` from
+// the envelope crate.
 impl<P> Nmea0183Parser<P>
 where
     P: for<'a> SentenceSource<Item<'a> = RawSentence<'a>>,
@@ -152,8 +153,8 @@ where
     /// - `Some(Err(Nmea0183Error::Decode(_)))` — envelope succeeded
     ///   but the sentence has fewer fields than its decoder's floor.
     ///   Same recovery semantic.
-    /// - `None` — no complete sentence is available yet; call
-    ///   [`feed`](Self::feed) with more bytes.
+    /// - `None` — nothing to yield until more bytes are fed; call
+    ///   [`feed`](Self::feed).
     pub fn next_message(&mut self) -> Option<Result<Nmea0183Message<'_>, Nmea0183Error>> {
         match self.inner.next_sentence()? {
             Ok(raw) => Some(decode_with(&raw, &self.options).map_err(Nmea0183Error::from)),
@@ -180,10 +181,10 @@ impl<P: Default> Default for Nmea0183Parser<P> {
     clippy::indexing_slicing
 )]
 mod tests {
-    use marlin_nmea_envelope::{OneShot, Streaming};
+    use marlin_nmea_envelope::{EnvelopeError, OneShot, Streaming};
 
     use super::*;
-    use crate::testing::build;
+    use crate::testing::{build, tag_block};
     use crate::{FieldState, GgaFixQuality, PrdidData, PrdidDialect, PsxnLayout};
     use alloc::vec::Vec;
 
@@ -203,6 +204,18 @@ mod tests {
         assert_eq!(gga.talker, Some(*b"GP"));
         assert_eq!(gga.satellites_used, FieldState::Value(8));
         assert_eq!(gga.fix_quality, FieldState::Value(GgaFixQuality::GpsFix));
+    }
+
+    #[test]
+    fn one_shot_decodes_a_sentence_after_two_tag_blocks() {
+        let mut frame = tag_block(b"c:1577836800");
+        frame.extend_from_slice(&tag_block(b"s:relay"));
+        frame.extend_from_slice(&build(b"PRDID,1.0,2.0,180.0"));
+
+        let mut parser = Nmea0183Parser::new(OneShot::new());
+        parser.feed(&frame);
+        let msg = parser.next_message().unwrap().unwrap();
+        assert!(matches!(msg, Nmea0183Message::Prdid(_)), "got {msg:?}");
     }
 
     #[test]
@@ -320,6 +333,23 @@ mod tests {
             matches!(err, Nmea0183Error::Envelope(_)),
             "expected Envelope, got {err:?}"
         );
+    }
+
+    #[test]
+    fn one_shot_truncated_frame_is_an_envelope_error_and_the_next_frame_decodes() {
+        let mut parser = Nmea0183Parser::new(OneShot::new());
+        parser.feed(b"$GPGGA,1,2"); // the frame ends before the checksum
+        let err = parser.next_message().unwrap().unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Nmea0183Error::Envelope(EnvelopeError::MissingChecksumDelimiter)
+            ),
+            "got {err:?}"
+        );
+
+        parser.feed(&build(b"PRDID,1.0,2.0,180.0"));
+        assert!(parser.next_message().unwrap().is_ok());
     }
 
     #[test]
