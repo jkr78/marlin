@@ -131,17 +131,6 @@ commit that closes them.
   unpinned because it is not one, and the workspace lockfile is tracked.
   Tracking it changes the policy stated in the bindings `.gitignore`, so
   decide before the next release. [py][draft]
-- [ ] Raise for an unknown error variant in every Python converter
-  The Rust error enums are `#[non_exhaustive]`, so every binding converter has
-  a fallback arm. `EnvelopeError` and `KlvDecodeError` map it to `variant =
-  "other"`; `AisError` and `Nmea0183Error` to a plain `AisError` or
-  `DecodeError`; `Nmea0183DecodeError` is never matched. `KlvEncodeError`
-  raises the unsupported-variant `ValueError`, as a binding bug. Decided
-  2026-12-10: raise everywhere. Scoped 2026-12-12: all five converters, and
-  an unsupported envelope variant inside `AisError::Envelope` raises bare. Drop
-  `"other"` from the `KlvError` stub, the one place that lists it, and make
-  `EnvelopeError.variant` a `Literal`. No test can build such a variant.
-  Unreachable from a published pair. After the lenient card. [py][ready]
 - [ ] Align unit suffixes on numeric field names across the three crates
   AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
   KLV spells the unit out (`_degrees`, `_meters`, `_mps`); 0183 has its

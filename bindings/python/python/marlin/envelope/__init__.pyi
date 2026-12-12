@@ -8,7 +8,16 @@ from typing import Literal, final
 from .. import MarlinError
 
 class EnvelopeError(MarlinError):
-    variant: str
+    variant: Literal[
+        "missing_start_delimiter",
+        "missing_checksum_delimiter",
+        "invalid_checksum_digits",
+        "checksum_mismatch",
+        "invalid_utf8_in_sentence_type",
+        "talker_too_short",
+        "malformed_tag_block",
+        "buffer_overflow",
+    ]
 
 @final
 class RawSentence:

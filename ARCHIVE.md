@@ -3,6 +3,22 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Raise for an unknown error variant in every Python converter **DONE 2026-12-12**
+  The Rust error enums are `#[non_exhaustive]`, so every binding converter has
+  a fallback arm. `EnvelopeError` and `KlvDecodeError` map it to `variant =
+  "other"`; `AisError` and `Nmea0183Error` to a plain `AisError` or
+  `DecodeError`; `Nmea0183DecodeError` is never matched. `KlvEncodeError`
+  raises the unsupported-variant `ValueError`, as a binding bug. Decided
+  2026-12-10: raise everywhere. Scoped 2026-12-12: all five converters, and
+  an unsupported envelope variant inside `AisError::Envelope` raises bare. Drop
+  `"other"` from the `KlvError` stub, the one place that lists it, and make
+  `EnvelopeError.variant` a `Literal`. No test can build such a variant.
+  Unreachable from a published pair. After the lenient card. [py][ready]
+  Landed: the five converters name every variant of their enum and raise
+  the unsupported-variant `ValueError` for any other; `"other"` is gone
+  from the `KlvError` stub and `EnvelopeError.variant` is a `Literal` in
+  the public stub. The private `_core` stub keeps `str`, so the tag list
+  is kept once among the stubs. No test: no input reaches the new arms.
 - [x] Stop lenient iteration swallowing errors that are not MarlinError **DONE 2026-12-12**
   The default `for x in parser` discards every exception in all three
   iterators, whatever its type. Probed 2026-12-12: an auto-clock `AisParser`

@@ -4,6 +4,11 @@
 //! `create_exception!`, then re-bound in each submodule's `__init__.py`
 //! (the pure-Python layer) so that `from marlin.ais import AisError`
 //! works as expected.
+//!
+//! Every Rust error enum is `#[non_exhaustive]`. A converter names the
+//! variants it knows; any other is an unsupported variant, a bug in these
+//! bindings, and converts to the `ValueError` of `unsupported_variant`,
+//! never to a `MarlinError` a caller would handle as bad input.
 
 use pyo3::create_exception;
 use pyo3::exceptions::PyException;
@@ -14,6 +19,8 @@ use marlin_klv::KlvDecodeError as RustKlvDecodeError;
 use marlin_klv::KlvEncodeError as RustKlvEncodeError;
 use marlin_nmea_0183::Nmea0183DecodeError as RustNmea0183DecodeError;
 use marlin_nmea_envelope::EnvelopeError as RustEnvelopeError;
+
+use crate::field::unsupported_variant;
 
 create_exception!(_core, MarlinError, PyException);
 create_exception!(_core, EnvelopeError, MarlinError);
@@ -53,8 +60,10 @@ pub(crate) fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> 
 /// Convert a marlin-nmea-envelope `EnvelopeError` into the Python
 /// `EnvelopeError` with a `variant` attribute set to a stable snake-case tag.
 pub(crate) fn envelope_err(py: Python<'_>, err: RustEnvelopeError) -> PyErr {
-    let (variant, msg) = envelope_variant(&err);
-    let pyerr = EnvelopeError::new_err(msg);
+    let Some(variant) = envelope_variant(&err) else {
+        return unsupported_variant("EnvelopeError", &err);
+    };
+    let pyerr = EnvelopeError::new_err(err.to_string());
     // `setattr` on a freshly-constructed PyException with a static-str key
     // and value cannot fail in practice (no Python-level __setattr__ hook,
     // no allocation path that can fail meaningfully). Discarding the
@@ -63,45 +72,56 @@ pub(crate) fn envelope_err(py: Python<'_>, err: RustEnvelopeError) -> PyErr {
     pyerr
 }
 
-fn envelope_variant(err: &RustEnvelopeError) -> (&'static str, String) {
-    match err {
-        RustEnvelopeError::MissingStartDelimiter => ("missing_start_delimiter", err.to_string()),
-        RustEnvelopeError::MissingChecksumDelimiter => {
-            ("missing_checksum_delimiter", err.to_string())
-        }
-        RustEnvelopeError::InvalidChecksumDigits => ("invalid_checksum_digits", err.to_string()),
-        RustEnvelopeError::ChecksumMismatch { .. } => ("checksum_mismatch", err.to_string()),
-        RustEnvelopeError::InvalidUtf8InSentenceType => {
-            ("invalid_utf8_in_sentence_type", err.to_string())
-        }
-        RustEnvelopeError::TalkerTooShort => ("talker_too_short", err.to_string()),
-        RustEnvelopeError::MalformedTagBlock => ("malformed_tag_block", err.to_string()),
-        RustEnvelopeError::BufferOverflow => ("buffer_overflow", err.to_string()),
-        _ => ("other", err.to_string()),
-    }
+/// The `variant` tag of an envelope error, `None` for an unsupported
+/// variant.
+fn envelope_variant(err: &RustEnvelopeError) -> Option<&'static str> {
+    Some(match err {
+        RustEnvelopeError::MissingStartDelimiter => "missing_start_delimiter",
+        RustEnvelopeError::MissingChecksumDelimiter => "missing_checksum_delimiter",
+        RustEnvelopeError::InvalidChecksumDigits => "invalid_checksum_digits",
+        RustEnvelopeError::ChecksumMismatch { .. } => "checksum_mismatch",
+        RustEnvelopeError::InvalidUtf8InSentenceType => "invalid_utf8_in_sentence_type",
+        RustEnvelopeError::TalkerTooShort => "talker_too_short",
+        RustEnvelopeError::MalformedTagBlock => "malformed_tag_block",
+        RustEnvelopeError::BufferOverflow => "buffer_overflow",
+        _ => return None,
+    })
 }
 
 /// Convert a marlin-nmea-0183 `Nmea0183DecodeError` into a `DecodeError` (Py).
 pub(crate) fn decode_err(err: RustNmea0183DecodeError) -> PyErr {
-    DecodeError::new_err(err.to_string())
+    match err {
+        RustNmea0183DecodeError::NotEnoughFields { .. } => DecodeError::new_err(err.to_string()),
+        _ => unsupported_variant("Nmea0183DecodeError", &err),
+    }
 }
 
 /// Convert a marlin-ais `AisError` into the appropriate Py exception.
-/// Reassembly-related variants map to `ReassemblyError`; everything else
-/// to `AisError`. Envelope-wrapped failures preserve `__cause__`.
+/// Reassembly-related variants map to `ReassemblyError`; the other known
+/// variants to `AisError`. Envelope-wrapped failures preserve `__cause__`.
 pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
-    use marlin_ais::AisError::{Envelope, ReassemblyDiscarded, ReassemblyOutOfOrder};
+    use marlin_ais::AisError::{
+        Envelope, InvalidArmorChar, InvalidFillBits, MalformedWrapper, NotAnAisSentence,
+        PayloadTooLong, PayloadTooShort, ReassemblyDiscarded, ReassemblyOutOfOrder,
+    };
     let msg = err.to_string();
     match err {
         ReassemblyDiscarded(_) | ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
         Envelope(inner) => {
+            // An unsupported envelope variant is raised as it is. As the
+            // cause of an `AisError` it would pass for bad input.
+            if envelope_variant(&inner).is_none() {
+                return envelope_err(py, inner);
+            }
             let pyerr = AisError::new_err(msg);
             let cause = envelope_err(py, inner);
             // Same setattr-infallibility rationale as envelope_err above.
             let _ = pyerr.value(py).setattr("__cause__", cause.value(py));
             pyerr
         }
-        _ => AisError::new_err(msg),
+        NotAnAisSentence | MalformedWrapper | InvalidArmorChar(_) | InvalidFillBits(_)
+        | PayloadTooShort | PayloadTooLong => AisError::new_err(msg),
+        other => unsupported_variant("AisError", &other),
     }
 }
 
@@ -115,7 +135,7 @@ pub(crate) fn klv_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
         RustKlvDecodeError::MissingChecksum => "missing_checksum",
         RustKlvDecodeError::BadTimestamp => "bad_timestamp",
         RustKlvDecodeError::BadKey => "bad_key",
-        _ => "other",
+        _ => return unsupported_variant("KlvDecodeError", &err),
     };
     let pyerr = KlvError::new_err(err.to_string());
     // Same setattr-infallibility rationale as envelope_err above.
@@ -124,13 +144,12 @@ pub(crate) fn klv_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
 }
 
 /// Convert a marlin-klv `KlvEncodeError` into the Python `KlvEncodeError` with
-/// `variant`, `tag` and `kind` attributes. The enum is `#[non_exhaustive]`;
-/// a variant these bindings do not know is a binding bug, never an "other".
+/// `variant`, `tag` and `kind` attributes.
 pub(crate) fn klv_encode_err(py: Python<'_>, err: RustKlvEncodeError) -> PyErr {
     let (variant, tag, kind) = match err {
         RustKlvEncodeError::Unencodable { tag, kind } => ("unencodable", tag, Some(kind.name())),
         RustKlvEncodeError::OutOfRange { tag } => ("out_of_range", tag, None),
-        _ => return crate::field::unsupported_variant("KlvEncodeError", &err),
+        _ => return unsupported_variant("KlvEncodeError", &err),
     };
     let pyerr = KlvEncodeError::new_err(err.to_string());
     // Same setattr-infallibility rationale as envelope_err above.

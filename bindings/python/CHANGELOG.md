@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   clock looped for as long as `time.monotonic_ns` kept raising, and
   swallowed a `KeyboardInterrupt` raised there. Strict iteration is
   unchanged.
+- The stub docstring of `KlvError` listed `"other"` as a `variant`,
+  which no released version can produce, and the stub typed
+  `EnvelopeError.variant` as `str`. The docstring drops `"other"` and
+  the stub is a `Literal` of the eight tags. A Rust error the bindings
+  do not name, which `"other"` stood for, raises the `ValueError` for
+  an unsupported variant, a bug in the bindings to report.
 
 ### Changed (BREAKING)
 

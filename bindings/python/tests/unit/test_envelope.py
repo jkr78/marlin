@@ -269,6 +269,8 @@ def test_buffer_overflow_surfaces_variant():
         (b"$GPGGA,foo*ZZ", "invalid_checksum_digits"),
         # Structurally valid sentence with a deliberately-wrong checksum.
         (b"$GPGGA,nothing*FF", "checksum_mismatch"),
+        # The three bytes of the sentence type are not UTF-8.
+        (b"$GP\xff\xff\xff,1*%02X" % _xor(b"GP\xff\xff\xff,1"), "invalid_utf8_in_sentence_type"),
         # Non-proprietary address is only 1 byte long before the first comma.
         (b"$X,f*12", "talker_too_short"),
         # TAG-block-looking prefix with no closing `\`.

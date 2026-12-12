@@ -8,6 +8,7 @@ import pytest
 
 from marlin.ais import (
     AidToNavigationReport,
+    AisError,
     AisMessage,
     AisParser,
     AisVersion,
@@ -36,6 +37,7 @@ from marlin.ais import (
 )
 from marlin.dataclasses import AisMessage as AisMessageMirror
 from marlin.dataclasses import to_dataclass
+from marlin.envelope import EnvelopeError
 from marlin.field import FieldState
 
 from .ais_vectors import (
@@ -1042,3 +1044,15 @@ def test_ais_lenient_iteration_skips_a_reassembly_error() -> None:
     p.feed(aivdm(2, 2, 1, "A", b"XXXXXXX", 0))
     p.feed(AIVDM_TYPE1)
     assert [m.type_tag for m in p] == ["type1"]
+
+
+def test_ais_envelope_failure_is_an_ais_error_caused_by_the_envelope_error() -> None:
+    # A sentence the envelope rejects raises an `AisError` whose
+    # `__cause__` is the `EnvelopeError`, `variant` included.
+    p = AisParser.streaming()
+    p.feed(b"!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*FF\r\n")
+    with pytest.raises(AisError, match="envelope error: checksum mismatch") as ei:
+        p.next_message()
+    cause = ei.value.__cause__
+    assert isinstance(cause, EnvelopeError)
+    assert cause.variant == "checksum_mismatch"

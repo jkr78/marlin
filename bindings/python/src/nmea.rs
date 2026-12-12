@@ -2002,9 +2002,7 @@ fn convert_nmea_err(py: Python<'_>, e: Nmea0183Error) -> PyErr {
     match e {
         Nmea0183Error::Envelope(inner) => envelope_err(py, inner),
         Nmea0183Error::Decode(inner) => decode_err(inner),
-        // `#[non_exhaustive]` wildcard — future variants surface as
-        // DecodeError(display) so downstream code still catches them.
-        other => crate::errors::DecodeError::new_err(other.to_string()),
+        other => unsupported_variant("Nmea0183Error", &other),
     }
 }
 
