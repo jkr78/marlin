@@ -1296,7 +1296,7 @@ impl PyUnknown {
 
 // ---------- PsxnSlot / PrdidDialect enums ----------
 
-/// Meaning of one of the six `dataN` slots in a PSXN sentence
+/// Meaning of one of the six `dataN` wire fields in a PSXN sentence
 /// (binding class for `PsxnSlot`).
 #[pyclass(name = "PsxnSlot", frozen, eq, eq_int, hash, module = "marlin.nmea")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1408,7 +1408,7 @@ pub struct PyPsxnLayout {
 #[pymethods]
 impl PyPsxnLayout {
     /// Parse a legacy layout string. Raises `ValueError` on unrecognised
-    /// characters or more than 6 slots.
+    /// characters or a string that names more than six `dataN` wire fields.
     //
     // The `from_str` name follows the Rust `FromStr` impl for Python-side
     // symmetry; silence `should_implement_trait` since the trait is
@@ -1422,7 +1422,8 @@ impl PyPsxnLayout {
     }
 
     fn __repr__(&self) -> String {
-        // Reconstruct the legacy layout string from slot array + degrees flag.
+        // Reconstruct the legacy layout string from the `slots` array and
+        // the degrees flag.
         let mut layout_str = String::with_capacity(7);
         for slot in &self.inner.slots {
             let ch = match slot {
@@ -1436,7 +1437,7 @@ impl PyPsxnLayout {
             };
             layout_str.push(ch);
         }
-        // Trim trailing 'x' slots for readability (e.g. "rphx" not "rphxxx").
+        // Trim trailing 'x' characters for readability ("rph", not "rphxxx").
         let trimmed = layout_str.trim_end_matches('x');
         if self.inner.angles_in_degrees {
             format!("PsxnLayout(\"{trimmed}1\")")

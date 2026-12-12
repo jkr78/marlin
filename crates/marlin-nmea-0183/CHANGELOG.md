@@ -61,6 +61,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   pitch as radians with the flag set; the pitch is degrees there and is
   now converted first, so the roll changes too.
 
+### Changed
+
+- The message of `ParsePsxnLayoutError::TooManySlots` reads "PSXN layout
+  string has more than 6 data fields", where it said "data slots".
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

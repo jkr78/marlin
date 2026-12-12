@@ -36,7 +36,7 @@ pub enum Nmea0183Message<'a> {
     /// TLL — Target Latitude/Longitude (radar/ARPA).
     Tll(TllData),
     /// PSXN — Kongsberg-family proprietary motion sentence. The
-    /// interpretation of the 6 data slots depends on the
+    /// interpretation of the six `dataN` wire fields depends on the
     /// [`PsxnLayout`](crate::PsxnLayout) configured via
     /// [`DecodeOptions`](crate::DecodeOptions).
     Psxn(PsxnData),

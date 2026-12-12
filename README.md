@@ -55,8 +55,8 @@ Typed decoders for these sentence types, regardless of talker prefix
   course, CPA, TCPA, name, status, acquisition type
 - **VTG** — course over ground and speed: course (true and magnetic),
   speed (knots and km/h), mode indicator; both pre-2.3 and 2.3+ forms
-- **PSXN** — Seapath / Kongsberg attitude with install-configurable
-  6-slot layout (roll, pitch, heave, sine-encoded variants)
+- **PSXN** — Seapath / Kongsberg attitude with six install-configurable
+  data fields (roll, pitch, heave, sine-encoded variants)
 - **PRDID** — TSS / Teledyne motion in either pitch-roll-heading or
   roll-pitch-heading dialect
 

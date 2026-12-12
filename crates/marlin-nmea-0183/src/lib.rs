@@ -166,7 +166,7 @@ use marlin_nmea_envelope::RawSentence as Raw;
 ///
 /// Equivalent to `decode_with(raw, &DecodeOptions::default())`. Use
 /// [`decode_with`] when you need to configure ambiguous decodings such
-/// as the PSXN data-slot layout.
+/// as the PSXN layout.
 ///
 /// Sentence types this crate doesn't recognize return
 /// [`Nmea0183Message::Unknown`] wrapping a clone of the input, so the

@@ -222,6 +222,11 @@ def test_psxn_layout_from_str_invalid() -> None:
         PsxnLayout.from_str("not-a-layout-@@@")
 
 
+def test_psxn_layout_from_str_with_seven_data_fields_says_so() -> None:
+    with pytest.raises(ValueError, match="more than 6 data fields"):
+        PsxnLayout.from_str("rphxrph")
+
+
 def test_decode_options_builder() -> None:
     opts = (
         DecodeOptions()

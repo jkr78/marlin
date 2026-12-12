@@ -158,6 +158,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   roll beside a direct pitch (`ps1`) changes too: the cosine was taken
   of the pitch as radians, and the pitch is degrees there.
 
+### Changed
+
+- `PsxnLayout.from_str` raises `ValueError` with the message "PSXN
+  layout string has more than 6 data fields" for a string that names
+  more than six of the PSXN `dataN` wire fields, where the message said
+  "data slots".
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

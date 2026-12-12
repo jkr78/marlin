@@ -6,11 +6,11 @@
 //! $PSXN,<id>,<token>,<data0>,<data1>,<data2>,<data3>,<data4>,<data5>*hh
 //! ```
 //!
-//! The six `dataN` slots carry scalar numeric values whose **meaning is
-//! determined by install-time sensor configuration**, not by the
-//! sentence itself. Each slot may carry roll, pitch, heave, a sine-
-//! encoded variant of roll/pitch, or nothing — selected per-install by
-//! the motion-sensor operator.
+//! The six `dataN` wire fields, the data fields below, carry scalar
+//! numeric values whose **meaning is determined by install-time sensor
+//! configuration**, not by the sentence itself. Each data field may
+//! carry roll, pitch, heave, a sine-encoded variant of roll/pitch, or
+//! nothing — selected per-install by the motion-sensor operator.
 //!
 //! Callers configure this via a [`PsxnLayout`] and pass it to
 //! [`decode_psxn`]. The output is always the same [`PsxnData`] struct,
@@ -25,7 +25,7 @@
 //! - `token` is an opaque pass-through field. Owned bytes are returned
 //!   so callers can hold them after the [`RawSentence`] is dropped.
 //!
-//! # Sine-encoded slots (legacy "Hippy")
+//! # Sine-encoded data fields (legacy "Hippy")
 //!
 //! Some motion sensors don't emit Euler angles; they emit components
 //! of the gravity vector projected onto vessel axes. The
@@ -80,21 +80,22 @@ pub struct PsxnData {
 }
 
 // ---------------------------------------------------------------------------
-// Slot / Layout
+// PsxnSlot / PsxnLayout
 // ---------------------------------------------------------------------------
 
-/// Meaning of one of the six `dataN` slots in a PSXN sentence.
+/// Meaning of one of the six `dataN` data fields in a PSXN sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PsxnSlot {
-    /// Slot carries roll directly: in radians, or in degrees when
-    /// [`PsxnLayout::angles_in_degrees`] is `true`.
+    /// The data field carries roll directly: in radians, or in degrees
+    /// when [`PsxnLayout::angles_in_degrees`] is `true`.
     Roll,
-    /// Slot carries pitch directly. Same unit convention as [`Self::Roll`].
+    /// The data field carries pitch directly. Same unit convention as
+    /// [`Self::Roll`].
     Pitch,
-    /// Slot carries heave displacement in metres.
+    /// The data field carries heave displacement in metres.
     Heave,
-    /// Slot carries the sine-encoded roll component
+    /// The data field carries the sine-encoded roll component
     /// `sin(roll) * cos(pitch)`.
     ///
     /// The decoder recovers roll via `asin(value / cos(pitch))`. This
@@ -107,17 +108,18 @@ pub enum PsxnSlot {
     /// Legacy Python called this `rollHippy`. The encoding is common
     /// on TSS-family hydrographic sensors.
     RollSineEncoded,
-    /// Slot carries the negated sine of pitch: `-sin(pitch)`.
+    /// The data field carries the negated sine of pitch: `-sin(pitch)`.
     ///
     /// The decoder recovers pitch via `asin(-value)`. Legacy Python
     /// called this `pitchHippy`.
     PitchSineEncoded,
-    /// Slot is present on the wire but has no defined meaning — read
-    /// and discarded.
+    /// The data field is present on the wire but has no defined meaning
+    /// — read and discarded.
     Ignored,
 }
 
-/// Configuration for how PSXN `dataN` slots map to motion quantities.
+/// Configuration for how PSXN `dataN` data fields map to motion
+/// quantities.
 ///
 /// One layout applies for the lifetime of a sensor install; all PSXN
 /// sentences from that sensor are decoded with the same layout. In a
@@ -126,7 +128,7 @@ pub enum PsxnSlot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PsxnLayout {
-    /// Per-slot meaning. `slots[0]` corresponds to wire field `data0`
+    /// Meaning of each data field: `slots[0]` is that of `data0`
     /// (overall sentence field index 2).
     pub slots: [PsxnSlot; 6],
     /// The unit of the data fields a [`PsxnSlot::Roll`] or a
@@ -170,8 +172,8 @@ pub enum ParsePsxnLayoutError {
     /// are `r`, `p`, `h`, `s`, `q`, `x`, `1` (case-insensitive).
     #[error("unknown PSXN layout character '{0}'")]
     UnknownChar(char),
-    /// The string described more than 6 data slots.
-    #[error("PSXN layout string has more than 6 data slots")]
+    /// The string described more than 6 data fields.
+    #[error("PSXN layout string has more than 6 data fields")]
     TooManySlots,
 }
 
@@ -182,7 +184,7 @@ impl FromStr for PsxnLayout {
     ///
     /// Recognised characters (case-insensitive):
     ///
-    /// | Char | Slot meaning |
+    /// | Char | Data field meaning |
     /// | --- | --- |
     /// | `r` | [`PsxnSlot::Roll`] |
     /// | `p` | [`PsxnSlot::Pitch`] |
@@ -193,8 +195,8 @@ impl FromStr for PsxnLayout {
     /// | `1` | Flag: set [`PsxnLayout::angles_in_degrees`] to `true` |
     ///
     /// The `1` flag may appear anywhere in the string and does not
-    /// consume a slot. Any slot positions not populated by the string
-    /// default to [`PsxnSlot::Ignored`].
+    /// stand for a data field. Any data field the string does not reach
+    /// is [`PsxnSlot::Ignored`].
     #[allow(clippy::indexing_slicing)] // idx is explicitly bounded by `idx >= 6` check
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut slots = [PsxnSlot::Ignored; 6];
@@ -236,7 +238,7 @@ const PSXN_MIN_FIELDS: usize = 8;
 
 /// Epsilon below which `cos(pitch)` is treated as zero (gimbal lock).
 /// At `|pitch| > ~89.99°` we can't recover roll from a sine-encoded
-/// slot. Matches the sign convention of [`libm::cosf`].
+/// data field. Matches the sign convention of [`libm::cosf`].
 const COS_PITCH_MIN: f32 = 1e-6;
 
 /// Radians to degrees. The quotient is kept as it is written:
@@ -249,7 +251,7 @@ const DEG_TO_RAD: f32 = core::f32::consts::PI / 180.0;
 
 /// Decode a `$PSXN` sentence using the provided layout.
 ///
-/// The layout tells the decoder which quantity each `dataN` slot
+/// The layout tells the decoder which quantity each `dataN` data field
 /// carries; see [`PsxnLayout`] for the configuration options and
 /// [`PsxnData`] for the output shape.
 ///
@@ -386,6 +388,8 @@ fn asin_or_invalid(arg: f32) -> FieldState<f32> {
     clippy::indexing_slicing
 )]
 mod tests {
+    use alloc::string::ToString;
+
     use super::*;
     use crate::testing::{build, parse_raw, unparsable};
 
@@ -787,11 +791,22 @@ mod tests {
     }
 
     #[test]
-    fn layout_from_str_rejects_too_many_slots() {
+    fn layout_from_str_rejects_more_than_six_data_fields() {
         match "rphxrph".parse::<PsxnLayout>() {
             Err(ParsePsxnLayoutError::TooManySlots) => {}
             other => panic!("expected TooManySlots, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn layout_from_str_error_for_seven_data_fields_displays_the_count() {
+        let error = "rphxrph"
+            .parse::<PsxnLayout>()
+            .expect_err("seven data fields");
+        assert_eq!(
+            error.to_string(),
+            "PSXN layout string has more than 6 data fields"
+        );
     }
 
     // -----------------------------------------------------------------
@@ -813,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn decode_with_custom_layout_applies_configured_slots() {
+    fn decode_with_custom_layout_applies_the_configured_layout() {
         // Layout `q1`: PitchSineEncoded for `data0`, and the degrees flag.
         let layout: PsxnLayout = "q1".parse().expect("layout parse");
         let opts = crate::DecodeOptions::default().with_psxn_layout(layout);
