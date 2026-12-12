@@ -316,9 +316,11 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 - `shared_types` — `Dimensions`, `EpfdType`, `Timestamp`,
   `PositioningStatus`, `is_auxiliary_craft_mmsi`, and the crate-private
   code-space partitions the decoders share: a `Partition<T>` table per
-  numeric field (longitude, latitude, COG, heading, SOG, ship type,
-  dimensions) and `coded` for the enum fields and the timestamp. The
-  not-available and over-range codes are crate-private constants.
+  numeric field (longitude, latitude, COG, heading, SOG, dimensions)
+  and `coded` for the coded fields and the timestamp. The not-available
+  and over-range codes are crate-private constants.
+- `ship_type` — `ShipType`, `ShipCategory` and `HazardCategory`: the
+  ship type of ITU-R M.1371-5 Table 53.
 - `error` — `AisError` (`non_exhaustive`).
 - One module per message layout, each with a public `decode_*` function
   and a minimum-bit-count constant:
@@ -354,9 +356,15 @@ not public: the state a field is in is on the field.
 Enum fields follow the same rule: `NavStatus`, `ManeuverIndicator` and
 `EpfdType` lost their not-available and reserved members, which are
 the `NotAvailable` and invalid states on the field. Strings are
-`FieldState<String>`, `NotAvailable` when all padding. `ship_type` is
-`FieldState<u8>` with 0 as not available and every other code a value;
-the crate claims no knowledge of Table 53.
+`FieldState<String>`, `NotAvailable` when all padding.
+
+`ship_type` is `FieldState<ShipType>`, read against ITU-R M.1371-5
+Table 53: 0 is not available, a code the table gives a ship category
+(20–37 and 40–99) is a value, and every other code is invalid. A
+reserved second digit keeps its ship category, so 85 is a tanker with
+no hazard category stated: the one coded field where a reserved code
+is a value
+([ADR-0015](adr/0015-a-ship-type-keeps-its-category-under-a-reserved-second-digit.md)).
 
 A status-carrying field is a `FieldState` of its own enum, so a status
 is a value: timestamp 61–63 is `Timestamp::PositioningStatus` and rate

@@ -33,6 +33,9 @@ renames fields; see
 [Numbers end in a unit token](#numbers-end-in-a-unit-token).
 The PSXN angles are degrees under every layout; see
 [PSXN angles are always degrees](#psxn-angles-are-always-degrees).
+The AIS ship type is a type of its own, and the codes its table gives
+no ship category are invalid; see
+[`ship_type` is a `ShipType`](#ship_type-is-a-shiptype).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -463,6 +466,54 @@ set:
   read as degrees and converted first, so the roll is right for a
   sensor that sends degrees, where 0.3 was right for one that sends
   radians.
+
+## `ship_type` is a `ShipType`
+
+`ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
+`StaticDataB24B` was `FieldState<u8>`, with every code but 0 a value. It
+is `FieldState<ShipType>`, and `marlin-ais` now holds ITU-R M.1371-5
+Table 53 (ADR-0015):
+
+| Code                    | 0.3            | 0.4                                 |
+| ----------------------- | -------------- | ----------------------------------- |
+| 0                       | `NotAvailable` | unchanged                           |
+| 20 to 37, 40 to 99      | `Value(code)`  | `Value(ShipType)`                   |
+| 1 to 19, 38, 39, 100 up | `Value(code)`  | `Invalid(Undefined(RawCode(code)))` |
+
+A lookup table of your own becomes a match on the ship category:
+
+```rust
+// 0.3
+let kind = match report.ship_type.value() {
+    Some(70..=79) => "cargo",
+    Some(80..=89) => "tanker",
+    _ => "vessel",
+};
+
+// 0.4
+let kind = match report.ship_type.value().map(ShipType::category) {
+    Some(ShipCategory::Cargo) => "cargo",
+    Some(ShipCategory::Tanker) => "tanker",
+    _ => "vessel",
+};
+```
+
+`ShipCategory` is `#[non_exhaustive]`, so the wildcard arm is required.
+A reserved second digit keeps its ship category: 85 is still
+`ShipCategory::Tanker`. `ShipType::hazard()` gives the hazard category
+(`X`, `Y`, `Z` or `Os`) for a second digit of 1 to 4 and `None`
+otherwise.
+
+`value()` no longer returns a code the table gives no ship category. A
+caller that reports the code whatever it is reads it from two states:
+
+```rust
+let code: Option<u8> = match report.ship_type {
+    FieldState::Value(ship_type) => Some(ship_type.code()),
+    FieldState::Invalid(Invalid::Undefined(RawCode(raw))) => u8::try_from(raw).ok(),
+    _ => None,
+};
+```
 
 ## Python
 

@@ -245,6 +245,24 @@ reported position to bow, stern, port and starboard. In an auxiliary craft's Par
 it holds the mother ship's MMSI instead.
 _Avoid_: size, footprint
 
+**Ship type**:
+The ITU-R M.1371-5 Table 53 code of Types 5, 19 and 24 Part B: a **ship
+category**, and for some categories a **hazard category**. A code the table
+gives no category is not a ship type.
+_Avoid_: ship and cargo type (ITU's wording), vessel type, cargo type
+
+**Ship category**:
+What a **ship type** says the ship is (a passenger ship, a cargo ship, a
+tanker, a pilot vessel) or is engaged in (fishing, towing, dredging).
+Every ship type has exactly one.
+_Avoid_: ship class (Class A / Class B is the equipment), vessel type, kind
+
+**Hazard category**:
+The IMO hazard or pollutant category (X, Y, Z or OS) of what a ship carries,
+which a **ship type** can state for a wing-in-ground craft, a high-speed
+craft, a passenger ship, a cargo ship, a tanker and the other ships.
+_Avoid_: cargo type, cargo class, hazard class, category A–D (earlier editions)
+
 **SAR aircraft**:
 A search-and-rescue aircraft reporting via Type 9, MMSI `111MIDxxx`. Reports
 altitude; has no heading, rate of turn or navigational status.

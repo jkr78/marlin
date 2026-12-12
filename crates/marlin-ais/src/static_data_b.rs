@@ -16,9 +16,9 @@ use marlin_field::FieldState;
 
 use crate::shared_types::{
     is_auxiliary_craft_mmsi, read_dimensions, read_epfd, trim_ais_string, Dimensions, EpfdType,
-    SHIP_TYPE,
 };
-use crate::{AisError, BitReader};
+use crate::ship_type::read_ship_type;
+use crate::{AisError, BitReader, ShipType};
 
 /// Spec-canonical bit count for Type 24 Part A (ITU-R M.1371-5 Annex 8
 /// §3.22, Table 78):
@@ -72,9 +72,11 @@ pub enum Type24BExtent {
 pub struct StaticDataB24B {
     /// Maritime Mobile Service Identity.
     pub mmsi: u32,
-    /// Ship and cargo type — ITU-R M.1371-5 Table 53 raw code. Not
-    /// available on `0`; every other code is a value.
-    pub ship_type: FieldState<u8>,
+    /// Ship type (ITU-R M.1371-5 Table 53). A value on 20..=37 and
+    /// 40..=99, where a reserved second digit keeps its ship category.
+    /// Not available on `0`; invalid, with the raw code, on a code the
+    /// table gives no ship category (1..=19, 38, 39, 100..=255).
+    pub ship_type: FieldState<ShipType>,
     /// Vendor ID (up to 7 characters). Not available on all-padding. Per
     /// ITU-R M.1371-5 Annex 8 §3.22, Table 79A this is a composite of a
     /// 3-char vendor ID, 4-bit unit-model code, and 20-bit serial number;
@@ -185,7 +187,7 @@ pub fn decode_static_data_b_24b(
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _part = r.u(2); // part number (should be 1)
-    let ship_type = SHIP_TYPE.read(r.u(8));
+    let ship_type = read_ship_type(&mut r);
     let vendor_id = trim_ais_string(r.string(7));
     let call_sign = trim_ais_string(r.string(7));
     let extent = if is_auxiliary_craft_mmsi(mmsi) {
@@ -218,7 +220,7 @@ pub fn decode_static_data_b_24b(
 )]
 mod tests {
     use super::*;
-    use crate::testing::{armor_encode, text, undefined, write_ais_str, BitWriter};
+    use crate::testing::{armor_encode, ship_type, text, undefined, write_ais_str, BitWriter};
 
     fn build_part_a(mmsi: u32, name: &[u8]) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
@@ -297,7 +299,7 @@ mod tests {
     fn part_b_decodes_all_fields() {
         let msg = decode_b(&Fields::default());
         assert_eq!(msg.mmsi, 123_456_789);
-        assert_eq!(msg.ship_type, FieldState::Value(37));
+        assert_eq!(msg.ship_type, ship_type(37));
         assert_eq!(msg.vendor_id, text("VND1234"));
         assert_eq!(msg.call_sign, text("CS001"));
         assert_eq!(
@@ -341,8 +343,21 @@ mod tests {
     fn part_b_ship_type_rows() {
         for (raw, expected) in [
             (0, FieldState::NotAvailable),
-            (1, FieldState::Value(1)),
-            (255, FieldState::Value(255)),
+            (1, FieldState::Invalid(undefined(1))),
+            (19, FieldState::Invalid(undefined(19))),
+            (20, ship_type(20)),
+            (29, ship_type(29)),
+            (37, ship_type(37)),
+            (38, FieldState::Invalid(undefined(38))),
+            (39, FieldState::Invalid(undefined(39))),
+            (40, ship_type(40)),
+            // A reserved second digit keeps its ship category.
+            (85, ship_type(85)),
+            (99, ship_type(99)),
+            (100, FieldState::Invalid(undefined(100))),
+            (199, FieldState::Invalid(undefined(199))),
+            (200, FieldState::Invalid(undefined(200))),
+            (255, FieldState::Invalid(undefined(255))),
         ] {
             let msg = decode_b(&Fields {
                 ship_type: raw,
@@ -463,7 +478,7 @@ mod tests {
             epfd: 0,
         });
         match decode_static_data_b(&bits, total).unwrap() {
-            StaticDataB::PartB(b) => assert_eq!(b.ship_type, FieldState::Value(70)),
+            StaticDataB::PartB(b) => assert_eq!(b.ship_type, ship_type(70)),
             other => panic!("expected PartB, got {other:?}"),
         }
     }
