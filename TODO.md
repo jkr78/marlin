@@ -12,7 +12,7 @@ commit that closes them.
   for: the `unsupported_variant` helper and two inline copies, in
   `message_body_to_py` and where a `Nmea0183Message` becomes an object.
   `ValueError` says the caller passed a bad value, and callers write
-  `except ValueError` around parsing, which hides a fault of the bindings.
+  `except ValueError` around parsing, which hides a bug in the bindings.
   `RuntimeError` is the class for it. Change the helper, fold the two
   copies into it and update the README sentence. Changes the raised type,
   so it belongs in a breaking minor. Decided 2026-12-12. [py][ready]
