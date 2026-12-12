@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Remember how far Streaming scanned an unfinished attempt
+  `Streaming::next_sentence` scans an unfinished sentence or TAG block from
+  its first byte on every pull, so the work is quadratic in the attempt's
+  length when the bytes arrive in small feeds. Measured 2026-12-12 with
+  64 KiB of one unfinished sentence and a pull after each feed: 1.2 s in
+  1-byte feeds, 81 ms in 16-byte feeds, 1.3 ms in 1 KiB feeds. A sender
+  that trickles bytes can make a reader that pulls per read spend that. A
+  line end closes the attempt, so the cost grows with the bytes between
+  line ends, and a feed whose line ends are a sentence apart is not
+  affected. Not new in 0.4. Fix: keep the scan position with the attempt
+  and resume from it. [envelope][ready]
 - [ ] Queue BufferOverflow only when unconsumed bytes are dropped
   `Streaming::feed` queues `BufferOverflow` whenever the buffer and the new
   bytes exceed the maximum, also when every byte it then drops was already
@@ -21,14 +32,14 @@ commit that closes them.
 - [ ] Support TAG blocks alone and several TAG blocks per sentence
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
   TAG blocks with no sentence, which a group (`g:`) may include. The
-  envelope carries one TAG block per sentence: of several it yields the
-  sentence with the last, which on a relayed sentence is the relay's own,
-  and skips the others. A TAG block with no sentence is skipped by
-  `Streaming` and `OneShot`, and `parse` answers `MissingStartDelimiter`;
-  its content is lost. Needs an API decision first, since
-  `RawSentence::tag_block` holds one TAG block; easier after the
-  non_exhaustive card. No capture with either form is at hand.
-  [envelope][draft]
+  envelope carries the last TAG block of a sentence (on a relayed sentence
+  the relay's own) and skips the others. IEC 61162-450 ed. 1.1 is of two
+  minds: 7.2.3.1 and Annex B take the last value of a one-value code across
+  all TAG blocks, the note to 7.2.3.2 uses only the last TAG block; read
+  edition 3.0 before deciding. A TAG block with no sentence is skipped and
+  its content lost (`parse` answers `MissingStartDelimiter`). Needs an API
+  decision, since `RawSentence::tag_block` holds one TAG block; easier
+  after the non_exhaustive card. No capture has either form. [envelope][draft]
 - [ ] Mark the growing public structs non_exhaustive
   `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
   field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the
@@ -58,8 +69,10 @@ commit that closes them.
   yields a mismatching or unverifiable sentence as `Ok(RawSentence)` with
   `checksum_ok = false`. The typed crates never re-check and carry no knob;
   KLV `decode` never gets one. Still to pick: whether `*00` reads as
-  unverified only under the relaxed policy or always. Matters at TCMS
-  integration. [envelope][ready]
+  unverified only under the relaxed policy or always; and whether strict
+  rejects what NMEA 0183 4.10 calls an error and the envelope accepts: a
+  TAG block checksum mismatch (7.5, ADR-0006) and a second `s:` in one TAG
+  block (7.9.6). Matters at TCMS integration. [envelope][ready]
 - [ ] Add golden fixtures from real AIS feeds
   Today's AIS vectors are synthetic or gpsd's. Wanted: at least five real
   captures per message type, the source of each documented, and a check of

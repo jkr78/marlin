@@ -3,6 +3,15 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Yield the fields of a sentence without allocating **CANCELLED 2026-12-12** no consumer needs it; reopen when a profile shows the field list or a target has no allocator
+  `RawSentence::fields` is a `Vec<&[u8]>`, allocated for every sentence
+  that has fields; the crate docs claimed no allocation on that path until
+  2026-12-12. Removing it changes a public field (to an iterator over the
+  fields, or a list of fixed capacity), so it is breaking, and the typed
+  crates index `fields` throughout. May not be needed: no consumer has
+  reported the cost, and the crates need `alloc` anyway. Short of that,
+  sizing the `Vec` from the comma count would make it one allocation where
+  it now grows as it fills, with no API change. [envelope][draft]
 - [x] Yield a sentence after several TAG blocks in OneShot and parse **DONE 2026-12-11**
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence.
   `Streaming` yields the sentence with the last of them; `OneShot` and
