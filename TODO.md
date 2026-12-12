@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Replace lint allows with expect and a reason
+  A lint is suppressed with `#[allow(...)]` and a comment for the reason,
+  98 times in `crates/` and 28 in the Python bindings (2026-12-12).
+  `#[expect(..., reason = "...")]` warns once the suppression is no longer
+  needed and keeps the reason in the attribute; it is stable since Rust
+  1.81 and the MSRV is 1.82. Move each allow whose lint fires in every
+  build. One that fires only under some `cfg` or feature stays an allow,
+  since an unfulfilled expect is a warning there. No behaviour changes.
+  [crates][draft]
 - [ ] Raise RuntimeError for an unsupported variant in the Python bindings
   The bindings raise `ValueError` for a Rust variant they have no member
   for: the `unsupported_variant` helper and two inline copies, in
