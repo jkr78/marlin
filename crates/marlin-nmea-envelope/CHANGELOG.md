@@ -111,6 +111,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   and their bytes are now released.
 - The `EnvelopeError::BufferOverflow` doc said the parser discards up to
   the next start delimiter. It discards the oldest buffered bytes.
+- The crate docs and the README said there is no allocation on the
+  sentence hot path. `RawSentence::fields` is a `Vec`, allocated for
+  each sentence that has fields; the bytes of the sentence are borrowed.
 
 ## [0.3.0] - 2026-10-09
 

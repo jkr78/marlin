@@ -30,8 +30,8 @@ use crate::EnvelopeError;
 ///
 /// The associated type `Item<'a>` is a *generic associated type* (GAT). It
 /// allows `next_sentence` to return a [`RawSentence<'_>`](crate::RawSentence)
-/// that borrows from the parser's internal buffer, avoiding per-sentence
-/// allocation.
+/// that borrows from the parser's internal buffer, so the bytes of a
+/// sentence are not copied out of it.
 ///
 /// The trade-off is that `SentenceSource` is **not** object-safe: the
 /// lifetime-parameterized associated type cannot be expressed in a fixed
