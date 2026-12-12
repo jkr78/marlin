@@ -1,27 +1,27 @@
 //! Ship type — the 8-bit field of Types 5, 19 and 24 Part B, per ITU-R
-//! M.1371-5 Table 53.
+//! M.1371-6 Table 51.
 //!
-//! The table builds a code from two decimal digits. For a wing-in-ground
-//! craft, a high-speed craft, a passenger ship, a cargo ship, a tanker
-//! and the other ships the first digit gives the ship category and the
-//! second can state a hazard category. Codes 30..=37 and 50..=59 are
-//! assigned one by one.
+//! The table lists the codes 1..=99 in ten groups, one per first digit.
+//! In eight of them the group is the ship category and the second digit
+//! adds a hazard category or a ship subtype; in the two "special craft"
+//! groups (30..=39 and 50..=59) each code is assigned by itself.
 
 use marlin_field::FieldState;
 
 use crate::shared_types::{coded, sentinel};
 use crate::BitReader;
 
-/// A ship type: a Table 53 code that has a ship category.
+/// A ship type: a Table 51 code, 1..=99.
 ///
-/// The codes are 20..=37 and 40..=99. Code 0 is the not-available field
-/// state, and a code the table gives no ship category (1..=19, 38, 39,
-/// 100..=255) is the invalid field state with the raw code; neither is
-/// a ship type.
+/// Code 0 is the not-available field state, and the codes 100..=255
+/// (regional use, and reserved) are the invalid field state with the
+/// raw code; neither is a ship type.
 ///
-/// A reserved second digit keeps its ship category: 85 is a tanker
-/// whose hazard category is not stated (ADR-0015). Codes that share a
-/// ship category differ through [`code`](Self::code).
+/// A code the table reserves keeps the ship category of its group: 87
+/// is a tanker and 8 a special purpose ship, with no hazard category
+/// and no ship subtype stated (ADR-0015). Codes that share a ship
+/// category differ through [`hazard`](Self::hazard),
+/// [`subtype`](Self::subtype) and [`code`](Self::code).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ShipType {
     code: u8,
@@ -29,11 +29,13 @@ pub struct ShipType {
 }
 
 impl ShipType {
-    /// The ship type for a Table 53 code; `None` for the not-available
-    /// code 0 and for a code the table gives no ship category.
+    /// The ship type for a Table 51 code; `None` for the not-available
+    /// code 0 and for the codes above 99.
     #[must_use]
     pub const fn from_code(code: u8) -> Option<Self> {
         let category = match code {
+            1..=9 => ShipCategory::SpecialPurpose,
+            10..=19 => ShipCategory::Support,
             20..=29 => ShipCategory::WingInGround,
             30 => ShipCategory::Fishing,
             31 => ShipCategory::Towing,
@@ -43,6 +45,8 @@ impl ShipType {
             35 => ShipCategory::Military,
             36 => ShipCategory::Sailing,
             37 => ShipCategory::PleasureCraft,
+            38 => ShipCategory::Trawler,
+            39 => ShipCategory::PatrolVessel,
             40..=49 => ShipCategory::HighSpeedCraft,
             50 => ShipCategory::PilotVessel,
             51 => ShipCategory::SearchAndRescue,
@@ -62,7 +66,7 @@ impl ShipType {
         Some(Self { code, category })
     }
 
-    /// The Table 53 code this ship type was decoded from.
+    /// The Table 51 code this ship type was decoded from.
     #[must_use]
     pub const fn code(self) -> u8 {
         self.code
@@ -75,13 +79,11 @@ impl ShipType {
     }
 
     /// The hazard category this ship type states: the second digit 1..=4
-    /// of a wing-in-ground craft, a high-speed craft, a passenger ship,
+    /// of a wing-in-ground vessel, a high-speed craft, a passenger ship,
     /// a cargo ship, a tanker or another ship.
     ///
-    /// `None` for every other code: a second digit of 0 ("all ships of
-    /// this type"), 5..=8 (reserved) or 9 ("no additional information"),
-    /// and the codes 30..=37 and 50..=59, whose second digit is not a
-    /// hazard category.
+    /// `None` for every other code. A ship type states a hazard category
+    /// or a ship subtype, never both.
     #[must_use]
     pub const fn hazard(self) -> Option<HazardCategory> {
         if !matches!(
@@ -103,36 +105,84 @@ impl ShipType {
             _ => None,
         }
     }
+
+    /// The ship subtype this ship type states: what the ship is within
+    /// its ship category, such as an ice breaker among special purpose
+    /// ships or a container ship among cargo ships.
+    ///
+    /// `None` for a code that states a hazard category, a code the
+    /// table reserves, a code that says "all ships of this type" or "no
+    /// additional information", and the codes 30..=39 and 50..=59, where
+    /// the ship category says it all.
+    #[must_use]
+    pub const fn subtype(self) -> Option<ShipSubtype> {
+        Some(match self.code {
+            1 => ShipSubtype::ResearchVessel,
+            2 => ShipSubtype::TrainingVessel,
+            3 => ShipSubtype::GovernmentShip,
+            4 => ShipSubtype::IceBreaker,
+            5 => ShipSubtype::BuoyTender,
+            6 => ShipSubtype::CableLayer,
+            7 => ShipSubtype::PipeLayer,
+            11 => ShipSubtype::Fpso,
+            12 => ShipSubtype::FishFactoryShip,
+            13 => ShipSubtype::FishFarmSupport,
+            14 => ShipSubtype::OffshoreSupport,
+            17 => ShipSubtype::ConstructionVessel,
+            18 => ShipSubtype::CrewBoat,
+            45 => ShipSubtype::HscPassenger,
+            46 => ShipSubtype::HscRoRo,
+            65 => ShipSubtype::Cruise,
+            66 => ShipSubtype::Ferry,
+            67 => ShipSubtype::Excursion,
+            75 => ShipSubtype::BulkCarrier,
+            76 => ShipSubtype::ContainerShip,
+            77 => ShipSubtype::RoRoCarrier,
+            78 => ShipSubtype::LandingCraft,
+            85 => ShipSubtype::NonHazardousCarrier,
+            86 => ShipSubtype::TugAndTankBarge,
+            _ => return None,
+        })
+    }
 }
 
 /// The ship category of a ship type: what the ship is, or what it is
-/// engaged in (ITU-R M.1371-5 Table 53).
+/// engaged in (ITU-R M.1371-6 Table 51).
 ///
-/// One variant per meaning the table gives: codes 31 and 32 differ in
-/// meaning and are two variants, codes 56 and 57 share one and are one.
-/// `#[non_exhaustive]` because a future edition may assign one of the
-/// reserved codes.
+/// Where a group of ten codes has a code for "no additional
+/// information" (first digits 0, 1, 2, 4, 6, 7, 8 and 9) the group is
+/// one variant. Under first digits 3 and 5 each code is a variant,
+/// except 56 and 57, which the table gives one meaning.
+/// `#[non_exhaustive]` because a future edition may add a category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ShipCategory {
-    /// 20..=29 — wing-in-ground craft (WIG).
+    /// 1..=9 — special purpose ship.
+    SpecialPurpose,
+    /// 10..=19 — support vessel.
+    Support,
+    /// 20..=29 — wing-in-ground vessel (WIG).
     WingInGround,
-    /// 30 — fishing.
+    /// 30 — fishing vessel.
     Fishing,
     /// 31 — towing.
     Towing,
     /// 32 — towing, and the tow is longer than 200 m or wider than 25 m.
     TowingLarge,
-    /// 33 — engaged in dredging or underwater operations.
+    /// 33 — dredger.
     Dredging,
-    /// 34 — engaged in diving operations.
+    /// 34 — diving vessel.
     Diving,
-    /// 35 — engaged in military operations.
+    /// 35 — warship or naval auxiliary.
     Military,
-    /// 36 — sailing.
+    /// 36 — sailing vessel.
     Sailing,
-    /// 37 — pleasure craft.
+    /// 37 — pleasure motor craft.
     PleasureCraft,
+    /// 38 — trawler.
+    Trawler,
+    /// 39 — patrol vessel.
+    PatrolVessel,
     /// 40..=49 — high-speed craft (HSC).
     HighSpeedCraft,
     /// 50 — pilot vessel.
@@ -141,9 +191,9 @@ pub enum ShipCategory {
     SearchAndRescue,
     /// 52 — tug.
     Tug,
-    /// 53 — port tender.
+    /// 53 — port or fish tender.
     PortTender,
-    /// 54 — vessel with anti-pollution facilities or equipment.
+    /// 54 — anti-pollution or firefighting responder.
     AntiPollution,
     /// 55 — law enforcement vessel.
     LawEnforcement,
@@ -164,13 +214,13 @@ pub enum ShipCategory {
     Other,
 }
 
-/// The IMO hazard or pollutant category of the dangerous goods, harmful
-/// substances or marine pollutants a ship carries (ITU-R M.1371-5
-/// Table 53, second digit 1..=4).
+/// The IMO hazard or pollutant category of the dangerous goods,
+/// materials hazardous only in bulk, harmful substances or marine
+/// pollutants a ship carries (ITU-R M.1371-6 Table 51, second digit
+/// 1..=4).
 ///
 /// Editions before M.1371-5 label the four A, B, C and D.
-/// `#[non_exhaustive]` because a future edition may assign one of the
-/// reserved second digits 5..=8.
+/// `#[non_exhaustive]` because a future edition may add a category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum HazardCategory {
@@ -184,9 +234,68 @@ pub enum HazardCategory {
     Os,
 }
 
+/// The ship subtype of a ship type: what the ship is within its ship
+/// category (ITU-R M.1371-6 Table 51).
+///
+/// Each variant is one code. `#[non_exhaustive]` because a future
+/// edition may assign one of the reserved codes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ShipSubtype {
+    /// 1 — science or research vessel.
+    ResearchVessel,
+    /// 2 — training vessel.
+    TrainingVessel,
+    /// 3 — ship owned or operated by a government.
+    GovernmentShip,
+    /// 4 — ice breaker.
+    IceBreaker,
+    /// 5 — buoy (aids to navigation) tender.
+    BuoyTender,
+    /// 6 — cable layer.
+    CableLayer,
+    /// 7 — pipe layer.
+    PipeLayer,
+    /// 11 — floating production, storage and offloading vessel (FPSO).
+    Fpso,
+    /// 12 — fish factory ship.
+    FishFactoryShip,
+    /// 13 — fish farm support vessel.
+    FishFarmSupport,
+    /// 14 — offshore support vessel, and vessels like it.
+    OffshoreSupport,
+    /// 17 — construction vessel.
+    ConstructionVessel,
+    /// 18 — crew boat.
+    CrewBoat,
+    /// 45 — high-speed craft carrying passengers.
+    HscPassenger,
+    /// 46 — high-speed roll-on roll-off ship (vehicle or rail).
+    HscRoRo,
+    /// 65 — passenger cruise ship.
+    Cruise,
+    /// 66 — passenger ferry.
+    Ferry,
+    /// 67 — passenger excursion ship, such as a harbour cruise boat.
+    Excursion,
+    /// 75 — bulk carrier.
+    BulkCarrier,
+    /// 76 — container ship.
+    ContainerShip,
+    /// 77 — roll-on roll-off carrier.
+    RoRoCarrier,
+    /// 78 — landing craft.
+    LandingCraft,
+    /// 85 — tanker that is a non-hazardous or non-pollutant carrier.
+    NonHazardousCarrier,
+    /// 86 — integrated or articulated tug and tank barge. The dimensions
+    /// are those of the tug and the barge together.
+    TugAndTankBarge,
+}
+
 /// Decode the 8-bit ship type field at the reader's current position:
-/// 0 is not available, a code with a ship category is a value, every
-/// other code is invalid with the raw code.
+/// 0 is not available, 1..=99 is a value, every other code is invalid
+/// with the raw code.
 pub(crate) fn read_ship_type(r: &mut BitReader<'_>) -> FieldState<ShipType> {
     coded(
         r.u(8),
@@ -210,12 +319,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_code_is_a_ship_type_exactly_when_the_table_gives_it_a_category() {
+    fn a_code_is_a_ship_type_exactly_from_1_to_99() {
         for code in 0..=u8::MAX {
-            let has_category = matches!(code, 20..=37 | 40..=99);
+            let in_the_table = matches!(code, 1..=99);
             assert_eq!(
                 ShipType::from_code(code).map(ShipType::code),
-                has_category.then_some(code),
+                in_the_table.then_some(code),
                 "code {code}"
             );
         }
@@ -224,7 +333,9 @@ mod tests {
     #[test]
     fn every_code_has_the_ship_category_the_table_gives() {
         for (codes, category) in [
-            (20u8..=29, ShipCategory::WingInGround),
+            (1u8..=9, ShipCategory::SpecialPurpose),
+            (10..=19, ShipCategory::Support),
+            (20..=29, ShipCategory::WingInGround),
             (30..=30, ShipCategory::Fishing),
             (31..=31, ShipCategory::Towing),
             (32..=32, ShipCategory::TowingLarge),
@@ -233,6 +344,8 @@ mod tests {
             (35..=35, ShipCategory::Military),
             (36..=36, ShipCategory::Sailing),
             (37..=37, ShipCategory::PleasureCraft),
+            (38..=38, ShipCategory::Trawler),
+            (39..=39, ShipCategory::PatrolVessel),
             (40..=49, ShipCategory::HighSpeedCraft),
             (50..=50, ShipCategory::PilotVessel),
             (51..=51, ShipCategory::SearchAndRescue),
@@ -256,11 +369,24 @@ mod tests {
     }
 
     #[test]
-    fn a_reserved_second_digit_keeps_the_ship_category() {
-        let ship_type = ShipType::from_code(85).unwrap();
-        assert_eq!(ship_type.category(), ShipCategory::Tanker);
-        assert_eq!(ship_type.hazard(), None);
-        assert_eq!(ship_type.code(), 85);
+    fn a_reserved_code_keeps_the_ship_category_of_its_group() {
+        for (code, category) in [
+            (8, ShipCategory::SpecialPurpose),
+            (10, ShipCategory::Support),
+            (15, ShipCategory::Support),
+            (16, ShipCategory::Support),
+            (25, ShipCategory::WingInGround),
+            (47, ShipCategory::HighSpeedCraft),
+            (68, ShipCategory::Passenger),
+            (87, ShipCategory::Tanker),
+            (98, ShipCategory::Other),
+        ] {
+            let ship_type = ShipType::from_code(code).unwrap();
+            assert_eq!(ship_type.category(), category, "code {code}");
+            assert_eq!(ship_type.hazard(), None, "code {code}");
+            assert_eq!(ship_type.subtype(), None, "code {code}");
+            assert_eq!(ship_type.code(), code);
+        }
     }
 
     #[test]
@@ -286,10 +412,59 @@ mod tests {
     }
 
     #[test]
-    fn activities_and_special_craft_state_no_hazard_category() {
-        for code in (30u8..=37).chain(50..=59) {
+    fn the_other_groups_state_no_hazard_category() {
+        for code in (1u8..=19).chain(30..=39).chain(50..=59) {
             let ship_type = ShipType::from_code(code).unwrap();
             assert_eq!(ship_type.hazard(), None, "code {code}");
+        }
+    }
+
+    #[test]
+    fn every_code_has_the_ship_subtype_the_table_gives() {
+        let subtypes = [
+            (1u8, ShipSubtype::ResearchVessel),
+            (2, ShipSubtype::TrainingVessel),
+            (3, ShipSubtype::GovernmentShip),
+            (4, ShipSubtype::IceBreaker),
+            (5, ShipSubtype::BuoyTender),
+            (6, ShipSubtype::CableLayer),
+            (7, ShipSubtype::PipeLayer),
+            (11, ShipSubtype::Fpso),
+            (12, ShipSubtype::FishFactoryShip),
+            (13, ShipSubtype::FishFarmSupport),
+            (14, ShipSubtype::OffshoreSupport),
+            (17, ShipSubtype::ConstructionVessel),
+            (18, ShipSubtype::CrewBoat),
+            (45, ShipSubtype::HscPassenger),
+            (46, ShipSubtype::HscRoRo),
+            (65, ShipSubtype::Cruise),
+            (66, ShipSubtype::Ferry),
+            (67, ShipSubtype::Excursion),
+            (75, ShipSubtype::BulkCarrier),
+            (76, ShipSubtype::ContainerShip),
+            (77, ShipSubtype::RoRoCarrier),
+            (78, ShipSubtype::LandingCraft),
+            (85, ShipSubtype::NonHazardousCarrier),
+            (86, ShipSubtype::TugAndTankBarge),
+        ];
+        for code in 1u8..=99 {
+            let expected = subtypes
+                .iter()
+                .find(|(with_subtype, _)| *with_subtype == code)
+                .map(|(_, subtype)| *subtype);
+            let ship_type = ShipType::from_code(code).unwrap();
+            assert_eq!(ship_type.subtype(), expected, "code {code}");
+        }
+    }
+
+    #[test]
+    fn no_ship_type_states_both_a_hazard_category_and_a_ship_subtype() {
+        for code in 1u8..=99 {
+            let ship_type = ShipType::from_code(code).unwrap();
+            assert!(
+                ship_type.hazard().is_none() || ship_type.subtype().is_none(),
+                "code {code}"
+            );
         }
     }
 }

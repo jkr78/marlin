@@ -130,7 +130,7 @@ pub use sar_aircraft_position_report::{
 pub use shared_types::{
     is_auxiliary_craft_mmsi, Dimensions, EpfdType, PositioningStatus, Timestamp,
 };
-pub use ship_type::{HazardCategory, ShipCategory, ShipType};
+pub use ship_type::{HazardCategory, ShipCategory, ShipSubtype, ShipType};
 pub use static_data_b::{
     decode_static_data_b, decode_static_data_b_24a, decode_static_data_b_24b, StaticDataB,
     StaticDataB24A, StaticDataB24B, Type24BExtent, STATIC_DATA_B_24A_BITS, STATIC_DATA_B_24B_BITS,

@@ -23,10 +23,10 @@ pub(crate) fn text(s: &str) -> FieldState<String> {
     FieldState::Value(String::from(s))
 }
 
-/// A ship type field holding the Table 53 `code`, as a decoder test
+/// A ship type field holding the Table 51 `code`, as a decoder test
 /// expects it.
 pub(crate) fn ship_type(code: u8) -> FieldState<ShipType> {
-    FieldState::Value(ShipType::from_code(code).expect("a code with a ship category"))
+    FieldState::Value(ShipType::from_code(code).expect("a code from 1 to 99"))
 }
 
 /// Dimensions with every member not available: the virtual-AtoN and

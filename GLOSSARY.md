@@ -246,9 +246,9 @@ it holds the mother ship's MMSI instead.
 _Avoid_: size, footprint
 
 **Ship type**:
-The ITU-R M.1371-5 Table 53 code of Types 5, 19 and 24 Part B: a **ship
-category**, and for some categories a **hazard category**. A code the table
-gives no category is not a ship type.
+The ITU-R M.1371-6 Table 51 code of Types 5, 19 and 24 Part B, 1 to 99: a
+**ship category**, and for some codes a **hazard category** or a **ship
+subtype**. Code 0 and the codes above 99 are not ship types.
 _Avoid_: ship and cargo type (ITU's wording), vessel type, cargo type
 
 **Ship category**:
@@ -259,9 +259,16 @@ _Avoid_: ship class (Class A / Class B is the equipment), vessel type, kind
 
 **Hazard category**:
 The IMO hazard or pollutant category (X, Y, Z or OS) of what a ship carries,
-which a **ship type** can state for a wing-in-ground craft, a high-speed
+which a **ship type** can state for a wing-in-ground vessel, a high-speed
 craft, a passenger ship, a cargo ship, a tanker and the other ships.
 _Avoid_: cargo type, cargo class, hazard class, category A–D (earlier editions)
+
+**Ship subtype**:
+What a **ship type** says of the ship within its **ship category**: an ice
+breaker among special purpose ships, a cruise ship among passenger ships, a
+container ship among cargo ships. A ship type states a subtype or a hazard
+category, never both.
+_Avoid_: sub-category, ship detail, variant
 
 **SAR aircraft**:
 A search-and-rescue aircraft reporting via Type 9, MMSI `111MIDxxx`. Reports
