@@ -7,6 +7,32 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Stop lenient iteration swallowing errors that are not MarlinError
+  The default `for x in parser` discards every exception in all three
+  iterators, whatever its type. Probed 2026-12-12: an auto-clock `AisParser`
+  whose `time.monotonic_ns` raises loops forever and swallows
+  `KeyboardInterrupt`, while `iter(strict=True)` raises it at once. Skip
+  `MarlinError` only. One test holds it (AIS, the failing clock); the
+  envelope and 0183 iterators have no other exception to reach. Document
+  the rule on the `iter` stubs and in the README, which never state it.
+  Lands before the unknown-variant card, which it makes visible. [py][ready]
+- [ ] Raise RuntimeError for an unsupported variant in the Python bindings
+  The bindings raise `ValueError` for a Rust variant they have no member
+  for: the `unsupported_variant` helper and two inline copies, in
+  `message_body_to_py` and where a `Nmea0183Message` becomes an object.
+  `ValueError` says the caller passed a bad value, and callers write
+  `except ValueError` around parsing, which hides a fault of the bindings.
+  `RuntimeError` is the class for it. Change the helper, fold the two
+  copies into it and update the README sentence. Changes the raised type,
+  so it belongs in a breaking minor. Decided 2026-12-12. [py][ready]
+- [ ] Stop non-error Python conversions fabricating a member
+  Five conversions map an unknown `#[non_exhaustive]` variant to a stand-in,
+  which the field-state converters refuse to do: `PsxnSlot` to `IGNORED`,
+  `PrdidDialect` to `UNKNOWN`, `PrdidData` to an empty `Raw`, `AisVersion`
+  to `FUTURE`, and the `AisMessage` tag to `"unknown"`. Raise the
+  unsupported-variant error there too. Decide `AisVersion` first: `FUTURE`
+  may be the right reading of an edition the bindings do not name. The two
+  `repr` arms (`'x'`, `"Unknown"`) only render. [py][draft]
 - [ ] Remember how far Streaming scanned an unfinished attempt
   `Streaming::next_sentence` scans an unfinished sentence or TAG block from
   its first byte on every pull, so the work is quadratic in the attempt's
@@ -117,10 +143,14 @@ commit that closes them.
 - [ ] Raise for an unknown error variant in every Python converter
   The Rust error enums are `#[non_exhaustive]`, so every binding converter has
   a fallback arm. `EnvelopeError` and `KlvDecodeError` map it to `variant =
-  "other"`; `KlvEncodeError` raises the unsupported-variant `ValueError`, as a
-  binding bug. Decided 2026-12-10: raise everywhere and drop `"other"` from
-  the two stubs. Unreachable from a published pair, since crates and bindings
-  release in lock step. [py][ready]
+  "other"`; `AisError` and `Nmea0183Error` to a plain `AisError` or
+  `DecodeError`; `Nmea0183DecodeError` is never matched. `KlvEncodeError`
+  raises the unsupported-variant `ValueError`, as a binding bug. Decided
+  2026-12-10: raise everywhere. Scoped 2026-12-12: all five converters, and
+  an unknown envelope variant inside `AisError::Envelope` raises bare. Drop
+  `"other"` from the `KlvError` stub, the one place that lists it, and make
+  `EnvelopeError.variant` a `Literal`. No test can build an unknown variant.
+  Unreachable from a published pair. After the lenient card. [py][ready]
 - [ ] Align unit suffixes on numeric field names across the three crates
   AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
   KLV spells the unit out (`_degrees`, `_meters`, `_mps`); 0183 has its
