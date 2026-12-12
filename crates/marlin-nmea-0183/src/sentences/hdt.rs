@@ -12,6 +12,7 @@ use crate::Nmea0183DecodeError;
 /// second trailing field `T` (unit indicator) is always present and
 /// checked structurally.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct HdtData {
     /// Two-byte talker ID (e.g. `Some(*b"IN")` for an INS,
     /// `Some(*b"HE")` for a heading sensor).

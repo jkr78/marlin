@@ -30,6 +30,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   truncated sentence and at most one TAG block, where it yielded
   nothing, and keeps the frame after it: a truncated sentence no longer
   costs the next one. See the `marlin-nmea-envelope` changelog.
+- The sentence structs (`GgaData`, `RmcData`, `VtgData`, `HdtData`,
+  `HdgData`, `GllData`, `TtmData`, `TllData`, `PsxnData`,
+  `PrdidPitchRollHeading`, `PrdidRollPitchHeading`), `PsxnLayout`,
+  `ParseUtcTimeError` and `ParseUtcDateError` are `#[non_exhaustive]`
+  (ADR-0013), so a later version can add a field. Outside the crate a
+  struct literal no longer compiles, with or without `..base`, and a
+  pattern needs `..`; reading and assigning a field are unchanged. A
+  `PsxnLayout` is parsed from its text form or starts from
+  `PsxnLayout::default()`; the others are what a decoder or a parse
+  returns. `Err(ParseUtcTimeError)` can no longer be written outside the
+  crate; match `Err(ParseUtcTimeError { .. })`. `UtcTime` and `UtcDate`
+  are unchanged.
 
 ## [0.3.0] - 2026-10-09
 

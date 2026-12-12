@@ -9,6 +9,7 @@ use core::str::FromStr;
 /// struct preserves resolution down to milliseconds; sub-millisecond
 /// fractions are truncated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::exhaustive_structs)] // a time of day: closed by definition
 pub struct UtcTime {
     /// Hour (0..=23).
     pub hour: u8,
@@ -23,6 +24,7 @@ pub struct UtcTime {
 /// Error from parsing a [`UtcTime`]: the text is not `hhmmss[.sss]`
 /// with the hour, minute and second in range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 #[error("not a UTC time of the form hhmmss[.sss]")]
 pub struct ParseUtcTimeError;
 
@@ -77,6 +79,7 @@ impl FromStr for UtcTime {
 /// different rules. Consumers convert to a full year by their own
 /// policy (typically `+ 2000` if `year_yy < 80`, else `+ 1900`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::exhaustive_structs)] // a calendar date: closed by definition
 pub struct UtcDate {
     /// Day of month (1..=31).
     pub day: u8,
@@ -89,6 +92,7 @@ pub struct UtcDate {
 /// Error from parsing a [`UtcDate`]: the text is not six digits
 /// `ddmmyy` with the day in 1..=31 and the month in 1..=12.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 #[error("not a UTC date of the form ddmmyy")]
 pub struct ParseUtcDateError;
 

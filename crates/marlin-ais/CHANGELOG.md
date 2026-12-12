@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A one-shot parser decodes a sentence that several TAG blocks precede,
   where it yielded `AisError::Envelope`. See the `marlin-nmea-envelope`
   changelog.
+- `AivdmHeader::new(fragment_count, fragment_number, payload)` builds
+  a header without a sentence, to feed `AisReassembler::feed_fragment`.
+  The other fields start as `!AIVDM,n,m,,,payload,0` gives them: not own
+  ship, no sequential id, no channel, no fill bits. A header with a
+  fragment count above 1 needs `sequential_id` assigned, or the
+  reassembler answers `AisError::MalformedWrapper`.
 
 ### Changed (BREAKING)
 
@@ -69,6 +75,16 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   streaming parser yielded nothing more until the feed went without a
   TAG block for longer than the buffer holds. See the
   `marlin-nmea-envelope` changelog.
+- `AivdmHeader`, `ReassembledPayload` and the eight body structs
+  (`PositionReportA`, `PositionReportB`, `ExtendedPositionReportB`,
+  `StaticAndVoyageA`, `StaticDataB24A`, `StaticDataB24B`,
+  `SarAircraftPositionReport`, `AidToNavigationReport`) are
+  `#[non_exhaustive]` (ADR-0013), so a later version can add a field.
+  Outside the crate a struct literal no longer compiles, with or without
+  `..base`, and a pattern needs `..`; reading and assigning a field are
+  unchanged. Build an `AivdmHeader` with `AivdmHeader::new`; the others
+  are what the reassembler and the decoder return. `Dimensions` and
+  `Eta` are unchanged.
 
 ## [0.3.0] - 2026-10-09
 

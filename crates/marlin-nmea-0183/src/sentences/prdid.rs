@@ -55,6 +55,7 @@ use crate::Nmea0183DecodeError;
 /// PRDID decoded with field order `pitch, roll, heading` — the
 /// canonical Teledyne RDI ADCP ordering.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PrdidPitchRollHeading {
     /// Pitch in degrees.
     pub pitch_deg: FieldState<f32>,
@@ -69,6 +70,7 @@ pub struct PrdidPitchRollHeading {
 /// compatible with the Teledyne RDI ordering; swapping them produces
 /// wrong data silently.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PrdidRollPitchHeading {
     /// Roll in degrees.
     pub roll_deg: FieldState<f32>,

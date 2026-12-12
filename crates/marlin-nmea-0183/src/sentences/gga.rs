@@ -18,6 +18,7 @@ use super::UtcTime;
 /// from zero and must not be conflated — a receiver that cannot compute
 /// HDOP reports an empty field, not `0.0`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct GgaData {
     /// Two-byte talker ID (e.g. `Some(*b"GP")`). `None` is not expected
     /// here — GGA is not proprietary — but the field is `Option` to

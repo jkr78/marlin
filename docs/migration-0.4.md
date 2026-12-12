@@ -20,9 +20,14 @@ them:
 [`EnvelopeError::Truncated` is removed](#envelopeerrortruncated-is-removed)
 and
 [`RawSentence::tag_block` is a `TagBlock`](#rawsentencetag_block-is-a-tagblock).
+A third is shared with the other crates: a `RawSentence` built as a
+struct literal.
 `AisMessage` gains the repeat indicator and becomes `#[non_exhaustive]`;
 see
 [`AisMessage` carries the repeat indicator](#aismessage-carries-the-repeat-indicator).
+The public structs that can grow become `#[non_exhaustive]` in all four
+decoder crates; see
+[Structs that are `#[non_exhaustive]`](#structs-that-are-non_exhaustive).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -230,7 +235,8 @@ A TAG block whose checksum mismatches is accepted as before (ADR-0006);
 `checksum_ok` is how a strict caller learns of it. `source()`,
 `unix_time()` and `fields()` parse on request and read the fields
 whether or not the checksum matched. Code that builds a `RawSentence` by
-hand builds the `TagBlock` too; both have public fields only.
+hand builds the `TagBlock` too, and both now through a constructor; see
+[Structs that are `#[non_exhaustive]`](#structs-that-are-non_exhaustive).
 
 `unix_time()` is `None` unless the `c:` value is whole digits. A `c:`
 with a decimal fraction is read from `fields()` or from `content`. When
@@ -262,6 +268,105 @@ let AisMessage { is_own_ship, repeat_indicator, body, .. } = message;
 `decode_message` needs 8 bits where it needed 6. A 6- or 7-bit payload
 of a type the crate does not decode gave `AisMessageBody::Other` and now
 gives `AisError::PayloadTooShort`. No AIS message is that short.
+
+## Structs that are `#[non_exhaustive]`
+
+The public structs that can grow with a standard or with wider coverage
+are `#[non_exhaustive]`, so that a later version can add a field to one
+without a breaking release (ADR-0013):
+
+| Crate | Structs |
+|---|---|
+| `marlin-nmea-envelope` | `RawSentence`, `TagBlock` |
+| `marlin-klv` | `St0601`, `TagInfo` |
+| `marlin-ais` | `AivdmHeader`, `ReassembledPayload`, `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB`, `StaticAndVoyageA`, `StaticDataB24A`, `StaticDataB24B`, `SarAircraftPositionReport`, `AidToNavigationReport` |
+| `marlin-nmea-0183` | `GgaData`, `RmcData`, `VtgData`, `HdtData`, `HdgData`, `GllData`, `TtmData`, `TllData`, `PsxnData`, `PrdidPitchRollHeading`, `PrdidRollPitchHeading`, `PsxnLayout`, `ParseUtcTimeError`, `ParseUtcDateError` |
+
+`UtcTime`, `UtcDate`, `Dimensions`, `Eta` and `RawCode` are unchanged.
+`TagBlock` is new in 0.4.0 and marked from the start.
+
+Outside the crate that defines it, such a struct no longer compiles as a
+struct literal, with or without `..base`, and a pattern on it needs
+`..`. Reading a field and assigning to one are unchanged.
+
+```rust
+// 0.3
+let HdtData { talker, heading_true_deg } = hdt;
+
+// 0.4
+let HdtData { talker, heading_true_deg, .. } = hdt;
+```
+
+The structs a public function takes as input have a constructor. It
+takes what has no default; assign the other fields.
+
+```rust
+// 0.3
+let set = St0601 {
+    sensor_latitude_degrees: FieldState::Value(60.1768),
+    ..St0601::new(timestamp_us)
+};
+
+// 0.4
+let mut set = St0601::new(timestamp_us);
+set.sensor_latitude_degrees = FieldState::Value(60.1768);
+```
+
+```rust
+// 0.3: a sentence built from an owned copy, for a decoder
+let sentence = RawSentence {
+    tag_block: None,
+    raw,
+    start_delimiter: b'$',
+    talker: Some(*b"GP"),
+    sentence_type: "HDT",
+    fields,
+    checksum_ok: true,
+};
+
+// 0.4
+let mut sentence = RawSentence::new(raw, b'$', Some(*b"GP"), "HDT", fields);
+sentence.tag_block = Some(TagBlock::new(content, true));  // if it had one
+```
+
+```rust
+// 0.3: an AivdmHeader for AisReassembler::feed_fragment
+let header = AivdmHeader {
+    is_own_ship: false,
+    fragment_count: 2,
+    fragment_number: 1,
+    sequential_id: Some(3),
+    channel: Some(b'A'),
+    payload,
+    fill_bits: 0,
+};
+
+// 0.4
+let mut header = AivdmHeader::new(2, 1, payload);
+header.sequential_id = Some(3);
+header.channel = Some(b'A');
+```
+
+`RawSentence::new` leaves `tag_block` at `None` and `checksum_ok` at
+`true`. `AivdmHeader::new` leaves the fields as `!AIVDM,n,m,,,payload,0`
+gives them; with a fragment count above 1 it needs `sequential_id`
+assigned, or the reassembler answers `AisError::MalformedWrapper`. None
+of the constructors checks its arguments, as the literal did not.
+`PsxnLayout` is parsed from its text form or starts from
+`PsxnLayout::default()`.
+
+The other structs are what a decoder returns and have no constructor. A
+test that needs one decodes a sentence or a payload. `ParseUtcTimeError`
+and `ParseUtcDateError` come from parsing a `UtcTime` or a `UtcDate`,
+and the unit value can no longer be named outside the crate:
+
+```rust
+// 0.3
+assert_eq!(text.parse::<UtcTime>(), Err(ParseUtcTimeError));
+
+// 0.4
+assert!(matches!(text.parse::<UtcTime>(), Err(ParseUtcTimeError { .. })));
+```
 
 ## Python
 

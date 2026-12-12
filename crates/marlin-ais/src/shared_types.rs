@@ -221,6 +221,7 @@ impl PositioningStatus {
 /// On a Type 21 they are the extent of the aid; virtual AtoN and
 /// reference points send all zeros.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::exhaustive_structs)] // four wire fields that fill their 30 bits
 pub struct Dimensions {
     /// Distance from position-reference to bow, in metres (9 bits).
     pub to_bow_m: FieldState<u16>,

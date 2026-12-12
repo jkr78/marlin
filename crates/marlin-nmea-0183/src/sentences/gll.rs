@@ -22,6 +22,7 @@ use super::{DataStatus, UtcTime, VtgMode};
 /// position values in the same sentence; the status does not change
 /// their field state.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct GllData {
     /// Two-byte talker ID (e.g. `Some(*b"GP")`).
     pub talker: Option<[u8; 2]>,

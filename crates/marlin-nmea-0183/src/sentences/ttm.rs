@@ -88,6 +88,7 @@ impl AcquisitionType {
 
 /// Decoded fields of a `$__TTM` sentence.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TtmData {
     /// Two-byte talker ID (e.g. `Some(*b"RA")` for radar).
     pub talker: Option<[u8; 2]>,

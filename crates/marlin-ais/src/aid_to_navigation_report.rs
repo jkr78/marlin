@@ -205,6 +205,7 @@ impl AtonType {
 /// invalid with the raw code. The flags and the 8-bit status are plain
 /// fields, exposed as the wire carries them.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 #[allow(clippy::struct_excessive_bools)] // flags are the wire-format reality
 pub struct AidToNavigationReport {
     /// Maritime Mobile Service Identity. AtoN use the `99MIDxxxx` form.

@@ -33,6 +33,7 @@ use super::{DataStatus, UtcDate, UtcTime, VtgMode};
 /// well-formed the other fields look. The status does not change the
 /// other fields' state.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct RmcData {
     /// Two-byte talker ID (e.g. `Some(*b"GP")`). `None` is not expected
     /// here — RMC is not proprietary — but the field shape matches

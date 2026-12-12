@@ -62,6 +62,7 @@ use crate::Nmea0183DecodeError;
 /// the crate has one convention: a data field the decoder cannot read, or
 /// a sine-encoded value no angle can produce, is invalid.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct PsxnData {
     /// `id` field from the wire (application-specific meaning).
     pub id: FieldState<u16>,
@@ -124,6 +125,7 @@ pub enum PsxnSlot {
 /// multi-sensor setup, callers can use [`decode_psxn`] directly with a
 /// per-sensor layout instead of the top-level dispatcher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PsxnLayout {
     /// Per-slot meaning. `slots[0]` corresponds to wire field `data0`
     /// (overall sentence field index 2).

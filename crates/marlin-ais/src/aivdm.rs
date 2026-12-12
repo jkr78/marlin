@@ -23,12 +23,21 @@ use marlin_nmea_envelope::RawSentence;
 
 use crate::AisError;
 
+/// Minimum fields in an AIVDM wrapper: `frag_count, frag_num, seq_id,
+/// channel, payload, fill_bits`.
+const AIVDM_MIN_FIELDS: usize = 6;
+
 /// Fields extracted from an AIVDM/AIVDO wrapper.
 ///
 /// Zero-copy: `payload` borrows from the [`RawSentence`], which in turn
 /// borrows from the parser's buffer. Copy the payload out if you need
 /// to retain it across further parser calls.
+///
+/// [`parse_aivdm_wrapper`] is the usual source of one. To feed
+/// [`AisReassembler`](crate::AisReassembler) without a sentence, call
+/// [`AivdmHeader::new`] and assign the fields it does not take.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AivdmHeader<'a> {
     /// `true` if the sentence was `!AIVDO` (own-ship), `false` for
     /// `!AIVDM` (received from another vessel).
@@ -50,9 +59,27 @@ pub struct AivdmHeader<'a> {
     pub fill_bits: u8,
 }
 
-/// Minimum fields in an AIVDM wrapper: `frag_count, frag_num, seq_id,
-/// channel, payload, fill_bits`.
-const AIVDM_MIN_FIELDS: usize = 6;
+impl<'a> AivdmHeader<'a> {
+    /// The header of a `!AIVDM` sentence with this fragment count,
+    /// fragment number and payload: not own ship, no sequential id, no
+    /// channel and no fill bits.
+    ///
+    /// Nothing is checked. A header with a fragment count above 1 needs
+    /// `sequential_id` assigned before it is fed: without one the
+    /// reassembler answers [`AisError::MalformedWrapper`].
+    #[must_use]
+    pub fn new(fragment_count: u8, fragment_number: u8, payload: &'a [u8]) -> Self {
+        Self {
+            is_own_ship: false,
+            fragment_count,
+            fragment_number,
+            sequential_id: None,
+            channel: None,
+            payload,
+            fill_bits: 0,
+        }
+    }
+}
 
 /// Parse the AIVDM/AIVDO wrapper fields out of a [`RawSentence`].
 ///
@@ -137,6 +164,18 @@ fn parse_small_u8(bytes: &[u8]) -> Result<u8, AisError> {
 mod tests {
     use super::*;
     use crate::testing::{build_aivdm, parse_raw};
+
+    #[test]
+    fn new_builds_what_the_wrapper_parser_returns_when_the_optional_fields_are_empty() {
+        // `!AIVDM,2,1,,,<payload>,0`: no sequential id, no channel, no
+        // fill bits. 1 of 2, so that swapped numbers do not compare equal.
+        let bytes = build_aivdm(2, 1, None, None, b"13aGmP0P00PD;88MD5MTDww@2<0L", 0);
+        let raw = parse_raw(&bytes);
+
+        let built = AivdmHeader::new(2, 1, b"13aGmP0P00PD;88MD5MTDww@2<0L");
+
+        assert_eq!(built, parse_aivdm_wrapper(&raw).unwrap());
+    }
 
     // -----------------------------------------------------------------
     // Single-fragment !AIVDM

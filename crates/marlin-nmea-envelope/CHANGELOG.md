@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `OneShot` yields `None` for a frame that holds two or more well-formed
   TAG blocks and no sentence, where it yielded `MalformedTagBlock`.
   NMEA 0183 4.10 allows TAG blocks with no sentence after them.
+- `RawSentence::new` and `TagBlock::new` build the two types from their
+  parts, for a caller that holds an owned copy of a sentence and hands
+  it to a decoder. `RawSentence::new` takes `raw`, `start_delimiter`,
+  `talker`, `sentence_type` and `fields`, and leaves `tag_block` at
+  `None` and `checksum_ok` at `true`. Neither checks its arguments.
 
 ### Changed (BREAKING)
 
@@ -86,6 +91,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - `EnvelopeError::Truncated` is removed. `OneShot`, `Streaming` and
   `parse` never returned it, so a match arm that names it never ran.
   Code that names the variant no longer compiles: delete the arm.
+- `RawSentence` is `#[non_exhaustive]` (ADR-0013), so a later version
+  can add a field. Outside the crate a struct literal no longer
+  compiles, with or without `..base`, and a pattern needs `..`; reading
+  and assigning a field are unchanged. Build one with
+  `RawSentence::new`. `TagBlock`, new in this release, is
+  `#[non_exhaustive]` from the start and built with `TagBlock::new`.
 
 ### Fixed
 

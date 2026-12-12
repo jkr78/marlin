@@ -14,6 +14,7 @@ use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__HDG` sentence.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct HdgData {
     /// Two-byte talker ID (e.g. `Some(*b"HC")` for a magnetic compass).
     pub talker: Option<[u8; 2]>,

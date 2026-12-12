@@ -13,6 +13,10 @@ use crate::TagBlock;
 /// contents across another `feed` or `next_sentence` call, copy the needed
 /// fields into owned data before proceeding.
 ///
+/// A parser is the usual source of one. To build one from parts held
+/// elsewhere, such as an owned copy, call [`RawSentence::new`] and assign
+/// the fields it does not take.
+///
 /// # Invariants
 ///
 /// The parser guarantees, before constructing a `RawSentence`:
@@ -53,6 +57,7 @@ use crate::TagBlock;
 ///
 /// [mismatch]: crate::EnvelopeError::ChecksumMismatch
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RawSentence<'a> {
     /// The preceding NMEA 4.10 TAG block. `None` if no TAG block was
     /// present. When several precede the sentence, this is the last; a
@@ -88,4 +93,78 @@ pub struct RawSentence<'a> {
     /// Result of the XOR checksum verification. Always `true` for sentences
     /// returned as `Ok`; reserved for future "lax" modes.
     pub checksum_ok: bool,
+}
+
+impl<'a> RawSentence<'a> {
+    /// A sentence made of the given parts, with no TAG block and
+    /// `checksum_ok` set, as a parser returns one that had no TAG block.
+    ///
+    /// Nothing is checked: the caller keeps `talker`, `sentence_type` and
+    /// `fields` in agreement with `raw`, which the parser does by
+    /// deriving them from it.
+    #[must_use]
+    pub fn new(
+        raw: &'a [u8],
+        start_delimiter: u8,
+        talker: Option<[u8; 2]>,
+        sentence_type: &'a str,
+        fields: Vec<&'a [u8]>,
+    ) -> Self {
+        Self {
+            tag_block: None,
+            raw,
+            start_delimiter,
+            talker,
+            sentence_type,
+            fields,
+            checksum_ok: true,
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use alloc::vec;
+
+    use super::RawSentence;
+    use crate::{
+        parse,
+        testing::{build_sentence, build_with_tag},
+        TagBlock,
+    };
+
+    #[test]
+    fn new_builds_what_the_parser_returns_for_a_sentence_without_a_tag_block() {
+        let bytes = build_sentence(b"GPHDT,90.0,T");
+
+        let built = RawSentence::new(
+            &bytes,
+            b'$',
+            Some(*b"GP"),
+            "HDT",
+            vec![b"90.0".as_slice(), b"T"],
+        );
+
+        assert_eq!(built, parse(&bytes).unwrap());
+        assert_eq!(built.tag_block, None);
+        assert!(built.checksum_ok);
+    }
+
+    #[test]
+    fn new_and_an_assigned_tag_block_build_what_the_parser_returns() {
+        let sentence = build_sentence(b"GPHDT,90.0,T");
+        let bytes = build_with_tag(b"s:r1", b"GPHDT,90.0,T");
+
+        let mut built = RawSentence::new(
+            &sentence,
+            b'$',
+            Some(*b"GP"),
+            "HDT",
+            vec![b"90.0".as_slice(), b"T"],
+        );
+        built.tag_block = Some(TagBlock::new(b"s:r1", true));
+
+        assert_eq!(built, parse(&bytes).unwrap());
+    }
 }

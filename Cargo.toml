@@ -39,6 +39,9 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 indexing_slicing = "deny"
+# A public struct with every field public is `#[non_exhaustive]`, or says
+# why it is closed where it allows this lint (ADR-0013).
+exhaustive_structs = "deny"
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
 missing_errors_doc = "allow"

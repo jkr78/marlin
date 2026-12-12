@@ -7,12 +7,21 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Replace lint allows with expect and a reason
+  A lint is suppressed with `#[allow(...)]` and a comment for the reason,
+  104 times in `crates/` and 28 in the Python bindings (2026-12-12).
+  `#[expect(..., reason = "...")]` warns once the suppression is no longer
+  needed and keeps the reason in the attribute; it is stable since Rust
+  1.81 and the MSRV is 1.82. Move each allow whose lint fires in every
+  build. One that fires only under some `cfg` or feature stays an allow,
+  since an unfulfilled expect is a warning there. No behaviour changes.
+  [crates][draft]
 - [ ] Raise RuntimeError for an unsupported variant in the Python bindings
   The bindings raise `ValueError` for a Rust variant they have no member
   for: the `unsupported_variant` helper and two inline copies, in
   `message_body_to_py` and where a `Nmea0183Message` becomes an object.
   `ValueError` says the caller passed a bad value, and callers write
-  `except ValueError` around parsing, which hides a fault of the bindings.
+  `except ValueError` around parsing, which hides a bug in the bindings.
   `RuntimeError` is the class for it. Change the helper, fold the two
   copies into it and update the README sentence. Changes the raised type,
   so it belongs in a breaking minor. Decided 2026-12-12. [py][ready]
@@ -55,18 +64,8 @@ commit that closes them.
   all TAG blocks, the note to 7.2.3.2 uses only the last TAG block; read
   edition 3.0 before deciding. A TAG block with no sentence is skipped and
   its content lost (`parse` answers `MissingStartDelimiter`). Needs an API
-  decision, since `RawSentence::tag_block` holds one TAG block; easier
-  after the non_exhaustive card. No capture has either form. [envelope][draft]
-- [ ] Mark the growing public structs non_exhaustive
-  `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
-  field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the
-  AIS and 0183 message structs are not, so every future field (each new
-  KLV tag, a second TAG block) is another breaking release. Marking them
-  costs callers the struct literal and any pattern that names every field,
-  so the types with no constructor need one first: `RawSentence`,
-  `TagBlock` and the message structs. `St0601` has `St0601::new`. Breaking;
-  once done, the ST 0601 tag card and the card for several TAG blocks
-  become additive. [crates][draft]
+  decision, since `RawSentence::tag_block` holds one TAG block; a new field
+  there is additive. No capture has either form. [envelope][draft]
 - [ ] Build the lib crates for a target without std in CI
   Four of the five lib crates declare `#![no_std]` and do not build without
   std (`thumbv7em-none-eabihf`, 2026-12-10; `marlin-field` builds). Two
@@ -251,7 +250,8 @@ commit that closes them.
   ST 0601 defines many more tags than the initial release covers. Add
   one struct field in `st0601.rs` plus one `scaled_tags!` entry in
   `tags.rs` per tag; verify each formula against the standard, don't
-  pattern-match blind.
+  pattern-match blind. A new field is additive: `St0601` is
+  `#[non_exhaustive]` from 0.4.0.
 - [ ] Add ST 1201 IMAPB float scaling to marlin-klv
   `scale.rs` implements only ST 0601 legacy linear scaling today (its
   module doc says so explicitly: "NOT ST 1201 IMAPB — those are newer
