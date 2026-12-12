@@ -330,16 +330,18 @@ def test_one_shot_parser_decodes_a_sentence_after_two_tag_blocks() -> None:
 def test_next_message_raises_on_bad_checksum() -> None:
     p = Nmea0183Parser.one_shot()
     p.feed(b"$GPGGA,badchecksum*FF\r\n")
-    with pytest.raises(EnvelopeError):
+    with pytest.raises(EnvelopeError) as ei:
         p.next_message()
+    assert ei.value.variant == "checksum_mismatch"
 
 
 def test_streaming_parser_strict_iteration_raises() -> None:
     # Lenient iteration (default) swallows errors; strict mode surfaces them.
     p = Nmea0183Parser.streaming()
     p.feed(b"$GPGGA,badchecksum*FF\r\n")
-    with pytest.raises(EnvelopeError):
+    with pytest.raises(EnvelopeError) as ei:
         list(p.iter(strict=True))
+    assert ei.value.variant == "checksum_mismatch"
 
 
 def test_streaming_parser_returns_none_when_empty() -> None:
@@ -390,7 +392,7 @@ def test_decode_hdt_wrong_type_raises() -> None:
     # A GGA sentence's field[0] ("123519") parses cleanly, so we use a
     # single-field sentence to exercise the NotEnoughFields error path.
     raw = parse(_with_checksum(b"GPHDT"))
-    with pytest.raises(DecodeError):
+    with pytest.raises(DecodeError, match="expected at least 2 fields, got 0"):
         decode_hdt(raw)
 
 
