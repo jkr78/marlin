@@ -48,6 +48,37 @@
 //! bit-level access to AIS payloads (e.g. to decode a message type
 //! this crate doesn't support) use [`armor::decode`] and [`BitReader`]
 //! directly.
+//!
+//! # Envelope types
+//!
+//! The envelope types a caller handles are re-exported, so a crate that
+//! depends on `marlin-ais` alone can name them: the sentence sources and
+//! the [`SentenceSource`] trait they are driven through, [`RawSentence`]
+//! with its [`TagBlock`], and [`EnvelopeError`], which
+//! [`AisError::Envelope`] carries.
+//!
+//! ```
+//! use marlin_ais::{
+//!     AisError, AisFragmentParser, EnvelopeError, OneShot, SentenceSource, TagBlock,
+//! };
+//!
+//! // A source is fed and pulled through `SentenceSource`; the sentence
+//! // it yields has the TAG block that preceded it.
+//! let mut source = OneShot::new();
+//! source.feed(b"\\s:r003669959,c:1577836800*70\\!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23");
+//! let sentence = source.next_sentence().unwrap().unwrap();
+//! let tag_block: TagBlock<'_> = sentence.tag_block.unwrap();
+//! assert_eq!(tag_block.unix_time(), Some(1_577_836_800));
+//!
+//! // A frame cut before its checksum reaches the caller as an envelope
+//! // error.
+//! let mut parser = AisFragmentParser::new(OneShot::new());
+//! parser.feed(b"!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0");
+//! assert!(matches!(
+//!     parser.next_message(),
+//!     Some(Err(AisError::Envelope(EnvelopeError::MissingChecksumDelimiter)))
+//! ));
+//! ```
 
 #![no_std]
 
@@ -112,6 +143,9 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
 // Re-export the envelope types a caller needs alongside this crate:
 // the sentence sources `AisFragmentParser` wraps (`Parser` for a source
-// mode chosen at runtime), and `RawSentence` for the single-fragment
-// `decode` entry point.
-pub use marlin_nmea_envelope::{OneShot, Parser, RawSentence, Streaming};
+// mode chosen at runtime) and the trait they are driven through,
+// `RawSentence` for the single-fragment `decode` entry point with the
+// type of its `tag_block`, and the error `AisError::Envelope` carries.
+pub use marlin_nmea_envelope::{
+    EnvelopeError, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+};

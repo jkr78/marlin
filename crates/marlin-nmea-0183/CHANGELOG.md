@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `TagBlock`, `EnvelopeError` and `SentenceSource` are re-exported from
+  the crate root, beside `RawSentence` and the sentence sources. A crate
+  that depends on `marlin-nmea-0183` alone can name the type of
+  `RawSentence::tag_block`, match the error `Nmea0183Error::Envelope`
+  carries, and feed and pull a source.
 - A one-shot parser decodes a sentence that several TAG blocks precede,
   where it yielded `Nmea0183Error::Envelope`. See the
   `marlin-nmea-envelope` changelog.

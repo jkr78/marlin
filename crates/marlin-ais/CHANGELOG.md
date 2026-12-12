@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `TagBlock`, `EnvelopeError` and `SentenceSource` are re-exported from
+  the crate root, beside `RawSentence` and the sentence sources. A crate
+  that depends on `marlin-ais` alone can name the type of
+  `RawSentence::tag_block`, match the error `AisError::Envelope`
+  carries, and feed and pull a source.
 - `DiscardedPartial` and `DiscardCause` (re-exported from the crate
   root): the record of a partial the reassembler discarded, with the
   `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), the
