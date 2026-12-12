@@ -268,7 +268,7 @@ def test_ais_position_report_a_round_trip() -> None:
     assert d["body"]["navigation_status"] == {"kind": "value", "value": 0}
     # Classic fixture carries ROT -128 and heading 511: not available.
     assert d["body"]["rate_of_turn"] == {"kind": "not_available"}
-    assert d["body"]["true_heading"] == {"kind": "not_available"}
+    assert d["body"]["true_heading_deg"] == {"kind": "not_available"}
     assert d["body"]["timestamp"] == {"kind": "value", "value": {"second": 40}}
     assert dc.body.timestamp == Value(marlin.dataclasses.Timestamp.Second(40))
 
@@ -303,12 +303,12 @@ def test_ais_position_report_a_invalid_and_over_range_states_mirror() -> None:
     dc = to_dataclass(list(p)[0].body)
     assert isinstance(dc, DCPositionReportA)
     assert dc.navigation_status == Invalid(9)
-    assert isinstance(dc.speed_over_ground, AtLeast)
-    assert dc.speed_over_ground.bound == pytest.approx(102.2)
-    assert dc.true_heading == Invalid(360)
+    assert isinstance(dc.speed_over_ground_kn, AtLeast)
+    assert dc.speed_over_ground_kn.bound == pytest.approx(102.2)
+    assert dc.true_heading_deg == Invalid(360)
     assert dc.timestamp == Value(Timestamp.PositioningStatus(61))
     d = dataclasses.asdict(dc)
-    assert d["speed_over_ground"]["kind"] == "at_least"
+    assert d["speed_over_ground_kn"]["kind"] == "at_least"
     assert d["timestamp"] == {"kind": "value", "value": {"status": 61}}
 
 
@@ -360,7 +360,7 @@ def test_ais_sar_aircraft_position_report_round_trip() -> None:
     assert dc.type_tag == "type9"
     assert dc.body.mmsi == 111232511
     assert dc.body.altitude_m == Value(303)
-    assert dc.body.speed_over_ground == Value(42)
+    assert dc.body.speed_over_ground_kn == Value(42)
     # The mirror stores the AltitudeSensor wire value as int.
     assert dc.body.altitude_sensor == int(AltitudeSensor.GNSS)
     assert dc.body.dte is True

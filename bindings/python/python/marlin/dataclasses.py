@@ -449,12 +449,12 @@ class PositionReportA:
     mmsi: int
     navigation_status: FieldState[int]
     rate_of_turn: FieldState[Union[RateOfTurn.DegPerMin, RateOfTurn.NoIndicator]]
-    speed_over_ground: FieldState[float]
+    speed_over_ground_kn: FieldState[float]
     position_accuracy: bool
     longitude_deg: FieldState[float]
     latitude_deg: FieldState[float]
-    course_over_ground: FieldState[float]
-    true_heading: FieldState[int]
+    course_over_ground_deg: FieldState[float]
+    true_heading_deg: FieldState[int]
     timestamp: FieldState[Union[Timestamp.Second, Timestamp.PositioningStatus]]
     special_maneuver: FieldState[int]
     raim: bool
@@ -488,18 +488,18 @@ class StaticAndVoyageA:
 class SarAircraftPositionReport:
     """Dataclass mirror of marlin.ais.SarAircraftPositionReport (Type 9).
 
-    `altitude_m` and `speed_over_ground` are whole metres / whole knots;
+    `altitude_m` and `speed_over_ground_kn` are whole metres / whole knots;
     an over-range code is the `AtLeast` mirror. `altitude_sensor` is int
     (wire code: GNSS = 0, BAROMETRIC = 1).
     """
 
     mmsi: int
     altitude_m: FieldState[int]
-    speed_over_ground: FieldState[int]
+    speed_over_ground_kn: FieldState[int]
     position_accuracy: bool
     longitude_deg: FieldState[float]
     latitude_deg: FieldState[float]
-    course_over_ground: FieldState[float]
+    course_over_ground_deg: FieldState[float]
     timestamp: FieldState[Union[Timestamp.Second, Timestamp.PositioningStatus]]
     altitude_sensor: int
     dte: bool
@@ -513,12 +513,12 @@ class PositionReportB:
     """Dataclass mirror of marlin.ais.PositionReportB (Type 18)."""
 
     mmsi: int
-    speed_over_ground: FieldState[float]
+    speed_over_ground_kn: FieldState[float]
     position_accuracy: bool
     longitude_deg: FieldState[float]
     latitude_deg: FieldState[float]
-    course_over_ground: FieldState[float]
-    true_heading: FieldState[int]
+    course_over_ground_deg: FieldState[float]
+    true_heading_deg: FieldState[int]
     timestamp: FieldState[Union[Timestamp.Second, Timestamp.PositioningStatus]]
     class_b_cs_flag: bool
     class_b_display_flag: bool
@@ -538,12 +538,12 @@ class ExtendedPositionReportB:
     """
 
     mmsi: int
-    speed_over_ground: FieldState[float]
+    speed_over_ground_kn: FieldState[float]
     position_accuracy: bool
     longitude_deg: FieldState[float]
     latitude_deg: FieldState[float]
-    course_over_ground: FieldState[float]
-    true_heading: FieldState[int]
+    course_over_ground_deg: FieldState[float]
+    true_heading_deg: FieldState[int]
     timestamp: FieldState[Union[Timestamp.Second, Timestamp.PositioningStatus]]
     vessel_name: FieldState[str]
     ship_type: FieldState[int]

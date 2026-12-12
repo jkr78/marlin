@@ -118,6 +118,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   fields after `tag_block`: `tag_block_checksum_ok`, `tag_block_source`
   and `tag_block_unix_time`. Code that builds the mirror itself passes
   them; `to_dataclass` fills them.
+- `speed_over_ground_kn` and `course_over_ground_deg` replace
+  `speed_over_ground` and `course_over_ground` on `PositionReportA`,
+  `PositionReportB`, `ExtendedPositionReportB` and
+  `SarAircraftPositionReport`, and `true_heading_deg` replaces
+  `true_heading` on the first three. The property, the constructor
+  keyword and the field of the dataclass mirror take the new name, and
+  with the mirror the key of `dataclasses.asdict()`. `repr()` is
+  unchanged.
 
 ## [0.3.0] - 2026-10-09
 

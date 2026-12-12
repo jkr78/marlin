@@ -13,7 +13,7 @@
         "value": 0
       },
       "assigned_flag": false,
-      "course_over_ground": {
+      "course_over_ground_deg": {
         "__class__": "Value",
         "kind": "value",
         "value": 0.0
@@ -33,7 +33,7 @@
       "position_accuracy": false,
       "radio_status": 49194,
       "raim": false,
-      "speed_over_ground": {
+      "speed_over_ground_kn": {
         "__class__": "Value",
         "kind": "value",
         "value": 0
@@ -65,7 +65,7 @@
         "value": 0
       },
       "assigned_flag": false,
-      "course_over_ground": {
+      "course_over_ground_deg": {
         "__class__": "Value",
         "kind": "value",
         "value": 154.5
@@ -85,7 +85,7 @@
       "position_accuracy": false,
       "radio_status": 33392,
       "raim": false,
-      "speed_over_ground": {
+      "speed_over_ground_kn": {
         "__class__": "Value",
         "kind": "value",
         "value": 42

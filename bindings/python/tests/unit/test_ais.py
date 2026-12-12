@@ -338,20 +338,20 @@ def test_position_report_a_shape() -> None:
         navigation_status=NavStatus.UNDERWAY_USING_ENGINE,
         latitude_deg=48.5,
         longitude_deg=11.5,
-        speed_over_ground=12.4,
-        true_heading=90,
+        speed_over_ground_kn=12.4,
+        true_heading_deg=90,
         timestamp=Timestamp.Second(7),
     )
     assert p.mmsi == 123456789
     assert p.navigation_status == FieldState.Value(NavStatus.UNDERWAY_USING_ENGINE)
     assert p.latitude_deg.value == pytest.approx(48.5)
     assert p.longitude_deg.value == pytest.approx(11.5)
-    assert p.speed_over_ground.value == pytest.approx(12.4)
-    assert p.true_heading == FieldState.Value(90)
+    assert p.speed_over_ground_kn.value == pytest.approx(12.4)
+    assert p.true_heading_deg == FieldState.Value(90)
     assert p.timestamp == FieldState.Value(Timestamp.Second(7))
     # Field-state keywords default to NotAvailable(), plain ones to false / 0:
     assert p.rate_of_turn == FieldState.NotAvailable()
-    assert p.course_over_ground == FieldState.NotAvailable()
+    assert p.course_over_ground_deg == FieldState.NotAvailable()
     assert p.special_maneuver == FieldState.NotAvailable()
     assert p.position_accuracy is False
     assert p.raim is False
@@ -372,12 +372,12 @@ def test_position_report_a_field_state_coercion() -> None:
     # A FieldState passes through, a bare value is Value, None is NotAvailable().
     # 102.5 is exact in the f32 the field is stored as; 102.2 is not.
     p = PositionReportA(
-        speed_over_ground=FieldState.AtLeast(102.5),
+        speed_over_ground_kn=FieldState.AtLeast(102.5),
         rate_of_turn=RateOfTurn.NoIndicator(TurnDirection.LEFT),
         navigation_status=FieldState.Invalid(9),
         latitude_deg=None,
     )
-    assert p.speed_over_ground == FieldState.AtLeast(102.5)
+    assert p.speed_over_ground_kn == FieldState.AtLeast(102.5)
     assert p.rate_of_turn == FieldState.Value(RateOfTurn.NoIndicator(TurnDirection.LEFT))
     assert p.navigation_status == FieldState.Invalid(9)
     assert p.latitude_deg == FieldState.NotAvailable()
@@ -391,7 +391,7 @@ def test_position_report_a_rejects_a_wrong_typed_payload() -> None:
 
 
 def test_position_report_a_repr_prints_the_variant_form() -> None:
-    p = PositionReportA(mmsi=1, latitude_deg=48.5, speed_over_ground=FieldState.AtLeast(102.5))
+    p = PositionReportA(mmsi=1, latitude_deg=48.5, speed_over_ground_kn=FieldState.AtLeast(102.5))
     assert repr(p) == (
         "PositionReportA(mmsi=1, lat=FieldState.Value(48.5), "
         "lon=FieldState.NotAvailable(), sog=FieldState.AtLeast(102.5))"
@@ -443,7 +443,7 @@ def test_sar_aircraft_position_report_shape() -> None:
     p = SarAircraftPositionReport(
         mmsi=111222333,
         altitude_m=FieldState.AtLeast(4094),
-        speed_over_ground=120,
+        speed_over_ground_kn=120,
         latitude_deg=58.1,
         longitude_deg=-6.2,
         altitude_sensor=AltitudeSensor.BAROMETRIC,
@@ -451,20 +451,20 @@ def test_sar_aircraft_position_report_shape() -> None:
     )
     assert p.mmsi == 111222333
     assert p.altitude_m == FieldState.AtLeast(4094)
-    assert p.speed_over_ground == FieldState.Value(120)
+    assert p.speed_over_ground_kn == FieldState.Value(120)
     assert p.latitude_deg.value == pytest.approx(58.1)
     assert p.longitude_deg.value == pytest.approx(-6.2)
     assert p.altitude_sensor == AltitudeSensor.BAROMETRIC
     assert p.dte is True
     # Defaults fire for unset fields:
     assert p.position_accuracy is False
-    assert p.course_over_ground == FieldState.NotAvailable()
+    assert p.course_over_ground_deg == FieldState.NotAvailable()
     assert p.timestamp == FieldState.NotAvailable()
     assert p.assigned_flag is False
     assert p.raim is False
     assert p.radio_status == 0
     # No heading, rate of turn or navigational status exists on Type 9.
-    assert not hasattr(p, "true_heading")
+    assert not hasattr(p, "true_heading_deg")
     assert not hasattr(p, "rate_of_turn")
     assert not hasattr(p, "navigation_status")
 
@@ -473,13 +473,13 @@ def test_position_report_b_shape() -> None:
     p = PositionReportB(
         mmsi=222333444,
         latitude_deg=48.5,
-        speed_over_ground=5.0,
+        speed_over_ground_kn=5.0,
         class_b_cs_flag=True,
         class_b_message22_flag=True,
     )
     assert p.mmsi == 222333444
     assert p.latitude_deg.value == pytest.approx(48.5)
-    assert p.speed_over_ground.value == pytest.approx(5.0)
+    assert p.speed_over_ground_kn.value == pytest.approx(5.0)
     assert p.class_b_cs_flag is True
     assert p.class_b_message22_flag is True
     # Defaults:
@@ -539,9 +539,9 @@ def test_aid_to_navigation_report_shape() -> None:
     assert p.raim is False
     assert p.assigned_flag is False
     # No speed, course or heading exists on Type 21.
-    assert not hasattr(p, "speed_over_ground")
-    assert not hasattr(p, "course_over_ground")
-    assert not hasattr(p, "true_heading")
+    assert not hasattr(p, "speed_over_ground_kn")
+    assert not hasattr(p, "course_over_ground_deg")
+    assert not hasattr(p, "true_heading_deg")
 
 
 def test_aid_to_navigation_report_all_defaults() -> None:
@@ -763,11 +763,11 @@ def test_ais_classic_type1_decodes_field_states() -> None:
     body = list(p)[0].body
     assert isinstance(body, PositionReportA)
     assert body.rate_of_turn == FieldState.NotAvailable()
-    assert body.true_heading == FieldState.NotAvailable()
+    assert body.true_heading_deg == FieldState.NotAvailable()
     assert body.timestamp == FieldState.Value(Timestamp.Second(40))
     assert body.special_maneuver == FieldState.NotAvailable()
     assert body.navigation_status == FieldState.Value(NavStatus.UNDERWAY_USING_ENGINE)
-    assert body.speed_over_ground == FieldState.Value(0.0)
+    assert body.speed_over_ground_kn == FieldState.Value(0.0)
     assert body.latitude_deg.value == pytest.approx(51.229637, abs=1e-6)
 
 
@@ -811,18 +811,18 @@ def test_position_report_a_invalid_and_over_range_states() -> None:
     body = list(p)[0].body
     assert isinstance(body, PositionReportA)
     assert body.navigation_status == FieldState.Invalid(9)
-    assert isinstance(body.speed_over_ground, FieldState.AtLeast)
-    assert body.speed_over_ground.bound == pytest.approx(102.2)
+    assert isinstance(body.speed_over_ground_kn, FieldState.AtLeast)
+    assert body.speed_over_ground_kn.bound == pytest.approx(102.2)
     assert body.longitude_deg == FieldState.Invalid(181 * 600_000 + 1)
     assert body.latitude_deg == FieldState.Invalid(91 * 600_000 + 1)
-    assert body.course_over_ground == FieldState.Invalid(3601)
-    assert body.true_heading == FieldState.Invalid(360)
+    assert body.course_over_ground_deg == FieldState.Invalid(3601)
+    assert body.true_heading_deg == FieldState.Invalid(360)
     assert body.timestamp == FieldState.Value(
         Timestamp.PositioningStatus(PositioningStatus.MANUAL_INPUT)
     )
     assert body.special_maneuver == FieldState.Invalid(3)
-    assert body.speed_over_ground.value is None
-    assert body.speed_over_ground.value_or_bound == pytest.approx(102.2)
+    assert body.speed_over_ground_kn.value is None
+    assert body.speed_over_ground_kn.value_or_bound == pytest.approx(102.2)
 
 
 def test_static_and_voyage_a_gpsd_vector() -> None:
@@ -871,11 +871,11 @@ def test_sar_aircraft_position_report_gpsd_t9_2() -> None:
     assert isinstance(body, SarAircraftPositionReport)
     assert body.mmsi == 111232511
     assert body.altitude_m == FieldState.Value(303)
-    assert body.speed_over_ground == FieldState.Value(42)
+    assert body.speed_over_ground_kn == FieldState.Value(42)
     assert body.position_accuracy is False
     assert body.longitude_deg.value == pytest.approx(-6.278843, abs=1e-6)
     assert body.latitude_deg.value == pytest.approx(58.144, abs=1e-6)
-    assert body.course_over_ground.value == pytest.approx(154.5, abs=1e-4)
+    assert body.course_over_ground_deg.value == pytest.approx(154.5, abs=1e-4)
     assert body.timestamp == FieldState.Value(Timestamp.Second(15))
     assert body.altitude_sensor == AltitudeSensor.GNSS
     assert body.dte is True

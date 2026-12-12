@@ -870,13 +870,13 @@ pub struct PyPositionReportA {
     mmsi: u32,
     navigation_status: FieldState<PyNavStatus>,
     rate_of_turn: FieldState<PyRateOfTurn>,
-    speed_over_ground: FieldState<f32>,
+    speed_over_ground_kn: FieldState<f32>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground: FieldState<f32>,
-    true_heading: FieldState<u16>,
+    course_over_ground_deg: FieldState<f32>,
+    true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     special_maneuver: FieldState<PyManeuverIndicator>,
     #[pyo3(get)]
@@ -893,12 +893,12 @@ impl PyPositionReportA {
         mmsi = 0,
         navigation_status = None,
         rate_of_turn = None,
-        speed_over_ground = None,
+        speed_over_ground_kn = None,
         position_accuracy = false,
         longitude_deg = None,
         latitude_deg = None,
-        course_over_ground = None,
-        true_heading = None,
+        course_over_ground_deg = None,
+        true_heading_deg = None,
         timestamp = None,
         special_maneuver = None,
         raim = false,
@@ -908,12 +908,12 @@ impl PyPositionReportA {
         mmsi: u32,
         navigation_status: Option<&Bound<'_, PyAny>>,
         rate_of_turn: Option<&Bound<'_, PyAny>>,
-        speed_over_ground: Option<&Bound<'_, PyAny>>,
+        speed_over_ground_kn: Option<&Bound<'_, PyAny>>,
         position_accuracy: bool,
         longitude_deg: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
-        course_over_ground: Option<&Bound<'_, PyAny>>,
-        true_heading: Option<&Bound<'_, PyAny>>,
+        course_over_ground_deg: Option<&Bound<'_, PyAny>>,
+        true_heading_deg: Option<&Bound<'_, PyAny>>,
         timestamp: Option<&Bound<'_, PyAny>>,
         special_maneuver: Option<&Bound<'_, PyAny>>,
         raim: bool,
@@ -923,12 +923,12 @@ impl PyPositionReportA {
             mmsi,
             navigation_status: field_arg(navigation_status)?,
             rate_of_turn: field_arg(rate_of_turn)?,
-            speed_over_ground: field_arg(speed_over_ground)?,
+            speed_over_ground_kn: field_arg(speed_over_ground_kn)?,
             position_accuracy,
             longitude_deg: field_arg(longitude_deg)?,
             latitude_deg: field_arg(latitude_deg)?,
-            course_over_ground: field_arg(course_over_ground)?,
-            true_heading: field_arg(true_heading)?,
+            course_over_ground_deg: field_arg(course_over_ground_deg)?,
+            true_heading_deg: field_arg(true_heading_deg)?,
             timestamp: field_arg(timestamp)?,
             special_maneuver: field_arg(special_maneuver)?,
             raim,
@@ -945,8 +945,8 @@ impl PyPositionReportA {
         to_py(py, self.rate_of_turn.clone())
     }
     #[getter]
-    fn speed_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.speed_over_ground)
+    fn speed_over_ground_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_over_ground_kn)
     }
     #[getter]
     fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -957,12 +957,12 @@ impl PyPositionReportA {
         to_py(py, self.latitude_deg)
     }
     #[getter]
-    fn course_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.course_over_ground)
+    fn course_over_ground_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.course_over_ground_deg)
     }
     #[getter]
-    fn true_heading(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.true_heading)
+    fn true_heading_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.true_heading_deg)
     }
     #[getter]
     fn timestamp(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -979,7 +979,7 @@ impl PyPositionReportA {
             self.mmsi,
             repr_state(py, self.latitude_deg)?,
             repr_state(py, self.longitude_deg)?,
-            repr_state(py, self.speed_over_ground)?,
+            repr_state(py, self.speed_over_ground_kn)?,
         ))
     }
 }
@@ -992,12 +992,12 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
             mmsi: d.mmsi,
             navigation_status: enum_state(d.navigation_status)?,
             rate_of_turn: d.rate_of_turn.map(PyRateOfTurn::from),
-            speed_over_ground: d.speed_over_ground,
+            speed_over_ground_kn: d.speed_over_ground_kn,
             position_accuracy: d.position_accuracy,
             longitude_deg: d.longitude_deg,
             latitude_deg: d.latitude_deg,
-            course_over_ground: d.course_over_ground,
-            true_heading: d.true_heading,
+            course_over_ground_deg: d.course_over_ground_deg,
+            true_heading_deg: d.true_heading_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
             special_maneuver: enum_state(d.special_maneuver)?,
             raim: d.raim,
@@ -1155,7 +1155,7 @@ impl TryFrom<RustStaticAndVoyageA> for PyStaticAndVoyageA {
 
 /// Standard SAR aircraft position report payload (Type 9).
 ///
-/// `altitude_m` and `speed_over_ground` are `FieldState[int]` in whole
+/// `altitude_m` and `speed_over_ground_kn` are `FieldState[int]` in whole
 /// metres / whole knots (not 0.1 kn as on the vessel reports): the codes
 /// 4095 / 1023 are `FieldState.NotAvailable()` and the over-range codes
 /// 4094 / 1022 are `FieldState.AtLeast(4094)` / `FieldState.AtLeast(1022)`.
@@ -1173,12 +1173,12 @@ pub struct PySarAircraftPositionReport {
     #[pyo3(get)]
     mmsi: u32,
     altitude_m: FieldState<u16>,
-    speed_over_ground: FieldState<u16>,
+    speed_over_ground_kn: FieldState<u16>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground: FieldState<f32>,
+    course_over_ground_deg: FieldState<f32>,
     timestamp: FieldState<PyTimestamp>,
     #[pyo3(get)]
     altitude_sensor: PyAltitudeSensor,
@@ -1199,11 +1199,11 @@ impl PySarAircraftPositionReport {
     #[pyo3(signature = (
         mmsi = 0,
         altitude_m = None,
-        speed_over_ground = None,
+        speed_over_ground_kn = None,
         position_accuracy = false,
         longitude_deg = None,
         latitude_deg = None,
-        course_over_ground = None,
+        course_over_ground_deg = None,
         timestamp = None,
         altitude_sensor = PyAltitudeSensor::Gnss,
         dte = false,
@@ -1214,11 +1214,11 @@ impl PySarAircraftPositionReport {
     fn new(
         mmsi: u32,
         altitude_m: Option<&Bound<'_, PyAny>>,
-        speed_over_ground: Option<&Bound<'_, PyAny>>,
+        speed_over_ground_kn: Option<&Bound<'_, PyAny>>,
         position_accuracy: bool,
         longitude_deg: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
-        course_over_ground: Option<&Bound<'_, PyAny>>,
+        course_over_ground_deg: Option<&Bound<'_, PyAny>>,
         timestamp: Option<&Bound<'_, PyAny>>,
         altitude_sensor: PyAltitudeSensor,
         dte: bool,
@@ -1229,11 +1229,11 @@ impl PySarAircraftPositionReport {
         Ok(Self {
             mmsi,
             altitude_m: field_arg(altitude_m)?,
-            speed_over_ground: field_arg(speed_over_ground)?,
+            speed_over_ground_kn: field_arg(speed_over_ground_kn)?,
             position_accuracy,
             longitude_deg: field_arg(longitude_deg)?,
             latitude_deg: field_arg(latitude_deg)?,
-            course_over_ground: field_arg(course_over_ground)?,
+            course_over_ground_deg: field_arg(course_over_ground_deg)?,
             timestamp: field_arg(timestamp)?,
             altitude_sensor,
             dte,
@@ -1248,8 +1248,8 @@ impl PySarAircraftPositionReport {
         to_py(py, self.altitude_m)
     }
     #[getter]
-    fn speed_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.speed_over_ground)
+    fn speed_over_ground_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_over_ground_kn)
     }
     #[getter]
     fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1260,8 +1260,8 @@ impl PySarAircraftPositionReport {
         to_py(py, self.latitude_deg)
     }
     #[getter]
-    fn course_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.course_over_ground)
+    fn course_over_ground_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.course_over_ground_deg)
     }
     #[getter]
     fn timestamp(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1284,11 +1284,11 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
         Self {
             mmsi: d.mmsi,
             altitude_m: d.altitude_m,
-            speed_over_ground: d.speed_over_ground,
+            speed_over_ground_kn: d.speed_over_ground_kn,
             position_accuracy: d.position_accuracy,
             longitude_deg: d.longitude_deg,
             latitude_deg: d.latitude_deg,
-            course_over_ground: d.course_over_ground,
+            course_over_ground_deg: d.course_over_ground_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
             altitude_sensor: d.altitude_sensor.into(),
             dte: d.dte,
@@ -1316,13 +1316,13 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
 pub struct PyPositionReportB {
     #[pyo3(get)]
     mmsi: u32,
-    speed_over_ground: FieldState<f32>,
+    speed_over_ground_kn: FieldState<f32>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground: FieldState<f32>,
-    true_heading: FieldState<u16>,
+    course_over_ground_deg: FieldState<f32>,
+    true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     #[pyo3(get)]
     class_b_cs_flag: bool,
@@ -1348,12 +1348,12 @@ impl PyPositionReportB {
     #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     #[pyo3(signature = (
         mmsi = 0,
-        speed_over_ground = None,
+        speed_over_ground_kn = None,
         position_accuracy = false,
         longitude_deg = None,
         latitude_deg = None,
-        course_over_ground = None,
-        true_heading = None,
+        course_over_ground_deg = None,
+        true_heading_deg = None,
         timestamp = None,
         class_b_cs_flag = false,
         class_b_display_flag = false,
@@ -1366,12 +1366,12 @@ impl PyPositionReportB {
     ))]
     fn new(
         mmsi: u32,
-        speed_over_ground: Option<&Bound<'_, PyAny>>,
+        speed_over_ground_kn: Option<&Bound<'_, PyAny>>,
         position_accuracy: bool,
         longitude_deg: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
-        course_over_ground: Option<&Bound<'_, PyAny>>,
-        true_heading: Option<&Bound<'_, PyAny>>,
+        course_over_ground_deg: Option<&Bound<'_, PyAny>>,
+        true_heading_deg: Option<&Bound<'_, PyAny>>,
         timestamp: Option<&Bound<'_, PyAny>>,
         class_b_cs_flag: bool,
         class_b_display_flag: bool,
@@ -1384,12 +1384,12 @@ impl PyPositionReportB {
     ) -> PyResult<Self> {
         Ok(Self {
             mmsi,
-            speed_over_ground: field_arg(speed_over_ground)?,
+            speed_over_ground_kn: field_arg(speed_over_ground_kn)?,
             position_accuracy,
             longitude_deg: field_arg(longitude_deg)?,
             latitude_deg: field_arg(latitude_deg)?,
-            course_over_ground: field_arg(course_over_ground)?,
-            true_heading: field_arg(true_heading)?,
+            course_over_ground_deg: field_arg(course_over_ground_deg)?,
+            true_heading_deg: field_arg(true_heading_deg)?,
             timestamp: field_arg(timestamp)?,
             class_b_cs_flag,
             class_b_display_flag,
@@ -1403,8 +1403,8 @@ impl PyPositionReportB {
     }
 
     #[getter]
-    fn speed_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.speed_over_ground)
+    fn speed_over_ground_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_over_ground_kn)
     }
     #[getter]
     fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1415,12 +1415,12 @@ impl PyPositionReportB {
         to_py(py, self.latitude_deg)
     }
     #[getter]
-    fn course_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.course_over_ground)
+    fn course_over_ground_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.course_over_ground_deg)
     }
     #[getter]
-    fn true_heading(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.true_heading)
+    fn true_heading_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.true_heading_deg)
     }
     #[getter]
     fn timestamp(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1433,7 +1433,7 @@ impl PyPositionReportB {
             self.mmsi,
             repr_state(py, self.latitude_deg)?,
             repr_state(py, self.longitude_deg)?,
-            repr_state(py, self.speed_over_ground)?,
+            repr_state(py, self.speed_over_ground_kn)?,
         ))
     }
 }
@@ -1442,12 +1442,12 @@ impl From<RustPositionReportB> for PyPositionReportB {
     fn from(d: RustPositionReportB) -> Self {
         Self {
             mmsi: d.mmsi,
-            speed_over_ground: d.speed_over_ground,
+            speed_over_ground_kn: d.speed_over_ground_kn,
             position_accuracy: d.position_accuracy,
             longitude_deg: d.longitude_deg,
             latitude_deg: d.latitude_deg,
-            course_over_ground: d.course_over_ground,
-            true_heading: d.true_heading,
+            course_over_ground_deg: d.course_over_ground_deg,
+            true_heading_deg: d.true_heading_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
             class_b_cs_flag: d.class_b_cs_flag,
             class_b_display_flag: d.class_b_display_flag,
@@ -1481,13 +1481,13 @@ impl From<RustPositionReportB> for PyPositionReportB {
 pub struct PyExtendedPositionReportB {
     #[pyo3(get)]
     mmsi: u32,
-    speed_over_ground: FieldState<f32>,
+    speed_over_ground_kn: FieldState<f32>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground: FieldState<f32>,
-    true_heading: FieldState<u16>,
+    course_over_ground_deg: FieldState<f32>,
+    true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     vessel_name: FieldState<String>,
     ship_type: FieldState<u8>,
@@ -1508,12 +1508,12 @@ impl PyExtendedPositionReportB {
     #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     #[pyo3(signature = (
         mmsi = 0,
-        speed_over_ground = None,
+        speed_over_ground_kn = None,
         position_accuracy = false,
         longitude_deg = None,
         latitude_deg = None,
-        course_over_ground = None,
-        true_heading = None,
+        course_over_ground_deg = None,
+        true_heading_deg = None,
         timestamp = None,
         vessel_name = None,
         ship_type = None,
@@ -1525,12 +1525,12 @@ impl PyExtendedPositionReportB {
     ))]
     fn new(
         mmsi: u32,
-        speed_over_ground: Option<&Bound<'_, PyAny>>,
+        speed_over_ground_kn: Option<&Bound<'_, PyAny>>,
         position_accuracy: bool,
         longitude_deg: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
-        course_over_ground: Option<&Bound<'_, PyAny>>,
-        true_heading: Option<&Bound<'_, PyAny>>,
+        course_over_ground_deg: Option<&Bound<'_, PyAny>>,
+        true_heading_deg: Option<&Bound<'_, PyAny>>,
         timestamp: Option<&Bound<'_, PyAny>>,
         vessel_name: Option<&Bound<'_, PyAny>>,
         ship_type: Option<&Bound<'_, PyAny>>,
@@ -1542,12 +1542,12 @@ impl PyExtendedPositionReportB {
     ) -> PyResult<Self> {
         Ok(Self {
             mmsi,
-            speed_over_ground: field_arg(speed_over_ground)?,
+            speed_over_ground_kn: field_arg(speed_over_ground_kn)?,
             position_accuracy,
             longitude_deg: field_arg(longitude_deg)?,
             latitude_deg: field_arg(latitude_deg)?,
-            course_over_ground: field_arg(course_over_ground)?,
-            true_heading: field_arg(true_heading)?,
+            course_over_ground_deg: field_arg(course_over_ground_deg)?,
+            true_heading_deg: field_arg(true_heading_deg)?,
             timestamp: field_arg(timestamp)?,
             vessel_name: field_arg(vessel_name)?,
             ship_type: field_arg(ship_type)?,
@@ -1560,8 +1560,8 @@ impl PyExtendedPositionReportB {
     }
 
     #[getter]
-    fn speed_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.speed_over_ground)
+    fn speed_over_ground_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_over_ground_kn)
     }
     #[getter]
     fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1572,12 +1572,12 @@ impl PyExtendedPositionReportB {
         to_py(py, self.latitude_deg)
     }
     #[getter]
-    fn course_over_ground(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.course_over_ground)
+    fn course_over_ground_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.course_over_ground_deg)
     }
     #[getter]
-    fn true_heading(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.true_heading)
+    fn true_heading_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.true_heading_deg)
     }
     #[getter]
     fn timestamp(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1613,12 +1613,12 @@ impl TryFrom<RustExtendedPositionReportB> for PyExtendedPositionReportB {
     fn try_from(d: RustExtendedPositionReportB) -> PyResult<Self> {
         Ok(Self {
             mmsi: d.mmsi,
-            speed_over_ground: d.speed_over_ground,
+            speed_over_ground_kn: d.speed_over_ground_kn,
             position_accuracy: d.position_accuracy,
             longitude_deg: d.longitude_deg,
             latitude_deg: d.latitude_deg,
-            course_over_ground: d.course_over_ground,
-            true_heading: d.true_heading,
+            course_over_ground_deg: d.course_over_ground_deg,
+            true_heading_deg: d.true_heading_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
             vessel_name: d.vessel_name,
             ship_type: d.ship_type,

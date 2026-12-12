@@ -65,7 +65,7 @@ pub struct PositionReportA {
     pub rate_of_turn: FieldState<RateOfTurn>,
     /// Speed over ground in knots. Not available on `1023`;
     /// `AtLeast(102.2)` on the over-range code `1022`.
-    pub speed_over_ground: FieldState<f32>,
+    pub speed_over_ground_kn: FieldState<f32>,
     /// Position accuracy flag: `true` for DGNSS-corrected fixes
     /// (typically ≤ 10 m), `false` for unaided GNSS (≤ 100 m).
     pub position_accuracy: bool,
@@ -79,10 +79,10 @@ pub struct PositionReportA {
     pub latitude_deg: FieldState<f64>,
     /// Course over ground in degrees (0..360). Not available on `3600`;
     /// invalid on `3601..=4095`.
-    pub course_over_ground: FieldState<f32>,
+    pub course_over_ground_deg: FieldState<f32>,
     /// True heading in degrees (0..=359). Not available on `511`;
     /// invalid on `360..=510`.
-    pub true_heading: FieldState<u16>,
+    pub true_heading_deg: FieldState<u16>,
     /// Second of the UTC minute of the position fix, or a
     /// positioning-system status (codes 61..=63). Not available on `60`.
     pub timestamp: FieldState<Timestamp>,
@@ -266,12 +266,12 @@ pub fn decode_position_report_a(
         NavStatus::from_code,
     );
     let rate_of_turn = decode_rate_of_turn(r.i(8));
-    let speed_over_ground = SPEED_OVER_GROUND.read(r.u(10));
+    let speed_over_ground_kn = SPEED_OVER_GROUND.read(r.u(10));
     let position_accuracy = r.b();
     let longitude_deg = LONGITUDE.read_signed(r.i(28));
     let latitude_deg = LATITUDE.read_signed(r.i(27));
-    let course_over_ground = COURSE_OVER_GROUND.read(r.u(12));
-    let true_heading = TRUE_HEADING.read(r.u(9));
+    let course_over_ground_deg = COURSE_OVER_GROUND.read(r.u(12));
+    let true_heading_deg = TRUE_HEADING.read(r.u(9));
     let timestamp = timestamp(r.u(6));
     let special_maneuver = coded(
         r.u(2),
@@ -287,12 +287,12 @@ pub fn decode_position_report_a(
         mmsi,
         navigation_status,
         rate_of_turn,
-        speed_over_ground,
+        speed_over_ground_kn,
         position_accuracy,
         longitude_deg,
         latitude_deg,
-        course_over_ground,
-        true_heading,
+        course_over_ground_deg,
+        true_heading_deg,
         timestamp,
         special_maneuver,
         raim,
@@ -442,8 +442,8 @@ mod tests {
             pra.navigation_status,
             FieldState::Value(NavStatus::UnderwayUsingEngine)
         );
-        assert_eq!(pra.speed_over_ground, FieldState::Value(0.0));
-        assert_eq!(pra.true_heading, FieldState::NotAvailable);
+        assert_eq!(pra.speed_over_ground_kn, FieldState::Value(0.0));
+        assert_eq!(pra.true_heading_deg, FieldState::NotAvailable);
         assert_eq!(pra.timestamp, FieldState::Value(Timestamp::Second(40)));
     }
 
@@ -470,12 +470,12 @@ mod tests {
         assert_eq!(pra.mmsi, 123_456_789);
         assert_eq!(pra.navigation_status, FieldState::NotAvailable);
         assert_eq!(pra.rate_of_turn, FieldState::NotAvailable);
-        assert_eq!(pra.speed_over_ground, FieldState::NotAvailable);
+        assert_eq!(pra.speed_over_ground_kn, FieldState::NotAvailable);
         assert!(!pra.position_accuracy);
         assert_eq!(pra.longitude_deg, FieldState::NotAvailable);
         assert_eq!(pra.latitude_deg, FieldState::NotAvailable);
-        assert_eq!(pra.course_over_ground, FieldState::NotAvailable);
-        assert_eq!(pra.true_heading, FieldState::NotAvailable);
+        assert_eq!(pra.course_over_ground_deg, FieldState::NotAvailable);
+        assert_eq!(pra.true_heading_deg, FieldState::NotAvailable);
         assert_eq!(pra.timestamp, FieldState::NotAvailable);
         assert_eq!(pra.special_maneuver, FieldState::NotAvailable);
         assert!(!pra.raim);
@@ -590,7 +590,7 @@ mod tests {
                 sog: raw,
                 ..Fields::default()
             });
-            match (pra.speed_over_ground, expected) {
+            match (pra.speed_over_ground_kn, expected) {
                 (FieldState::Value(got), FieldState::Value(want))
                 | (FieldState::AtLeast(got), FieldState::AtLeast(want)) => {
                     assert!((got - want).abs() < 1e-4, "raw {raw}");
@@ -614,7 +614,7 @@ mod tests {
                 cog: raw,
                 ..Fields::default()
             });
-            match (pra.course_over_ground, expected) {
+            match (pra.course_over_ground_deg, expected) {
                 (FieldState::Value(got), FieldState::Value(want)) => {
                     assert!((got - want).abs() < 1e-4, "raw {raw}");
                 }
@@ -637,7 +637,7 @@ mod tests {
                 heading: raw,
                 ..Fields::default()
             });
-            assert_eq!(pra.true_heading, expected, "raw {raw}");
+            assert_eq!(pra.true_heading_deg, expected, "raw {raw}");
         }
     }
 
@@ -848,7 +848,7 @@ mod tests {
         });
         let pra = decode_position_report_a(&bits, total).unwrap();
         assert_eq!(pra.navigation_status, FieldState::Invalid(undefined(9)));
-        assert_eq!(pra.speed_over_ground, FieldState::AtLeast(102.2));
+        assert_eq!(pra.speed_over_ground_kn, FieldState::AtLeast(102.2));
         assert_eq!(
             pra.longitude_deg,
             FieldState::Invalid(undefined(sentinel::LON_NOT_AVAILABLE + 1))
@@ -857,8 +857,11 @@ mod tests {
             pra.latitude_deg,
             FieldState::Invalid(undefined(sentinel::LAT_NOT_AVAILABLE + 1))
         );
-        assert_eq!(pra.course_over_ground, FieldState::Invalid(undefined(3601)));
-        assert_eq!(pra.true_heading, FieldState::Invalid(undefined(360)));
+        assert_eq!(
+            pra.course_over_ground_deg,
+            FieldState::Invalid(undefined(3601))
+        );
+        assert_eq!(pra.true_heading_deg, FieldState::Invalid(undefined(360)));
         assert_eq!(
             pra.timestamp,
             FieldState::Value(Timestamp::PositioningStatus(PositioningStatus::ManualInput))
@@ -903,8 +906,8 @@ mod tests {
                 ..Fields::default()
             });
             assert_eq!(pra.mmsi, 987_654_321);
-            assert_eq!(pra.speed_over_ground, FieldState::Value(10.0));
-            assert_eq!(pra.true_heading, FieldState::Value(180));
+            assert_eq!(pra.speed_over_ground_kn, FieldState::Value(10.0));
+            assert_eq!(pra.true_heading_deg, FieldState::Value(180));
         }
     }
 

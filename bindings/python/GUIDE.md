@@ -163,7 +163,7 @@ variant classes:
 ```python
 from marlin.ais import RateOfTurn
 
-match body.speed_over_ground:
+match body.speed_over_ground_kn:
     case FieldState.Value(sog):
         print(f"{sog} kn")
     case FieldState.AtLeast(bound):
@@ -343,7 +343,7 @@ def _default(value):
 
 A field state serializes as a dict with its `kind` and payload:
 `{"speed_knots": {"kind": "value", "value": 22.4}}`,
-`{"speed_over_ground": {"kind": "at_least", "bound": 102.2}}`,
+`{"speed_over_ground_kn": {"kind": "at_least", "bound": 102.2}}`,
 `{"hdop": {"kind": "not_available"}}`. An enum payload (`fix_quality`,
 `navigation_status`, `epfd`, etc.) is stored as its wire integer, which
 JSON encodes without help. The dict form is the one to `match` on

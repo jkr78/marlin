@@ -3,7 +3,7 @@
 One runtime class serves every payload type. The stub declares
 `FieldState(Generic[_T])` with the five variant classes nested as `@final`
 generics on their own TypeVars, so a message stub writes
-`speed_over_ground: FieldState[float]`, pyright narrows an `isinstance`
+`speed_over_ground_kn: FieldState[float]`, pyright narrows an `isinstance`
 check to `FieldState.Value[float]`, and both checkers type the base `value`
 exactly.
 
@@ -13,9 +13,9 @@ A message attribute is typed asymmetrically: the getter returns
 to `NotAvailable()`:
 
     @property
-    def speed_over_ground(self) -> FieldState[float]: ...
-    @speed_over_ground.setter
-    def speed_over_ground(self, value: FieldState[float] | float | None) -> None: ...
+    def speed_over_ground_kn(self) -> FieldState[float]: ...
+    @speed_over_ground_kn.setter
+    def speed_over_ground_kn(self, value: FieldState[float] | float | None) -> None: ...
 """
 
 from __future__ import annotations

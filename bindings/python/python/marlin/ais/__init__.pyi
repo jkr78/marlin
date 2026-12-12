@@ -335,9 +335,9 @@ class PositionReportA:
     """Class A position report (Types 1, 2 and 3).
 
     Field-state attributes: `navigation_status`, `rate_of_turn`,
-    `speed_over_ground` (`FieldState.AtLeast(102.2)` on the over-range
-    code), `longitude_deg`, `latitude_deg`, `course_over_ground`,
-    `true_heading`, `timestamp`, `special_maneuver`. The flags, `mmsi`
+    `speed_over_ground_kn` (`FieldState.AtLeast(102.2)` on the over-range
+    code), `longitude_deg`, `latitude_deg`, `course_over_ground_deg`,
+    `true_heading_deg`, `timestamp`, `special_maneuver`. The flags, `mmsi`
     and `radio_status` are plain.
     """
 
@@ -346,12 +346,12 @@ class PositionReportA:
         mmsi: int = ...,
         navigation_status: FieldState[NavStatus] | NavStatus | None = ...,
         rate_of_turn: FieldState[RateOfTurn] | RateOfTurn | None = ...,
-        speed_over_ground: FieldState[float] | float | None = ...,
+        speed_over_ground_kn: FieldState[float] | float | None = ...,
         position_accuracy: bool = ...,
         longitude_deg: FieldState[float] | float | None = ...,
         latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground: FieldState[float] | float | None = ...,
-        true_heading: FieldState[int] | int | None = ...,
+        course_over_ground_deg: FieldState[float] | float | None = ...,
+        true_heading_deg: FieldState[int] | int | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
         special_maneuver: FieldState[ManeuverIndicator] | ManeuverIndicator | None = ...,
         raim: bool = ...,
@@ -364,7 +364,7 @@ class PositionReportA:
     @property
     def rate_of_turn(self) -> FieldState[RateOfTurn]: ...
     @property
-    def speed_over_ground(self) -> FieldState[float]: ...
+    def speed_over_ground_kn(self) -> FieldState[float]: ...
     @property
     def position_accuracy(self) -> bool: ...
     @property
@@ -372,9 +372,9 @@ class PositionReportA:
     @property
     def latitude_deg(self) -> FieldState[float]: ...
     @property
-    def course_over_ground(self) -> FieldState[float]: ...
+    def course_over_ground_deg(self) -> FieldState[float]: ...
     @property
-    def true_heading(self) -> FieldState[int]: ...
+    def true_heading_deg(self) -> FieldState[int]: ...
     @property
     def timestamp(self) -> FieldState[Timestamp]: ...
     @property
@@ -440,7 +440,7 @@ class StaticAndVoyageA:
 class SarAircraftPositionReport:
     """Type 9 standard SAR aircraft position report.
 
-    `altitude_m` and `speed_over_ground` are `FieldState[int]` in whole
+    `altitude_m` and `speed_over_ground_kn` are `FieldState[int]` in whole
     metres / whole knots: 4095 / 1023 are `FieldState.NotAvailable()`, the
     over-range codes 4094 / 1022 are `FieldState.AtLeast(4094)` /
     `FieldState.AtLeast(1022)`. No heading, rate of turn or navigational
@@ -451,11 +451,11 @@ class SarAircraftPositionReport:
         cls,
         mmsi: int = ...,
         altitude_m: FieldState[int] | int | None = ...,
-        speed_over_ground: FieldState[int] | int | None = ...,
+        speed_over_ground_kn: FieldState[int] | int | None = ...,
         position_accuracy: bool = ...,
         longitude_deg: FieldState[float] | float | None = ...,
         latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground: FieldState[float] | float | None = ...,
+        course_over_ground_deg: FieldState[float] | float | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
         altitude_sensor: AltitudeSensor = ...,
         dte: bool = ...,
@@ -468,7 +468,7 @@ class SarAircraftPositionReport:
     @property
     def altitude_m(self) -> FieldState[int]: ...
     @property
-    def speed_over_ground(self) -> FieldState[int]: ...
+    def speed_over_ground_kn(self) -> FieldState[int]: ...
     @property
     def position_accuracy(self) -> bool: ...
     @property
@@ -476,7 +476,7 @@ class SarAircraftPositionReport:
     @property
     def latitude_deg(self) -> FieldState[float]: ...
     @property
-    def course_over_ground(self) -> FieldState[float]: ...
+    def course_over_ground_deg(self) -> FieldState[float]: ...
     @property
     def timestamp(self) -> FieldState[Timestamp]: ...
     @property
@@ -499,12 +499,12 @@ class PositionReportB:
     def __new__(
         cls,
         mmsi: int = ...,
-        speed_over_ground: FieldState[float] | float | None = ...,
+        speed_over_ground_kn: FieldState[float] | float | None = ...,
         position_accuracy: bool = ...,
         longitude_deg: FieldState[float] | float | None = ...,
         latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground: FieldState[float] | float | None = ...,
-        true_heading: FieldState[int] | int | None = ...,
+        course_over_ground_deg: FieldState[float] | float | None = ...,
+        true_heading_deg: FieldState[int] | int | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
         class_b_cs_flag: bool = ...,
         class_b_display_flag: bool = ...,
@@ -518,7 +518,7 @@ class PositionReportB:
     @property
     def mmsi(self) -> int: ...
     @property
-    def speed_over_ground(self) -> FieldState[float]: ...
+    def speed_over_ground_kn(self) -> FieldState[float]: ...
     @property
     def position_accuracy(self) -> bool: ...
     @property
@@ -526,9 +526,9 @@ class PositionReportB:
     @property
     def latitude_deg(self) -> FieldState[float]: ...
     @property
-    def course_over_ground(self) -> FieldState[float]: ...
+    def course_over_ground_deg(self) -> FieldState[float]: ...
     @property
-    def true_heading(self) -> FieldState[int]: ...
+    def true_heading_deg(self) -> FieldState[int]: ...
     @property
     def timestamp(self) -> FieldState[Timestamp]: ...
     @property
@@ -557,12 +557,12 @@ class ExtendedPositionReportB:
     def __new__(
         cls,
         mmsi: int = ...,
-        speed_over_ground: FieldState[float] | float | None = ...,
+        speed_over_ground_kn: FieldState[float] | float | None = ...,
         position_accuracy: bool = ...,
         longitude_deg: FieldState[float] | float | None = ...,
         latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground: FieldState[float] | float | None = ...,
-        true_heading: FieldState[int] | int | None = ...,
+        course_over_ground_deg: FieldState[float] | float | None = ...,
+        true_heading_deg: FieldState[int] | int | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
         vessel_name: FieldState[str] | str | None = ...,
         ship_type: FieldState[int] | int | None = ...,
@@ -575,7 +575,7 @@ class ExtendedPositionReportB:
     @property
     def mmsi(self) -> int: ...
     @property
-    def speed_over_ground(self) -> FieldState[float]: ...
+    def speed_over_ground_kn(self) -> FieldState[float]: ...
     @property
     def position_accuracy(self) -> bool: ...
     @property
@@ -583,9 +583,9 @@ class ExtendedPositionReportB:
     @property
     def latitude_deg(self) -> FieldState[float]: ...
     @property
-    def course_over_ground(self) -> FieldState[float]: ...
+    def course_over_ground_deg(self) -> FieldState[float]: ...
     @property
-    def true_heading(self) -> FieldState[int]: ...
+    def true_heading_deg(self) -> FieldState[int]: ...
     @property
     def timestamp(self) -> FieldState[Timestamp]: ...
     @property

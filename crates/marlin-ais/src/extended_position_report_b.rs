@@ -35,7 +35,7 @@ pub struct ExtendedPositionReportB {
     pub mmsi: u32,
     /// Speed over ground in knots. Not available on `1023`;
     /// `AtLeast(102.2)` on the over-range code `1022`.
-    pub speed_over_ground: FieldState<f32>,
+    pub speed_over_ground_kn: FieldState<f32>,
     /// Position accuracy flag: `true` for DGNSS-corrected fixes.
     pub position_accuracy: bool,
     /// Longitude in signed decimal degrees. Not available on `181°`;
@@ -46,10 +46,10 @@ pub struct ExtendedPositionReportB {
     pub latitude_deg: FieldState<f64>,
     /// Course over ground in degrees. Not available on `3600`; invalid
     /// on `3601..=4095`.
-    pub course_over_ground: FieldState<f32>,
+    pub course_over_ground_deg: FieldState<f32>,
     /// True heading in degrees (0..=359). Not available on `511`;
     /// invalid on `360..=510`.
-    pub true_heading: FieldState<u16>,
+    pub true_heading_deg: FieldState<u16>,
     /// Second of the UTC minute of the position fix, or a
     /// positioning-system status (codes 61..=63). Not available on `60`.
     pub timestamp: FieldState<Timestamp>,
@@ -92,12 +92,12 @@ pub fn decode_extended_position_report_b(
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _ = r.u(8); // reserved
 
-    let speed_over_ground = SPEED_OVER_GROUND.read(r.u(10));
+    let speed_over_ground_kn = SPEED_OVER_GROUND.read(r.u(10));
     let position_accuracy = r.b();
     let longitude_deg = LONGITUDE.read_signed(r.i(28));
     let latitude_deg = LATITUDE.read_signed(r.i(27));
-    let course_over_ground = COURSE_OVER_GROUND.read(r.u(12));
-    let true_heading = TRUE_HEADING.read(r.u(9));
+    let course_over_ground_deg = COURSE_OVER_GROUND.read(r.u(12));
+    let true_heading_deg = TRUE_HEADING.read(r.u(9));
     let timestamp = timestamp(r.u(6));
     let _ = r.u(4); // regional reserved
 
@@ -112,12 +112,12 @@ pub fn decode_extended_position_report_b(
 
     Ok(ExtendedPositionReportB {
         mmsi,
-        speed_over_ground,
+        speed_over_ground_kn,
         position_accuracy,
         longitude_deg,
         latitude_deg,
-        course_over_ground,
-        true_heading,
+        course_over_ground_deg,
+        true_heading_deg,
         timestamp,
         vessel_name,
         ship_type,
@@ -253,12 +253,12 @@ mod tests {
             assigned: false,
         });
         assert_eq!(msg.mmsi, 369_493_000);
-        assert!((msg.speed_over_ground.value().unwrap() - 15.0).abs() < 1e-4);
+        assert!((msg.speed_over_ground_kn.value().unwrap() - 15.0).abs() < 1e-4);
         assert!(msg.position_accuracy);
         assert!((msg.longitude_deg.value().unwrap() - 11.0).abs() < 1e-4);
         assert!((msg.latitude_deg.value().unwrap() - 4.8).abs() < 1e-4);
-        assert!((msg.course_over_ground.value().unwrap() - 90.0).abs() < 1e-4);
-        assert_eq!(msg.true_heading, FieldState::Value(90));
+        assert!((msg.course_over_ground_deg.value().unwrap() - 90.0).abs() < 1e-4);
+        assert_eq!(msg.true_heading_deg, FieldState::Value(90));
         assert_eq!(msg.timestamp, FieldState::Value(Timestamp::Second(30)));
         assert_eq!(
             msg.vessel_name,
@@ -294,11 +294,11 @@ mod tests {
             epfd: 0,
             ..Fields::default()
         });
-        assert_eq!(msg.speed_over_ground, FieldState::NotAvailable);
+        assert_eq!(msg.speed_over_ground_kn, FieldState::NotAvailable);
         assert_eq!(msg.longitude_deg, FieldState::NotAvailable);
         assert_eq!(msg.latitude_deg, FieldState::NotAvailable);
-        assert_eq!(msg.course_over_ground, FieldState::NotAvailable);
-        assert_eq!(msg.true_heading, FieldState::NotAvailable);
+        assert_eq!(msg.course_over_ground_deg, FieldState::NotAvailable);
+        assert_eq!(msg.true_heading_deg, FieldState::NotAvailable);
         assert_eq!(msg.timestamp, FieldState::NotAvailable);
         assert_eq!(msg.vessel_name, FieldState::NotAvailable);
         assert_eq!(msg.ship_type, FieldState::NotAvailable);
@@ -319,7 +319,7 @@ mod tests {
             heading: 360,
             ..Fields::default()
         });
-        assert_eq!(msg.speed_over_ground, FieldState::AtLeast(102.2));
+        assert_eq!(msg.speed_over_ground_kn, FieldState::AtLeast(102.2));
         assert_eq!(
             msg.longitude_deg,
             FieldState::Invalid(undefined(180 * 600_000 + 1))
@@ -328,8 +328,11 @@ mod tests {
             msg.latitude_deg,
             FieldState::Invalid(undefined(-90 * 600_000 - 1))
         );
-        assert_eq!(msg.course_over_ground, FieldState::Invalid(undefined(3601)));
-        assert_eq!(msg.true_heading, FieldState::Invalid(undefined(360)));
+        assert_eq!(
+            msg.course_over_ground_deg,
+            FieldState::Invalid(undefined(3601))
+        );
+        assert_eq!(msg.true_heading_deg, FieldState::Invalid(undefined(360)));
 
         let msg = decode(&Fields {
             sog: 1021,
@@ -339,11 +342,11 @@ mod tests {
             heading: 359,
             ..Fields::default()
         });
-        assert!((msg.speed_over_ground.value().unwrap() - 102.1).abs() < 1e-4);
+        assert!((msg.speed_over_ground_kn.value().unwrap() - 102.1).abs() < 1e-4);
         assert_eq!(msg.longitude_deg, FieldState::Value(-180.0));
         assert_eq!(msg.latitude_deg, FieldState::Value(90.0));
-        assert!((msg.course_over_ground.value().unwrap() - 359.9).abs() < 1e-4);
-        assert_eq!(msg.true_heading, FieldState::Value(359));
+        assert!((msg.course_over_ground_deg.value().unwrap() - 359.9).abs() < 1e-4);
+        assert_eq!(msg.true_heading_deg, FieldState::Value(359));
     }
 
     #[test]

@@ -28,6 +28,9 @@ see
 The public structs that can grow become `#[non_exhaustive]` in all four
 decoder crates; see
 [Structs that are `#[non_exhaustive]`](#structs-that-are-non_exhaustive).
+Numbers are named for their unit in one way across the crates, which
+renames fields; see
+[Numbers end in a unit token](#numbers-end-in-a-unit-token).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -368,6 +371,27 @@ assert_eq!(text.parse::<UtcTime>(), Err(ParseUtcTimeError));
 assert!(matches!(text.parse::<UtcTime>(), Err(ParseUtcTimeError { .. })));
 ```
 
+## Numbers end in a unit token
+
+A field, getter or parameter that is a number in one fixed unit ends in
+a short token for the unit (ADR-0014). The old name is gone; there is no
+alias. Only the name changes: the type, the unit and the value are as in
+0.3.
+
+| Crate | 0.3 | 0.4 | On |
+|---|---|---|---|
+| `marlin-ais` | `speed_over_ground` | `speed_over_ground_kn` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB`, `SarAircraftPositionReport` |
+| `marlin-ais` | `course_over_ground` | `course_over_ground_deg` | the same four |
+| `marlin-ais` | `true_heading` | `true_heading_deg` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB` |
+
+```rust
+// 0.3
+let knots = report.speed_over_ground.value();
+
+// 0.4
+let knots = report.speed_over_ground_kn.value();
+```
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -407,3 +431,9 @@ optional fourth argument, so existing calls work. `repr()` shows it, and
 the dataclass mirror has the field, so a consumer that compares whole
 dicts sees one more key. A 6- or 7-bit payload of a type with no
 binding class raises `AisError`, where it gave an `Other`.
+
+Every name in the table of
+[Numbers end in a unit token](#numbers-end-in-a-unit-token) changes the
+same way in Python: the property, the constructor keyword and the
+field of the dataclass mirror, and with the mirror the key of
+`dataclasses.asdict()`.
