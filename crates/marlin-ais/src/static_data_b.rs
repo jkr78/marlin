@@ -34,6 +34,7 @@ pub const STATIC_DATA_B_24B_BITS: usize = 168;
 
 /// Decoded Type 24 Part A — vessel name only.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct StaticDataB24A {
     /// Maritime Mobile Service Identity.
     pub mmsi: u32,
@@ -67,6 +68,7 @@ pub enum Type24BExtent {
 /// Decoded Type 24 Part B — ship type, vendor, call sign, extent
 /// (dimensions or mother-ship MMSI) and EPFD type.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct StaticDataB24B {
     /// Maritime Mobile Service Identity.
     pub mmsi: u32,

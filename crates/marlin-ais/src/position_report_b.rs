@@ -25,6 +25,7 @@ pub const POSITION_REPORT_B_BITS: usize = 168;
 /// The capability flags (`class_b_*`) report what the Class B
 /// transponder's firmware supports.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 #[allow(clippy::struct_excessive_bools)] // flags are the wire-format reality
 pub struct PositionReportB {
     /// Maritime Mobile Service Identity.

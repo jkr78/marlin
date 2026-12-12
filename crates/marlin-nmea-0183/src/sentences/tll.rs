@@ -16,6 +16,7 @@ use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__TLL` sentence.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct TllData {
     /// Two-byte talker ID (e.g. `Some(*b"RA")` for radar).
     pub talker: Option<[u8; 2]>,

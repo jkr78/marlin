@@ -91,6 +91,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - `EnvelopeError::Truncated` is removed. `OneShot`, `Streaming` and
   `parse` never returned it, so a match arm that names it never ran.
   Code that names the variant no longer compiles: delete the arm.
+- `RawSentence` is `#[non_exhaustive]` (ADR-0013), so a later version
+  can add a field. Outside the crate a struct literal no longer
+  compiles, with or without `..base`, and a pattern needs `..`; reading
+  and assigning a field are unchanged. Build one with
+  `RawSentence::new`. `TagBlock`, new in this release, is
+  `#[non_exhaustive]` from the start and built with `TagBlock::new`.
 
 ### Fixed
 

@@ -6,6 +6,7 @@
 /// A parser is the usual source of one; [`TagBlock::new`] builds one from
 /// its parts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct TagBlock<'a> {
     /// The bytes between the opening backslash and the `*` of the TAG
     /// block's checksum, exclusive of both. Empty for `\*00\`, a TAG

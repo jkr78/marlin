@@ -3,6 +3,20 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Mark the growing public structs non_exhaustive **DONE 2026-12-12**
+  `AisMessage` became `#[non_exhaustive]` on 2026-12-10 so the next common
+  field is not a breaking change. `RawSentence`, `TagBlock`, `St0601` and the
+  AIS and 0183 message structs are not, so every future field (each new
+  KLV tag, a second TAG block) is another breaking release. Marking them
+  costs callers the struct literal and any pattern that names every field,
+  so the types with no constructor need one first: `RawSentence`,
+  `TagBlock` and the message structs. `St0601` has `St0601::new`. Breaking;
+  once done, the ST 0601 tag card and the card for several TAG blocks
+  become additive. [crates][draft]
+  Landed: 28 structs marked and `clippy::exhaustive_structs` denied
+  (ADR-0013); five closed value types not marked. Constructors only for
+  `RawSentence`, `TagBlock` and `AivdmHeader`, the inputs of a public
+  function; the message structs got none, since no caller builds one.
 - [x] Check the stub Literal of error tags against the Rust match **CANCELLED 2026-12-12** review keeps them in step; reopen when a tag ships without its stub entry
   `EnvelopeError.variant` and `KlvEncodeError.variant` are `Literal`s in
   the public stubs, each a hand-kept copy of the tags the converter's

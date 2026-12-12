@@ -17,6 +17,7 @@ use crate::st0601::St0601;
 /// the codec's own tag table, so it cannot drift from what
 /// [`decode`](crate::decode) actually does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TagInfo {
     /// ST 0601 tag number as it appears on the wire.
     pub number: u8,

@@ -31,6 +31,7 @@ extern crate std;
 /// `i64` holds every wire width in the suite: AIS fields up to 30 bits, the
 /// ST 0601 `i32::MIN` sender-error code, NMEA 0183 bytes and digits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(clippy::exhaustive_structs)] // a newtype over the wire integer
 pub struct RawCode(pub i64);
 
 /// Why a field is invalid: the decoder could not give the wire field a

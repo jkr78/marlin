@@ -88,6 +88,7 @@ const DRAUGHT: Partition<f32> = Partition {
 /// long-term identity. Voyage fields (ETA, destination, draught) are
 /// transmitted less frequently and update over the course of a trip.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct StaticAndVoyageA {
     /// Maritime Mobile Service Identity.
     pub mmsi: u32,
@@ -134,6 +135,7 @@ pub struct StaticAndVoyageA {
 /// (month `13..=15`, hour `25..=31`, minute `61..=63`) is invalid with
 /// the raw code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::exhaustive_structs)] // four wire fields that fill their 20 bits
 pub struct Eta {
     /// Month of year (1..=12).
     pub month: FieldState<u8>,

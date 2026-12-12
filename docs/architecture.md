@@ -1,5 +1,17 @@
 # Architecture
 
+## Public structs
+
+A public struct whose fields can grow with a revision of its standard or
+with wider coverage (a sentence, a message body, the ST 0601 local set,
+the envelope, the AIVDM wrapper) is `#[non_exhaustive]`, so a later
+version can add a field. A closed value type such as `UtcTime` is not. A
+struct that a public function takes as input can still be built outside
+its crate, through a `new` that takes what has no default. The workspace
+denies `clippy::exhaustive_structs`, so each new public struct makes the
+choice where it is declared. ADR-0013 has the rule, the structs on each
+side of it and the options weighed.
+
 ## marlin-field
 
 Leaf crate holding the field state type every decoder re-exports:

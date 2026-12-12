@@ -59,6 +59,7 @@ pub const DEFAULT_MAX_PARTIALS: usize = 16;
 /// which applies to the whole concatenated stream (intermediate
 /// fragments conventionally carry `fill_bits = 0`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ReassembledPayload {
     /// Concatenated armored payload bytes.
     pub payload: Vec<u8>,

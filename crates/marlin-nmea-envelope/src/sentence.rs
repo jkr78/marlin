@@ -57,6 +57,7 @@ use crate::TagBlock;
 ///
 /// [mismatch]: crate::EnvelopeError::ChecksumMismatch
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RawSentence<'a> {
     /// The preceding NMEA 4.10 TAG block. `None` if no TAG block was
     /// present. When several precede the sentence, this is the last; a

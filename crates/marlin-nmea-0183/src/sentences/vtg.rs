@@ -19,6 +19,7 @@ use crate::Nmea0183DecodeError;
 /// `$GPVTG`, `$GNVTG`, `$INVTG` all decode to `VtgData` with different
 /// [`talker`](Self::talker) values.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct VtgData {
     /// Two-byte talker ID (e.g. `Some(*b"GP")`). `None` would only
     /// appear for proprietary sentences — VTG is never proprietary —

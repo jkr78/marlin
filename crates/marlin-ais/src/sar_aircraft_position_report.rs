@@ -52,6 +52,7 @@ pub enum AltitudeSensor {
 /// message; the struct has no such fields. Not-available codes decode
 /// to `NotAvailable` and the over-range codes to `AtLeast(bound)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 #[allow(clippy::struct_excessive_bools)] // flags are the wire-format reality
 pub struct SarAircraftPositionReport {
     /// Maritime Mobile Service Identity.

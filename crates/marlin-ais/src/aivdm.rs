@@ -33,6 +33,7 @@ use crate::AisError;
 /// [`AisReassembler`](crate::AisReassembler) without a sentence, call
 /// [`AivdmHeader::new`] and assign the fields it does not take.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AivdmHeader<'a> {
     /// `true` if the sentence was `!AIVDO` (own-ship), `false` for
     /// `!AIVDM` (received from another vessel).

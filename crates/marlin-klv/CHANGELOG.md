@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (BREAKING)
+
+Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
+
+- `St0601` and `TagInfo` are `#[non_exhaustive]` (ADR-0013), so a later
+  version can type a further tag without a breaking release. Outside the
+  crate a struct literal no longer compiles, with or without `..base`,
+  and a pattern needs `..`; reading and assigning a field are unchanged.
+  Build a set with `St0601::new` and assign its fields; a `TagInfo`
+  comes from `tags()`.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

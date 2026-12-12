@@ -28,6 +28,7 @@ pub const EXTENDED_POSITION_REPORT_B_BITS: usize = 312;
 /// carrier-sense / display / DSC capability flags — those belong only
 /// to the standard Class B CS report.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 #[allow(clippy::struct_excessive_bools)] // flags are the wire-format reality
 pub struct ExtendedPositionReportB {
     /// Maritime Mobile Service Identity.

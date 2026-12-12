@@ -23,6 +23,7 @@ pub const UAS_LS_KEY: [u8; 16] = [
 /// Build one with [`St0601::new`] and assign the fields directly:
 /// `set.sensor_latitude_degrees = FieldState::Value(60.1768)`.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct St0601 {
     /// Tag 2: precision timestamp, microseconds since the UNIX epoch (UTC). Mandatory —
     /// always encoded, always present in a successfully decoded set.

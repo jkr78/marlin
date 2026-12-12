@@ -75,6 +75,16 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   streaming parser yielded nothing more until the feed went without a
   TAG block for longer than the buffer holds. See the
   `marlin-nmea-envelope` changelog.
+- `AivdmHeader`, `ReassembledPayload` and the eight body structs
+  (`PositionReportA`, `PositionReportB`, `ExtendedPositionReportB`,
+  `StaticAndVoyageA`, `StaticDataB24A`, `StaticDataB24B`,
+  `SarAircraftPositionReport`, `AidToNavigationReport`) are
+  `#[non_exhaustive]` (ADR-0013), so a later version can add a field.
+  Outside the crate a struct literal no longer compiles, with or without
+  `..base`, and a pattern needs `..`; reading and assigning a field are
+  unchanged. Build an `AivdmHeader` with `AivdmHeader::new`; the others
+  are what the reassembler and the decoder return. `Dimensions` and
+  `Eta` are unchanged.
 
 ## [0.3.0] - 2026-10-09
 

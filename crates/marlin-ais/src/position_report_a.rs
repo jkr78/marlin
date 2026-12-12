@@ -52,6 +52,7 @@ use crate::{AisError, BitReader, Timestamp};
 /// and every field the wire can leave without a value is a
 /// [`FieldState`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct PositionReportA {
     /// Maritime Mobile Service Identity of the reporting vessel.
     pub mmsi: u32,
