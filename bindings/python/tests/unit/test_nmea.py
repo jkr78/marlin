@@ -218,7 +218,7 @@ def test_psxn_layout_from_str_with_degrees_flag() -> None:
 
 
 def test_psxn_layout_from_str_invalid() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="unknown PSXN layout character 'n'"):
         PsxnLayout.from_str("not-a-layout-@@@")
 
 
