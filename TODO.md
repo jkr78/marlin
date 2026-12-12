@@ -17,7 +17,7 @@ commit that closes them.
   copies into it and update the README sentence. Changes the raised type,
   so it belongs in a breaking minor. Decided 2026-12-12. [py][ready]
 - [ ] Stop non-error Python conversions fabricating a member
-  Five conversions map an unknown `#[non_exhaustive]` variant to a stand-in,
+  Five conversions map an unsupported variant to a stand-in member,
   which the field-state converters refuse to do: `PsxnSlot` to `IGNORED`,
   `PrdidDialect` to `UNKNOWN`, `PrdidData` to an empty `Raw`, `AisVersion`
   to `FUTURE`, and the `AisMessage` tag to `"unknown"`. Raise the
@@ -138,9 +138,9 @@ commit that closes them.
   `DecodeError`; `Nmea0183DecodeError` is never matched. `KlvEncodeError`
   raises the unsupported-variant `ValueError`, as a binding bug. Decided
   2026-12-10: raise everywhere. Scoped 2026-12-12: all five converters, and
-  an unknown envelope variant inside `AisError::Envelope` raises bare. Drop
+  an unsupported envelope variant inside `AisError::Envelope` raises bare. Drop
   `"other"` from the `KlvError` stub, the one place that lists it, and make
-  `EnvelopeError.variant` a `Literal`. No test can build an unknown variant.
+  `EnvelopeError.variant` a `Literal`. No test can build such a variant.
   Unreachable from a published pair. After the lenient card. [py][ready]
 - [ ] Align unit suffixes on numeric field names across the three crates
   AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
