@@ -110,7 +110,7 @@ pub struct TtmData {
     pub cpa: FieldState<f32>,
     /// Time to CPA in minutes; negative means range is increasing
     /// (target receding).
-    pub tcpa: FieldState<f32>,
+    pub tcpa_min: FieldState<f32>,
     /// Units governing [`distance`](Self::distance),
     /// [`speed`](Self::speed), and [`cpa`](Self::cpa).
     pub units: FieldState<DistanceUnits>,
@@ -159,7 +159,7 @@ pub fn decode_ttm(raw: &RawSentence<'_>) -> Result<TtmData, Nmea0183DecodeError>
         course_deg: number(f[5]),
         course_reference: code(f[6], AngleReference::from_byte),
         cpa: number(f[7]),
-        tcpa: number(f[8]),
+        tcpa_min: number(f[8]),
         units: code(f[9], DistanceUnits::from_byte),
         name: text(f[10]),
         status: code(f[11], TargetStatus::from_byte),
@@ -210,7 +210,7 @@ mod tests {
             FieldState::Value(AngleReference::Relative)
         );
         assert!(
-            (ttm.tcpa.value().unwrap() - -11.0).abs() < 0.001,
+            (ttm.tcpa_min.value().unwrap() - -11.0).abs() < 0.001,
             "negative TCPA"
         );
         assert_eq!(ttm.units, FieldState::Value(DistanceUnits::Statute));
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(ttm.course_deg, FieldState::NotAvailable);
         assert_eq!(ttm.course_reference, FieldState::NotAvailable);
         assert_eq!(ttm.cpa, FieldState::NotAvailable);
-        assert_eq!(ttm.tcpa, FieldState::NotAvailable);
+        assert_eq!(ttm.tcpa_min, FieldState::NotAvailable);
         assert_eq!(ttm.units, FieldState::NotAvailable);
         assert_eq!(ttm.name, FieldState::NotAvailable);
         assert_eq!(ttm.status, FieldState::NotAvailable);
@@ -276,7 +276,7 @@ mod tests {
         assert_eq!(ttm.course_deg, unparsable());
         assert_eq!(ttm.course_reference, unparsable());
         assert_eq!(ttm.cpa, unparsable());
-        assert_eq!(ttm.tcpa, unparsable());
+        assert_eq!(ttm.tcpa_min, unparsable());
         assert_eq!(ttm.units, unparsable());
         assert_eq!(ttm.name, unparsable());
         assert_eq!(ttm.status, unparsable());

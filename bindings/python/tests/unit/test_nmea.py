@@ -185,14 +185,19 @@ def test_vtg_constructs_and_reads() -> None:
         talker=b"GP",
         course_true_deg=123.4,
         course_magnetic_deg=None,
-        speed_knots=5.5,
+        speed_kn=5.5,
         speed_kmh=10.2,
         mode=VtgMode.AUTONOMOUS,
     )
     assert v.talker == b"GP"
     assert v.mode == FieldState.Value(VtgMode.AUTONOMOUS)
     assert v.course_magnetic_deg == FieldState.NotAvailable()
-    assert v.speed_knots.value == pytest.approx(5.5)
+    assert v.speed_kn.value == pytest.approx(5.5)
+
+
+def test_vtg_repr_labels_the_speed_with_its_field_name() -> None:
+    v = Vtg(talker=b"GP", speed_kn=5.5)
+    assert "speed_kn=FieldState.Value(5.5)" in repr(v)
 
 
 def test_hdt_constructs_and_reads() -> None:
@@ -365,7 +370,7 @@ def test_decode_vtg_wrong_type_decodes_with_invalid_fields() -> None:
     raw = parse(GGA_SENTENCE)
     vtg = decode_vtg(raw)
     assert isinstance(vtg, Vtg)
-    assert vtg.speed_knots == FieldState.Invalid(None)
+    assert vtg.speed_kn == FieldState.Invalid(None)
     assert vtg.mode == FieldState.Invalid(None)
 
 
@@ -432,7 +437,7 @@ def test_rmc_full_with_mode_decodes() -> None:
     assert m.utc == FieldState.Value(UtcTime(12, 35, 19, 0))
     assert m.latitude_deg.value == pytest.approx(48.1173, abs=1e-4)
     assert m.longitude_deg.value == pytest.approx(11.51667, abs=1e-4)
-    assert m.speed_knots.value == pytest.approx(22.4, abs=1e-2)
+    assert m.speed_kn.value == pytest.approx(22.4, abs=1e-2)
     assert m.course_true_deg.value == pytest.approx(84.4, abs=1e-2)
     assert m.date == FieldState.Value(UtcDate(day=23, month=3, year_yy=94))
     assert m.magnetic_variation_deg.value == pytest.approx(-3.1, abs=1e-2)
@@ -460,7 +465,7 @@ def test_rmc_one_bad_field_is_invalid_and_the_rest_decodes() -> None:
     m = p.next_message()
     assert isinstance(m, Rmc)
     assert m.magnetic_variation_deg == FieldState.Invalid(None)
-    assert m.speed_knots.value == pytest.approx(22.4, abs=1e-2)
+    assert m.speed_kn.value == pytest.approx(22.4, abs=1e-2)
 
 
 def test_rmc_empty_status_is_not_available_and_unnamed_byte_is_invalid() -> None:

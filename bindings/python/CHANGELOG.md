@@ -124,8 +124,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `SarAircraftPositionReport`, and `true_heading_deg` replaces
   `true_heading` on the first three. The property, the constructor
   keyword and the field of the dataclass mirror take the new name, and
-  with the mirror the key of `dataclasses.asdict()`. `repr()` is
-  unchanged.
+  with the mirror the key of `dataclasses.asdict()` and the names in
+  the mirror's `repr()`. `repr()` of the binding classes is unchanged.
 - The scaled properties of `marlin.klv.St0601` end in a short token for
   their unit: the fourteen in `_degrees` end in `_deg`
   (`sensor_latitude_deg`) and the five in `_meters` end in `_m`
@@ -138,6 +138,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `f"{name}_{unit}"` is the name of the `St0601` property of every tag
   that has a unit, Tag 2 included. `repr()` of a `TagInfo` shows the new
   string.
+- `speed_kn` replaces `speed_knots` on `marlin.nmea.Rmc` and `Vtg`: the
+  property, the constructor keyword and the field of the dataclass
+  mirror. `tcpa_min` replaces `tcpa` on `Ttm`: the property and the
+  field of the mirror. With a mirror's field, the key of
+  `dataclasses.asdict()` and the name in the mirror's `repr()` change
+  too. `repr()` of the `Vtg` binding class labels the speed `speed_kn=`,
+  where it printed `speed_knots=`.
 
 ## [0.3.0] - 2026-10-09
 

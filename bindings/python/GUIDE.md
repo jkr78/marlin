@@ -95,7 +95,7 @@ while chunk := source.read(4096):
         if isinstance(msg, Gga):
             print(f"fix: {msg.latitude_deg.value}, {msg.longitude_deg.value}")
         elif isinstance(msg, Vtg):
-            print(f"speed: {msg.speed_knots.value} kn")
+            print(f"speed: {msg.speed_kn.value} kn")
         elif isinstance(msg, Hdt):
             print(f"heading: {msg.heading_true_deg.value}°")
 ```
@@ -342,7 +342,7 @@ def _default(value):
 ```
 
 A field state serializes as a dict with its `kind` and payload:
-`{"speed_knots": {"kind": "value", "value": 22.4}}`,
+`{"speed_kn": {"kind": "value", "value": 22.4}}`,
 `{"speed_over_ground_kn": {"kind": "at_least", "bound": 102.2}}`,
 `{"hdop": {"kind": "not_available"}}`. An enum payload (`fix_quality`,
 `navigation_status`, `epfd`, etc.) is stored as its wire integer, which

@@ -383,6 +383,8 @@ value are as in 0.3.
 | `marlin-ais` | `speed_over_ground` | `speed_over_ground_kn` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB`, `SarAircraftPositionReport` |
 | `marlin-ais` | `course_over_ground` | `course_over_ground_deg` | the same four |
 | `marlin-ais` | `true_heading` | `true_heading_deg` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB` |
+| `marlin-nmea-0183` | `speed_knots` | `speed_kn` | `RmcData`, `VtgData` |
+| `marlin-nmea-0183` | `tcpa` | `tcpa_min` | `TtmData` |
 | `marlin-klv` | the 14 fields in `_degrees`, as `sensor_latitude_degrees` | `_deg`, as `sensor_latitude_deg` | `St0601` |
 | `marlin-klv` | the 5 fields in `_meters`, as `slant_range_meters` | `_m`, as `slant_range_m` | `St0601` |
 | `marlin-klv` | `precision_timestamp()` | `precision_timestamp_us()` | the crate root |
@@ -459,8 +461,13 @@ binding class raises `AisError`, where it gave an `Other`.
 
 Every name in the table of
 [Numbers end in a unit token](#numbers-end-in-a-unit-token) changes the
-same way in Python: the property, the constructor keyword and the
-field of the dataclass mirror, and with the mirror the key of
-`dataclasses.asdict()`.
+same way in Python: the property, the constructor keyword where the
+class takes the field in its constructor, and the field of the
+dataclass mirror where the class has one, and with the mirror the key
+of `dataclasses.asdict()`.
 `marlin.klv.precision_timestamp_us` and the `unit` of a
 `marlin.klv.TagInfo` change as in Rust.
+`repr()` of a `marlin.nmea.Vtg` labels its speed `speed_kn=`, and
+`repr()` of a `TagInfo` shows the new unit; no other binding class's
+`repr()` changes with these names. A dataclass mirror's `repr()` is the
+generated one: it prints the field names and follows them.

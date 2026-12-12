@@ -32,7 +32,7 @@ pub struct VtgData {
     /// receivers without a compass sensor.
     pub course_magnetic_deg: FieldState<f32>,
     /// Speed over ground in knots.
-    pub speed_knots: FieldState<f32>,
+    pub speed_kn: FieldState<f32>,
     /// Speed over ground in kilometres per hour.
     pub speed_kmh: FieldState<f32>,
     /// Mode indicator (NMEA 2.3+). Not available if the sentence
@@ -122,7 +122,7 @@ pub fn decode_vtg(raw: &RawSentence<'_>) -> Result<VtgData, Nmea0183DecodeError>
         talker: raw.talker,
         course_true_deg: number(f[0]),
         course_magnetic_deg: number(f[2]),
-        speed_knots: number(f[4]),
+        speed_kn: number(f[4]),
         speed_kmh: number(f[6]),
         // Mode indicator (NMEA 2.3+) — may be missing entirely or empty.
         mode: code(optional(f, 8), VtgMode::from_byte),
@@ -159,7 +159,7 @@ mod tests {
         assert_eq!(vtg.talker, Some(*b"GP"));
         assert!((vtg.course_true_deg.value().unwrap() - 54.7).abs() < 0.01);
         assert!((vtg.course_magnetic_deg.value().unwrap() - 34.4).abs() < 0.01);
-        assert!((vtg.speed_knots.value().unwrap() - 5.5).abs() < 0.01);
+        assert!((vtg.speed_kn.value().unwrap() - 5.5).abs() < 0.01);
         assert!((vtg.speed_kmh.value().unwrap() - 10.2).abs() < 0.01);
         assert_eq!(vtg.mode, FieldState::Value(VtgMode::Autonomous));
     }
@@ -177,7 +177,7 @@ mod tests {
 
         let vtg = decode_vtg(&raw).expect("parse");
         assert_eq!(vtg.mode, FieldState::NotAvailable);
-        assert!((vtg.speed_knots.value().unwrap() - 5.5).abs() < 0.01);
+        assert!((vtg.speed_kn.value().unwrap() - 5.5).abs() < 0.01);
     }
 
     #[test]
@@ -195,7 +195,7 @@ mod tests {
         let vtg = decode(b"GPVTG,,T,,M,,N,,K,N");
         assert_eq!(vtg.course_true_deg, FieldState::NotAvailable);
         assert_eq!(vtg.course_magnetic_deg, FieldState::NotAvailable);
-        assert_eq!(vtg.speed_knots, FieldState::NotAvailable);
+        assert_eq!(vtg.speed_kn, FieldState::NotAvailable);
         assert_eq!(vtg.speed_kmh, FieldState::NotAvailable);
         assert_eq!(vtg.mode, FieldState::Value(VtgMode::NotValid));
     }
@@ -205,7 +205,7 @@ mod tests {
         let vtg = decode(b"GPVTG,x,T,x,M,x,N,x,K,AD");
         assert_eq!(vtg.course_true_deg, unparsable());
         assert_eq!(vtg.course_magnetic_deg, unparsable());
-        assert_eq!(vtg.speed_knots, unparsable());
+        assert_eq!(vtg.speed_kn, unparsable());
         assert_eq!(vtg.speed_kmh, unparsable());
         assert_eq!(vtg.mode, unparsable());
     }
@@ -215,7 +215,7 @@ mod tests {
         let vtg = decode(b"GPVTG,054.7,T,,M,005.5,N,010.2,K,A");
         assert!(vtg.course_true_deg.value().is_some());
         assert_eq!(vtg.course_magnetic_deg, FieldState::NotAvailable);
-        assert!(vtg.speed_knots.value().is_some());
+        assert!(vtg.speed_kn.value().is_some());
     }
 
     // -----------------------------------------------------------------
@@ -285,7 +285,7 @@ mod tests {
     #[test]
     fn decode_vtg_unparsable_speed_is_invalid_and_the_rest_decodes() {
         let vtg = decode(b"GPVTG,054.7,T,034.4,M,not-a-number,N,010.2,K,A");
-        assert_eq!(vtg.speed_knots, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(vtg.speed_kn, FieldState::Invalid(Invalid::Unparsable));
         assert!((vtg.speed_kmh.value().unwrap() - 10.2).abs() < 0.01);
         assert_eq!(vtg.mode, FieldState::Value(VtgMode::Autonomous));
     }

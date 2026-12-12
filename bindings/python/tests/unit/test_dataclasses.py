@@ -102,7 +102,7 @@ def test_vtg_round_trip() -> None:
     assert isinstance(dc, DCVtg)
     d = dataclasses.asdict(dc)
     json.dumps(d, default=_json_default)
-    assert d["speed_knots"]["kind"] == "value"
+    assert d["speed_kn"]["kind"] == "value"
     assert d["mode"] == {"kind": "value", "value": int(nmea.VtgMode.AUTONOMOUS)}
 
 

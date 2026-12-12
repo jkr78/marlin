@@ -204,7 +204,7 @@ class Vtg:
         talker: bytes | None,
         course_true_deg: FieldState[float] | float | None = ...,
         course_magnetic_deg: FieldState[float] | float | None = ...,
-        speed_knots: FieldState[float] | float | None = ...,
+        speed_kn: FieldState[float] | float | None = ...,
         speed_kmh: FieldState[float] | float | None = ...,
         mode: FieldState[VtgMode] | VtgMode | None = ...,
     ) -> Vtg: ...
@@ -215,7 +215,7 @@ class Vtg:
     @property
     def course_magnetic_deg(self) -> FieldState[float]: ...
     @property
-    def speed_knots(self) -> FieldState[float]: ...
+    def speed_kn(self) -> FieldState[float]: ...
     @property
     def speed_kmh(self) -> FieldState[float]: ...
     @property
@@ -272,7 +272,7 @@ class Ttm:
     @property
     def cpa(self) -> FieldState[float]: ...
     @property
-    def tcpa(self) -> FieldState[float]: ...
+    def tcpa_min(self) -> FieldState[float]: ...
     @property
     def units(self) -> FieldState[DistanceUnits]: ...
     @property
@@ -314,7 +314,7 @@ class Rmc:
         status: FieldState[DataStatus] | DataStatus | None = ...,
         latitude_deg: FieldState[float] | float | None = ...,
         longitude_deg: FieldState[float] | float | None = ...,
-        speed_knots: FieldState[float] | float | None = ...,
+        speed_kn: FieldState[float] | float | None = ...,
         course_true_deg: FieldState[float] | float | None = ...,
         date: FieldState[UtcDate] | UtcDate | None = ...,
         magnetic_variation_deg: FieldState[float] | float | None = ...,
@@ -332,7 +332,7 @@ class Rmc:
     @property
     def longitude_deg(self) -> FieldState[float]: ...
     @property
-    def speed_knots(self) -> FieldState[float]: ...
+    def speed_kn(self) -> FieldState[float]: ...
     @property
     def course_true_deg(self) -> FieldState[float]: ...
     @property

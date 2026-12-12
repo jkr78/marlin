@@ -58,7 +58,7 @@ def test_ttm_full_rattm() -> None:
     assert msg.acquisition == FieldState.Value(AcquisitionType.REPORTED)
     assert msg.reference_target == FieldState.Value(True)
     assert msg.name == FieldState.Value("TGT1")
-    assert msg.tcpa.value == pytest.approx(-11.0, abs=0.001)
+    assert msg.tcpa_min.value == pytest.approx(-11.0, abs=0.001)
     assert msg.utc_time == FieldState.Value(nmea.UtcTime(12, 35, 19, 0))
 
 

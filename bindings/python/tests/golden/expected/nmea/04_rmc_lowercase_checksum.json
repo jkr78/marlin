@@ -39,7 +39,7 @@
       "__class__": "NotAvailable",
       "kind": "not_available"
     },
-    "speed_knots": {
+    "speed_kn": {
       "__class__": "Value",
       "kind": "value",
       "value": 22.399999618530273

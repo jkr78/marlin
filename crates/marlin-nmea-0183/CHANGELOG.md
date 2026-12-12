@@ -42,6 +42,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   returns. `Err(ParseUtcTimeError)` can no longer be written outside the
   crate; match `Err(ParseUtcTimeError { .. })`. `UtcTime` and `UtcDate`
   are unchanged.
+- Three fields end in the token of their unit, as ADR-0014 names
+  numbers: `RmcData::speed_knots` and `VtgData::speed_knots` are
+  `speed_kn`, and `TtmData::tcpa`, which is in minutes, is `tcpa_min`.
+  Only the names change. The TTM `distance`, `speed` and `cpa` keep
+  theirs: their unit is the one the sentence's `units` field gives.
 
 ## [0.3.0] - 2026-10-09
 
