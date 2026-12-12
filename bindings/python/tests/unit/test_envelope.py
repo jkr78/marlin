@@ -105,6 +105,14 @@ def test_lenient_iteration_skips_garbage():
     assert sentences[0].sentence_type == "GGA"
 
 
+def test_lenient_iteration_skips_a_checksum_mismatch() -> None:
+    # The streaming parser reports the bad checksum as an `EnvelopeError`;
+    # lenient iteration skips it and yields the sentence after it.
+    p = StreamingParser()
+    p.feed(b"$GPGGA,nothing*FF\r\n" + GGA)
+    assert [s.sentence_type for s in p] == ["GGA"]
+
+
 def test_next_sentence_raises_on_error():
     # Force a checksum error on a complete-looking sentence.
     bad = b"$GPGGA,nothing*FF\r\n"
@@ -261,6 +269,8 @@ def test_buffer_overflow_surfaces_variant():
         (b"$GPGGA,foo*ZZ", "invalid_checksum_digits"),
         # Structurally valid sentence with a deliberately-wrong checksum.
         (b"$GPGGA,nothing*FF", "checksum_mismatch"),
+        # The three bytes of the sentence type are not UTF-8.
+        (b"$GP\xff\xff\xff,1*%02X" % _xor(b"GP\xff\xff\xff,1"), "invalid_utf8_in_sentence_type"),
         # Non-proprietary address is only 1 byte long before the first comma.
         (b"$X,f*12", "talker_too_short"),
         # TAG-block-looking prefix with no closing `\`.

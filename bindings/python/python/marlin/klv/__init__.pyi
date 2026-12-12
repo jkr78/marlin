@@ -12,8 +12,10 @@ class KlvError(MarlinError):
     or the mandatory Tag 2 timestamp absent or malformed. A field's value
     never fails the set, it decodes to a `FieldState`. `variant` names the
     reason: `"truncated"`, `"length_overflow"`, `"bad_checksum"`,
-    `"missing_checksum"`, `"bad_timestamp"`, `"bad_key"` or `"other"`."""
+    `"missing_checksum"`, `"bad_timestamp"` or `"bad_key"`."""
 
+    # `str`, not a `Literal` of the six: `KlvEncodeError` is a `KlvError`
+    # and carries two tags of its own.
     variant: str
 
 class KlvEncodeError(KlvError):

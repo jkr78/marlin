@@ -162,7 +162,8 @@ Calling `tick()` on a parser that wasn't built with `clock="manual"` raises
 
 ## Errors
 
-Every exception is a `MarlinError` subclass (importable from `marlin`):
+The exceptions marlin defines are `MarlinError` subclasses (importable
+from `marlin`):
 
 - `EnvelopeError` — framing or checksum failure
 - `DecodeError` — a typed NMEA sentence with fewer fields than its
@@ -178,6 +179,16 @@ Every exception is a `MarlinError` subclass (importable from `marlin`):
 - `KlvEncodeError` (a `KlvError`) — a KLV encode failed: a value outside
   its tag's range or NaN, or a field state the wire cannot carry;
   carries `variant`, `tag` and `kind`
+
+Iterating a parser (`for msg in parser`) is lenient iteration: it skips
+a `MarlinError` and raises any other exception.
+`parser.iter(strict=True)` is strict iteration and raises the
+`MarlinError` too.
+
+A `ValueError` that names an unsupported variant reports a bug in the
+bindings, never bad input: the Rust crates produced a variant these
+bindings have no member for. It is not a `MarlinError`, so lenient
+iteration raises it. Please report it.
 
 Property tests (via Hypothesis) verify panic-freedom on arbitrary byte
 inputs — no input can cause the binding to crash the interpreter.

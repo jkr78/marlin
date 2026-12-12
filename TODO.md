@@ -7,6 +7,23 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Raise RuntimeError for an unsupported variant in the Python bindings
+  The bindings raise `ValueError` for a Rust variant they have no member
+  for: the `unsupported_variant` helper and two inline copies, in
+  `message_body_to_py` and where a `Nmea0183Message` becomes an object.
+  `ValueError` says the caller passed a bad value, and callers write
+  `except ValueError` around parsing, which hides a fault of the bindings.
+  `RuntimeError` is the class for it. Change the helper, fold the two
+  copies into it and update the README sentence. Changes the raised type,
+  so it belongs in a breaking minor. Decided 2026-12-12. [py][ready]
+- [ ] Stop non-error Python conversions fabricating a member
+  Five conversions map an unsupported variant to a stand-in member,
+  which the field-state converters refuse to do: `PsxnSlot` to `IGNORED`,
+  `PrdidDialect` to `UNKNOWN`, `PrdidData` to an empty `Raw`, `AisVersion`
+  to `FUTURE`, and the `AisMessage` tag to `"unknown"`. Raise the
+  unsupported-variant error there too. Decide `AisVersion` first: `FUTURE`
+  may be the right reading of an edition the bindings do not name. The two
+  `repr` arms (`'x'`, `"Unknown"`) only render. [py][draft]
 - [ ] Remember how far Streaming scanned an unfinished attempt
   `Streaming::next_sentence` scans an unfinished sentence or TAG block from
   its first byte on every pull, so the work is quadratic in the attempt's
@@ -114,13 +131,6 @@ commit that closes them.
   unpinned because it is not one, and the workspace lockfile is tracked.
   Tracking it changes the policy stated in the bindings `.gitignore`, so
   decide before the next release. [py][draft]
-- [ ] Raise for an unknown error variant in every Python converter
-  The Rust error enums are `#[non_exhaustive]`, so every binding converter has
-  a fallback arm. `EnvelopeError` and `KlvDecodeError` map it to `variant =
-  "other"`; `KlvEncodeError` raises the unsupported-variant `ValueError`, as a
-  binding bug. Decided 2026-12-10: raise everywhere and drop `"other"` from
-  the two stubs. Unreachable from a published pair, since crates and bindings
-  release in lock step. [py][ready]
 - [ ] Align unit suffixes on numeric field names across the three crates
   AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
   KLV spells the unit out (`_degrees`, `_meters`, `_mps`); 0183 has its

@@ -8,7 +8,16 @@ from typing import Literal, final
 from .. import MarlinError
 
 class EnvelopeError(MarlinError):
-    variant: str
+    variant: Literal[
+        "missing_start_delimiter",
+        "missing_checksum_delimiter",
+        "invalid_checksum_digits",
+        "checksum_mismatch",
+        "invalid_utf8_in_sentence_type",
+        "talker_too_short",
+        "malformed_tag_block",
+        "buffer_overflow",
+    ]
 
 @final
 class RawSentence:
@@ -48,7 +57,11 @@ class OneShotParser:
     def feed(self, data: bytes) -> None: ...
     def next_sentence(self) -> RawSentence | None: ...
     def __iter__(self) -> _EnvelopeIterator: ...
-    def iter(self, strict: bool = ...) -> _EnvelopeIterator: ...
+    def iter(self, strict: bool = ...) -> _EnvelopeIterator:
+        """Iterate over the sentences. Lenient iteration, the default and what
+        `for sentence in parser` does, skips a `MarlinError` and raises any
+        other exception. Strict iteration (`strict=True`) raises the
+        `MarlinError` too."""
     def __enter__(self) -> OneShotParser: ...
     def __exit__(
         self,
@@ -64,7 +77,11 @@ class StreamingParser:
     def clear(self) -> int: ...
     def next_sentence(self) -> RawSentence | None: ...
     def __iter__(self) -> _EnvelopeIterator: ...
-    def iter(self, strict: bool = ...) -> _EnvelopeIterator: ...
+    def iter(self, strict: bool = ...) -> _EnvelopeIterator:
+        """Iterate over the sentences. Lenient iteration, the default and what
+        `for sentence in parser` does, skips a `MarlinError` and raises any
+        other exception. Strict iteration (`strict=True`) raises the
+        `MarlinError` too."""
     def __enter__(self) -> StreamingParser: ...
     def __exit__(
         self,

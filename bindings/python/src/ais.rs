@@ -30,7 +30,7 @@ use marlin_ais::{
 use marlin_nmea_envelope::Parser;
 
 use crate::envelope::DEFAULT_MAX_SIZE;
-use crate::errors::ais_err;
+use crate::errors::{ais_err, MarlinError};
 use crate::field::{
     enum_state, field_arg, name_variants, repr_state, to_py, unsupported_variant, PyFieldState,
 };
@@ -2357,6 +2357,10 @@ impl PyAisParser {
         )
     }
 
+    /// Iterate over the messages. Lenient iteration, the default and what
+    /// `for msg in parser` does, skips a `MarlinError` and raises any
+    /// other exception. Strict iteration (`strict=True`) raises the
+    /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
     fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyAisIterator>> {
         let py = slf.py();
@@ -2398,6 +2402,7 @@ impl PyAisParser {
     }
 }
 
+/// The iterator a parser's `iter()` and a `for` loop over it return.
 #[pyclass(module = "marlin.ais")]
 pub struct PyAisIterator {
     parser: Py<PyAisParser>,
@@ -2420,10 +2425,11 @@ impl PyAisIterator {
                 Ok(Some(m)) => return Ok(m),
                 Ok(None) => return Err(pyo3::exceptions::PyStopIteration::new_err(())),
                 Err(e) => {
-                    if self.strict {
+                    if self.strict || !e.is_instance_of::<MarlinError>(py) {
                         return Err(e);
                     }
-                    // lenient — swallow and loop.
+                    // Lenient: skip the `MarlinError`, loop for the next
+                    // message.
                 }
             }
         }

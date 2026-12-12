@@ -3,6 +3,45 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Check the stub Literal of error tags against the Rust match **CANCELLED 2026-12-12** review keeps them in step; reopen when a tag ships without its stub entry
+  `EnvelopeError.variant` and `KlvEncodeError.variant` are `Literal`s in
+  the public stubs, each a hand-kept copy of the tags the converter's
+  match in `errors.rs` emits. Nothing compares the two, and the tag tests
+  name the tags a third time. May not need doing: a binding and its stub
+  change in one commit by rule, the lists hold eight and two tags, and a
+  check needs the tags exposed at runtime or a test that reads Rust
+  source. Found at the review of the unsupported-variant change.
+  [py][draft]
+- [x] Raise for an unknown error variant in every Python converter **DONE 2026-12-12**
+  The Rust error enums are `#[non_exhaustive]`, so every binding converter has
+  a fallback arm. `EnvelopeError` and `KlvDecodeError` map it to `variant =
+  "other"`; `AisError` and `Nmea0183Error` to a plain `AisError` or
+  `DecodeError`; `Nmea0183DecodeError` is never matched. `KlvEncodeError`
+  raises the unsupported-variant `ValueError`, as a binding bug. Decided
+  2026-12-10: raise everywhere. Scoped 2026-12-12: all five converters, and
+  an unsupported envelope variant inside `AisError::Envelope` raises bare. Drop
+  `"other"` from the `KlvError` stub, the one place that lists it, and make
+  `EnvelopeError.variant` a `Literal`. No test can build such a variant.
+  Unreachable from a published pair. After the lenient card. [py][ready]
+  Landed: the five converters name every variant of their enum and raise
+  the unsupported-variant `ValueError` for any other; `"other"` is gone
+  from the `KlvError` stub and `EnvelopeError.variant` is a `Literal` in
+  the public stub. The private `_core` stub keeps `str`, so the tag list
+  is kept once among the stubs. No test: no input reaches the new arms.
+- [x] Stop lenient iteration swallowing errors that are not MarlinError **DONE 2026-12-12**
+  The default `for x in parser` discards every exception in all three
+  iterators, whatever its type. Probed 2026-12-12: an auto-clock `AisParser`
+  whose `time.monotonic_ns` raises loops forever and swallows
+  `KeyboardInterrupt`, while `iter(strict=True)` raises it at once. Skip
+  `MarlinError` only. One test holds it (AIS, the failing clock); the
+  envelope and 0183 iterators have no other exception to reach. Document
+  the rule on the `iter` stubs and in the README, which never state it.
+  Lands before the unknown-variant card, which it makes visible. [py][ready]
+  Landed: the three iterators skip a `MarlinError` and raise anything
+  else; the rule is on the `iter` docstrings and in the bindings README.
+  The test is the AIS one. Not held by a test: the same guard in the
+  envelope and 0183 iterators, where restoring the old behaviour passes
+  the suite.
 - [x] Yield the fields of a sentence without allocating **CANCELLED 2026-12-12** no consumer needs it; reopen when a profile shows the field list or a target has no allocator
   `RawSentence::fields` is a `Vec<&[u8]>`, allocated for every sentence
   that has fields; the crate docs claimed no allocation on that path until

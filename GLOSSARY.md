@@ -175,10 +175,13 @@ not a field state; only the not-available code is a field state.
 _Avoid_: mixed field, sentinel field
 
 **Message failure**:
-The decode outcome where no message is produced: the input could not be
-framed, its checksum did not verify, its layout differs from what the
-decoder expects, or a mandatory field is absent. A field's value never
-causes one.
+A parser or decoder result that reports an error instead of a message. The
+causes are structural: the input could not be framed, its checksum did not
+verify, it is not a sentence the decoder takes, the fields around an AIS
+payload or its armor are malformed, its layout differs from what the
+decoder expects, a mandatory field is absent, a fragment arrived out of
+order, a partial was discarded, or the streaming buffer overflowed. A
+field's value never causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Layout**:
@@ -299,3 +302,17 @@ type's class and matched by `isinstance` or `match`: `FieldState.Value`,
 `RateOfTurn.NoIndicator`. A field state is read through its variant class,
 never through a sentinel value.
 _Avoid_: subclass, nested class, case class
+
+**Lenient iteration**:
+Iterating a parser so that each message failure is skipped, not raised.
+The default.
+_Avoid_: swallow mode, tolerant iteration
+
+**Strict iteration**:
+Iterating a parser so that the first message failure is raised.
+_Avoid_: raising mode
+
+**Unsupported variant**:
+A Rust variant the bindings have no member for. It is a bug in the
+bindings, not a message failure.
+_Avoid_: other, unknown variant, fallback
