@@ -25,11 +25,11 @@ newest on top.
   prep began on 2026-10-09, so it waits for the next breaking minor.
   [marlin-ais][draft]
   Landed for 0.4.0 (ADR-0015): `ship_type` is `FieldState<ShipType>`
-  with `code()`, `category()` and `hazard()`, in Rust and in Python. A
-  code Table 53 gives no ship category is invalid. A reserved second
-  digit keeps its ship category (85 is a tanker), so that much of the
+  with `code()`, `category()`, `hazard()` and `subtype()`, in Rust and
+  in Python, read against Table 51 of edition 6 from the ITU text. The
+  codes 100 to 255 are invalid. A code the table reserves keeps the
+  ship category of its group (87 is a tanker), so that much of the
   asymmetry stays on purpose. Not modelled: second digit 0 against 9.
-  Checked against reproductions of the table, not the ITU text.
 - [x] Reconcile PsxnLayout with the glossary's Layout **CANCELLED 2026-12-12** a rename is a break for little gain; reopen when someone misreads one sense for the other
   `GLOSSARY.md` defines Layout as the field count or bit length a
   decoder expects of a message. `PsxnLayout` in marlin-nmea-0183 uses

@@ -339,7 +339,7 @@ def test_ais_static_and_voyage_a_round_trip() -> None:
     assert d["body"]["dimensions"]["to_bow_m"]["kind"] in {"value", "not_available", "at_least"}
     # The 424-bit gpsd payload carries the DTE bit, set to not ready.
     assert d["body"]["dte"] == {"kind": "value", "value": True}
-    # The mirror holds the ship type as its Table 53 code.
+    # The mirror holds the ship type as its Table 51 code.
     assert d["body"]["ship_type"] == {"kind": "value", "value": 99}
 
 
@@ -424,7 +424,7 @@ def test_ais_static_data_b24b_mothership_round_trip() -> None:
     # The extent is the variant mirror nested under the sum type's namespace.
     assert dc.body.extent == Type24BExtent.MothershipMmsi(211000123)
     assert dc.body.epfd == Value(int(EpfdType.GPS))
-    # The mirror holds the ship type as its Table 53 code.
+    # The mirror holds the ship type as its Table 51 code.
     assert dc.body.ship_type == Value(37)
 
     d = dataclasses.asdict(dc)
@@ -433,7 +433,7 @@ def test_ais_static_data_b24b_mothership_round_trip() -> None:
     assert d["body"]["ship_type"] == {"kind": "value", "value": 37}
 
 
-def test_ais_ship_type_without_a_ship_category_mirrors_as_invalid() -> None:
+def test_ais_ship_type_outside_the_table_mirrors_as_invalid() -> None:
     from marlin.ais import AisParser, StaticDataB24B
     from marlin.dataclasses import AisMessage as DCAisMessage
     from marlin.dataclasses import to_dataclass

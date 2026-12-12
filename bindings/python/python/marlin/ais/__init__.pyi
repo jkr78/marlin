@@ -175,11 +175,14 @@ class AisVersion:
 @final
 class ShipCategory:
     """Ship category of a ship type: what the ship is, or what it is
-    engaged in (ITU-R M.1371-5 Table 53). The int value is the lowest
-    Table 53 code of the ship category: `TANKER` is 80 for the codes
-    80..=89 and `LOCAL_VESSEL` is 56 for 56 and 57.
+    engaged in (ITU-R M.1371-6 Table 51). The int value is the lowest
+    Table 51 code of the ship category: `TANKER` is 80 for the codes
+    80..=89, `SPECIAL_PURPOSE` is 1 for 1..=9 and `LOCAL_VESSEL` is 56
+    for 56 and 57.
     """
 
+    SPECIAL_PURPOSE: ShipCategory
+    SUPPORT: ShipCategory
     WING_IN_GROUND: ShipCategory
     FISHING: ShipCategory
     TOWING: ShipCategory
@@ -189,6 +192,8 @@ class ShipCategory:
     MILITARY: ShipCategory
     SAILING: ShipCategory
     PLEASURE_CRAFT: ShipCategory
+    TRAWLER: ShipCategory
+    PATROL_VESSEL: ShipCategory
     HIGH_SPEED_CRAFT: ShipCategory
     PILOT_VESSEL: ShipCategory
     SEARCH_AND_RESCUE: ShipCategory
@@ -210,7 +215,7 @@ class ShipCategory:
 @final
 class HazardCategory:
     """IMO hazard or pollutant category of what a ship carries, int values
-    the second digit 1..=4 of the ITU-R M.1371-5 Table 53 code.
+    the second digit 1..=4 of the ITU-R M.1371-6 Table 51 code.
     """
 
     X: HazardCategory
@@ -222,16 +227,53 @@ class HazardCategory:
     def __hash__(self) -> int: ...
 
 @final
+class ShipSubtype:
+    """Ship subtype of a ship type: what the ship is within its ship
+    category, such as an ice breaker among special purpose ships or a
+    container ship among cargo ships. The int value is the ITU-R M.1371-6
+    Table 51 code that names the ship subtype.
+    """
+
+    RESEARCH_VESSEL: ShipSubtype
+    TRAINING_VESSEL: ShipSubtype
+    GOVERNMENT_SHIP: ShipSubtype
+    ICE_BREAKER: ShipSubtype
+    BUOY_TENDER: ShipSubtype
+    CABLE_LAYER: ShipSubtype
+    PIPE_LAYER: ShipSubtype
+    FPSO: ShipSubtype
+    FISH_FACTORY_SHIP: ShipSubtype
+    FISH_FARM_SUPPORT: ShipSubtype
+    OFFSHORE_SUPPORT: ShipSubtype
+    CONSTRUCTION_VESSEL: ShipSubtype
+    CREW_BOAT: ShipSubtype
+    HSC_PASSENGER: ShipSubtype
+    HSC_RO_RO: ShipSubtype
+    CRUISE: ShipSubtype
+    FERRY: ShipSubtype
+    EXCURSION: ShipSubtype
+    BULK_CARRIER: ShipSubtype
+    CONTAINER_SHIP: ShipSubtype
+    RO_RO_CARRIER: ShipSubtype
+    LANDING_CRAFT: ShipSubtype
+    NON_HAZARDOUS_CARRIER: ShipSubtype
+    TUG_AND_TANK_BARGE: ShipSubtype
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class ShipType:
-    """Ship type of a Type 5, 19 or 24 Part B report: an ITU-R M.1371-5
-    Table 53 code that has a ship category, 20..=37 or 40..=99.
+    """Ship type of a Type 5, 19 or 24 Part B report: an ITU-R M.1371-6
+    Table 51 code, 1..=99.
 
     `ShipType(code)` raises `ValueError` for any other code: on a message
-    the code 0 is `FieldState.NotAvailable()` and a code the table gives
-    no ship category (1..=19, 38, 39, 100..=255) is
-    `FieldState.Invalid(code)`. A reserved second digit keeps its ship
-    category: `ShipType(85)` is a tanker with `hazard` `None`.
-    `int(ship_type)` is the code.
+    the code 0 is `FieldState.NotAvailable()` and the codes 100..=255 are
+    `FieldState.Invalid(code)`. `hazard` and `subtype` are each `None`
+    when the code states none; no code states both. A code the table
+    reserves keeps the ship category of its group: `ShipType(87)` is a
+    tanker with `hazard` and `subtype` `None`. `int(ship_type)` is the
+    code.
     """
 
     def __new__(cls, code: int) -> ShipType: ...
@@ -241,6 +283,8 @@ class ShipType:
     def category(self) -> ShipCategory: ...
     @property
     def hazard(self) -> HazardCategory | None: ...
+    @property
+    def subtype(self) -> ShipSubtype | None: ...
     def __int__(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -891,6 +935,7 @@ __all__ = [
     "ReassemblyError",
     "SarAircraftPositionReport",
     "ShipCategory",
+    "ShipSubtype",
     "ShipType",
     "StaticAndVoyageA",
     "StaticDataB24A",

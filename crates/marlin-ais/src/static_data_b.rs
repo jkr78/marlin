@@ -451,7 +451,7 @@ mod tests {
 
     /// Pins the armored form of a Part B payload whose ship type is the
     /// regional-use code 100, so the Python unit test
-    /// `test_ship_type_code_without_a_ship_category_decodes_to_invalid`
+    /// `test_ship_type_code_outside_the_table_decodes_to_invalid`
     /// (bindings) can decode the same bits without a Python-side bit
     /// packer.
     #[test]
