@@ -23,6 +23,7 @@ from .ais_vectors import (
     AIVDM_TYPE21_GPSD_T21_2_FRAG1,
     AIVDM_TYPE21_GPSD_T21_2_FRAG2,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
+    AIVDM_TYPE24B_SHIP_TYPE_100,
 )
 
 GGA = b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n"
@@ -338,6 +339,8 @@ def test_ais_static_and_voyage_a_round_trip() -> None:
     assert d["body"]["dimensions"]["to_bow_m"]["kind"] in {"value", "not_available", "at_least"}
     # The 424-bit gpsd payload carries the DTE bit, set to not ready.
     assert d["body"]["dte"] == {"kind": "value", "value": True}
+    # The mirror holds the ship type as its Table 53 code.
+    assert d["body"]["ship_type"] == {"kind": "value", "value": 99}
 
 
 def test_ais_sar_aircraft_position_report_round_trip() -> None:
@@ -421,10 +424,39 @@ def test_ais_static_data_b24b_mothership_round_trip() -> None:
     # The extent is the variant mirror nested under the sum type's namespace.
     assert dc.body.extent == Type24BExtent.MothershipMmsi(211000123)
     assert dc.body.epfd == Value(int(EpfdType.GPS))
+    # The mirror holds the ship type as its Table 53 code.
+    assert dc.body.ship_type == Value(37)
 
     d = dataclasses.asdict(dc)
     json.dumps(d, default=_json_default)
     assert d["body"]["extent"] == {"mmsi": 211000123}
+    assert d["body"]["ship_type"] == {"kind": "value", "value": 37}
+
+
+def test_ais_ship_type_without_a_ship_category_mirrors_as_invalid() -> None:
+    from marlin.ais import AisParser, StaticDataB24B
+    from marlin.dataclasses import AisMessage as DCAisMessage
+    from marlin.dataclasses import to_dataclass
+
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE24B_SHIP_TYPE_100)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert isinstance(msgs[0].body, StaticDataB24B)
+
+    dc = to_dataclass(msgs[0])
+    assert isinstance(dc, DCAisMessage)
+    d = dataclasses.asdict(dc)
+    assert d["body"]["ship_type"] == {"kind": "invalid", "code": 100}
+
+
+def test_ais_extended_position_report_b_mirrors_the_ship_type_as_its_code() -> None:
+    from marlin.ais import ExtendedPositionReportB, ShipType
+    from marlin.dataclasses import to_dataclass
+
+    dc = to_dataclass(ExtendedPositionReportB(mmsi=1, ship_type=ShipType(37)))
+    assert isinstance(dc, marlin.dataclasses.ExtendedPositionReportB)
+    assert dc.ship_type == Value(37)
 
 
 def test_ais_static_data_b24b_dimensions_extent_round_trip() -> None:

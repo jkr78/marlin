@@ -430,7 +430,10 @@ touches no state.
 and 3 share `PositionReportA`) plus a `type_tag` string on `AisMessage`
 that names the variant. Coded enums (`NavStatus`, `EpfdType`, `AtonType`,
 `PositioningStatus`) are int-backed binding classes, and the dataclass
-mirrors in `marlin.dataclasses` store them as `int`.
+mirrors in `marlin.dataclasses` store them as `int`. `ShipType` is a
+value type that converts to its Table 53 code with `int()`, and a mirror
+stores that code; its `ShipCategory` and `HazardCategory` are int-backed
+too and are read from the `ShipType`, never from a mirror.
 
 A field state is `marlin.field.FieldState`, a frozen class with five
 nested variant classes (`FieldState.Value(value)`,

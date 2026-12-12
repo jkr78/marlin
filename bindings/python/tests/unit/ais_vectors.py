@@ -92,6 +92,13 @@ AIVDM_TYPE9_GPSD_T9_2 = b"!AIVDM,1,1,,B,91b55wi;hbOS@OdQAC062Ch2089h,0*30\r\n"
 # crates/marlin-ais/src/static_data_b.rs.
 AIVDM_TYPE24B_AUXILIARY_CRAFT = b"!AIVDM,1,1,,A,H>eq`dDUF>4ijkl3Chhi00<Tqds4,0*3A\r\n"
 
+# Synthetic Type 24 Part B (MMSI 123456789) whose ship type is the
+# regional code 100, which ITU-R M.1371-5 Table 53 gives no ship category.
+# Pinned by the Rust BitWriter test
+# `part_b_ship_type_100_payload_armors_to_known_string` in
+# crates/marlin-ais/src/static_data_b.rs.
+AIVDM_TYPE24B_SHIP_TYPE_100 = aivdm(1, 1, None, "A", b"H1mg=5ETF>4ijkl3Chhi003h:530", 0)
+
 # Type 21 aid-to-navigation report: gpsd test/sample.aivdm T21-1
 # (BSD-2-Clause), two fragments, 346 bits. Its .chk file gives mmsi
 # 123456789, aid type 20 (cardinal mark N), name "CHINA ROSE MURPHY

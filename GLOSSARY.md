@@ -310,8 +310,8 @@ _Avoid_: mirror, wrapper class, Py class
 
 **Dataclass mirror**:
 The frozen dataclass in `marlin.dataclasses` that holds the same fields as a
-binding class, with enum fields as plain integers and field states as the
-mirrors of their variant classes.
+binding class, with enum fields as plain integers, a **ship type** as its
+code, and field states as the mirrors of their variant classes.
 _Avoid_: mirror (alone), dataclass copy
 
 **Variant class**:

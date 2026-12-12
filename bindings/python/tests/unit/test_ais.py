@@ -19,6 +19,7 @@ from marlin.ais import (
     EpfdType,
     Eta,
     ExtendedPositionReportB,
+    HazardCategory,
     ManeuverIndicator,
     NavStatus,
     Other,
@@ -28,6 +29,8 @@ from marlin.ais import (
     RateOfTurn,
     ReassemblyError,
     SarAircraftPositionReport,
+    ShipCategory,
+    ShipType,
     StaticAndVoyageA,
     StaticDataB24A,
     StaticDataB24B,
@@ -52,6 +55,7 @@ from .ais_vectors import (
     AIVDM_TYPE21_GPSD_T21_1_FRAG1,
     AIVDM_TYPE21_GPSD_T21_1_FRAG2,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
+    AIVDM_TYPE24B_SHIP_TYPE_100,
     aivdm,
     tag_block,
 )
@@ -129,8 +133,10 @@ def test_ais_enums_are_hashable() -> None:
         AtonType.LIGHT_VESSEL,
         EpfdType.GALILEO,
         AisVersion.ITU1371V5,
+        ShipCategory.TANKER,
+        HazardCategory.X,
     }
-    assert len(members) == 8
+    assert len(members) == 10
     assert NavStatus.MOORED in members
     assert hash(NavStatus.MOORED) == hash(NavStatus.MOORED)
 
@@ -401,6 +407,112 @@ def test_position_report_a_repr_prints_the_variant_form() -> None:
     )
 
 
+def test_ship_category_values() -> None:
+    # The int value is the lowest Table 53 code of the ship category.
+    assert int(ShipCategory.WING_IN_GROUND) == 20
+    assert int(ShipCategory.FISHING) == 30
+    assert int(ShipCategory.TOWING) == 31
+    assert int(ShipCategory.TOWING_LARGE) == 32
+    assert int(ShipCategory.DREDGING) == 33
+    assert int(ShipCategory.DIVING) == 34
+    assert int(ShipCategory.MILITARY) == 35
+    assert int(ShipCategory.SAILING) == 36
+    assert int(ShipCategory.PLEASURE_CRAFT) == 37
+    assert int(ShipCategory.HIGH_SPEED_CRAFT) == 40
+    assert int(ShipCategory.PILOT_VESSEL) == 50
+    assert int(ShipCategory.SEARCH_AND_RESCUE) == 51
+    assert int(ShipCategory.TUG) == 52
+    assert int(ShipCategory.PORT_TENDER) == 53
+    assert int(ShipCategory.ANTI_POLLUTION) == 54
+    assert int(ShipCategory.LAW_ENFORCEMENT) == 55
+    assert int(ShipCategory.LOCAL_VESSEL) == 56
+    assert int(ShipCategory.MEDICAL_TRANSPORT) == 58
+    assert int(ShipCategory.NON_COMBATANT) == 59
+    assert int(ShipCategory.PASSENGER) == 60
+    assert int(ShipCategory.CARGO) == 70
+    assert int(ShipCategory.TANKER) == 80
+    assert int(ShipCategory.OTHER) == 90
+
+
+def test_hazard_category_values() -> None:
+    # The int value is the second digit of the Table 53 code.
+    assert int(HazardCategory.X) == 1
+    assert int(HazardCategory.Y) == 2
+    assert int(HazardCategory.Z) == 3
+    assert int(HazardCategory.OS) == 4
+
+
+def test_ship_type_category_and_hazard() -> None:
+    cargo = ShipType(70)
+    assert cargo.code == 70
+    assert cargo.category == ShipCategory.CARGO
+    assert cargo.hazard is None
+
+    tanker_carrying_x = ShipType(81)
+    assert tanker_carrying_x.category == ShipCategory.TANKER
+    assert tanker_carrying_x.hazard == HazardCategory.X
+
+    # 30..=37 and 50..=59 are assigned code by code and state no hazard
+    # category; 56 and 57 share one ship category.
+    fishing = ShipType(30)
+    assert fishing.category == ShipCategory.FISHING
+    assert fishing.hazard is None
+    assert ShipType(56).category == ShipCategory.LOCAL_VESSEL
+    assert ShipType(57).category == ShipCategory.LOCAL_VESSEL
+
+
+def test_ship_type_reserved_second_digit_keeps_the_ship_category() -> None:
+    reserved = ShipType(85)
+    assert reserved.code == 85
+    assert reserved.category == ShipCategory.TANKER
+    assert reserved.hazard is None
+
+
+def test_ship_type_eq_hash_repr_int() -> None:
+    assert ShipType(70) == ShipType(70)
+    assert ShipType(70) != ShipType(79)
+    assert hash(ShipType(70)) == hash(ShipType(70))
+    assert repr(ShipType(70)) == "ShipType(70)"
+    assert int(ShipType(70)) == 70
+    # Not an int-backed enum: a ship type is never equal to its code.
+    assert ShipType(70) != 70
+
+
+# 256 and -1 do not fit the field's eight bits; they are refused as any
+# other code without a ship category is.
+@pytest.mark.parametrize("code", [0, 1, 19, 38, 39, 100, 255, 256, -1])
+def test_ship_type_rejects_a_code_without_a_ship_category(code: int) -> None:
+    with pytest.raises(ValueError, match=rf"^{code} is not a ship type"):
+        ShipType(code)
+
+
+def test_ship_type_field_rejects_a_bare_int() -> None:
+    with pytest.raises(TypeError, match="'int' object cannot be cast as 'ShipType'"):
+        StaticAndVoyageA(ship_type=70)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="'int' object cannot be cast as 'ShipType'"):
+        ExtendedPositionReportB(ship_type=70)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="'int' object cannot be cast as 'ShipType'"):
+        StaticDataB24B(ship_type=70)  # type: ignore[arg-type]
+
+
+def test_ship_type_field_accepts_a_field_state() -> None:
+    value = StaticDataB24B(ship_type=FieldState.Value(ShipType(70)))
+    assert value.ship_type == FieldState.Value(ShipType(70))
+
+    invalid = StaticDataB24B(ship_type=FieldState.Invalid(100))
+    assert invalid.ship_type == FieldState.Invalid(100)
+
+
+def test_ship_type_code_without_a_ship_category_decodes_to_invalid() -> None:
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE24B_SHIP_TYPE_100)
+    msgs = list(p)
+    assert len(msgs) == 1
+    body = msgs[0].body
+    assert isinstance(body, StaticDataB24B)
+    assert body.ship_type == FieldState.Invalid(100)
+
+
 def test_static_and_voyage_a_shape() -> None:
     s = StaticAndVoyageA(
         mmsi=123456789,
@@ -408,7 +520,7 @@ def test_static_and_voyage_a_shape() -> None:
         imo_number=9074729,
         call_sign="ABCD",
         vessel_name="MY VESSEL",
-        ship_type=70,  # cargo
+        ship_type=ShipType(70),  # cargo
         dimensions=Dimensions(to_bow_m=100, to_stern_m=20, to_port_m=10, to_starboard_m=10),
         epfd=EpfdType.GPS,
         eta=Eta(month=6, day=15, hour=14, minute=30),
@@ -421,7 +533,7 @@ def test_static_and_voyage_a_shape() -> None:
     assert s.imo_number == FieldState.Value(9074729)
     assert s.call_sign == FieldState.Value("ABCD")
     assert s.vessel_name == FieldState.Value("MY VESSEL")
-    assert s.ship_type == FieldState.Value(70)
+    assert s.ship_type == FieldState.Value(ShipType(70))
     assert s.dimensions.to_bow_m == FieldState.Value(100)
     assert s.epfd == FieldState.Value(EpfdType.GPS)
     assert s.eta.month == FieldState.Value(6)
@@ -497,13 +609,13 @@ def test_extended_position_report_b_shape() -> None:
     p = ExtendedPositionReportB(
         mmsi=222333444,
         vessel_name="CLASS B",
-        ship_type=37,
+        ship_type=ShipType(37),
         dimensions=Dimensions(to_bow_m=15),
         epfd=EpfdType.GLONASS,
     )
     assert p.mmsi == 222333444
     assert p.vessel_name == FieldState.Value("CLASS B")
-    assert p.ship_type == FieldState.Value(37)
+    assert p.ship_type == FieldState.Value(ShipType(37))
     assert p.dimensions.to_bow_m == FieldState.Value(15)
     assert p.epfd == FieldState.Value(EpfdType.GLONASS)
     assert p.timestamp == FieldState.NotAvailable()
@@ -568,14 +680,14 @@ def test_static_data_b24a_shape() -> None:
 def test_static_data_b24b_shape() -> None:
     s = StaticDataB24B(
         mmsi=222333444,
-        ship_type=37,
+        ship_type=ShipType(37),
         vendor_id="VND1",
         call_sign="CS1",
         extent=Type24BExtent.Dimensions(Dimensions(to_bow_m=12)),
         epfd=EpfdType.GALILEO,
     )
     assert s.mmsi == 222333444
-    assert s.ship_type == FieldState.Value(37)
+    assert s.ship_type == FieldState.Value(ShipType(37))
     assert s.vendor_id == FieldState.Value("VND1")
     assert s.call_sign == FieldState.Value("CS1")
     assert isinstance(s.extent, Type24BExtent.Dimensions)
@@ -839,6 +951,8 @@ def test_static_and_voyage_a_gpsd_vector() -> None:
     assert body.vessel_name == FieldState.Value("MT.MITCHELL")
     assert body.destination == FieldState.Value("SEATTLENF]ISA")
     assert isinstance(body.ship_type, FieldState.Value)
+    assert body.ship_type.value.code == 99
+    assert body.ship_type.value.category == ShipCategory.OTHER
     # The 424-bit payload carries the DTE bit.
     assert body.dte == FieldState.Value(True)
 
@@ -854,7 +968,7 @@ def test_static_data_b24b_mothership_mmsi() -> None:
     body = msgs[0].body
     assert isinstance(body, StaticDataB24B)
     assert body.mmsi == 987654321
-    assert body.ship_type == FieldState.Value(37)
+    assert body.ship_type == FieldState.Value(ShipType(37))
     assert body.vendor_id == FieldState.Value("VND1234")
     assert body.call_sign == FieldState.Value("CS001")
     assert body.extent == Type24BExtent.MothershipMmsi(211000123)

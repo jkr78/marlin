@@ -455,6 +455,22 @@ mod tests {
         assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
     }
 
+    /// Pins the armored form of a Part B payload whose ship type is the
+    /// regional code 100, so the Python unit test
+    /// `test_ship_type_code_without_a_ship_category_decodes_to_invalid`
+    /// (bindings) can decode the same bits without a Python-side bit
+    /// packer.
+    #[test]
+    fn part_b_ship_type_100_payload_armors_to_known_string() {
+        let (bits, total) = build_part_b(&Fields {
+            ship_type: 100,
+            ..Fields::default()
+        });
+        let armored = b"H1mg=5ETF>4ijkl3Chhi003h:530";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
+    }
+
     #[test]
     fn dispatcher_routes_part_a() {
         let (bits, total) = build_part_a(999, b"TESTNAME");

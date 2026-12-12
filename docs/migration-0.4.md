@@ -574,3 +574,15 @@ angle recovered from an `s` or a `q` is degrees where it was radians,
 and a roll from an `s` beside a direct pitch is a different angle. The
 bindings do not expose the flag by name; for a sensor that sends
 radians, drop the `1` and convert with `math.radians()`.
+
+`ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
+`StaticDataB24B` is `FieldState[ShipType]`, with the same three rows as
+the Rust table above: a code Table 53 gives no ship category is
+`FieldState.Invalid(code)`. `marlin.ais.ShipType` has `code`, `category`
+(a `ShipCategory`) and `hazard` (a `HazardCategory` or `None`), and
+`int(ship_type)` is the code. A constructor takes a `ShipType` where it
+took an `int`: `ship_type=ShipType(70)`, and `ShipType(code)` raises
+`ValueError` for a code that is not a ship type. The dataclass mirrors
+keep the code as an `int`, so `dataclasses.asdict()` gives the same
+value for a code that is still a value and `{"kind": "invalid",
+"code": 100}` for one that is not.
