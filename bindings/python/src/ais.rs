@@ -1,7 +1,7 @@
 //! Python wrappers for `marlin-ais`.
 //!
-//! The data primitives (int-backed enums, the `Dimensions` / `Eta` value
-//! types and the three sum types `RateOfTurn`, `Timestamp` and
+//! The data primitives (int-backed enums, the `ShipType` / `Dimensions` /
+//! `Eta` value types and the three sum types `RateOfTurn`, `Timestamp` and
 //! `Type24BExtent`) come first, then the typed message classes, the
 //! `AisMessage` wrapper, the `BitReader` primitive and the parser. Every
 //! field the Rust decoder carries as a `FieldState<T>` is a
@@ -10,7 +10,7 @@
 //! frozen class with one variant class per Rust variant (ADR-0009).
 
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyModule, PyTuple};
+use pyo3::types::{PyBytes, PyInt, PyModule, PyTuple};
 use pyo3::IntoPyObjectExt;
 
 use marlin_ais::{
@@ -19,10 +19,11 @@ use marlin_ais::{
     AtonType as RustAtonType, BitReader as RustBitReader, Dimensions as RustDimensions,
     EpfdType as RustEpfdType, Eta as RustEta,
     ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
-    ManeuverIndicator as RustManeuverIndicator, NavStatus as RustNavStatus,
-    PositionReportA as RustPositionReportA, PositionReportB as RustPositionReportB,
-    PositioningStatus as RustPositioningStatus, RateOfTurn as RustRateOfTurn,
-    SarAircraftPositionReport as RustSarAircraftPositionReport,
+    HazardCategory as RustHazardCategory, ManeuverIndicator as RustManeuverIndicator,
+    NavStatus as RustNavStatus, PositionReportA as RustPositionReportA,
+    PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
+    RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
+    ShipCategory as RustShipCategory, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
     TurnDirection as RustTurnDirection, Type24BExtent as RustType24BExtent, DEFAULT_MAX_PARTIALS,
@@ -420,6 +421,198 @@ impl From<RustAisVersion> for PyAisVersion {
             RustAisVersion::Future => Self::Future,
             _ => Self::Future,
         }
+    }
+}
+
+// ---------- ShipCategory ----------
+
+/// Ship category of a ship type (binding class for `ShipCategory`): what
+/// the ship is, or what it is engaged in, per ITU-R M.1371-5 Table 53.
+/// The int value is the lowest Table 53 code of the ship category, so
+/// `TANKER` is 80 for the codes 80..=89 and `LOCAL_VESSEL` is 56 for
+/// 56 and 57.
+///
+/// Read from `ShipType.category`.
+#[pyclass(name = "ShipCategory", frozen, eq, eq_int, hash, module = "marlin.ais")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyShipCategory {
+    #[pyo3(name = "WING_IN_GROUND")]
+    WingInGround = 20,
+    #[pyo3(name = "FISHING")]
+    Fishing = 30,
+    #[pyo3(name = "TOWING")]
+    Towing = 31,
+    #[pyo3(name = "TOWING_LARGE")]
+    TowingLarge = 32,
+    #[pyo3(name = "DREDGING")]
+    Dredging = 33,
+    #[pyo3(name = "DIVING")]
+    Diving = 34,
+    #[pyo3(name = "MILITARY")]
+    Military = 35,
+    #[pyo3(name = "SAILING")]
+    Sailing = 36,
+    #[pyo3(name = "PLEASURE_CRAFT")]
+    PleasureCraft = 37,
+    #[pyo3(name = "HIGH_SPEED_CRAFT")]
+    HighSpeedCraft = 40,
+    #[pyo3(name = "PILOT_VESSEL")]
+    PilotVessel = 50,
+    #[pyo3(name = "SEARCH_AND_RESCUE")]
+    SearchAndRescue = 51,
+    #[pyo3(name = "TUG")]
+    Tug = 52,
+    #[pyo3(name = "PORT_TENDER")]
+    PortTender = 53,
+    #[pyo3(name = "ANTI_POLLUTION")]
+    AntiPollution = 54,
+    #[pyo3(name = "LAW_ENFORCEMENT")]
+    LawEnforcement = 55,
+    #[pyo3(name = "LOCAL_VESSEL")]
+    LocalVessel = 56,
+    #[pyo3(name = "MEDICAL_TRANSPORT")]
+    MedicalTransport = 58,
+    #[pyo3(name = "NON_COMBATANT")]
+    NonCombatant = 59,
+    #[pyo3(name = "PASSENGER")]
+    Passenger = 60,
+    #[pyo3(name = "CARGO")]
+    Cargo = 70,
+    #[pyo3(name = "TANKER")]
+    Tanker = 80,
+    #[pyo3(name = "OTHER")]
+    Other = 90,
+}
+
+impl TryFrom<RustShipCategory> for PyShipCategory {
+    type Error = PyErr;
+
+    fn try_from(v: RustShipCategory) -> PyResult<Self> {
+        Ok(match v {
+            RustShipCategory::WingInGround => Self::WingInGround,
+            RustShipCategory::Fishing => Self::Fishing,
+            RustShipCategory::Towing => Self::Towing,
+            RustShipCategory::TowingLarge => Self::TowingLarge,
+            RustShipCategory::Dredging => Self::Dredging,
+            RustShipCategory::Diving => Self::Diving,
+            RustShipCategory::Military => Self::Military,
+            RustShipCategory::Sailing => Self::Sailing,
+            RustShipCategory::PleasureCraft => Self::PleasureCraft,
+            RustShipCategory::HighSpeedCraft => Self::HighSpeedCraft,
+            RustShipCategory::PilotVessel => Self::PilotVessel,
+            RustShipCategory::SearchAndRescue => Self::SearchAndRescue,
+            RustShipCategory::Tug => Self::Tug,
+            RustShipCategory::PortTender => Self::PortTender,
+            RustShipCategory::AntiPollution => Self::AntiPollution,
+            RustShipCategory::LawEnforcement => Self::LawEnforcement,
+            RustShipCategory::LocalVessel => Self::LocalVessel,
+            RustShipCategory::MedicalTransport => Self::MedicalTransport,
+            RustShipCategory::NonCombatant => Self::NonCombatant,
+            RustShipCategory::Passenger => Self::Passenger,
+            RustShipCategory::Cargo => Self::Cargo,
+            RustShipCategory::Tanker => Self::Tanker,
+            RustShipCategory::Other => Self::Other,
+            other => return Err(unsupported_variant("ShipCategory", &other)),
+        })
+    }
+}
+
+// ---------- HazardCategory ----------
+
+/// IMO hazard or pollutant category of what a ship carries (binding
+/// class for `HazardCategory`). The int value is the second digit of the
+/// ITU-R M.1371-5 Table 53 code, 1..=4.
+///
+/// Read from `ShipType.hazard`, which is `None` when the ship type
+/// states no hazard category.
+#[pyclass(
+    name = "HazardCategory",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyHazardCategory {
+    X = 1,
+    Y = 2,
+    Z = 3,
+    #[pyo3(name = "OS")]
+    Os = 4,
+}
+
+impl TryFrom<RustHazardCategory> for PyHazardCategory {
+    type Error = PyErr;
+
+    fn try_from(v: RustHazardCategory) -> PyResult<Self> {
+        Ok(match v {
+            RustHazardCategory::X => Self::X,
+            RustHazardCategory::Y => Self::Y,
+            RustHazardCategory::Z => Self::Z,
+            RustHazardCategory::Os => Self::Os,
+            other => return Err(unsupported_variant("HazardCategory", &other)),
+        })
+    }
+}
+
+// ---------- ShipType ----------
+
+/// Ship type of a Type 5, 19 or 24 Part B report (binding class for
+/// `ShipType`): an ITU-R M.1371-5 Table 53 code that has a ship category,
+/// 20..=37 or 40..=99.
+///
+/// `ShipType(code)` raises `ValueError` for any other code: on a message
+/// the code 0 is `FieldState.NotAvailable()` and a code the table gives
+/// no ship category (1..=19, 38, 39, 100..=255) is
+/// `FieldState.Invalid(code)`. `category` is the `ShipCategory` and
+/// `hazard` the `HazardCategory`, or `None` when the code states none. A
+/// reserved second digit keeps its ship category: `ShipType(85)` is a
+/// tanker with `hazard` `None`. `int(ship_type)` is the code.
+#[pyclass(name = "ShipType", frozen, eq, hash, module = "marlin.ais")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PyShipType(RustShipType);
+
+// A `#[pymethods]` receiver is `&self`; pyo3 has no by-value form.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+#[pymethods]
+impl PyShipType {
+    // Takes any int, so that one outside the field's eight bits is the
+    // same `ValueError` as a code inside them that has no ship category.
+    #[new]
+    fn new(code: &Bound<'_, PyInt>) -> PyResult<Self> {
+        code.extract::<u8>()
+            .ok()
+            .and_then(RustShipType::from_code)
+            .map(Self)
+            .ok_or_else(|| {
+                pyo3::exceptions::PyValueError::new_err(format!(
+                    "{code} is not a ship type: ITU-R M.1371-5 Table 53 gives it no ship category"
+                ))
+            })
+    }
+
+    #[getter]
+    fn code(&self) -> u8 {
+        self.0.code()
+    }
+
+    #[getter]
+    fn category(&self) -> PyResult<PyShipCategory> {
+        self.0.category().try_into()
+    }
+
+    #[getter]
+    fn hazard(&self) -> PyResult<Option<PyHazardCategory>> {
+        self.0.hazard().map(TryInto::try_into).transpose()
+    }
+
+    fn __int__(&self) -> u8 {
+        self.0.code()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("ShipType({})", self.0.code())
     }
 }
 
@@ -1028,7 +1221,7 @@ pub struct PyStaticAndVoyageA {
     imo_number: FieldState<u32>,
     call_sign: FieldState<String>,
     vessel_name: FieldState<String>,
-    ship_type: FieldState<u8>,
+    ship_type: FieldState<PyShipType>,
     #[pyo3(get)]
     dimensions: PyDimensions,
     epfd: FieldState<PyEpfdType>,
@@ -1140,7 +1333,7 @@ impl TryFrom<RustStaticAndVoyageA> for PyStaticAndVoyageA {
             imo_number: d.imo_number,
             call_sign: d.call_sign,
             vessel_name: d.vessel_name,
-            ship_type: d.ship_type,
+            ship_type: d.ship_type.map(PyShipType),
             dimensions: d.dimensions.into(),
             epfd: enum_state(d.epfd)?,
             eta: d.eta.into(),
@@ -1490,7 +1683,7 @@ pub struct PyExtendedPositionReportB {
     true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     vessel_name: FieldState<String>,
-    ship_type: FieldState<u8>,
+    ship_type: FieldState<PyShipType>,
     #[pyo3(get)]
     dimensions: PyDimensions,
     epfd: FieldState<PyEpfdType>,
@@ -1621,7 +1814,7 @@ impl TryFrom<RustExtendedPositionReportB> for PyExtendedPositionReportB {
             true_heading_deg: d.true_heading_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
             vessel_name: d.vessel_name,
-            ship_type: d.ship_type,
+            ship_type: d.ship_type.map(PyShipType),
             dimensions: d.dimensions.into(),
             epfd: enum_state(d.epfd)?,
             raim: d.raim,
@@ -1850,7 +2043,7 @@ impl From<RustStaticDataB24A> for PyStaticDataB24A {
 pub struct PyStaticDataB24B {
     #[pyo3(get)]
     mmsi: u32,
-    ship_type: FieldState<u8>,
+    ship_type: FieldState<PyShipType>,
     vendor_id: FieldState<String>,
     call_sign: FieldState<String>,
     #[pyo3(get)]
@@ -1922,7 +2115,7 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
     fn try_from(d: RustStaticDataB24B) -> PyResult<Self> {
         Ok(Self {
             mmsi: d.mmsi,
-            ship_type: d.ship_type,
+            ship_type: d.ship_type.map(PyShipType),
             vendor_id: d.vendor_id,
             call_sign: d.call_sign,
             extent: d.extent.into(),
@@ -2449,6 +2642,9 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyAtonType>()?;
     m.add_class::<PyEpfdType>()?;
     m.add_class::<PyAisVersion>()?;
+    m.add_class::<PyShipCategory>()?;
+    m.add_class::<PyHazardCategory>()?;
+    m.add_class::<PyShipType>()?;
     m.add_class::<PyDimensions>()?;
     m.add_class::<PyEta>()?;
     // Sum types in field position, their variant classes named after

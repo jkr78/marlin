@@ -3,6 +3,33 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give AIS ship type a typed representation of Table 53 **DONE 2026-12-12**
+  `ship_type` on Types 5, 19 and 24B is a raw `u8` with 0 as not
+  available; the field-state design keeps every other code, Table 53's
+  regional (100-199) and future-reserved (200-255) ranges included, as a
+  value because the crate claims no knowledge of the table. That leaves
+  one asymmetry: reserved codes on every enum field are the invalid
+  state, on `ship_type` they are values. A `ShipType` type dissolves it.
+  Table 53 is structured, not flat: the first digit is a vessel category
+  (wing-in-ground, fishing, towing, high-speed craft, passenger, cargo,
+  tanker, other, ...) and for several categories the second digit is a
+  hazardous-cargo class, so the honest shape is probably a category enum
+  plus a cargo-class enum, not 250 variants; it needs its own short
+  design round. Timing: 0.3.0 is already breaking, so landing it there
+  spares consumers a second break, but it is an optional passenger, not
+  a gate (decided 2026-10-08): it ships in 0.3.0 only if its design round
+  finishes before release prep starts. May not be needed: the doc comment
+  says most callers use their own lookup, and nexus re-derives only code
+  0, which the not-available state now covers. Re-check that before
+  building. Missed 0.3.0: the design round had not started when release
+  prep began on 2026-10-09, so it waits for the next breaking minor.
+  [marlin-ais][draft]
+  Landed for 0.4.0 (ADR-0015): `ship_type` is `FieldState<ShipType>`
+  with `code()`, `category()` and `hazard()`, in Rust and in Python. A
+  code Table 53 gives no ship category is invalid. A reserved second
+  digit keeps its ship category (85 is a tanker), so that much of the
+  asymmetry stays on purpose. Not modelled: second digit 0 against 9.
+  Checked against reproductions of the table, not the ITU text.
 - [x] Reconcile PsxnLayout with the glossary's Layout **CANCELLED 2026-12-12** a rename is a break for little gain; reopen when someone misreads one sense for the other
   `GLOSSARY.md` defines Layout as the field count or bit length a
   decoder expects of a message. `PsxnLayout` in marlin-nmea-0183 uses

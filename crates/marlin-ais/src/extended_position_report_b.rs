@@ -13,9 +13,10 @@ use marlin_field::FieldState;
 
 use crate::shared_types::{
     read_dimensions, read_epfd, timestamp, trim_ais_string, COURSE_OVER_GROUND, LATITUDE,
-    LONGITUDE, SHIP_TYPE, SPEED_OVER_GROUND, TRUE_HEADING,
+    LONGITUDE, SPEED_OVER_GROUND, TRUE_HEADING,
 };
-use crate::{AisError, BitReader, Dimensions, EpfdType, Timestamp};
+use crate::ship_type::read_ship_type;
+use crate::{AisError, BitReader, Dimensions, EpfdType, ShipType, Timestamp};
 
 /// Minimum valid payload size for Type 19 (ITU-R M.1371-5 Annex 8
 /// §3.17, Table 71).
@@ -55,9 +56,11 @@ pub struct ExtendedPositionReportB {
     pub timestamp: FieldState<Timestamp>,
     /// Vessel name (up to 20 characters). Not available on all-padding.
     pub vessel_name: FieldState<String>,
-    /// Ship and cargo type — ITU-R M.1371-5 Table 53 raw code. Not
-    /// available on `0`; every other code is a value.
-    pub ship_type: FieldState<u8>,
+    /// Ship type (ITU-R M.1371-5 Table 53). A value on 20..=37 and
+    /// 40..=99, where a reserved second digit keeps its ship category.
+    /// Not available on `0`; invalid, with the raw code, on a code the
+    /// table gives no ship category (1..=19, 38, 39, 100..=255).
+    pub ship_type: FieldState<ShipType>,
     /// Vessel dimensions.
     pub dimensions: Dimensions,
     /// Electronic position-fixing device type. Not available on `0`;
@@ -102,7 +105,7 @@ pub fn decode_extended_position_report_b(
     let _ = r.u(4); // regional reserved
 
     let vessel_name = trim_ais_string(r.string(20));
-    let ship_type = SHIP_TYPE.read(r.u(8));
+    let ship_type = read_ship_type(&mut r);
     let dimensions = read_dimensions(&mut r);
     let epfd = read_epfd(&mut r);
     let raim = r.b();
@@ -144,7 +147,7 @@ pub fn decode_extended_position_report_b(
 mod tests {
     use super::*;
     use crate::shared_types::sentinel;
-    use crate::testing::{undefined, write_ais_str, BitWriter};
+    use crate::testing::{ship_type, undefined, write_ais_str, BitWriter};
     use crate::PositioningStatus;
 
     /// Every Table 71 field a test may want to vary. The reserved and
@@ -264,7 +267,7 @@ mod tests {
             msg.vessel_name,
             FieldState::Value(String::from("VESSEL NAME"))
         );
-        assert_eq!(msg.ship_type, FieldState::Value(37));
+        assert_eq!(msg.ship_type, ship_type(37));
         assert_eq!(
             msg.dimensions,
             Dimensions {
@@ -373,11 +376,21 @@ mod tests {
     fn ship_type_rows() {
         for (raw, expected) in [
             (0, FieldState::NotAvailable),
-            (1, FieldState::Value(1)),
-            (37, FieldState::Value(37)),
-            // Table 53's reserved range is a value: the crate claims no
-            // knowledge of the table.
-            (255, FieldState::Value(255)),
+            (1, FieldState::Invalid(undefined(1))),
+            (19, FieldState::Invalid(undefined(19))),
+            (20, ship_type(20)),
+            (29, ship_type(29)),
+            (37, ship_type(37)),
+            (38, FieldState::Invalid(undefined(38))),
+            (39, FieldState::Invalid(undefined(39))),
+            (40, ship_type(40)),
+            // A reserved second digit keeps its ship category.
+            (85, ship_type(85)),
+            (99, ship_type(99)),
+            (100, FieldState::Invalid(undefined(100))),
+            (199, FieldState::Invalid(undefined(199))),
+            (200, FieldState::Invalid(undefined(200))),
+            (255, FieldState::Invalid(undefined(255))),
         ] {
             let msg = decode(&Fields {
                 ship_type: raw,

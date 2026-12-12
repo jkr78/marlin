@@ -173,6 +173,79 @@ class AisVersion:
     def __hash__(self) -> int: ...
 
 @final
+class ShipCategory:
+    """Ship category of a ship type: what the ship is, or what it is
+    engaged in (ITU-R M.1371-5 Table 53). The int value is the lowest
+    Table 53 code of the ship category: `TANKER` is 80 for the codes
+    80..=89 and `LOCAL_VESSEL` is 56 for 56 and 57.
+    """
+
+    WING_IN_GROUND: ShipCategory
+    FISHING: ShipCategory
+    TOWING: ShipCategory
+    TOWING_LARGE: ShipCategory
+    DREDGING: ShipCategory
+    DIVING: ShipCategory
+    MILITARY: ShipCategory
+    SAILING: ShipCategory
+    PLEASURE_CRAFT: ShipCategory
+    HIGH_SPEED_CRAFT: ShipCategory
+    PILOT_VESSEL: ShipCategory
+    SEARCH_AND_RESCUE: ShipCategory
+    TUG: ShipCategory
+    PORT_TENDER: ShipCategory
+    ANTI_POLLUTION: ShipCategory
+    LAW_ENFORCEMENT: ShipCategory
+    LOCAL_VESSEL: ShipCategory
+    MEDICAL_TRANSPORT: ShipCategory
+    NON_COMBATANT: ShipCategory
+    PASSENGER: ShipCategory
+    CARGO: ShipCategory
+    TANKER: ShipCategory
+    OTHER: ShipCategory
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class HazardCategory:
+    """IMO hazard or pollutant category of what a ship carries, int values
+    the second digit 1..=4 of the ITU-R M.1371-5 Table 53 code.
+    """
+
+    X: HazardCategory
+    Y: HazardCategory
+    Z: HazardCategory
+    OS: HazardCategory
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class ShipType:
+    """Ship type of a Type 5, 19 or 24 Part B report: an ITU-R M.1371-5
+    Table 53 code that has a ship category, 20..=37 or 40..=99.
+
+    `ShipType(code)` raises `ValueError` for any other code: on a message
+    the code 0 is `FieldState.NotAvailable()` and a code the table gives
+    no ship category (1..=19, 38, 39, 100..=255) is
+    `FieldState.Invalid(code)`. A reserved second digit keeps its ship
+    category: `ShipType(85)` is a tanker with `hazard` `None`.
+    `int(ship_type)` is the code.
+    """
+
+    def __new__(cls, code: int) -> ShipType: ...
+    @property
+    def code(self) -> int: ...
+    @property
+    def category(self) -> ShipCategory: ...
+    @property
+    def hazard(self) -> HazardCategory | None: ...
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class Dimensions:
     """Extent of a station from its position-reference point, in metres.
 
@@ -403,7 +476,7 @@ class StaticAndVoyageA:
         imo_number: FieldState[int] | int | None = ...,
         call_sign: FieldState[str] | str | None = ...,
         vessel_name: FieldState[str] | str | None = ...,
-        ship_type: FieldState[int] | int | None = ...,
+        ship_type: FieldState[ShipType] | ShipType | None = ...,
         dimensions: Dimensions | None = ...,
         epfd: FieldState[EpfdType] | EpfdType | None = ...,
         eta: Eta | None = ...,
@@ -422,7 +495,7 @@ class StaticAndVoyageA:
     @property
     def vessel_name(self) -> FieldState[str]: ...
     @property
-    def ship_type(self) -> FieldState[int]: ...
+    def ship_type(self) -> FieldState[ShipType]: ...
     @property
     def dimensions(self) -> Dimensions: ...
     @property
@@ -565,7 +638,7 @@ class ExtendedPositionReportB:
         true_heading_deg: FieldState[int] | int | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
         vessel_name: FieldState[str] | str | None = ...,
-        ship_type: FieldState[int] | int | None = ...,
+        ship_type: FieldState[ShipType] | ShipType | None = ...,
         dimensions: Dimensions | None = ...,
         epfd: FieldState[EpfdType] | EpfdType | None = ...,
         raim: bool = ...,
@@ -591,7 +664,7 @@ class ExtendedPositionReportB:
     @property
     def vessel_name(self) -> FieldState[str]: ...
     @property
-    def ship_type(self) -> FieldState[int]: ...
+    def ship_type(self) -> FieldState[ShipType]: ...
     @property
     def dimensions(self) -> Dimensions: ...
     @property
@@ -682,7 +755,7 @@ class StaticDataB24B:
     def __new__(
         cls,
         mmsi: int = ...,
-        ship_type: FieldState[int] | int | None = ...,
+        ship_type: FieldState[ShipType] | ShipType | None = ...,
         vendor_id: FieldState[str] | str | None = ...,
         call_sign: FieldState[str] | str | None = ...,
         extent: Type24BExtent | None = ...,
@@ -691,7 +764,7 @@ class StaticDataB24B:
     @property
     def mmsi(self) -> int: ...
     @property
-    def ship_type(self) -> FieldState[int]: ...
+    def ship_type(self) -> FieldState[ShipType]: ...
     @property
     def vendor_id(self) -> FieldState[str]: ...
     @property
@@ -807,6 +880,7 @@ __all__ = [
     "EpfdType",
     "Eta",
     "ExtendedPositionReportB",
+    "HazardCategory",
     "ManeuverIndicator",
     "NavStatus",
     "Other",
@@ -816,6 +890,8 @@ __all__ = [
     "RateOfTurn",
     "ReassemblyError",
     "SarAircraftPositionReport",
+    "ShipCategory",
+    "ShipType",
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",

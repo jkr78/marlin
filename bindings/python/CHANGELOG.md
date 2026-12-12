@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `marlin.ais.ShipType`, `ShipCategory` and `HazardCategory`: the ship
+  type of ITU-R M.1371-5 Table 53. `ShipType(code)` takes a code that
+  has a ship category (20 to 37, 40 to 99) and raises `ValueError` for
+  any other. `category` is one of 23 `ShipCategory` members (what the
+  ship is, or what it is engaged in), `hazard` the `HazardCategory` `X`,
+  `Y`, `Z` or `OS` where the code states one and `None` otherwise, and
+  `code` and `int(ship_type)` the code. A `ShipCategory` member's int is
+  the lowest code of its ship category; a `HazardCategory` member's int
+  is the second digit.
 - `marlin.envelope.RawSentence` has three read-only properties for the
   TAG block, each `None` without one: `tag_block_checksum_ok` (whether
   the TAG block's own checksum matched; a mismatch never rejects the
@@ -60,6 +69,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- `ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
+  `StaticDataB24B` is `FieldState[ShipType]`; it was `FieldState[int]`.
+  Read the code with `ship_type.value.code`. The constructors take
+  `FieldState[ShipType] | ShipType | None`; `ship_type=70` raises
+  `TypeError`, so write `ship_type=ShipType(70)`. The codes Table 53
+  gives no ship category (1 to 19, 38, 39 and 100 to 255) decode to
+  `FieldState.Invalid(code)`; they were values. Codes 20 to 37 and 40 to
+  99 stay values, a reserved second digit included: `ShipType(85)` is a
+  tanker with `hazard` `None`. The dataclass mirrors keep
+  `ship_type: FieldState[int]` with the code, so `dataclasses.asdict()`
+  is unchanged for a code that is still a value.
 - `AisParser` raises one `ReassemblyError` for every partial the
   reassembler discards, and the message names the cause and the
   fragments the partial held, as in `multi-sentence reassembly discarded

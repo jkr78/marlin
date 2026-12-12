@@ -41,7 +41,7 @@ pub(crate) mod sentinel {
     pub const MANEUVER_NOT_AVAILABLE: u8 = 0;
     /// EPFD type "undefined".
     pub const EPFD_NOT_AVAILABLE: u8 = 0;
-    /// Ship and cargo type "not available".
+    /// Ship type "not available".
     pub const SHIP_TYPE_NOT_AVAILABLE: u8 = 0;
     /// IMO number "not available".
     pub const IMO_NOT_AVAILABLE: u32 = 0;
@@ -128,16 +128,6 @@ pub(crate) const SPEED_OVER_GROUND: Partition<f32> = Partition {
     over_range: Some(sentinel::SOG_OVER_RANGE as i64),
     defined: 0..=1021,
     scale: tenths,
-};
-
-/// Ship and cargo type (Types 5, 19, 24 Part B): 0 not available, every
-/// other code a value. The crate claims no knowledge of ITU-R M.1371-5
-/// Table 53, so the regional and reserved ranges are values too.
-pub(crate) const SHIP_TYPE: Partition<u8> = Partition {
-    not_available: sentinel::SHIP_TYPE_NOT_AVAILABLE as i64,
-    over_range: None,
-    defined: 1..=255,
-    scale: whole_u8,
 };
 
 /// Dimension to bow or stern, 9 bits: 0 not available, 511 at least
@@ -348,7 +338,7 @@ pub const fn is_auxiliary_craft_mmsi(mmsi: u32) -> bool {
     mmsi / 10_000_000 == 98
 }
 
-/// Decode a code-space enum field: `not_available` is the one
+/// Decode a coded field: `not_available` is the one
 /// not-available code, `from_code` names the defined codes, and every
 /// other code is `Invalid(Undefined(RawCode(code)))`.
 pub(crate) fn coded<E>(
@@ -356,7 +346,7 @@ pub(crate) fn coded<E>(
     not_available: u8,
     from_code: fn(u8) -> Option<E>,
 ) -> FieldState<E> {
-    // Every coded field is at most 6 bits wide; the fallback is unreachable.
+    // Every coded field is at most 8 bits wide; the fallback is unreachable.
     let code = u8::try_from(raw).unwrap_or(u8::MAX);
     if code == not_available {
         return FieldState::NotAvailable;

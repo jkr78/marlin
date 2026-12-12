@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use marlin_field::{FieldState, Invalid, RawCode};
 use marlin_nmea_envelope::RawSentence;
 
-use crate::Dimensions;
+use crate::{Dimensions, ShipType};
 
 /// The invalid field state for an undefined wire code, as a decoder
 /// test expects it.
@@ -21,6 +21,12 @@ pub(crate) fn undefined(raw: i64) -> Invalid {
 /// A text field holding `s`, as a decoder test expects it.
 pub(crate) fn text(s: &str) -> FieldState<String> {
     FieldState::Value(String::from(s))
+}
+
+/// A ship type field holding the Table 53 `code`, as a decoder test
+/// expects it.
+pub(crate) fn ship_type(code: u8) -> FieldState<ShipType> {
+    FieldState::Value(ShipType::from_code(code).expect("a code with a ship category"))
 }
 
 /// Dimensions with every member not available: the virtual-AtoN and

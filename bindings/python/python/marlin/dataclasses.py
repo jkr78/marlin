@@ -465,7 +465,8 @@ class PositionReportA:
 class StaticAndVoyageA:
     """Dataclass mirror of marlin.ais.StaticAndVoyageA (Type 5).
 
-    `ais_version` and the `epfd` payload are int (wire codes).
+    `ais_version` and the `epfd` payload are int (wire codes), and the
+    `ship_type` payload is the int Table 53 code of the `ShipType`.
     `dimensions` and `eta` are always present (non-Optional) per the Rust
     type, each member a `FieldState`.
     """
@@ -534,7 +535,8 @@ class PositionReportB:
 class ExtendedPositionReportB:
     """Dataclass mirror of marlin.ais.ExtendedPositionReportB (Type 19).
 
-    The `epfd` payload is int (wire code). `dimensions` is always present.
+    The `epfd` payload is int (wire code), and the `ship_type` payload is
+    the int Table 53 code of the `ShipType`. `dimensions` is always present.
     """
 
     mmsi: int
@@ -594,7 +596,8 @@ class StaticDataB24B:
 
     `extent` is the `Type24BExtent` variant mirror: dimensions, or the
     mother ship's MMSI for an auxiliary craft (MMSI `98MIDxxxx`). The
-    `epfd` payload is int (wire code).
+    `epfd` payload is int (wire code), and the `ship_type` payload is the
+    int Table 53 code of the `ShipType`.
     """
 
     mmsi: int
@@ -645,7 +648,8 @@ NmeaMessage = Union[Gga, Gll, Hdg, Hdt, Rmc, Tll, Ttm, Vtg, Psxn, Prdid, Unknown
 # ---------- conversion ----------
 
 # Modules whose classes are binding classes. A value from one of them is
-# either a class with a dataclass mirror of the same name, or an enum.
+# a class with a dataclass mirror of the same name, an enum, or a
+# `ShipType`.
 _BINDING_MODULES = ("marlin.ais", "marlin.envelope", "marlin.field", "marlin.nmea")
 
 
@@ -662,7 +666,8 @@ def to_dataclass(msg: object) -> object:
       ``Dimensions`` or ``Eta``
     - A field state: any ``marlin.field.FieldState`` variant
 
-    Raises ``TypeError`` for anything else, enum members included.
+    Raises ``TypeError`` for anything else, enum members and a ``ShipType``
+    included.
     """
     mirror = _mirror_of(msg)
     if mirror is None:
@@ -715,7 +720,8 @@ def _convert(value: object) -> object:
     """Convert one value, descending into nested binding classes.
 
     A binding class becomes its dataclass mirror, field by field. Any other
-    value from a binding module is an enum and becomes its integer. Everything
+    value from a binding module is an enum or a `ShipType` and becomes its
+    integer: the member's value, or the Table 53 code. Everything
     else (``None``, numbers, ``str``, ``bytes``, tuples of those) passes through.
     """
     mirror = _mirror_of(value)
@@ -727,7 +733,7 @@ def _convert(value: object) -> object:
         if not isinstance(value, SupportsInt):
             raise TypeError(
                 f"to_dataclass: {type(value).__qualname__!r} has no dataclass mirror"
-                " and is not an enum"
+                " and does not convert to an int"
             )
         return int(value)
     return value

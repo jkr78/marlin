@@ -12,14 +12,17 @@ AisVersion = _core.ais.AisVersion
 AltitudeSensor = _core.ais.AltitudeSensor
 AtonType = _core.ais.AtonType
 EpfdType = _core.ais.EpfdType
+HazardCategory = _core.ais.HazardCategory
 ManeuverIndicator = _core.ais.ManeuverIndicator
 NavStatus = _core.ais.NavStatus
 PositioningStatus = _core.ais.PositioningStatus
+ShipCategory = _core.ais.ShipCategory
 TurnDirection = _core.ais.TurnDirection
 
 # Value types
 Dimensions = _core.ais.Dimensions
 Eta = _core.ais.Eta
+ShipType = _core.ais.ShipType
 
 # Sum types in field position (ADR-0009), one variant class per Rust
 # variant: `RateOfTurn.DegPerMin` / `RateOfTurn.NoIndicator`,
@@ -79,6 +82,7 @@ __all__ = [
     "EpfdType",
     "Eta",
     "ExtendedPositionReportB",
+    "HazardCategory",
     "ManeuverIndicator",
     "NavStatus",
     "Other",
@@ -88,6 +92,8 @@ __all__ = [
     "RateOfTurn",
     "ReassemblyError",
     "SarAircraftPositionReport",
+    "ShipCategory",
+    "ShipType",
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",
