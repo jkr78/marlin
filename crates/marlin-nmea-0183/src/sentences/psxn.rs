@@ -681,6 +681,18 @@ mod tests {
         assert!((data.pitch_deg.value().unwrap() - 90.0).abs() < 0.01);
     }
 
+    #[test]
+    fn decode_psxn_gimbal_lock_makes_a_zero_sine_roll_invalid() {
+        // pitch = π/2 rad, so cos(pitch) is -4.4e-8 in f32. A roll sine of
+        // 0.0 over it is -0.0, inside ±1: only the check on cos(pitch)
+        // keeps the decoder from reporting a roll of zero.
+        let layout: PsxnLayout = "ps".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,1.5707964,0.0,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert_eq!(data.roll_deg, FieldState::Invalid(Invalid::Unparsable));
+    }
+
     // -----------------------------------------------------------------
     // Error paths
     // -----------------------------------------------------------------
