@@ -10,12 +10,13 @@ exactly.
 A message attribute is typed asymmetrically: the getter returns
 `FieldState[T]` only, while the setter and the constructor accept
 `FieldState[T] | T | None` and coerce a bare value to `Value` and `None`
-to `NotAvailable()`:
+to `NotAvailable()`. `marlin.klv.St0601` is the only binding class with
+setters:
 
     @property
-    def speed_over_ground_kn(self) -> FieldState[float]: ...
-    @speed_over_ground_kn.setter
-    def speed_over_ground_kn(self, value: FieldState[float] | float | None) -> None: ...
+    def sensor_latitude_deg(self) -> FieldState[float]: ...
+    @sensor_latitude_deg.setter
+    def sensor_latitude_deg(self, value: FieldState[float] | float | None) -> None: ...
 """
 
 from __future__ import annotations

@@ -52,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the stub is a `Literal` of the eight tags. A Rust error the bindings
   do not name, which `"other"` stood for, raises the `ValueError` for
   an unsupported variant, a bug in the bindings to report.
+- The docstring of the `marlin.field` stub showed a setter on an AIS
+  property. Only `marlin.klv.St0601` has setters; the example now uses
+  one of its properties.
 
 ### Changed (BREAKING)
 
