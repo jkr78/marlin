@@ -3,6 +3,14 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Reconcile PsxnLayout with the glossary's Layout **CANCELLED 2026-12-12** a rename is a break for little gain; reopen when someone misreads one sense for the other
+  `GLOSSARY.md` defines Layout as the field count or bit length a
+  decoder expects of a message. `PsxnLayout` in marlin-nmea-0183 uses
+  the word for something else: which quantity each of the six `dataN`
+  wire fields of a PSXN sentence carries. The two senses live in
+  different places (the decoders' floors, and one proprietary
+  sentence's configuration) and no doc uses both together. Found at
+  review on 2026-12-12. [nmea-0183]
 - [x] Align unit suffixes on numeric field names across the three crates **DONE 2026-12-12**
   AIS mixes `latitude_deg` with `speed_over_ground` and `true_heading`;
   KLV spells the unit out (`_degrees`, `_meters`, `_mps`); 0183 has its
