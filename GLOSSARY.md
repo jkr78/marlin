@@ -299,3 +299,17 @@ type's class and matched by `isinstance` or `match`: `FieldState.Value`,
 `RateOfTurn.NoIndicator`. A field state is read through its variant class,
 never through a sentinel value.
 _Avoid_: subclass, nested class, case class
+
+**Lenient iteration**:
+Iterating a parser so that each message failure is skipped, not raised.
+The default.
+_Avoid_: swallow mode, tolerant iteration
+
+**Strict iteration**:
+Iterating a parser so that the first message failure is raised.
+_Avoid_: raising mode
+
+**Unsupported variant**:
+A Rust variant the bindings have no member for. It is a bug in the
+bindings, not a message failure.
+_Avoid_: other, unknown variant, fallback
