@@ -3,6 +3,15 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Check the stub Literal of error tags against the Rust match **CANCELLED 2026-12-12** review keeps them in step; reopen when a tag ships without its stub entry
+  `EnvelopeError.variant` and `KlvEncodeError.variant` are `Literal`s in
+  the public stubs, each a hand-kept copy of the tags the converter's
+  match in `errors.rs` emits. Nothing compares the two, and the tag tests
+  name the tags a third time. May not need doing: a binding and its stub
+  change in one commit by rule, the lists hold eight and two tags, and a
+  check needs the tags exposed at runtime or a test that reads Rust
+  source. Found at the review of the unsupported-variant change.
+  [py][draft]
 - [x] Raise for an unknown error variant in every Python converter **DONE 2026-12-12**
   The Rust error enums are `#[non_exhaustive]`, so every binding converter has
   a fallback arm. `EnvelopeError` and `KlvDecodeError` map it to `variant =
