@@ -15,8 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   sentence), `tag_block_source` (the `s:` field as sent) and
   `tag_block_unix_time` (the `c:` field as sent, in seconds or
   milliseconds as the sender wrote it; `None` when it is not a whole
-  number). `as_dict()` carries the same three keys. `tag_block` is
-  unchanged.
+  number below 2**64). When the TAG block gives `s:` or `c:` more than
+  once, the last one is read. `as_dict()` carries the same three keys.
+  `tag_block` is unchanged.
 - `marlin.ais.AisMessage.repeat_indicator`: the repeat indicator of the
   message, 0 to 3, for every message type including `Other`. The
   constructor takes it as an optional fourth argument, 0 by default.

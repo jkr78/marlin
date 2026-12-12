@@ -164,6 +164,11 @@ def test_tag_block_source_and_unix_time():
     assert unreadable.tag_block_source is None
     assert unreadable.tag_block_unix_time is None
 
+    # `s:` and `c:` given twice read as the last one.
+    repeated = parse(_tag_sentence(b"s:first,c:1,s:second,c:2", b"GPGGA,1,2,3"))
+    assert repeated.tag_block_source == b"second"
+    assert repeated.tag_block_unix_time == 2
+
     untagged = parse(GGA)
     assert untagged.tag_block_source is None
     assert untagged.tag_block_unix_time is None

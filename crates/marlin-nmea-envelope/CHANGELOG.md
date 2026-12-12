@@ -23,7 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `source()` for `s:`, `unix_time()` for `c:`, and `fields()` for every
   `(code, value)` pair. `unix_time()` is `None` unless the value is
   whole digits: a `c:` with a decimal fraction is read through
-  `fields()`.
+  `fields()`. `source()` and `unix_time()` read the last `s:` and `c:`
+  of a TAG block that gives one more than once, as IEC 61162-450
+  (edition 1.1, 7.2.3.1) rules for a code that expects one value;
+  `fields()` yields them all.
 - `parse` and `OneShot` accept a sentence that several TAG blocks
   precede, and return it with the last of them, as `Streaming` does.
   NMEA 0183 4.10 allows several TAG blocks before one sentence.

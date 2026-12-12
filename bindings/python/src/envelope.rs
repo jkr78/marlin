@@ -83,15 +83,17 @@ impl PyRawSentence {
         self.tag_block_checksum_ok
     }
 
-    /// The TAG block's `s:` field as sent, if it has one.
+    /// The TAG block's `s:` field as sent, if it has one; the last one
+    /// if it has several.
     #[getter]
     fn tag_block_source<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
         let source = self.rust_tag_block()?.source()?;
         Some(PyBytes::new(py, source))
     }
 
-    /// The TAG block's `c:` field as sent (seconds or milliseconds), if
-    /// it has one that is a whole number.
+    /// The last `c:` field of the TAG block as sent (seconds or
+    /// milliseconds). `None` if the TAG block has none, or if the last
+    /// one is not a whole number below 2**64.
     #[getter]
     fn tag_block_unix_time(&self) -> Option<u64> {
         self.rust_tag_block()?.unix_time()

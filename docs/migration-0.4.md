@@ -233,7 +233,12 @@ whether or not the checksum matched. Code that builds a `RawSentence` by
 hand builds the `TagBlock` too; both have public fields only.
 
 `unix_time()` is `None` unless the `c:` value is whole digits. A `c:`
-with a decimal fraction is read from `fields()` or from `content`.
+with a decimal fraction is read from `fields()` or from `content`. When
+a TAG block gives `s:` or `c:` more than once, `source()` and
+`unix_time()` read the last one, as IEC 61162-450 (edition 1.1, 7.2.3.1)
+rules for a code that expects one value. Code that read the first `s:`
+or `c:` out of the 0.3 bytes gets the last one for such a TAG block, and
+`None` from `unix_time()` when that last `c:` is not whole digits.
 
 ## `AisMessage` carries the repeat indicator
 

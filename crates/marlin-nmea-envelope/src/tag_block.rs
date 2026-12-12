@@ -35,8 +35,11 @@ impl<'a> TagBlock<'a> {
     }
 
     /// The source identification, the value of the `s:` field as sent.
-    /// `None` if the TAG block has no `s:` field; the first one if it has
-    /// several.
+    /// `None` if the TAG block has no `s:` field; the last one if it has
+    /// several. IEC 61162-450 (edition 1.1, 7.2.3.1) rules that the last
+    /// value is used when a code that expects one value is given more
+    /// than once. NMEA 0183 4.10 (7.9.6) allows one `s:` in a TAG block,
+    /// so a second one is non-conforming input: it is read, not rejected.
     #[must_use]
     pub fn source(&self) -> Option<&'a [u8]> {
         self.field(b"s")
@@ -46,8 +49,9 @@ impl<'a> TagBlock<'a> {
     /// it in seconds or in milliseconds and the TAG block does not say
     /// which, so the number is returned as it is.
     ///
-    /// `None` if the TAG block has no `c:` field, or if the first one is
-    /// not one or more ASCII digits that fit a `u64`.
+    /// `None` if the TAG block has no `c:` field, or if the last one is
+    /// not one or more ASCII digits that fit a `u64`: an earlier `c:`
+    /// does not stand in for it.
     #[must_use]
     pub fn unix_time(&self) -> Option<u64> {
         let digits = self.field(b"c")?;
@@ -62,9 +66,13 @@ impl<'a> TagBlock<'a> {
         })
     }
 
+    /// The value of the last field with this code. Its callers read codes
+    /// that expect one value, for which IEC 61162-450 (edition 1.1,
+    /// 7.2.3.1) rules that the last value is the one to use.
     fn field(&self, code: &[u8]) -> Option<&'a [u8]> {
         self.fields()
-            .find_map(|(found, value)| (found == code).then_some(value))
+            .filter_map(|(found, value)| (found == code).then_some(value))
+            .last()
     }
 }
 
@@ -180,12 +188,21 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_code_reads_as_its_first_occurrence() {
+    fn a_repeated_code_reads_as_its_last_occurrence() {
         let bytes = build_with_tag(b"s:first,c:1,s:second,c:2", b"GPGGA,1");
 
         let tag_block = parse(&bytes).unwrap().tag_block.unwrap();
 
-        assert_eq!(tag_block.source(), Some(b"first".as_slice()));
-        assert_eq!(tag_block.unix_time(), Some(1));
+        assert_eq!(tag_block.source(), Some(b"second".as_slice()));
+        assert_eq!(tag_block.unix_time(), Some(2));
+    }
+
+    #[test]
+    fn an_unreadable_last_c_field_is_not_replaced_by_an_earlier_one() {
+        let bytes = build_with_tag(b"c:1577836800,c:later", b"GPGGA,1");
+
+        let tag_block = parse(&bytes).unwrap().tag_block.unwrap();
+
+        assert_eq!(tag_block.unix_time(), None);
     }
 }
