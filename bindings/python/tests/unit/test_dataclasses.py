@@ -474,7 +474,7 @@ def test_to_dataclass_type_error_on_unknown() -> None:
 def test_to_dataclass_type_error_on_plain_string() -> None:
     from marlin.dataclasses import to_dataclass
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="unrecognised marlin message type 'str'"):
         to_dataclass("not a marlin message")
 
 
@@ -543,7 +543,7 @@ def test_binding_class_rejects_a_wrong_typed_nested_value() -> None:
     # no such message can be built. `AisMessage.body` is the one untyped field.
     import marlin.ais
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="'str' object cannot be cast as 'Dimensions'"):
         marlin.ais.StaticAndVoyageA(dimensions="not dimensions")  # type: ignore[arg-type]
 
 

@@ -81,7 +81,10 @@ def test_rawsentence_frozen():
     p.feed(GGA)
     s = p.next_sentence()
     assert s is not None
-    with pytest.raises((AttributeError, TypeError)):
+    with pytest.raises(
+        AttributeError,
+        match="attribute 'sentence_type' of 'marlin.envelope.RawSentence' objects is not writable",
+    ):
         # Intentionally assign to a read-only property to prove immutability;
         # pyright correctly flags the assignment, which is the point of the test.
         s.sentence_type = "FAKE"  # pyright: ignore[reportAttributeAccessIssue]
@@ -93,8 +96,9 @@ def test_strict_iteration_raises():
     # framing errors on a complete sentence surface as an error).
     p = StreamingParser()
     p.feed(b"$GPGGA,nothing*FF\r\n")
-    with pytest.raises(EnvelopeError):
+    with pytest.raises(EnvelopeError) as ei:
         list(p.iter(strict=True))
+    assert ei.value.variant == "checksum_mismatch"
 
 
 def test_lenient_iteration_skips_garbage():
@@ -131,8 +135,9 @@ def test_parse_convenience():
 
 
 def test_parse_raises_on_bad_input():
-    with pytest.raises(EnvelopeError):
+    with pytest.raises(EnvelopeError) as ei:
         parse(b"not a sentence")
+    assert ei.value.variant == "missing_start_delimiter"
 
 
 def test_tag_block_preserved():

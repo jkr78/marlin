@@ -189,7 +189,10 @@ def test_dimensions_accept_a_field_state_and_none() -> None:
 
 def test_dimensions_frozen() -> None:
     d = Dimensions(to_bow_m=10)
-    with pytest.raises((AttributeError, TypeError)):
+    with pytest.raises(
+        AttributeError,
+        match="attribute 'to_bow_m' of 'marlin.ais.Dimensions' objects is not writable",
+    ):
         d.to_bow_m = 20  # type: ignore[misc, assignment]
 
 
@@ -962,7 +965,7 @@ def test_ais_lenient_iteration_raises_a_clock_error() -> None:
 
 def test_ais_tick_on_auto_raises() -> None:
     p = AisParser.streaming(timeout_ms=60_000, clock="auto")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match='only valid when clock="manual"'):
         p.tick(now_ms=1000)
 
 
@@ -1013,7 +1016,7 @@ def test_ais_manual_clock_starts_at_zero() -> None:
     p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
     assert p.next_message() is None
     p.tick(now_ms=5_000)
-    with pytest.raises(ReassemblyError):
+    with pytest.raises(ReassemblyError, match=r"timed out, fragments held: 1"):
         p.next_message()
 
 
@@ -1033,7 +1036,7 @@ def test_ais_reassembly_out_of_order_raises() -> None:
     frag2 = aivdm(2, 2, 1, "A", b"XXXXXXX", 0)
     p = AisParser.streaming()
     p.feed(frag2)
-    with pytest.raises(ReassemblyError):
+    with pytest.raises(ReassemblyError, match=r"fragments out of order"):
         list(p.iter(strict=True))
 
 
