@@ -23,6 +23,10 @@ use marlin_nmea_envelope::RawSentence;
 
 use crate::AisError;
 
+/// Minimum fields in an AIVDM wrapper: `frag_count, frag_num, seq_id,
+/// channel, payload, fill_bits`.
+const AIVDM_MIN_FIELDS: usize = 6;
+
 /// Fields extracted from an AIVDM/AIVDO wrapper.
 ///
 /// Zero-copy: `payload` borrows from the [`RawSentence`], which in turn
@@ -76,10 +80,6 @@ impl<'a> AivdmHeader<'a> {
         }
     }
 }
-
-/// Minimum fields in an AIVDM wrapper: `frag_count, frag_num, seq_id,
-/// channel, payload, fill_bits`.
-const AIVDM_MIN_FIELDS: usize = 6;
 
 /// Parse the AIVDM/AIVDO wrapper fields out of a [`RawSentence`].
 ///
