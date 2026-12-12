@@ -35,7 +35,7 @@ use marlin_nmea_0183::{
 use marlin_nmea_envelope::Parser;
 
 use crate::envelope::{PyRawSentence, DEFAULT_MAX_SIZE};
-use crate::errors::{decode_err, envelope_err};
+use crate::errors::{decode_err, envelope_err, MarlinError};
 use crate::field::{enum_state, field_arg, repr_state, to_py, unsupported_variant, PyFieldState};
 
 // ---------- Enums ----------
@@ -1894,7 +1894,10 @@ impl PyNmea0183Parser {
         )
     }
 
-    /// Explicit iterator with strict/lenient switch.
+    /// Iterate over the messages. Lenient iteration, the default and what
+    /// `for msg in parser` does, skips a `MarlinError` and raises any
+    /// other exception. Strict iteration (`strict=True`) raises the
+    /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
     fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyNmeaIterator>> {
         let py = slf.py();
@@ -2005,7 +2008,7 @@ fn convert_nmea_err(py: Python<'_>, e: Nmea0183Error) -> PyErr {
     }
 }
 
-/// Iterator wrapper; swallows errors by default, raises in strict mode.
+/// The iterator a parser's `iter()` and a `for` loop over it return.
 #[pyclass(module = "marlin.nmea")]
 pub struct PyNmeaIterator {
     parser: Py<PyNmea0183Parser>,
@@ -2028,10 +2031,11 @@ impl PyNmeaIterator {
                 Ok(Some(obj)) => return Ok(obj),
                 Ok(None) => return Err(pyo3::exceptions::PyStopIteration::new_err(())),
                 Err(e) => {
-                    if self.strict {
+                    if self.strict || !e.is_instance_of::<MarlinError>(py) {
                         return Err(e);
                     }
-                    // lenient — swallow and loop for the next message.
+                    // Lenient: skip the `MarlinError`, loop for the next
+                    // message.
                 }
             }
         }

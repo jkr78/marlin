@@ -105,6 +105,14 @@ def test_lenient_iteration_skips_garbage():
     assert sentences[0].sentence_type == "GGA"
 
 
+def test_lenient_iteration_skips_a_checksum_mismatch() -> None:
+    # The streaming parser reports the bad checksum as an `EnvelopeError`;
+    # lenient iteration skips it and yields the sentence after it.
+    p = StreamingParser()
+    p.feed(b"$GPGGA,nothing*FF\r\n" + GGA)
+    assert [s.sentence_type for s in p] == ["GGA"]
+
+
 def test_next_sentence_raises_on_error():
     # Force a checksum error on a complete-looking sentence.
     bad = b"$GPGGA,nothing*FF\r\n"

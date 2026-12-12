@@ -8,7 +8,7 @@ use marlin_nmea_envelope::{
     parse as rust_parse, OneShot, RawSentence, SentenceSource, Streaming, TagBlock,
 };
 
-use crate::errors::envelope_err;
+use crate::errors::{envelope_err, MarlinError};
 
 pub(crate) const DEFAULT_MAX_SIZE: usize = 65_536;
 
@@ -183,7 +183,10 @@ impl PyOneShotParser {
         Py::new(py, PyEnvelopeIterator::new_oneshot(parser, false))
     }
 
-    /// Explicit iterator with strict/lenient switch.
+    /// Iterate over the sentences. Lenient iteration, the default and what
+    /// `for sentence in parser` does, skips a `MarlinError` and raises any
+    /// other exception. Strict iteration (`strict=True`) raises the
+    /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
     fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyEnvelopeIterator>> {
         let py = slf.py();
@@ -247,6 +250,10 @@ impl PyStreamingParser {
         Py::new(py, PyEnvelopeIterator::new_streaming(parser, false))
     }
 
+    /// Iterate over the sentences. Lenient iteration, the default and what
+    /// `for sentence in parser` does, skips a `MarlinError` and raises any
+    /// other exception. Strict iteration (`strict=True`) raises the
+    /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
     fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyEnvelopeIterator>> {
         let py = slf.py();
@@ -270,7 +277,7 @@ impl PyStreamingParser {
     }
 }
 
-/// Iterator wrapper; swallows errors by default, raises in strict mode.
+/// The iterator a parser's `iter()` and a `for` loop over it return.
 #[pyclass(module = "marlin.envelope")]
 pub struct PyEnvelopeIterator {
     source: ParserRef,
@@ -322,10 +329,11 @@ impl PyEnvelopeIterator {
                     return Err(pyo3::exceptions::PyStopIteration::new_err(()));
                 }
                 Err(e) => {
-                    if self.strict {
+                    if self.strict || !e.is_instance_of::<MarlinError>(py) {
                         return Err(e);
                     }
-                    // lenient — swallow and loop for the next sentence.
+                    // Lenient: skip the `MarlinError`, loop for the next
+                    // sentence.
                 }
             }
         }

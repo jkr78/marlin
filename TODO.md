@@ -7,15 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Stop lenient iteration swallowing errors that are not MarlinError
-  The default `for x in parser` discards every exception in all three
-  iterators, whatever its type. Probed 2026-12-12: an auto-clock `AisParser`
-  whose `time.monotonic_ns` raises loops forever and swallows
-  `KeyboardInterrupt`, while `iter(strict=True)` raises it at once. Skip
-  `MarlinError` only. One test holds it (AIS, the failing clock); the
-  envelope and 0183 iterators have no other exception to reach. Document
-  the rule on the `iter` stubs and in the README, which never state it.
-  Lands before the unknown-variant card, which it makes visible. [py][ready]
 - [ ] Raise RuntimeError for an unsupported variant in the Python bindings
   The bindings raise `ValueError` for a Rust variant they have no member
   for: the `unsupported_variant` helper and two inline copies, in

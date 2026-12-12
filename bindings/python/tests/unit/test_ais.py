@@ -937,6 +937,27 @@ def test_ais_manual_clock_never_reads_time() -> None:
         mock_now.assert_not_called()
 
 
+def test_ais_lenient_iteration_raises_a_clock_error() -> None:
+    # Lenient iteration skips a `MarlinError` and nothing else, so the
+    # error of a clock that cannot be read is raised. The clock fails once:
+    # iteration that skipped the error would read the clock again and
+    # yield the message without raising.
+    clock_reads = 0
+
+    def fail_first_read() -> int:
+        nonlocal clock_reads
+        clock_reads += 1
+        if clock_reads == 1:
+            raise RuntimeError("clock failed")
+        return 0
+
+    with patch("time.monotonic_ns", side_effect=fail_first_read):
+        p = AisParser.streaming(timeout_ms=60_000)  # clock="auto" default
+        p.feed(AIVDM_TYPE1)
+        with pytest.raises(RuntimeError, match="clock failed"):
+            list(p)
+
+
 def test_ais_tick_on_auto_raises() -> None:
     p = AisParser.streaming(timeout_ms=60_000, clock="auto")
     with pytest.raises(ValueError):
@@ -1012,3 +1033,12 @@ def test_ais_reassembly_out_of_order_raises() -> None:
     p.feed(frag2)
     with pytest.raises(ReassemblyError):
         list(p.iter(strict=True))
+
+
+def test_ais_lenient_iteration_skips_a_reassembly_error() -> None:
+    # The same fragment out of order, then a whole message: lenient
+    # iteration skips the `ReassemblyError` and yields the message.
+    p = AisParser.streaming()
+    p.feed(aivdm(2, 2, 1, "A", b"XXXXXXX", 0))
+    p.feed(AIVDM_TYPE1)
+    assert [m.type_tag for m in p] == ["type1"]

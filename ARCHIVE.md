@@ -3,6 +3,20 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Stop lenient iteration swallowing errors that are not MarlinError **DONE 2026-12-12**
+  The default `for x in parser` discards every exception in all three
+  iterators, whatever its type. Probed 2026-12-12: an auto-clock `AisParser`
+  whose `time.monotonic_ns` raises loops forever and swallows
+  `KeyboardInterrupt`, while `iter(strict=True)` raises it at once. Skip
+  `MarlinError` only. One test holds it (AIS, the failing clock); the
+  envelope and 0183 iterators have no other exception to reach. Document
+  the rule on the `iter` stubs and in the README, which never state it.
+  Lands before the unknown-variant card, which it makes visible. [py][ready]
+  Landed: the three iterators skip a `MarlinError` and raise anything
+  else; the rule is on the `iter` docstrings and in the bindings README.
+  The test is the AIS one. Not held by a test: the same guard in the
+  envelope and 0183 iterators, where restoring the old behaviour passes
+  the suite.
 - [x] Yield the fields of a sentence without allocating **CANCELLED 2026-12-12** no consumer needs it; reopen when a profile shows the field list or a target has no allocator
   `RawSentence::fields` is a `Vec<&[u8]>`, allocated for every sentence
   that has fields; the crate docs claimed no allocation on that path until
