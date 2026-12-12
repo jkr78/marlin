@@ -106,7 +106,7 @@ no shared envelope layer to sit on. Its only marlin dependency is
   (non_exhaustive, `Clone`): a field state the tag cannot carry, a value
   outside the tag's range or NaN.
 - `st0601` — the encode/decode orchestrator. Owns `St0601` and
-  `St0601::new`, `UAS_LS_KEY`, `encode`, `decode`, `precision_timestamp`,
+  `St0601::new`, `UAS_LS_KEY`, `encode`, `decode`, `precision_timestamp_us`,
   and (behind the `bytes` feature) `encode_to_bytes`. Composes `ber` +
   `scale` + `tags` + `checksum`.
 
@@ -114,14 +114,13 @@ no shared envelope layer to sit on. Its only marlin dependency is
 
 `St0601` holds engineering units. Every scaled tag is a `FieldState<f64>`
 in degrees, metres or metres per second, named for its unit
-(`sensor_latitude_degrees`, `slant_range_meters`,
-`platform_true_airspeed_mps`); `version` is a `FieldState<u8>`;
-`timestamp_us` is a plain `u64`, the one mandatory field. No wire counts
-are stored: count → `f64` → count is exact for every count in each
-tag's width, so nothing is lost. `St0601::new(timestamp_us)` is the
-constructor, with every optional field `NotAvailable` and `unknown`
-empty; there is no `Default`, and a field is assigned directly
-(`set.sensor_latitude_degrees = 60.1768.into()`).
+(`sensor_latitude_deg`, `slant_range_m`, `platform_true_airspeed_mps`);
+`version` is a `FieldState<u8>`; `timestamp_us` is a plain `u64`, the
+one mandatory field. No wire counts are stored: count → `f64` → count is
+exact for every count in each tag's width, so nothing is lost.
+`St0601::new(timestamp_us)` is the constructor, with every optional
+field `NotAvailable` and `unknown` empty; there is no `Default`, and a
+field is assigned directly (`set.sensor_latitude_deg = 60.1768.into()`).
 
 The states a tag can be in:
 

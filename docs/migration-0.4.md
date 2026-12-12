@@ -312,7 +312,7 @@ let set = St0601 {
 
 // 0.4
 let mut set = St0601::new(timestamp_us);
-set.sensor_latitude_degrees = FieldState::Value(60.1768);
+set.sensor_latitude_deg = FieldState::Value(60.1768);
 ```
 
 ```rust
@@ -375,14 +375,17 @@ assert!(matches!(text.parse::<UtcTime>(), Err(ParseUtcTimeError { .. })));
 
 A field, getter or parameter that is a number in one fixed unit ends in
 a short token for the unit (ADR-0014). The old name is gone; there is no
-alias. Only the name changes: the type, the unit and the value are as in
-0.3.
+alias. For a field only the name changes: the type, the unit and the
+value are as in 0.3.
 
 | Crate | 0.3 | 0.4 | On |
 |---|---|---|---|
 | `marlin-ais` | `speed_over_ground` | `speed_over_ground_kn` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB`, `SarAircraftPositionReport` |
 | `marlin-ais` | `course_over_ground` | `course_over_ground_deg` | the same four |
 | `marlin-ais` | `true_heading` | `true_heading_deg` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB` |
+| `marlin-klv` | the 14 fields in `_degrees`, as `sensor_latitude_degrees` | `_deg`, as `sensor_latitude_deg` | `St0601` |
+| `marlin-klv` | the 5 fields in `_meters`, as `slant_range_meters` | `_m`, as `slant_range_m` | `St0601` |
+| `marlin-klv` | `precision_timestamp()` | `precision_timestamp_us()` | the crate root |
 
 ```rust
 // 0.3
@@ -390,6 +393,28 @@ let knots = report.speed_over_ground.value();
 
 // 0.4
 let knots = report.speed_over_ground_kn.value();
+```
+
+In KLV one value changes with the names. `TagInfo.unit` is the token
+that ends the field name, where it was a word: `"deg"` for `"degrees"`,
+`"m"` for `"meters"`, `"us"` for `"microseconds"`; `"mps"` is as it was.
+For a tag that has a unit, `name`, an underscore and `unit` give the
+name of the `St0601` field, Tag 2 included (`timestamp_us`). Code that
+shows `unit` to a person, or compares it with a word, changes.
+
+```rust
+// 0.3
+let field = match (tag.number, tag.unit) {
+    (2, _) => "timestamp_us".to_string(), // "timestamp" + "microseconds"
+    (_, Some(unit)) => format!("{}_{unit}", tag.name),
+    (_, None) => tag.name.to_string(),
+};
+
+// 0.4
+let field = match tag.unit {
+    Some(unit) => format!("{}_{unit}", tag.name),
+    None => tag.name.to_string(),
+};
 ```
 
 ## Python
@@ -437,3 +462,5 @@ Every name in the table of
 same way in Python: the property, the constructor keyword and the
 field of the dataclass mirror, and with the mirror the key of
 `dataclasses.asdict()`.
+`marlin.klv.precision_timestamp_us` and the `unit` of a
+`marlin.klv.TagInfo` change as in Rust.

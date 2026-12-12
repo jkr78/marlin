@@ -9,7 +9,7 @@ TagInfo = _core.klv.TagInfo
 UAS_LS_KEY: bytes = _core.klv.UAS_LS_KEY
 decode = _core.klv.decode
 encode = _core.klv.encode
-precision_timestamp = _core.klv.precision_timestamp
+precision_timestamp_us = _core.klv.precision_timestamp_us
 tags = _core.klv.tags
 tag_number = _core.klv.tag_number
 tag_name = _core.klv.tag_name
@@ -22,7 +22,7 @@ __all__ = [
     "TagInfo",
     "decode",
     "encode",
-    "precision_timestamp",
+    "precision_timestamp_us",
     "tag_name",
     "tag_number",
     "tags",

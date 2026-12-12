@@ -240,14 +240,14 @@ from marlin.klv import St0601, decode, encode
 from marlin.field import FieldState
 
 s = St0601(timestamp_us=1_700_000_000_000_000)
-s.sensor_latitude_degrees = 60.1768      # a bare number is FieldState.Value
-s.platform_heading_degrees = 159.97
-s.platform_pitch_degrees = None          # None is FieldState.NotAvailable()
+s.sensor_latitude_deg = 60.1768          # a bare number is FieldState.Value
+s.platform_heading_deg = 159.97
+s.platform_pitch_deg = None              # None is FieldState.NotAvailable()
 wire = encode(s)                          # bytes
 got = decode(wire)
-print(got.sensor_latitude_degrees.value, got.timestamp_us)
+print(got.sensor_latitude_deg.value, got.timestamp_us)
 
-match got.platform_roll_degrees:
+match got.platform_roll_deg:
     case FieldState.Value(roll):
         print(f"roll {roll}°")
     case FieldState.NotAvailable():
@@ -261,7 +261,7 @@ match got.platform_roll_degrees:
 ```
 
 `St0601` fields are properties in engineering units: set them with plain
-assignment (`s.sensor_latitude_degrees = ...`), never a `set_*` method
+assignment (`s.sensor_latitude_deg = ...`), never a `set_*` method
 call — none exist. A setter takes a number, `None` or a `FieldState`.
 `decode` raises `KlvError` for a structural reason only (framing, the
 checksum, the mandatory Tag 2 timestamp); a field's value never fails

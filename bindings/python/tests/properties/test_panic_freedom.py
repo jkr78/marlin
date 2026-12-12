@@ -4,7 +4,7 @@ from marlin import MarlinError
 from marlin.envelope import StreamingParser
 from marlin.nmea import Nmea0183Parser
 from marlin.ais import AisParser
-from marlin.klv import decode as klv_decode, precision_timestamp as klv_precision_timestamp
+from marlin.klv import decode as klv_decode, precision_timestamp_us as klv_precision_timestamp_us
 
 
 byte_streams = st.binary(min_size=0, max_size=8192)
@@ -55,7 +55,7 @@ def test_ais_panic_free(data):
 @given(data=byte_streams)
 @settings(max_examples=500, deadline=None)
 def test_klv_panic_free(data):
-    for fn in (klv_decode, klv_precision_timestamp):
+    for fn in (klv_decode, klv_precision_timestamp_us):
         try:
             fn(data)
         except MarlinError:

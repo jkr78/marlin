@@ -1,7 +1,7 @@
 //! Fuzz target for the KLV decoder.
 //!
 //! Feeds arbitrary bytes through `marlin_klv::decode` and
-//! `marlin_klv::precision_timestamp`.
+//! `marlin_klv::precision_timestamp_us`.
 //!
 //! Contract: **no panic on any input.** Malformed bytes surface as
 //! `marlin_klv::KlvDecodeError::*` — all acceptable. And for every set that
@@ -18,7 +18,7 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = marlin_klv::precision_timestamp(data);
+    let _ = marlin_klv::precision_timestamp_us(data);
     let Ok(set) = marlin_klv::decode(data) else {
         return;
     };

@@ -1,6 +1,6 @@
 use marlin_field::Kind;
 
-/// Errors returned by [`crate::decode`] and [`crate::precision_timestamp`].
+/// Errors returned by [`crate::decode`] and [`crate::precision_timestamp_us`].
 ///
 /// A decode fails only for a structural reason: the input ends early, a
 /// length claim the input cannot back, a wrong local-set key, a checksum

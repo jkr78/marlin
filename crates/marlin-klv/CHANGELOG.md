@@ -17,6 +17,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   and a pattern needs `..`; reading and assigning a field are unchanged.
   Build a set with `St0601::new` and assign its fields; a `TagInfo`
   comes from `tags()`.
+- The scaled fields of `St0601` end in a short token for their unit, as
+  ADR-0014 names numbers: the fourteen in `_degrees` end in `_deg`
+  (`sensor_latitude_deg`) and the five in `_meters` end in `_m`
+  (`slant_range_m`). `platform_true_airspeed_mps` and `timestamp_us`
+  keep their names. Types, units and values are unchanged.
+- `precision_timestamp()` is renamed `precision_timestamp_us()`, for the
+  microseconds it returns.
+- `TagInfo.unit` is the token that ends the field name: `"deg"` where it
+  was `"degrees"`, `"m"` where it was `"meters"` and `"us"` where it was
+  `"microseconds"`; `"mps"` is unchanged. For a tag that has a unit,
+  `name`, an underscore and `unit` now give the `St0601` field name for
+  Tag 2 as well (`timestamp_us`).
 
 ## [0.3.0] - 2026-10-09
 

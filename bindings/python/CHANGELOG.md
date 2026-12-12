@@ -126,6 +126,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   keyword and the field of the dataclass mirror take the new name, and
   with the mirror the key of `dataclasses.asdict()`. `repr()` is
   unchanged.
+- The scaled properties of `marlin.klv.St0601` end in a short token for
+  their unit: the fourteen in `_degrees` end in `_deg`
+  (`sensor_latitude_deg`) and the five in `_meters` end in `_m`
+  (`slant_range_m`). `platform_true_airspeed_mps` and `timestamp_us`
+  keep their names.
+- `marlin.klv.precision_timestamp` is renamed `precision_timestamp_us`.
+- `marlin.klv.TagInfo.unit` is the token that ends the property name:
+  `"deg"` where it was `"degrees"`, `"m"` where it was `"meters"` and
+  `"us"` where it was `"microseconds"`; `"mps"` is unchanged.
+  `f"{name}_{unit}"` is the name of the `St0601` property of every tag
+  that has a unit, Tag 2 included. `repr()` of a `TagInfo` shows the new
+  string.
 
 ## [0.3.0] - 2026-10-09
 

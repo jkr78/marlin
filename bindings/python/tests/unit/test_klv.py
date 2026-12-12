@@ -15,7 +15,7 @@ from marlin.klv import (
     TagInfo,
     decode,
     encode,
-    precision_timestamp,
+    precision_timestamp_us,
     tag_name,
     tag_number,
     tags,
@@ -45,12 +45,12 @@ def _packet(items: bytes, *, checksum: bool = True) -> bytes:
 
 def test_round_trip_engineering_values() -> None:
     s = St0601(timestamp_us=1_700_000_000_000_000)
-    s.sensor_latitude_degrees = FieldState.Value(60.1768)
-    s.platform_heading_degrees = 159.97  # a bare number becomes Value
+    s.sensor_latitude_deg = FieldState.Value(60.1768)
+    s.platform_heading_deg = 159.97  # a bare number becomes Value
     got = decode(encode(s))
-    assert isinstance(got.sensor_latitude_degrees, FieldState.Value)
-    assert got.sensor_latitude_degrees.value == pytest.approx(60.1768, abs=1e-6)
-    assert got.platform_heading_degrees.value == pytest.approx(159.97, abs=1e-2)
+    assert isinstance(got.sensor_latitude_deg, FieldState.Value)
+    assert got.sensor_latitude_deg.value == pytest.approx(60.1768, abs=1e-6)
+    assert got.platform_heading_deg.value == pytest.approx(159.97, abs=1e-2)
     assert got.timestamp_us == 1_700_000_000_000_000
 
 
@@ -71,18 +71,18 @@ def test_version_is_a_field_state() -> None:
 
 def test_setter_coerces_none_and_bare_values() -> None:
     s = St0601(timestamp_us=1)
-    s.platform_roll_degrees = -12.5
-    assert s.platform_roll_degrees == FieldState.Value(-12.5)
-    s.platform_roll_degrees = None
-    assert s.platform_roll_degrees == FieldState.NotAvailable()
-    s.platform_roll_degrees = FieldState.SenderError(-32768)
-    assert s.platform_roll_degrees == FieldState.SenderError(-32768)
+    s.platform_roll_deg = -12.5
+    assert s.platform_roll_deg == FieldState.Value(-12.5)
+    s.platform_roll_deg = None
+    assert s.platform_roll_deg == FieldState.NotAvailable()
+    s.platform_roll_deg = FieldState.SenderError(-32768)
+    assert s.platform_roll_deg == FieldState.SenderError(-32768)
 
 
 def test_setter_rejects_a_non_number() -> None:
     s = St0601(timestamp_us=1)
     with pytest.raises(TypeError, match="must be real number, not str"):
-        s.platform_roll_degrees = "12.5"  # type: ignore[assignment]
+        s.platform_roll_deg = "12.5"  # type: ignore[assignment]
 
 
 def test_raw_properties_are_gone() -> None:
@@ -93,7 +93,7 @@ def test_raw_properties_are_gone() -> None:
 
 def test_omitted_tag_is_not_available() -> None:
     got = decode(_packet(TIMESTAMP_ITEM))
-    assert got.sensor_latitude_degrees == FieldState.NotAvailable()
+    assert got.sensor_latitude_deg == FieldState.NotAvailable()
     assert got.version == FieldState.NotAvailable()
     assert got.unknown == []
 
@@ -101,14 +101,14 @@ def test_omitted_tag_is_not_available() -> None:
 def test_signed_error_indicator_is_a_sender_error() -> None:
     # Tag 13 = i32::MIN on the wire.
     got = decode(_packet(TIMESTAMP_ITEM + bytes([13, 4, 0x80, 0, 0, 0])))
-    assert got.sensor_latitude_degrees == FieldState.SenderError(-2_147_483_648)
-    assert got.sensor_latitude_degrees.value is None
+    assert got.sensor_latitude_deg == FieldState.SenderError(-2_147_483_648)
+    assert got.sensor_latitude_deg.value is None
 
 
 def test_sender_error_round_trips_through_encode() -> None:
     s = St0601(timestamp_us=1)
-    s.sensor_latitude_degrees = FieldState.SenderError(-2_147_483_648)
-    assert decode(encode(s)).sensor_latitude_degrees == FieldState.SenderError(
+    s.sensor_latitude_deg = FieldState.SenderError(-2_147_483_648)
+    assert decode(encode(s)).sensor_latitude_deg == FieldState.SenderError(
         -2_147_483_648
     )
 
@@ -117,7 +117,7 @@ def test_wrong_length_tag_is_invalid_and_keeps_its_bytes() -> None:
     # Tag 13 is a 4-byte tag; 3 bytes cannot be read.
     packet = _packet(TIMESTAMP_ITEM + bytes([13, 3, 0x01, 0x02, 0x03]))
     got = decode(packet)
-    assert got.sensor_latitude_degrees == FieldState.Invalid(None)
+    assert got.sensor_latitude_deg == FieldState.Invalid(None)
     assert got.unknown == [(13, b"\x01\x02\x03")]
     assert encode(got) == packet
 
@@ -154,7 +154,7 @@ def test_klv_encode_error_is_a_klv_error() -> None:
 
 def test_over_range_bound_is_unencodable() -> None:
     s = St0601(timestamp_us=1)
-    s.sensor_latitude_degrees = FieldState.AtLeast(90.0)
+    s.sensor_latitude_deg = FieldState.AtLeast(90.0)
     with pytest.raises(KlvEncodeError, match="tag 13 cannot carry the at_least state") as ei:
         encode(s)
     assert ei.value.variant == "unencodable"
@@ -164,7 +164,7 @@ def test_over_range_bound_is_unencodable() -> None:
 
 def test_foreign_sender_error_code_is_unencodable() -> None:
     s = St0601(timestamp_us=1)
-    s.platform_heading_degrees = FieldState.SenderError(-1)
+    s.platform_heading_deg = FieldState.SenderError(-1)
     with pytest.raises(KlvEncodeError, match="tag 5 cannot carry the sender_error state") as ei:
         encode(s)
     assert ei.value.variant == "unencodable"
@@ -175,7 +175,7 @@ def test_foreign_sender_error_code_is_unencodable() -> None:
 @pytest.mark.parametrize("bad", [90.0001, -90.0001, math.nan])
 def test_value_outside_range_or_nan_is_out_of_range(bad: float) -> None:
     s = St0601(timestamp_us=1)
-    s.sensor_latitude_degrees = bad
+    s.sensor_latitude_deg = bad
     with pytest.raises(KlvEncodeError, match="tag 13 value is outside") as ei:
         encode(s)
     assert ei.value.variant == "out_of_range"
@@ -185,23 +185,23 @@ def test_value_outside_range_or_nan_is_out_of_range(bad: float) -> None:
 
 def test_range_ends_encode() -> None:
     s = St0601(timestamp_us=1)
-    s.sensor_latitude_degrees = 90.0
-    s.platform_heading_degrees = 360.0
+    s.sensor_latitude_deg = 90.0
+    s.platform_heading_deg = 360.0
     got = decode(encode(s))
-    assert got.sensor_latitude_degrees == FieldState.Value(90.0)
-    assert got.platform_heading_degrees == FieldState.Value(360.0)
+    assert got.sensor_latitude_deg == FieldState.Value(90.0)
+    assert got.platform_heading_deg == FieldState.Value(360.0)
 
 
-def test_precision_timestamp_peek() -> None:
+def test_precision_timestamp_us_peek() -> None:
     s = St0601(timestamp_us=0x0102_0304_0506_0708)
-    assert precision_timestamp(encode(s)) == 0x0102_0304_0506_0708
+    assert precision_timestamp_us(encode(s)) == 0x0102_0304_0506_0708
 
 
 def test_known_tag_does_not_leak_into_unknown() -> None:
     # A typed tag with the right length decodes into its field, never into `unknown`.
     got = decode(_packet(TIMESTAMP_ITEM + bytes([5, 2, 0x71, 0xC2])))
     # 0x71c2 = 29122 -> 159.97436484321355 deg (klvdata KAT).
-    assert got.platform_heading_degrees.value == pytest.approx(159.97436484321355, abs=1e-9)
+    assert got.platform_heading_deg.value == pytest.approx(159.97436484321355, abs=1e-9)
     assert got.unknown == []
 
 
@@ -255,9 +255,9 @@ def test_tag_info_fields_and_units() -> None:
     lat = by_number[13]
     assert isinstance(lat, TagInfo)
     assert lat.name == "sensor_latitude"
-    assert lat.unit == "degrees"
+    assert lat.unit == "deg"
     assert by_number[2].name == "timestamp"
-    assert by_number[2].unit == "microseconds"
+    assert by_number[2].unit == "us"
     assert by_number[65].name == "version"
     assert by_number[65].unit is None
 
@@ -270,7 +270,7 @@ def test_tag_name_and_number_are_inverse() -> None:
 
 def test_tag_lookups_return_none_for_unknown() -> None:
     assert tag_number("not_a_tag") is None
-    assert tag_number("sensor_latitude_degrees") is None  # field, not base name
+    assert tag_number("sensor_latitude_deg") is None  # field, not base name
     assert tag_name(1) is None  # checksum tag
     assert tag_name(200) is None
 
@@ -278,14 +278,20 @@ def test_tag_lookups_return_none_for_unknown() -> None:
 def test_every_scaled_tag_has_a_property_named_from_the_registry() -> None:
     # The binding lists the twenty properties by hand; the codec's own registry
     # names the tags, so the two must agree. Tag 2 and Tag 65 are the framing fields.
-    suffix = {"degrees": "_degrees", "meters": "_meters", "mps": "_mps"}
     scaled = [t for t in tags() if t.number not in (2, 65)]
     assert len(scaled) == 20
     s = St0601(timestamp_us=1)
     for t in scaled:
         assert t.unit is not None
-        prop = t.name + suffix[t.unit]
+        prop = f"{t.name}_{t.unit}"
         assert getattr(s, prop) == FieldState.NotAvailable(), prop
+        setattr(s, prop, 1.0)
+        assert getattr(s, prop) == FieldState.Value(1.0), prop
+
+
+def test_the_timestamp_tag_names_its_property_the_same_way() -> None:
+    timestamp = next(t for t in tags() if t.number == 2)
+    assert getattr(St0601(timestamp_us=7), f"{timestamp.name}_{timestamp.unit}") == 7
 
 
 def test_tag_info_is_hashable() -> None:
