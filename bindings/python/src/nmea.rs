@@ -1878,10 +1878,10 @@ impl PyNmea0183Parser {
         let result = self
             .inner
             .next_message()
-            .map(|r| r.map(owned_message_from_borrowed));
+            .map(|r| r.map(OwnedMessage::try_from));
         match result {
             None => Ok(None),
-            Some(Ok(owned)) => Ok(Some(owned.into_pyany(py)?)),
+            Some(Ok(converted)) => Ok(Some(converted?.into_pyany(py)?)),
             Some(Err(e)) => Err(convert_nmea_err(py, e)),
         }
     }
@@ -1943,30 +1943,6 @@ enum OwnedMessage {
         talker: Option<[u8; 2]>,
         sentence_type: String,
     },
-    // `#[non_exhaustive]` wildcard — future variants the Python layer
-    // doesn't know about yet surface as a ValueError at materialization
-    // time rather than silently panicking.
-    Unsupported,
-}
-
-fn owned_message_from_borrowed(msg: Nmea0183Message<'_>) -> OwnedMessage {
-    match msg {
-        Nmea0183Message::Gga(d) => OwnedMessage::Gga(d),
-        Nmea0183Message::Gll(d) => OwnedMessage::Gll(d),
-        Nmea0183Message::Hdt(d) => OwnedMessage::Hdt(d),
-        Nmea0183Message::Rmc(d) => OwnedMessage::Rmc(d),
-        Nmea0183Message::Vtg(d) => OwnedMessage::Vtg(d),
-        Nmea0183Message::Hdg(d) => OwnedMessage::Hdg(d),
-        Nmea0183Message::Ttm(d) => OwnedMessage::Ttm(d),
-        Nmea0183Message::Tll(d) => OwnedMessage::Tll(d),
-        Nmea0183Message::Psxn(d) => OwnedMessage::Psxn(d),
-        Nmea0183Message::Prdid(d) => OwnedMessage::Prdid(d),
-        Nmea0183Message::Unknown(raw) => OwnedMessage::Unknown {
-            talker: raw.talker,
-            sentence_type: raw.sentence_type.to_string(),
-        },
-        _ => OwnedMessage::Unsupported,
-    }
 }
 
 impl OwnedMessage {
@@ -1993,11 +1969,32 @@ impl OwnedMessage {
                 },
             )?
             .into_any(),
-            Self::Unsupported => {
-                return Err(pyo3::exceptions::PyValueError::new_err(
-                    "marlin Python bindings encountered an unsupported Nmea0183Message variant — bindings need updating",
-                ));
-            }
+        })
+    }
+}
+
+/// `Nmea0183Message` is `#[non_exhaustive]`: an unsupported variant is
+/// the `RuntimeError` of `unsupported_variant`.
+impl TryFrom<Nmea0183Message<'_>> for OwnedMessage {
+    type Error = PyErr;
+
+    fn try_from(msg: Nmea0183Message<'_>) -> PyResult<Self> {
+        Ok(match msg {
+            Nmea0183Message::Gga(d) => Self::Gga(d),
+            Nmea0183Message::Gll(d) => Self::Gll(d),
+            Nmea0183Message::Hdt(d) => Self::Hdt(d),
+            Nmea0183Message::Rmc(d) => Self::Rmc(d),
+            Nmea0183Message::Vtg(d) => Self::Vtg(d),
+            Nmea0183Message::Hdg(d) => Self::Hdg(d),
+            Nmea0183Message::Ttm(d) => Self::Ttm(d),
+            Nmea0183Message::Tll(d) => Self::Tll(d),
+            Nmea0183Message::Psxn(d) => Self::Psxn(d),
+            Nmea0183Message::Prdid(d) => Self::Prdid(d),
+            Nmea0183Message::Unknown(raw) => Self::Unknown {
+                talker: raw.talker,
+                sentence_type: raw.sentence_type.to_string(),
+            },
+            other => return Err(unsupported_variant("Nmea0183Message", &other)),
         })
     }
 }
@@ -2056,7 +2053,7 @@ impl PyNmeaIterator {
 fn py_decode(py: Python<'_>, raw: &PyRawSentence) -> PyResult<Py<PyAny>> {
     let rust_raw = raw.to_rust();
     match rust_decode(&rust_raw) {
-        Ok(msg) => owned_message_from_borrowed(msg).into_pyany(py),
+        Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
         Err(e) => Err(decode_err(e)),
     }
 }
@@ -2070,7 +2067,7 @@ fn py_decode_with(
 ) -> PyResult<Py<PyAny>> {
     let rust_raw = raw.to_rust();
     match rust_decode_with(&rust_raw, &options.inner) {
-        Ok(msg) => owned_message_from_borrowed(msg).into_pyany(py),
+        Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
         Err(e) => Err(decode_err(e)),
     }
 }

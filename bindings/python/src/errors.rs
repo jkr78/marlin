@@ -7,7 +7,7 @@
 //!
 //! Every Rust error enum is `#[non_exhaustive]`. A converter names the
 //! variants it knows; any other is an unsupported variant, a bug in these
-//! bindings, and converts to the `ValueError` of `unsupported_variant`,
+//! bindings, and converts to the `RuntimeError` of `unsupported_variant`,
 //! never to a `MarlinError` a caller would handle as bad input.
 
 use pyo3::create_exception;

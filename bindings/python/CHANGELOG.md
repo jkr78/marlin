@@ -66,7 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   which no released version can produce, and the stub typed
   `EnvelopeError.variant` as `str`. The docstring drops `"other"` and
   the stub is a `Literal` of the eight tags. A Rust error the bindings
-  do not name, which `"other"` stood for, raises the `ValueError` for
+  do not name, which `"other"` stood for, raises the `RuntimeError` for
   an unsupported variant, a bug in the bindings to report.
 - The variant classes of `FieldState`, `RateOfTurn`, `Timestamp` and
   `Type24BExtent` (`FieldState.Value`, `Timestamp.Second` and the nine
@@ -223,6 +223,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Changed
 
+- An unsupported variant raises `RuntimeError`; it raised `ValueError`.
+  It is a bug in the bindings, never a bad value from the caller, so
+  `except ValueError` around parsing no longer hides it. No released
+  pair of crates and bindings can raise it.
 - `PsxnLayout.from_str` raises `ValueError` with the message "PSXN
   layout string has more than 6 data fields" for a string that names
   more than six of the PSXN `dataN` wire fields, where the message said
