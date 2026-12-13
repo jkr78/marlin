@@ -265,24 +265,20 @@ match got.platform_roll_deg:
 `St0601` fields are properties in engineering units: set them with plain
 assignment (`s.sensor_latitude_deg = ...`), never a `set_*` method
 call — none exist. A setter takes a number, `None` or a `FieldState`.
-`decode` raises `KlvError` for a structural reason only; a field's value
-never fails the set. `variant` names the reason. For framing it is
-`"bad_key"`; `"truncated"` when the buffer is shorter than the key or
-the outer length demands, or `"length_overflow"` for an outer length
-that cannot be read; `"trailing_bytes"` when bytes follow the end the
-outer length declares; then, for an item, `"item_overrun"` when it runs
-past that end or `"length_overflow"`. After framing come
-`"missing_checksum"` when the final item is not a 2-byte Tag 1,
-`"bad_checksum"`, `"repeated_tag"` when Tag 1 or Tag 2 occurs more than
-once, and `"bad_timestamp"` when Tag 2 is absent or not 8 bytes. A
-packet with several of these faults raises the first in that order.
-`precision_timestamp_us` takes exactly one packet too and stops at the
-first Tag 2: it raises for the key, the outer length and bytes after the
-packet, for an item up to that Tag 2, and for a first Tag 2 that is not
-8 bytes, and checks no checksum and no repeat. `encode` raises
-`KlvEncodeError` for a value outside its tag's range or NaN (nothing is
-pulled into range) and for a state the wire cannot carry, such as
-`FieldState.AtLeast`.
+`decode` raises `KlvError` for a fault only, a structural defect of the
+packet, of four kinds: the framing, the Tag 1 checksum, a repeated Tag 1
+or Tag 2, and the mandatory Tag 2 timestamp; a field's value never fails
+the set. `variant` names the fault: it is the name of the Rust
+`KlvDecodeError` variant in snake case, and the `marlin.klv` stub lists
+the nine on `KlvError`. A packet with several faults raises one of
+them, picked by the fault order that the Rust crate states for
+[`decode`](https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors).
+`precision_timestamp_us` takes exactly one packet too, stops at the
+first Tag 2 and checks no checksum and no repeat; the Rust crate states
+[what it raises for](https://docs.rs/marlin-klv/latest/marlin_klv/fn.precision_timestamp_us.html#errors).
+`encode` raises `KlvEncodeError` for a value outside its tag's range or
+NaN (nothing is pulled into range) and for a state the wire cannot
+carry, such as `FieldState.AtLeast`.
 
 ---
 

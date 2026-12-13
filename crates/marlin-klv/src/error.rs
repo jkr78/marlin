@@ -2,30 +2,19 @@ use marlin_field::Kind;
 
 /// Errors returned by [`crate::decode`] and [`crate::precision_timestamp_us`].
 ///
-/// A decode fails only for a structural reason: the input ends before the
-/// packet does, a length too large for the platform, a wrong local-set key,
-/// bytes after the end the outer length declares, an item that runs past
-/// that end, a checksum that is missing, is not the final item or
-/// mismatches, a Tag 1 or a Tag 2 that occurs more than once, or the one
-/// mandatory field, the Tag 2 precision timestamp, absent or malformed. A
+/// A decode fails only for a fault, a structural defect of the input, of
+/// four kinds: the framing, the Tag 1 checksum, a Tag 1 or a Tag 2 that
+/// occurs more than once, and the mandatory Tag 2 precision timestamp. A
 /// field's value never fails the set: a scaled tag carrying the ST 0601
 /// sentinel, a known tag with the wrong wire length, or a scaled tag or
 /// Tag 65 that occurs more than once decodes to a field state on the
 /// [`St0601`](crate::St0601) field. The crate never panics; malformed
 /// input always surfaces as one of these.
 ///
-/// When a packet has several faults, [`crate::decode`] reports the first
-/// of: framing, [`MissingChecksum`](Self::MissingChecksum),
-/// [`BadChecksum`](Self::BadChecksum), [`RepeatedTag`](Self::RepeatedTag)
-/// for Tag 1, `RepeatedTag` for Tag 2, [`BadTimestamp`](Self::BadTimestamp).
-/// Framing is itself in order: [`Truncated`](Self::Truncated) for an input
-/// shorter than the key, or [`BadKey`](Self::BadKey); `Truncated` or
-/// [`LengthOverflow`](Self::LengthOverflow) for the outer length;
-/// [`TrailingBytes`](Self::TrailingBytes); then
-/// [`ItemOverrun`](Self::ItemOverrun) or `LengthOverflow` for the first
-/// item that has one. The mismatch comes before the repeats because one
-/// flipped bit can turn any tag byte into 1 or 2, and corruption is not
-/// reported as a repeat.
+/// The variants are listed in no order. An input with several faults
+/// reports one of them, picked by the fault order, which each function
+/// states under `# Errors`: [`decode`](crate::decode#errors) and
+/// [`precision_timestamp_us`](crate::precision_timestamp_us#errors).
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KlvDecodeError {

@@ -216,10 +216,12 @@ fn tag_name(number: u8) -> Option<String> {
 
 /// Decode one KLV packet into an `St0601`. `data` is exactly one packet:
 /// bytes after the end the outer length declares, a second packet included,
-/// raise `KlvError`. Raises `KlvError` for a structural reason only: framing,
-/// the checksum (Tag 1 absent, not the final item or mismatching), a repeated
-/// Tag 1 or Tag 2, or the mandatory Tag 2 timestamp absent or malformed. A
-/// field's value never fails the set.
+/// raise `KlvError`. Raises `KlvError` for a fault only, a structural defect
+/// of the packet: in the framing, the Tag 1 checksum, a repeated Tag 1 or
+/// Tag 2, or the mandatory Tag 2 timestamp. A field's value never fails the
+/// set. A packet with several faults raises one of them, picked by the fault
+/// order of the Rust `decode`:
+/// <https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors>
 #[pyfunction]
 fn decode(py: Python<'_>, data: &[u8]) -> PyResult<PySt0601> {
     marlin_klv::decode(data)
@@ -241,7 +243,8 @@ fn encode<'py>(py: Python<'py>, set: &PySt0601) -> PyResult<Bound<'py, PyBytes>>
 /// verifying the checksum. `None` when Tag 2 is absent. Returns the first
 /// Tag 2 and checks nothing after it, so it answers for a set with a second
 /// Tag 2, which `decode` refuses. `data` is exactly one packet, as for
-/// `decode`.
+/// `decode`. What it raises for is in the Rust doc:
+/// <https://docs.rs/marlin-klv/latest/marlin_klv/fn.precision_timestamp_us.html#errors>
 #[pyfunction]
 fn precision_timestamp_us(py: Python<'_>, data: &[u8]) -> PyResult<Option<u64>> {
     marlin_klv::precision_timestamp_us(data).map_err(|err| klv_err(py, err))

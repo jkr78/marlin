@@ -19,12 +19,11 @@
 //!   in [`St0601::unknown`], and so is a scaled tag or Tag 65 that occurs more than
 //!   once in a set, with every occurrence kept. Unknown tags round-trip verbatim via
 //!   `unknown`.
-//! - **Structural failures only:** `decode` fails for framing, for a Tag 1 checksum
-//!   that is missing, not the final item, repeated or mismatching, and for a Tag 2
-//!   timestamp that is missing, not 8 bytes or repeated; a field's value never
-//!   fails the set. Framing includes the outer length: `decode` takes exactly one
-//!   packet, so bytes after the end the outer length declares fail it, and so does
-//!   an item that runs past that end. `encode` fails for a state the wire cannot
+//! - **Structural failures only:** `decode` fails for a fault of four kinds: the
+//!   framing, the Tag 1 checksum, a Tag 1 or a Tag 2 that occurs more than once, and
+//!   the mandatory Tag 2 timestamp; a field's value never fails the set. Its
+//!   [`# Errors`](decode#errors) section lists the faults in the fault order.
+//!   `decode` takes exactly one packet. `encode` fails for a state the wire cannot
 //!   carry and for a value outside the tag's range or NaN; it never clamps.
 //!
 //! # Example
