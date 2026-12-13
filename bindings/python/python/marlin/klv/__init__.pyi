@@ -59,122 +59,122 @@ class St0601:
     def version(self, value: FieldState[int] | int | None) -> None: ...
     @property
     def platform_heading_deg(self) -> FieldState[float]:
-        """Tag 5: platform heading in degrees (0..=360)."""
+        """Tag 5: platform heading in degrees (0 to 360)."""
     @platform_heading_deg.setter
     def platform_heading_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def platform_pitch_deg(self) -> FieldState[float]:
-        """Tag 6: platform pitch in degrees (-20..=20); the sentinel reads
+        """Tag 6: platform pitch in degrees (-20 to 20); the sentinel reads
         `FieldState.SenderError(-32768)`.
         """
     @platform_pitch_deg.setter
     def platform_pitch_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def platform_roll_deg(self) -> FieldState[float]:
-        """Tag 7: platform roll in degrees (-50..=50); the sentinel reads
+        """Tag 7: platform roll in degrees (-50 to 50); the sentinel reads
         `FieldState.SenderError(-32768)`.
         """
     @platform_roll_deg.setter
     def platform_roll_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def platform_true_airspeed_mps(self) -> FieldState[float]:
-        """Tag 8: platform true airspeed in m/s (0..=255)."""
+        """Tag 8: platform true airspeed in m/s (0 to 255)."""
     @platform_true_airspeed_mps.setter
     def platform_true_airspeed_mps(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_latitude_deg(self) -> FieldState[float]:
-        """Tag 13: sensor latitude in degrees WGS84 (-90..=90); the sentinel reads
+        """Tag 13: sensor latitude in degrees WGS84 (-90 to 90); the sentinel reads
         `FieldState.SenderError(-2147483648)`.
         """
     @sensor_latitude_deg.setter
     def sensor_latitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_longitude_deg(self) -> FieldState[float]:
-        """Tag 14: sensor longitude in degrees WGS84 (-180..=180); the sentinel reads
+        """Tag 14: sensor longitude in degrees WGS84 (-180 to 180); the sentinel reads
         `FieldState.SenderError(-2147483648)`.
         """
     @sensor_longitude_deg.setter
     def sensor_longitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_true_altitude_m(self) -> FieldState[float]:
-        """Tag 15: sensor true altitude in metres MSL (-900..=19000)."""
+        """Tag 15: sensor true altitude in metres MSL (-900 to 19000)."""
     @sensor_true_altitude_m.setter
     def sensor_true_altitude_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_horizontal_fov_deg(self) -> FieldState[float]:
-        """Tag 16: sensor horizontal field of view in degrees (0..=180)."""
+        """Tag 16: sensor horizontal field of view in degrees (0 to 180)."""
     @sensor_horizontal_fov_deg.setter
     def sensor_horizontal_fov_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_vertical_fov_deg(self) -> FieldState[float]:
-        """Tag 17: sensor vertical field of view in degrees (0..=180)."""
+        """Tag 17: sensor vertical field of view in degrees (0 to 180)."""
     @sensor_vertical_fov_deg.setter
     def sensor_vertical_fov_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_relative_azimuth_deg(self) -> FieldState[float]:
-        """Tag 18: sensor relative azimuth in degrees (0..=360)."""
+        """Tag 18: sensor relative azimuth in degrees (0 to 360)."""
     @sensor_relative_azimuth_deg.setter
     def sensor_relative_azimuth_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_relative_elevation_deg(self) -> FieldState[float]:
-        """Tag 19: sensor relative elevation in degrees (-180..=180, negative = below
+        """Tag 19: sensor relative elevation in degrees (-180 to 180, negative = below
         horizon); the sentinel reads `FieldState.SenderError(-2147483648)`.
         """
     @sensor_relative_elevation_deg.setter
     def sensor_relative_elevation_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_relative_roll_deg(self) -> FieldState[float]:
-        """Tag 20: sensor relative roll in degrees (0..=360, clockwise from behind the
+        """Tag 20: sensor relative roll in degrees (0 to 360, clockwise from behind the
         camera).
         """
     @sensor_relative_roll_deg.setter
     def sensor_relative_roll_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def slant_range_m(self) -> FieldState[float]:
-        """Tag 21: slant range in metres (0..=5000000)."""
+        """Tag 21: slant range in metres (0 to 5000000)."""
     @slant_range_m.setter
     def slant_range_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def target_width_m(self) -> FieldState[float]:
-        """Tag 22: target width in metres (0..=10000)."""
+        """Tag 22: target width in metres (0 to 10000)."""
     @target_width_m.setter
     def target_width_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def frame_center_latitude_deg(self) -> FieldState[float]:
-        """Tag 23: frame center latitude in degrees WGS84 (-90..=90); the sentinel reads
+        """Tag 23: frame center latitude in degrees WGS84 (-90 to 90); the sentinel reads
         `FieldState.SenderError(-2147483648)`.
         """
     @frame_center_latitude_deg.setter
     def frame_center_latitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def frame_center_longitude_deg(self) -> FieldState[float]:
-        """Tag 24: frame center longitude in degrees WGS84 (-180..=180); the sentinel reads
+        """Tag 24: frame center longitude in degrees WGS84 (-180 to 180); the sentinel reads
         `FieldState.SenderError(-2147483648)`.
         """
     @frame_center_longitude_deg.setter
     def frame_center_longitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def frame_center_elevation_m(self) -> FieldState[float]:
-        """Tag 25: frame center elevation in metres MSL (-900..=19000)."""
+        """Tag 25: frame center elevation in metres MSL (-900 to 19000)."""
     @frame_center_elevation_m.setter
     def frame_center_elevation_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def target_location_latitude_deg(self) -> FieldState[float]:
-        """Tag 40: target location latitude in degrees WGS84 (-90..=90); the sentinel reads
+        """Tag 40: target location latitude in degrees WGS84 (-90 to 90); the sentinel reads
         `FieldState.SenderError(-2147483648)`.
         """
     @target_location_latitude_deg.setter
     def target_location_latitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def target_location_longitude_deg(self) -> FieldState[float]:
-        """Tag 41: target location longitude in degrees WGS84 (-180..=180); the sentinel
+        """Tag 41: target location longitude in degrees WGS84 (-180 to 180); the sentinel
         reads `FieldState.SenderError(-2147483648)`.
         """
     @target_location_longitude_deg.setter
     def target_location_longitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def target_location_elevation_m(self) -> FieldState[float]:
-        """Tag 42: target location elevation in metres MSL (-900..=19000)."""
+        """Tag 42: target location elevation in metres MSL (-900 to 19000)."""
     @target_location_elevation_m.setter
     def target_location_elevation_m(self, value: FieldState[float] | float | None) -> None: ...
     # Tags the codec does not type, as (tag, bytes) in wire order, plus the
