@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Stop non-error Python conversions fabricating a member **DONE 2026-12-13**
+  Five conversions map an unsupported variant to a stand-in member,
+  which the field-state converters refuse to do: `PsxnSlot` to `IGNORED`,
+  `PrdidDialect` to `UNKNOWN`, `PrdidData` to an empty `Raw`, `AisVersion`
+  to `FUTURE`, and the `AisMessage` tag to `"unknown"`. Raise the
+  unsupported-variant error there too. Decide `AisVersion` first: `FUTURE`
+  may be the right reading of an edition the bindings do not name. The two
+  `repr` arms (`'x'`, `"Unknown"`) only render. [py][draft]
+  Landed: of the five, two were live. A `PrdidData` and an `AisVersion`
+  the bindings have no member for raise the unsupported-variant error;
+  `FUTURE` stays the reading of wire code 3, since the field has four
+  codes and the enum names all four. The `AisMessage` tag raises too; its
+  `"unknown"` never reached a caller, because the body conversion after
+  it raised. The conversions of `PsxnSlot` and `PrdidDialect` to Python
+  were unused and are deleted. The two `repr` arms name every known
+  variant and do not raise: the dialect prints its Rust name and an
+  unsupported slot prints `?`. Both reprs have a test. No test for the
+  raises: no input reaches them. The nightly lint for omitted variants
+  reports nothing in the bindings.
 - [x] Raise RuntimeError for an unsupported variant in the Python bindings **DONE 2026-12-13**
   The bindings raise `ValueError` for a Rust variant they have no member
   for: the `unsupported_variant` helper and two inline copies, in

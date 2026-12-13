@@ -7,6 +7,24 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Lint the bindings for omitted variants on nightly
+  A Rust enum that gains a variant leaves the bindings with an
+  unsupported variant, found only when a message carries it. The nightly
+  lint `non_exhaustive_omitted_patterns` reports a match that leaves a
+  variant to its wildcard, and reports nothing in the bindings since
+  2026-12-13. Run it in CI and as a `just` recipe, so the build fails
+  first. The lint is unstable. Run by hand on 2026-12-13 with `RUSTFLAGS`
+  `-Zcrate-attr=feature(non_exhaustive_omitted_patterns_lint)` and
+  `-Wnon_exhaustive_omitted_patterns`; a removed arm made it fire.
+  [py][draft]
+- [ ] Name AIS version code 3 as edition 6 does
+  `AisVersion::Future` and the Python `AisVersion.FUTURE` name code 3 of
+  the Type 5 version indicator as edition 5 did, a future edition. ITU-R
+  M.1371-6 Table 50 reads it as compliant with M.1371-6 or later, and the
+  crate reads the ship type against edition 6. Rename the variant and
+  the member, and decide the default of the Python `StaticAndVoyageA`
+  constructor, `FUTURE` today. Breaking in marlin-ais and marlin-py, so
+  it wants a breaking minor. [ais][draft]
 - [ ] Decide whether reassembly keys on the TAG block source
   `AisReassembler` keys a partial on `(channel, sequential_id)`. Each
   receiver assigns its own sequential ids, so a feed that interleaves the
@@ -83,14 +101,6 @@ commit that closes them.
   build. One that fires only under some `cfg` or feature stays an allow,
   since an unfulfilled expect is a warning there. No behaviour changes.
   [crates][draft]
-- [ ] Stop non-error Python conversions fabricating a member
-  Five conversions map an unsupported variant to a stand-in member,
-  which the field-state converters refuse to do: `PsxnSlot` to `IGNORED`,
-  `PrdidDialect` to `UNKNOWN`, `PrdidData` to an empty `Raw`, `AisVersion`
-  to `FUTURE`, and the `AisMessage` tag to `"unknown"`. Raise the
-  unsupported-variant error there too. Decide `AisVersion` first: `FUTURE`
-  may be the right reading of an edition the bindings do not name. The two
-  `repr` arms (`'x'`, `"Unknown"`) only render. [py][draft]
 - [ ] Remember how far Streaming scanned an unfinished attempt
   `Streaming::next_sentence` scans an unfinished sentence or TAG block from
   its first byte on every pull, so the work is quadratic in the attempt's
