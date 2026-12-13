@@ -433,10 +433,21 @@ for every lookup, so the same sequential id can be open on channels A
 and B at once. A single-fragment sentence returns immediately and
 touches no state.
 
-- Fragments must arrive in order. A fragment that is out of order, or a
-  continuation with no partial on its key, yields
+- Fragments must arrive in order. A fragment out of order, which
+  includes a continuation with no partial on its key, yields
   `AisError::ReassemblyOutOfOrder` and discards the partial on its key,
   if one is open.
+- A repeated fragment (2 again while 3 is expected) is out of order and
+  discards the partial too. IEC 61162-1:2007 (7.3.8) has a listener
+  discard the whole message on an error in any of its sentences, and the
+  reassembler does not compare payloads, so it cannot tell a repeated
+  fragment from a fragment of another message on the same key.
+- One reassembler takes the sentences of one receiver. Each receiver
+  assigns its own sequential ids, so a feed that interleaves the
+  fragments of two receivers can put two messages on one key, and the
+  reassembler can then complete a message from fragments of both. A feed
+  that merges receivers and keeps each message's fragments together is
+  as safe as one receiver; split any other by receiver first.
 - A first fragment on a key that has a partial open replaces it.
 - At most `DEFAULT_MAX_PARTIALS` (16) partials are open. One more
   evicts the oldest.

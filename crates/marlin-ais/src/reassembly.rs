@@ -19,7 +19,12 @@
 //!
 //! - **Strict fragment ordering**: fragments must arrive in order
 //!   1, 2, 3, ... . Any out-of-order arrival yields
-//!   [`AisError::ReassemblyOutOfOrder`] and discards the partial.
+//!   [`AisError::ReassemblyOutOfOrder`] and discards the partial. A
+//!   repeated fragment (2 again while 3 is expected) is out of order
+//!   too. IEC 61162-1:2007 (7.3.8) has a listener discard the whole
+//!   message on an error in any of its sentences, and the reassembler
+//!   does not compare payloads, so it cannot tell a repeated fragment
+//!   from a fragment of another message on the same key.
 //!
 //! - **Eviction for memory safety**: this crate is sans-I/O and
 //!   `#![no_std]`, so it cannot bound memory with a wall clock. The
@@ -114,7 +119,7 @@ pub enum DiscardCause {
     Evicted,
     /// A fragment arrived on the partial's channel and sequential id
     /// with a fragment number or a fragment count the partial did not
-    /// expect.
+    /// expect. A number the partial already holds is one of these.
     OutOfOrder,
 }
 
@@ -167,6 +172,16 @@ impl fmt::Display for DiscardCause {
 ///
 /// So fragments fed = completed + errored + discarded + held, and
 /// [`held_fragments`](Self::held_fragments) reads the last term.
+///
+/// # One receiver per reassembler
+///
+/// The reassembler takes the sentences of one receiver. Each receiver
+/// assigns its own sequential ids, so a feed that interleaves the
+/// fragments of two receivers can put two messages on one key, and the
+/// reassembler can then complete a message from fragments of both. A
+/// feed that merges receivers and keeps each message's fragments
+/// together is as safe as one receiver; split any other by receiver
+/// first, one reassembler each.
 #[derive(Debug)]
 pub struct AisReassembler {
     partials: Vec<PartialMessage>,
@@ -644,6 +659,32 @@ mod tests {
             r.take_pending_error(),
             Some(discarded(DiscardCause::OutOfOrder, 1, b'A', 1))
         );
+    }
+
+    #[test]
+    fn repeated_fragment_is_out_of_order_and_discards_partial() {
+        let mut r = AisReassembler::new();
+        r.feed_fragment(&header(3, 1, Some(1), Some(b'A'), b"AAA", 0))
+            .unwrap();
+        r.feed_fragment(&header(3, 2, Some(1), Some(b'A'), b"BBB", 0))
+            .unwrap();
+        // Fragment 2 again, byte for byte, while 3 is expected.
+        match r.feed_fragment(&header(3, 2, Some(1), Some(b'A'), b"BBB", 0)) {
+            Err(AisError::ReassemblyOutOfOrder) => {}
+            other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
+        }
+        assert_eq!(r.held_partials(), 0);
+        // The record counts the two fragments held, not the one fed.
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::OutOfOrder, 2, b'A', 1))
+        );
+        // Fragment 3 finds no partial, so the message does not complete.
+        match r.feed_fragment(&header(3, 3, Some(1), Some(b'A'), b"CCC", 0)) {
+            Err(AisError::ReassemblyOutOfOrder) => {}
+            other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
+        }
+        assert!(r.take_pending_error().is_none());
     }
 
     // -----------------------------------------------------------------

@@ -97,6 +97,10 @@ for msg in parser:
 
 Multi-sentence reassembly is automatic — feed fragments in order and the
 parser yields a complete `AisMessage` only when the last fragment arrives.
+Give one parser the sentences of one receiver. Each receiver numbers its
+multi-sentence messages on its own, so when a feed interleaves the
+fragments of two receivers the parser can complete a message from
+fragments of both.
 
 ## Quickstart: KLV
 
