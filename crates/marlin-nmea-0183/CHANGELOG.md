@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name the types of `RawSentence::tag_blocks` and of the line that the
   `next_line` of a source yields, match the error
   `Nmea0183Error::Envelope` carries, and feed and pull a source.
+- `Grouping` and `EnvelopeGroupError` are re-exported from the crate
+  root: what `grouping()` on `TagBlocks` and `TagBlock` returns for the
+  `g:` field of a TAG block group. See the `marlin-nmea-envelope`
+  changelog.
 - A one-shot parser decodes a sentence that several TAG blocks precede,
   where it yielded `Nmea0183Error::Envelope`. See the
   `marlin-nmea-envelope` changelog.

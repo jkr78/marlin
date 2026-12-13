@@ -53,6 +53,18 @@ run** if it has one, or a **lone TAG block run**.
 _Avoid_: record, TAG block line, line for a sentence with no run meant
 (say **sentence**)
 
+**TAG block group**:
+The **lines** that the `g:` fields of their TAG blocks link, each giving
+its line number, the total and the **group code**. A line of it may be a
+**lone TAG block run**.
+_Avoid_: sentence group (a line of it may hold no sentence), TAG block
+run (the TAG blocks of one line)
+
+**Group code**:
+The number in a `g:` field that tells one **TAG block group** from the
+others of its sender.
+_Avoid_: group id, group number
+
 **Talker**:
 The two-letter source identifier that opens a standard sentence; a
 proprietary `$P…` sentence has none.

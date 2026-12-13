@@ -1,6 +1,6 @@
 //! The TAG blocks of a line: one TAG block, and the TAG block run.
 
-use crate::{parser::decode_hex_byte, EnvelopeError};
+use crate::{parser::decode_hex_byte, EnvelopeError, EnvelopeGroupError, Grouping};
 
 /// One NMEA 4.10 TAG block, borrowed from the same buffer as the
 /// [`TagBlocks`] that yields it.
@@ -61,6 +61,25 @@ impl<'a> TagBlock<'a> {
     #[must_use]
     pub fn unix_time(&self) -> Option<u64> {
         whole_number(self.field(b"c")?)
+    }
+
+    /// Where the line stands in its TAG block group: the value of the
+    /// `g:` field. `Ok(None)` if the TAG block has no `g:` field; the
+    /// last one if it has several, as [`source`](Self::source) reads
+    /// `s:`.
+    ///
+    /// NMEA 0183 4.10 (7.9.3) puts `g:` first in its TAG block. It is
+    /// read wherever it stands, and whether or not
+    /// [`checksum_ok`](Self::checksum_ok) holds. The code is matched as
+    /// sent, as [`fields`](Self::fields) yields it: `G:` is another
+    /// field.
+    ///
+    /// # Errors
+    ///
+    /// [`EnvelopeGroupError::InvalidGrouping`] when the last `g:` field
+    /// does not read: an earlier `g:` does not stand in for it.
+    pub fn grouping(&self) -> Result<Option<Grouping>, EnvelopeGroupError> {
+        self.field(b"g").map(Grouping::parse).transpose()
     }
 
     /// The value of the last field with this code; [`source`](Self::source)
@@ -186,6 +205,25 @@ impl<'a> TagBlocks<'a> {
         whole_number(last_value(self.fields(), b"c")?)
     }
 
+    /// Where the line stands in its TAG block group: the value of the
+    /// last `g:` field of the run. `Ok(None)` if no TAG block of the run
+    /// has one, as for a line that belongs to no group.
+    ///
+    /// A process that relays a line adds its TAG block last, so a `g:`
+    /// it adds is the one read; [`TagBlock::grouping`] reads the `g:`
+    /// of one TAG block.
+    ///
+    /// # Errors
+    ///
+    /// [`EnvelopeGroupError::InvalidGrouping`] when the last `g:` field
+    /// of the run does not read: an earlier `g:` does not stand in for
+    /// it.
+    pub fn grouping(&self) -> Result<Option<Grouping>, EnvelopeGroupError> {
+        last_value(self.fields(), b"g")
+            .map(Grouping::parse)
+            .transpose()
+    }
+
     /// Whether the checksum of every TAG block of the run matched. It
     /// holds for an empty run.
     ///
@@ -244,6 +282,20 @@ pub(crate) fn split_run(input: &[u8]) -> Result<(TagBlocks<'_>, &[u8]), Envelope
     Ok((TagBlocks { run }, rest))
 }
 
+/// `digits` as a number, when they are one or more ASCII digits that fit
+/// a `u64`.
+pub(crate) fn whole_number(digits: &[u8]) -> Option<u64> {
+    if digits.is_empty() {
+        return None;
+    }
+    digits.iter().try_fold(0u64, |acc, &b| {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        acc.checked_mul(10)?.checked_add(u64::from(b - b'0'))
+    })
+}
+
 /// Split one TAG block (`\content*hh\`) off the front of `input`: the
 /// TAG block and the input after its closing backslash. `None` when
 /// `input` does not open with a backslash.
@@ -287,20 +339,6 @@ fn last_value<'a>(
     fields
         .filter_map(|(found, value)| (found == code).then_some(value))
         .last()
-}
-
-/// `digits` as a number, when they are one or more ASCII digits that fit
-/// a `u64`.
-fn whole_number(digits: &[u8]) -> Option<u64> {
-    if digits.is_empty() {
-        return None;
-    }
-    digits.iter().try_fold(0u64, |acc, &b| {
-        if !b.is_ascii_digit() {
-            return None;
-        }
-        acc.checked_mul(10)?.checked_add(u64::from(b - b'0'))
-    })
 }
 
 #[cfg(test)]

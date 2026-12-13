@@ -54,12 +54,14 @@
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-ais` alone can name them: the sentence sources and
 //! the [`SentenceSource`] trait they are driven through, [`RawSentence`]
-//! with its [`TagBlocks`], and [`EnvelopeError`], which
-//! [`AisError::Envelope`] carries.
+//! with its [`TagBlocks`], the [`Grouping`] and the
+//! [`EnvelopeGroupError`] of their `grouping`, and [`EnvelopeError`],
+//! which [`AisError::Envelope`] carries.
 //!
 //! ```
 //! use marlin_ais::{
-//!     AisError, AisFragmentParser, EnvelopeError, OneShot, SentenceSource, TagBlocks,
+//!     AisError, AisFragmentParser, EnvelopeError, EnvelopeGroupError, Grouping, OneShot,
+//!     SentenceSource, TagBlocks,
 //! };
 //!
 //! // A source is fed and pulled through `SentenceSource`; the sentence
@@ -69,6 +71,10 @@
 //! let sentence = source.next_sentence().unwrap().unwrap();
 //! let tag_blocks: TagBlocks<'_> = sentence.tag_blocks;
 //! assert_eq!(tag_blocks.unix_time(), Some(1_577_836_800));
+//!
+//! // The line has no `g:` field, so it belongs to no TAG block group.
+//! let grouping: Result<Option<Grouping>, EnvelopeGroupError> = tag_blocks.grouping();
+//! assert_eq!(grouping, Ok(None));
 //!
 //! // A frame cut before its checksum reaches the caller as an envelope
 //! // error.
@@ -147,9 +153,10 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 // the sentence sources `AisFragmentParser` wraps (`Parser` for a source
 // mode chosen at runtime) and the trait they are driven through,
 // `RawSentence` for the single-fragment `decode` entry point with the
-// types of its `tag_blocks`, `Line` for the `next_line` of the sources,
-// and the error `AisError::Envelope` carries.
+// types of its `tag_blocks`, `Grouping` and `EnvelopeGroupError` for
+// their `grouping`, `Line` for the `next_line` of the sources, and the
+// error `AisError::Envelope` carries.
 pub use marlin_nmea_envelope::{
-    EnvelopeError, Line, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
-    TagBlocks,
+    EnvelopeError, EnvelopeGroupError, Grouping, Line, OneShot, Parser, RawSentence,
+    SentenceSource, Streaming, TagBlock, TagBlocks,
 };

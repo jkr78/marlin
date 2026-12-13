@@ -111,3 +111,18 @@ pub enum EnvelopeError {
     #[error("streaming buffer overflowed its configured maximum size")]
     BufferOverflow,
 }
+
+/// The errors of a TAG block group: what reading a `g:` field can
+/// return.
+///
+/// It is apart from [`EnvelopeError`], which is what parsing a line
+/// yields: no parser returns one of these.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum EnvelopeGroupError {
+    /// A `g:` field does not read as `<line>-<total>-<code>`: three
+    /// whole numbers joined by hyphens, each of ASCII digits alone and
+    /// fitting a `u32`, with the line number from 1 to the total.
+    #[error("`g:` field does not read as <line>-<total>-<code>")]
+    InvalidGrouping,
+}

@@ -148,6 +148,7 @@
 extern crate alloc;
 
 mod error;
+mod grouping;
 mod line;
 mod one_shot;
 mod parser;
@@ -159,7 +160,8 @@ mod tag_block;
 #[cfg(test)]
 pub(crate) mod testing;
 
-pub use error::EnvelopeError;
+pub use error::{EnvelopeError, EnvelopeGroupError};
+pub use grouping::Grouping;
 pub use line::Line;
 pub use one_shot::OneShot;
 pub use sentence::RawSentence;

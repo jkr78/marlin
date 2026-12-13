@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   sentence nor a line end after them, which are counted whole.
 - `TagBlock`, one TAG block: `content` (the bytes that
   `RawSentence::tag_block` used to be), `checksum_ok` (whether the TAG
-  block's own `*hh` matched), and three readers that parse on request:
+  block's own `*hh` matched), and readers that parse on request:
   `source()` for `s:`, `unix_time()` for `c:`, and `fields()` for every
   `(code, value)` pair. `unix_time()` is `None` unless the value is
   whole digits: a `c:` with a decimal fraction is read through
@@ -38,6 +38,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the last `s:` and `c:` of it, as sent. A relay adds its TAG block
   last, so on a relayed sentence `source()` is the relay's and the
   receiver that heard the message is `first()`'s. Nothing is allocated.
+- `Grouping` and `grouping()` on `TagBlock` and `TagBlocks`: the value
+  of a `g:` field, which NMEA 0183 4.10 (7.9.3) writes as
+  `g:<line>-<total>-<code>`, as the line number, the total and the
+  group code of a TAG block group. The last `g:` of a TAG block or of
+  a run is the one read, wherever it stands, and the code is read as a
+  number: `05649` is 5649, and a sender's 0 is accepted. `grouping()`
+  is `Ok(None)` without a `g:` field, and
+  `Err(EnvelopeGroupError::InvalidGrouping)` when the field is not
+  three whole numbers that fit a `u32` with the line number from 1 to
+  the total. A code is matched as sent, so `G:` is another field.
+  `EnvelopeGroupError` is a new error type, apart from
+  `EnvelopeError`: no parser returns it, and a line with such a field
+  is yielded as before.
 - `Line`, `parse_line`, and `next_line` on `OneShot`, `Streaming` and
   `Parser`: a line is a sentence or a lone TAG block run, one or more
   TAG blocks with no sentence after them, which NMEA 0183 4.10 (7.4.3)
