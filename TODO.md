@@ -11,9 +11,11 @@ commit that closes them.
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.
   `EnvelopeError.variant` is a `Literal`, which a type checker holds.
-  Type the base as a `Literal` of the eleven (nine for decode, two for
-  encode) and keep the narrowing on `KlvEncodeError`. The docstring list
-  stays: `help()` reads only the runtime docstring and shows no type.
+  Type the base as a `Literal` of the twelve (nine for decode, two for
+  encode, and `"not_a_key"` for `KlvSplitError`, whose other two share
+  their names with decode's) and keep the narrowing on the two
+  subclasses. The docstring list stays: `help()` reads only the runtime
+  docstring and shows no type.
   It changes the public stub's type, so it needs a changelog entry.
   [py][draft]
 - [ ] Lint the bindings for omitted variants on nightly
@@ -44,16 +46,6 @@ commit that closes them.
   splitting by source to the caller, which the docs ask for today.
   Affects nexus, which feeds an aggregate of many receivers through one
   reassembler. [ais][draft]
-- [ ] Split a buffer into its KLV packets
-  `decode` takes exactly one packet (ADR-0017), and the crate has no
-  function that cuts a buffer holding several: a PES payload under
-  SMPTE RP 217, or a file of recorded metadata. A caller cuts by hand at
-  `TrailingBytes.offset`. Wanted: a step that reads only the 16-byte key
-  and the outer length and yields each packet's bytes, so a packet that
-  fails `decode` does not lose the ones after it. Decide first: what it
-  yields for a key that is not the UAS Datalink one, whether it looks
-  for the next `06 0E 2B 34` after bytes it cannot frame, and its
-  Python shape. [marlin-klv][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.

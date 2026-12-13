@@ -3,6 +3,42 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Split a buffer into its KLV packets **DONE 2026-12-13**
+  `decode` takes exactly one packet (ADR-0017), and the crate has no
+  function that cuts a buffer holding several: a PES payload under
+  SMPTE RP 217, or a file of recorded metadata. A caller cuts by hand at
+  `TrailingBytes.offset`. Wanted: a step that reads only the 16-byte key
+  and the outer length and yields each packet's bytes, so a packet that
+  fails `decode` does not lose the ones after it. Decide first: what it
+  yields for a key that is not the UAS Datalink one, whether it looks
+  for the next `06 0E 2B 34` after bytes it cannot frame, and its
+  Python shape. [marlin-klv][draft]
+  Landed for 0.4.0 (ADR-0018): `marlin_klv::packets(input)` yields
+  `Result<Packet, KlvSplitError>`, and `marlin.klv.packets(data, *,
+  strict=False)` iterates `Packet` in Python. The three questions: a
+  packet of any key is yielded, and the caller keeps those whose key is
+  `UAS_LS_KEY`; bytes it cannot frame are yielded as a `KlvSplitError`
+  that covers them (`NotAKey`, `Truncated`, `LengthOverflow`) and the
+  walk goes on after them; Python iterates lenient by default, as the
+  parsers do, and `strict=True` raises `KlvSplitError`. A `Truncated`
+  runs to the next whole packet or to the end of the buffer. A caller
+  that reads a stream in chunks stops at the first one and carries its
+  bytes over. Not landed, by its nature: a scan that starts inside a
+  packet whose value holds whole packets yields those, and an outer
+  length that is too large and still fits the buffer takes the packets
+  after it into one. The
+  passages that said to cut at `TrailingBytes.offset` name `packets`.
+  The message of `KlvDecodeError::BadKey` still says "UL", which the
+  glossary's new Key entry avoids.
+- [x] Add a splitter that buffers a byte stream of KLV **CANCELLED 2026-12-13** no consumer has one; reopen when a caller cannot hold a unit whole
+  `packets` takes one complete buffer. A splitter fed chunk by chunk,
+  as the NMEA `Streaming` parser is, was left out when `packets` was
+  designed: a PES payload, a datagram and a recorded file each arrive
+  whole, and a caller that reads a stream in chunks stops at the first
+  `Truncated` and carries its bytes over (ADR-0018). Two things it
+  would take off that caller: the cap that gives up on a wrong outer
+  length, and the carried bytes being scanned again with each chunk.
+  [marlin-klv]
 - [x] Keep the KLV decode fault order in one place **DONE 2026-12-13**
   The faults `decode` reports and their order are restated by hand in
   the `KlvDecodeError` doc, the `decode` doc, the crate doc,
