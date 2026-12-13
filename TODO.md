@@ -13,14 +13,6 @@ commit that closes them.
   caller that pulls lines imports the trait for `feed` alone. `Parser`
   has all three as inherent methods. Add the two to each source, the
   trait methods calling them. Additive. [envelope][draft]
-- [ ] Expose TAG block runs and lines in the Python bindings
-  `marlin.envelope.RawSentence` has four `tag_block*` properties that
-  read the last TAG block before the sentence, and no parser yields a
-  lone TAG block run. Decided 2026-12-13: `RawSentence.tag_blocks`, a
-  `TagBlocks` sequence of `TagBlock`, replaces the four (breaking, in
-  0.4.0, where three of them are new); `next_line()`, `lines()` and
-  `parse_line()` yield `RawSentence | TagBlocks`, and iterating a parser
-  still yields sentences only. [py][ready]
 - [ ] Assemble TAG block groups in the envelope
   NMEA 0183 4.10 links lines into a group with `g:` (line number, total,
   group code). A parameter such as `s:` or `c:` is sent once for the

@@ -738,12 +738,33 @@ on a one-shot parser stops on such a frame. The one-shot
 `"malformed_tag_block"` for a TAG block with something other than a
 sentence or another well-formed TAG block after it.
 
-`RawSentence.tag_block` is still `bytes | None`. Three properties are
-new, `tag_block_checksum_ok`, `tag_block_source` and
-`tag_block_unix_time`, and `as_dict()` and the dataclass mirror have the
-same three keys, so a consumer that compares whole dicts sees them,
-and code that builds `marlin.dataclasses.RawSentence` itself passes the
-three new fields.
+`RawSentence.tag_blocks`, a `TagBlocks`, replaces `RawSentence.tag_block`,
+which was `bytes | None`. It holds a `TagBlock` for each TAG block that
+stood directly before the sentence, in the order sent, with `len()`, an
+integer index and iteration, and is empty for a sentence that had none:
+
+```python
+# 0.3
+if sentence.tag_block is not None:
+    read_c(sentence.tag_block)
+
+# 0.4
+tag_blocks = sentence.tag_blocks
+if not tag_blocks.checksums_ok: ...   # drop or count, the caller's choice
+source = tag_blocks.source            # the last s: of the run, as sent
+time = tag_blocks.unix_time           # the last c:, seconds or milliseconds
+if tag_blocks:
+    read_c(tag_blocks[-1].content)
+```
+
+`as_dict()` has `"tag_blocks"`, a list of one dict for each TAG block,
+where it had `"tag_block"`, and the dataclass mirror has `tag_blocks`, a
+tuple of `marlin.dataclasses.TagBlock`: a consumer that compares whole
+dicts sees the change, and code that builds
+`marlin.dataclasses.RawSentence` itself passes the tuple.
+`next_line()`, `lines()` and `parse_line()` are new, and yield a
+`TagBlocks` for TAG blocks that have no sentence after them; iterating a
+parser still yields sentences only.
 `StreamingParser.clear()` is new, and returns the same count.
 
 `AisMessage.repeat_indicator` is new. The constructor takes it as an

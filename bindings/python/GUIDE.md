@@ -32,6 +32,52 @@ with open("capture.nmea", "rb") as f:
 Call `feed()` to push more bytes, then iterate again. One parser handles
 the whole input source.
 
+### TAG blocks and lines
+
+A sentence carries every NMEA 4.10 TAG block that stood directly before
+it, in the order sent, as `sentence.tag_blocks`. It has a length, an
+integer index and iteration, takes no slice (`tuple(...)` gives one
+that does), and is empty for a sentence without a TAG block:
+
+```python
+for sentence in parser:
+    tag_blocks = sentence.tag_blocks
+    if not tag_blocks.checksums_ok:
+        continue  # the caller's choice: the parser rejects nothing for it
+    source = tag_blocks.source     # the last s: sent, as bytes
+    time = tag_blocks.unix_time    # the last c:, seconds or milliseconds
+    for tag_block in tag_blocks:
+        print(tag_block.content, tag_block.checksum_ok)
+```
+
+A relay adds its TAG block after the ones that were there. On a relayed
+sentence `tag_blocks.source` is the relay's, and the receiver that heard
+the message is `tag_blocks[0].source`.
+
+Some feeds send TAG blocks with no sentence after them: as a line of a
+`g:` group, or to carry a time for the sentence on the next line. Such a
+lone TAG block run holds no sentence, so `for sentence in parser` skips
+it. `parser.lines()` yields it between the sentences, as a `TagBlocks`:
+
+```python
+from marlin.envelope import StreamingParser, TagBlocks
+
+parser = StreamingParser()
+parser.feed(chunk)
+lone_run = None
+for line in parser.lines():
+    if isinstance(line, TagBlocks):
+        lone_run = line            # keep it for the sentence that follows
+    else:
+        handle(line, lone_run)     # a RawSentence
+        lone_run = None
+```
+
+The parser links no lines: a lone run is not attached to the sentence
+after it, and the lines of a group are not assembled. `next_line()` and
+`parse_line()` are the single-pull forms of `lines()`, and
+`marlin.envelope.Line` is the type alias for what all three yield.
+
 ---
 
 ## 2. Asyncio integration
@@ -409,7 +455,8 @@ for sentence in parser:
 
 Coverage:
 
-- envelope: `RawSentence`
+- envelope: `RawSentence`, and `TagBlock` for each TAG block of its
+  `tag_blocks`, which the mirror holds as a tuple
 - typed NMEA: `Gga`, `Gll`, `Hdg`, `Hdt`, `Rmc`, `Tll`, `Ttm`, `Vtg`,
   `Psxn`, `Prdid`, `Unknown`
 - typed AIS bodies: `PositionReportA`, `StaticAndVoyageA`,
@@ -423,9 +470,10 @@ Coverage:
   `RateOfTurn`, `Timestamp` and `Type24BExtent` as variant mirrors under
   a namespace class of the type's name
 
-A few mirrors carry `bytes` fields: `RawSentence.fields`, `Psxn.token`,
-`PrdidRaw.fields`, `Other.raw_payload`. `json.dumps` rejects raw bytes,
-so pass a `default=` handler:
+A few mirrors carry `bytes` fields: `RawSentence.fields`,
+`TagBlock.content`, `Psxn.token`, `PrdidRaw.fields`,
+`Other.raw_payload`. `json.dumps` rejects raw bytes, so pass a
+`default=` handler:
 
 ```python
 def _default(value):

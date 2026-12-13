@@ -48,6 +48,11 @@ for sentence in parser:
 and `clear()` it after each. `parse()` is a
 one-call convenience for a single complete sentence.
 
+A sentence has every NMEA 4.10 TAG block that stood before it as
+`sentence.tag_blocks`, with `source` and `unix_time` for the `s:` and
+`c:` fields. TAG blocks sent with no sentence after them are yielded by
+`parser.lines()`; the guide has both.
+
 ## Quickstart: NMEA typed decode
 
 ```python

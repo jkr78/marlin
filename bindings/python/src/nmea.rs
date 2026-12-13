@@ -1984,7 +1984,7 @@ impl PyNmeaIterator {
 #[pyfunction]
 #[pyo3(name = "decode")]
 fn py_decode(py: Python<'_>, raw: &PyRawSentence) -> PyResult<Py<PyAny>> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     match rust_decode(&rust_raw) {
         Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
         Err(e) => Err(decode_err(e)),
@@ -1998,7 +1998,7 @@ fn py_decode_with(
     raw: &PyRawSentence,
     options: &PyDecodeOptions,
 ) -> PyResult<Py<PyAny>> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     match rust_decode_with(&rust_raw, &options.inner) {
         Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
         Err(e) => Err(decode_err(e)),
@@ -2008,7 +2008,7 @@ fn py_decode_with(
 #[pyfunction]
 #[pyo3(name = "decode_gga")]
 fn py_decode_gga(raw: &PyRawSentence) -> PyResult<PyGga> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_gga(&rust_raw)
         .map_err(decode_err)
         .and_then(PyGga::try_from)
@@ -2017,7 +2017,7 @@ fn py_decode_gga(raw: &PyRawSentence) -> PyResult<PyGga> {
 #[pyfunction]
 #[pyo3(name = "decode_vtg")]
 fn py_decode_vtg(raw: &PyRawSentence) -> PyResult<PyVtg> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_vtg(&rust_raw)
         .map_err(decode_err)
         .and_then(PyVtg::try_from)
@@ -2026,7 +2026,7 @@ fn py_decode_vtg(raw: &PyRawSentence) -> PyResult<PyVtg> {
 #[pyfunction]
 #[pyo3(name = "decode_hdt")]
 fn py_decode_hdt(raw: &PyRawSentence) -> PyResult<PyHdt> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_hdt(&rust_raw)
         .map(PyHdt::from)
         .map_err(decode_err)
@@ -2035,7 +2035,7 @@ fn py_decode_hdt(raw: &PyRawSentence) -> PyResult<PyHdt> {
 #[pyfunction]
 #[pyo3(name = "decode_hdg")]
 fn py_decode_hdg(raw: &PyRawSentence) -> PyResult<PyHdg> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_hdg(&rust_raw)
         .map(PyHdg::from)
         .map_err(decode_err)
@@ -2044,7 +2044,7 @@ fn py_decode_hdg(raw: &PyRawSentence) -> PyResult<PyHdg> {
 #[pyfunction]
 #[pyo3(name = "decode_ttm")]
 fn py_decode_ttm(raw: &PyRawSentence) -> PyResult<PyTtm> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_ttm(&rust_raw)
         .map_err(decode_err)
         .and_then(PyTtm::try_from)
@@ -2053,7 +2053,7 @@ fn py_decode_ttm(raw: &PyRawSentence) -> PyResult<PyTtm> {
 #[pyfunction]
 #[pyo3(name = "decode_tll")]
 fn py_decode_tll(raw: &PyRawSentence) -> PyResult<PyTll> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_tll(&rust_raw)
         .map_err(decode_err)
         .and_then(PyTll::try_from)
@@ -2062,7 +2062,7 @@ fn py_decode_tll(raw: &PyRawSentence) -> PyResult<PyTll> {
 #[pyfunction]
 #[pyo3(name = "decode_rmc")]
 fn py_decode_rmc(raw: &PyRawSentence) -> PyResult<PyRmc> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_rmc(&rust_raw)
         .map_err(decode_err)
         .and_then(PyRmc::try_from)
@@ -2071,7 +2071,7 @@ fn py_decode_rmc(raw: &PyRawSentence) -> PyResult<PyRmc> {
 #[pyfunction]
 #[pyo3(name = "decode_gll")]
 fn py_decode_gll(raw: &PyRawSentence) -> PyResult<PyGll> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_gll(&rust_raw)
         .map_err(decode_err)
         .and_then(PyGll::try_from)
@@ -2080,7 +2080,7 @@ fn py_decode_gll(raw: &PyRawSentence) -> PyResult<PyGll> {
 #[pyfunction]
 #[pyo3(name = "decode_psxn")]
 fn py_decode_psxn(raw: &PyRawSentence, layout: &PyPsxnLayout) -> PyResult<PyPsxn> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     rust_decode_psxn(&rust_raw, &layout.inner)
         .map(PyPsxn::from)
         .map_err(decode_err)
@@ -2089,7 +2089,7 @@ fn py_decode_psxn(raw: &PyRawSentence, layout: &PyPsxnLayout) -> PyResult<PyPsxn
 #[pyfunction]
 #[pyo3(name = "decode_prdid")]
 fn py_decode_prdid(raw: &PyRawSentence, dialect: PyPrdidDialect) -> PyResult<PyPrdid> {
-    let rust_raw = raw.to_rust();
+    let rust_raw = raw.to_rust()?;
     let data = rust_decode_prdid(&rust_raw, dialect.into()).map_err(decode_err)?;
     PyPrdid::try_from(data)
 }

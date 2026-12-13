@@ -3,6 +3,18 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Expose TAG block runs and lines in the Python bindings **DONE 2026-12-13**
+  `marlin.envelope.RawSentence` had four `tag_block*` properties that
+  read the last TAG block before the sentence, and no parser yielded a
+  lone TAG block run. Landed: `RawSentence.tag_blocks`, a `TagBlocks`
+  sequence of `TagBlock`, replaces the four (breaking, in 0.4.0, where
+  three of them were new); `next_line()`, `lines()` and `parse_line()`
+  yield `RawSentence | TagBlocks`, and iterating a parser still yields
+  sentences only. `as_dict()` lists one dict for each TAG block, and
+  the dataclass mirror holds the run as a tuple of `TagBlock` mirrors:
+  `TagBlocks` has no mirror of its own, so the mirror has none of what
+  it reads for the whole run (`bytes`, `source`, `unix_time`, `fields`,
+  `checksums_ok`).
 - [x] Support TAG blocks alone and several TAG blocks per sentence **DONE 2026-12-13**
   NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
   TAG blocks with no sentence, which a group (`g:`) may include. The

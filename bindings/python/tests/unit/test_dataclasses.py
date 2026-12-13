@@ -60,6 +60,62 @@ def test_raw_sentence_round_trip() -> None:
     assert isinstance(d["fields"], tuple)  # tuples are preserved by asdict
 
 
+def test_raw_sentence_mirror_has_its_tag_block_run_as_a_tuple_of_mirrors() -> None:
+    from marlin.dataclasses import RawSentence as DCRawSentence
+    from marlin.dataclasses import TagBlock as DCTagBlock
+    from marlin.dataclasses import to_dataclass
+    from marlin.envelope import parse
+
+    # Two TAG blocks, a receiver's and a relay's, then the GGA sentence.
+    sentence = parse(
+        b"\\c:100,s:r1*4E\\" + b"\\s:relay*2A\\" + GGA
+    )
+
+    dc = to_dataclass(sentence)
+
+    assert isinstance(dc, DCRawSentence)
+    assert dc.tag_blocks == (
+        DCTagBlock(
+            content=b"c:100,s:r1",
+            checksum_ok=True,
+            source=b"r1",
+            unix_time=100,
+            fields=((b"c", b"100"), (b"s", b"r1")),
+        ),
+        DCTagBlock(
+            content=b"s:relay",
+            checksum_ok=True,
+            source=b"relay",
+            unix_time=None,
+            fields=((b"s", b"relay"),),
+        ),
+    )
+    json.dumps(dataclasses.asdict(dc), default=_json_default)
+
+
+def test_a_lone_tag_block_run_converts_to_a_tuple_of_mirrors() -> None:
+    from marlin.dataclasses import TagBlock as DCTagBlock
+    from marlin.dataclasses import to_dataclass
+    from marlin.envelope import TagBlocks, parse_line
+
+    run = parse_line(b"\\s:relay*2A\\")
+    assert isinstance(run, TagBlocks)
+
+    converted = to_dataclass(run)
+
+    assert converted == (
+        DCTagBlock(
+            content=b"s:relay",
+            checksum_ok=True,
+            source=b"relay",
+            unix_time=None,
+            fields=((b"s", b"relay"),),
+        ),
+    )
+    assert isinstance(converted, tuple)
+    assert to_dataclass(run[0]) == converted[0]
+
+
 # ---------- NMEA round-trips ----------
 
 
