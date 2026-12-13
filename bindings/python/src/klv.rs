@@ -1,13 +1,19 @@
 //! Python wrappers for `marlin-klv` (MISB ST 0601 KLV).
 
+use std::fmt::Write as _;
+
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyModule};
 use pyo3::wrap_pyfunction;
 
+use marlin_klv::KlvSplitError as RustKlvSplitError;
 use marlin_klv::St0601 as RustSt0601;
 
-use crate::errors::{klv_encode_err, klv_err};
+use crate::errors::{klv_encode_err, klv_err, klv_split_err, MarlinError};
 use crate::field::{field_arg, from_py, repr_state, to_py, PyFieldState};
+
+/// The length of a key.
+const KEY_LEN: usize = marlin_klv::UAS_LS_KEY.len();
 
 /// Mutable MISB ST 0601 local set. Construct with the mandatory `timestamp_us`,
 /// assign fields, then `klv.encode(...)`; or obtain one from `klv.decode(...)`.
@@ -195,6 +201,111 @@ impl From<marlin_klv::TagInfo> for PyTagInfo {
     }
 }
 
+/// One packet of a buffer, as `packets` yields it: the 16-byte key, the outer
+/// length, and the value that length covers. The value is not read, so the
+/// packet may be of any set, and nothing says that `decode` accepts it.
+///
+/// `key` is the 16-byte key; it equals `UAS_LS_KEY` for a packet `decode`
+/// takes. `value` is the bytes the outer length covers. `bytes` is the whole
+/// packet, the input `decode` takes. `offset` is where the packet starts in
+/// the buffer given to `packets`.
+#[pyclass(name = "Packet", frozen, eq, hash, module = "marlin.klv")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyPacket {
+    bytes: Vec<u8>,
+    /// Where the value starts in `bytes`.
+    value_start: usize,
+    offset: usize,
+}
+
+#[pymethods]
+impl PyPacket {
+    #[getter]
+    fn key<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        // A packet is never shorter than its key, so the fallback is not reached.
+        PyBytes::new(py, self.bytes.get(..KEY_LEN).unwrap_or(&[]))
+    }
+
+    #[getter]
+    fn value<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        // The value starts inside the packet or at its end, so the fallback is
+        // not reached.
+        PyBytes::new(py, self.bytes.get(self.value_start..).unwrap_or(&[]))
+    }
+
+    #[getter]
+    fn bytes<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.bytes)
+    }
+
+    #[getter]
+    fn offset(&self) -> usize {
+        self.offset
+    }
+
+    fn __repr__(&self) -> String {
+        let mut key = String::with_capacity(2 * KEY_LEN);
+        for byte in self.bytes.iter().take(KEY_LEN) {
+            // Writing to a `String` cannot fail.
+            let _ = write!(key, "{byte:02x}");
+        }
+        format!(
+            "Packet(offset={}, key={key}, {} bytes)",
+            self.offset,
+            self.bytes.len()
+        )
+    }
+}
+
+/// The iterator `packets` returns.
+#[pyclass(module = "marlin.klv")]
+pub struct PyPacketIterator {
+    data: Py<PyBytes>,
+    items: std::vec::IntoIter<Result<Span, RustKlvSplitError>>,
+    strict: bool,
+}
+
+#[pymethods]
+impl PyPacketIterator {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__(&mut self, py: Python<'_>) -> PyResult<PyPacket> {
+        for item in self.items.by_ref() {
+            match item {
+                Ok(span) => {
+                    let data = self.data.as_bytes(py);
+                    // The span was cut from this buffer, which `bytes` cannot
+                    // change, so the fallback is not reached.
+                    let bytes = data.get(span.offset..span.offset + span.len).unwrap_or(&[]);
+                    return Ok(PyPacket {
+                        bytes: bytes.to_vec(),
+                        value_start: span.value_start,
+                        offset: span.offset,
+                    });
+                }
+                Err(err) => {
+                    let err = klv_split_err(py, &err);
+                    if self.strict || !err.is_instance_of::<MarlinError>(py) {
+                        return Err(err);
+                    }
+                    // Lenient: skip the bytes that are not a packet.
+                }
+            }
+        }
+        Err(pyo3::exceptions::PyStopIteration::new_err(()))
+    }
+}
+
+/// Where one packet lies in the buffer of a [`PyPacketIterator`].
+struct Span {
+    offset: usize,
+    len: usize,
+    /// Where the value starts, counted from `offset`.
+    value_start: usize,
+}
+
 /// Every ST 0601 tag the codec decodes into a typed field, in ascending tag
 /// order (Tag 2 timestamp and Tag 65 version included; Tag 1 checksum is not).
 #[pyfunction]
@@ -250,14 +361,52 @@ fn precision_timestamp_us(py: Python<'_>, data: &[u8]) -> PyResult<Option<u64>> 
     marlin_klv::precision_timestamp_us(data).map_err(|err| klv_err(py, err))
 }
 
+/// Split a buffer into its packets: the step before `decode`, which takes
+/// exactly one. A PES payload or a file of recorded metadata holds several
+/// back to back. Iterate the result for each `Packet`, in the order they lie
+/// in `data`.
+///
+/// It reads the key and the outer length of each packet and no item. So it
+/// yields every packet whatever its key, and a packet that fails `decode`
+/// does not lose the ones after it: keep the packets whose `key` is
+/// `UAS_LS_KEY` and pass each one's `bytes` to `decode`.
+///
+/// Bytes that cannot be framed as a packet are skipped by lenient iteration,
+/// the default, a packet cut short at the end of `data` included. With
+/// `strict=True` they raise `KlvSplitError`, which says where they are, and
+/// calling `next()` again on the iterator resumes after them. Where each
+/// skipped span starts and ends is in the Rust doc:
+/// <https://docs.rs/marlin-klv/latest/marlin_klv/fn.packets.html>
+#[pyfunction]
+#[pyo3(signature = (data, *, strict = false))]
+fn packets(data: Bound<'_, PyBytes>, strict: bool) -> PyPacketIterator {
+    let items: Vec<_> = marlin_klv::packets(data.as_bytes())
+        .map(|item| {
+            item.map(|packet| Span {
+                offset: packet.offset(),
+                len: packet.as_bytes().len(),
+                value_start: packet.as_bytes().len() - packet.value().len(),
+            })
+        })
+        .collect();
+    PyPacketIterator {
+        data: data.unbind(),
+        items: items.into_iter(),
+        strict,
+    }
+}
+
 pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(py, "klv")?;
     m.add_class::<PySt0601>()?;
     m.add_class::<PyTagInfo>()?;
+    m.add_class::<PyPacket>()?;
+    m.add_class::<PyPacketIterator>()?;
     m.add("UAS_LS_KEY", PyBytes::new(py, &marlin_klv::UAS_LS_KEY))?;
     m.add_function(wrap_pyfunction!(decode, &m)?)?;
     m.add_function(wrap_pyfunction!(encode, &m)?)?;
     m.add_function(wrap_pyfunction!(precision_timestamp_us, &m)?)?;
+    m.add_function(wrap_pyfunction!(packets, &m)?)?;
     m.add_function(wrap_pyfunction!(tags, &m)?)?;
     m.add_function(wrap_pyfunction!(tag_number, &m)?)?;
     m.add_function(wrap_pyfunction!(tag_name, &m)?)?;

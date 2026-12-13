@@ -73,6 +73,16 @@ before the packet does. A caller that wants to recover the packets
 inside one `decode` refused runs `packets` again over the bytes after
 that packet's first four.
 
+The Python binding softens one part of this. `marlin.klv.packets`
+follows the binding's rule for an iterator: lenient iteration is the
+default and skips what Rust yields as an `Err`, and `strict=True`
+raises it. So under the default the bytes that cannot be framed are
+skipped unseen, a packet cut short at the end of the buffer included,
+as a cut sentence is by the parsers. One rule for every `marlin`
+iterator was ranked above the splitter's own, and a Python caller who
+wants every span iterates strictly, where `next()` resumes after each
+error.
+
 `KlvSplitError` is a type of its own. `KlvDecodeError::Truncated` points
 at the missing bytes and not at the packet, `BadKey` means a key that
 is not the UAS Datalink one, which is no fault here, and
@@ -113,6 +123,10 @@ also give each of them variants it never returns.
 - Check more of the key than four bytes. The other twelve have
   structure, but checking it refuses packets the splitter can
   frame, for a question the caller answers anyway.
+- Yield the errors as values in Python, a `Packet` or a
+  `KlvSplitError` from one iterator. It keeps every span in view under
+  the default. No other `marlin` iterator yields an error, and every
+  loop would need an `isinstance` check.
 - A splitter that buffers, fed chunk by chunk. Every unit named above
   arrives whole, and a reader of chunks has a rule that is correct for
   a sound stream. A splitter that buffers would hold the cap on a wrong

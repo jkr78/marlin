@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from typing import Literal, final
 
 from .. import MarlinError
@@ -27,10 +28,15 @@ class KlvError(MarlinError):
     A packet with several faults raises one of them, picked by the fault
     order of `decode`:
     https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors
+
+    `KlvEncodeError` and `KlvSplitError` are subclasses with `variant`
+    strings of their own. A `KlvSplitError` has a `"truncated"` and a
+    `"length_overflow"` too, and there they are about a buffer, not a
+    packet.
     """
 
-    # `str`, not a `Literal` of the nine: `KlvEncodeError` is a `KlvError`
-    # and carries two tags of its own.
+    # `str`, not a `Literal` of the nine: `KlvEncodeError` and
+    # `KlvSplitError` are each a `KlvError` and carry tags of their own.
     variant: str
 
 class KlvEncodeError(KlvError):
@@ -44,6 +50,30 @@ class KlvEncodeError(KlvError):
     variant: Literal["unencodable", "out_of_range"]  # pyright: ignore[reportIncompatibleVariableOverride]
     tag: int
     kind: str | None
+
+class KlvSplitError(KlvError):
+    """Bytes of a buffer that `marlin.klv.packets` could not frame as a
+    packet. Raised by strict iteration; lenient iteration skips them.
+
+    `offset` is where the bytes start in the buffer and `count` is how
+    many there are; iterating on resumes after them. `variant` says why:
+    `"not_a_key"` (they do not begin with `06 0E 2B 34`, the four bytes
+    every key begins with), `"truncated"` (a key that the buffer ends
+    before the end of: the packet is cut short or its outer length is
+    wrong) or `"length_overflow"` (a key whose outer length is the
+    indefinite form or too large).
+
+    A `"truncated"` runs to the next whole packet, or to the end of the
+    buffer when there is none. A caller that reads a stream in chunks
+    stops at the first `"truncated"` and carries `data[offset:]` over to
+    the next chunk: the packet there may only be cut short, and what
+    iterating on finds after its key may be bytes of its value.
+    """
+
+    # Narrows the base `str`, as `KlvEncodeError.variant` does.
+    variant: Literal["not_a_key", "truncated", "length_overflow"]  # pyright: ignore[reportIncompatibleVariableOverride]
+    offset: int
+    count: int
 
 @final
 class St0601:
@@ -213,11 +243,59 @@ class TagInfo:
     name: str
     unit: str | None
 
+@final
+class Packet:
+    """One packet of a buffer, as `packets` yields it: the 16-byte key, the
+    outer length, and the value that length covers. The value is not read,
+    so the packet may be of any set, and nothing says that `decode` accepts
+    it.
+
+    `key` is the 16-byte key; it equals `UAS_LS_KEY` for a packet `decode`
+    takes. `value` is the bytes the outer length covers. `bytes` is the
+    whole packet, the input `decode` takes. `offset` is where the packet
+    starts in the buffer given to `packets`."""
+
+    # `builtins.bytes`: inside this class the bare name is the property.
+    @property
+    def key(self) -> builtins.bytes: ...
+    @property
+    def value(self) -> builtins.bytes: ...
+    @property
+    def bytes(self) -> builtins.bytes: ...
+    @property
+    def offset(self) -> int: ...
+    def __repr__(self) -> str: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class _PacketIterator:
+    def __iter__(self) -> _PacketIterator: ...
+    def __next__(self) -> Packet: ...
+
 # The 16-byte UAS Datalink Local Set Universal Label every ST 0601 packet is framed with.
 UAS_LS_KEY: bytes
 
 def decode(data: bytes) -> St0601: ...
 def encode(set: St0601) -> bytes: ...
+def packets(data: bytes, *, strict: bool = False) -> _PacketIterator:
+    """Split a buffer into its packets: the step before `decode`, which
+    takes exactly one. A PES payload or a file of recorded metadata holds
+    several back to back. Iterate the result for each `Packet`, in the
+    order they lie in `data`.
+
+    It reads the key and the outer length of each packet and no item. So
+    it yields every packet whatever its key, and a packet that fails
+    `decode` does not lose the ones after it: keep the packets whose `key`
+    is `UAS_LS_KEY` and pass each one's `bytes` to `decode`.
+
+    Bytes that cannot be framed as a packet are skipped by lenient
+    iteration, the default, a packet cut short at the end of `data`
+    included. With `strict=True` they raise `KlvSplitError`, which says
+    where they are, and calling `next()` again on the iterator resumes
+    after them. Where each skipped span starts and ends is in the Rust
+    doc: https://docs.rs/marlin-klv/latest/marlin_klv/fn.packets.html
+    """
 def precision_timestamp_us(data: bytes) -> int | None: ...
 def tags() -> list[TagInfo]: ...
 def tag_number(name: str) -> int | None: ...
@@ -227,10 +305,13 @@ __all__ = [
     "UAS_LS_KEY",
     "KlvEncodeError",
     "KlvError",
+    "KlvSplitError",
+    "Packet",
     "St0601",
     "TagInfo",
     "decode",
     "encode",
+    "packets",
     "precision_timestamp_us",
     "tag_name",
     "tag_number",

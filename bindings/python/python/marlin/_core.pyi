@@ -22,6 +22,10 @@ class KlvEncodeError(KlvError):
     tag: int
     kind: str | None
 
+class KlvSplitError(KlvError):
+    offset: int
+    count: int
+
 envelope: Any
 field: Any
 nmea: Any

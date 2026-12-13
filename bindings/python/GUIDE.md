@@ -234,7 +234,10 @@ Each parser owns its own buffer. Feeding the same bytes to both is fine.
 framed inside a byte stream the way NMEA/AIS sentences are, so `decode`
 and `encode` work on one complete packet at a time. `decode` takes
 exactly one: a buffer that holds two packets back to back, or any byte
-after the end the outer length declares, raises `KlvError`.
+after the end the outer length declares, raises `KlvError`. For a buffer
+that holds several, see
+[several packets in one buffer](#klv-several-packets-in-one-buffer)
+below.
 
 ```python
 from marlin.klv import St0601, decode, encode
@@ -279,6 +282,83 @@ first Tag 2 and checks no checksum and no repeat; the Rust crate states
 `encode` raises `KlvEncodeError` for a value outside its tag's range or
 NaN (nothing is pulled into range) and for a state the wire cannot
 carry, such as `FieldState.AtLeast`.
+
+### KLV: several packets in one buffer
+
+A PES payload or a file of recorded metadata holds several packets back
+to back. `packets` splits such a buffer before `decode`. It reads the
+key and the outer length of each packet and no item, so it yields every
+packet whatever its key, and a packet that `decode` refuses does not
+lose the ones after it.
+
+```python
+from marlin.klv import UAS_LS_KEY, KlvError, decode, packets
+
+with open("metadata.klv", "rb") as f:
+    data = f.read()
+
+for packet in packets(data):
+    if packet.key != UAS_LS_KEY:
+        continue                          # a packet of another set
+    try:
+        s = decode(packet.bytes)
+    except KlvError as e:
+        print(f"packet at offset {packet.offset}: {e}")
+        continue
+    print(s.timestamp_us)
+```
+
+A `Packet` has `key`, `value`, `bytes` (the whole packet, which is what
+`decode` takes) and `offset` (where it starts in the buffer). An offset
+in the message of a `KlvError` that `decode` raises counts from the
+start of the packet.
+
+Iteration is lenient by default, as for the parsers: bytes that cannot
+be framed as a packet are skipped, a packet cut short at the end of the
+buffer included. `packets(data, strict=True)` raises `KlvSplitError` at
+them instead, with `variant` (`"not_a_key"`, `"truncated"` or
+`"length_overflow"`), `offset` and `count`, and calling `next()` on the
+iterator again resumes after them. The Rust crate states
+[where each skipped span starts and ends](https://docs.rs/marlin-klv/latest/marlin_klv/fn.packets.html).
+
+To read a stream in chunks, iterate strictly, stop at the first
+`"truncated"` and carry its bytes over to the next chunk. The packet
+there may only be cut short, and what iterating on finds after its key
+may be bytes of its value: an ST 0601 set can hold a 16-byte key inside
+the security set of Tag 48, and a universal set holds one for each of
+its items.
+
+```python
+from marlin.klv import KlvSplitError, packets
+
+LARGEST_PACKET = 1 << 20                  # more than any packet you expect
+
+
+def split_and_carry(data: bytes) -> bytes:
+    """Handle the packets of `data` and return the bytes to carry over."""
+    walk = packets(data, strict=True)
+    while True:
+        try:
+            handle(next(walk))
+        except StopIteration:
+            return b""
+        except KlvSplitError as e:
+            if e.variant == "truncated":
+                return data[e.offset :]
+
+
+carried = b""
+while chunk := f.read(65536):
+    carried = split_and_carry(carried + chunk)
+    while len(carried) > LARGEST_PACKET:
+        carried = split_and_carry(carried[4:])
+```
+
+The inner loop is for a key whose outer length is wrong and runs past
+the chunk: it is carried like a cut packet and no chunk completes it, so
+once the carried bytes outgrow the largest packet you expect, drop the
+first four and go on. The carried bytes are scanned again with each
+chunk, so read chunks no smaller than a packet.
 
 ---
 

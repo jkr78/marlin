@@ -388,12 +388,13 @@ never through a sentinel value.
 _Avoid_: subclass, nested class, case class
 
 **Lenient iteration**:
-Iterating a parser so that each message failure is skipped, not raised.
-The default.
+Iterating a parser, or the **packets** of a buffer, so that each message
+failure is skipped, not raised. The default.
 _Avoid_: swallow mode, tolerant iteration
 
 **Strict iteration**:
-Iterating a parser so that the first message failure is raised.
+Iterating a parser, or the **packets** of a buffer, so that the first
+message failure is raised.
 _Avoid_: raising mode
 
 **Unsupported variant**:

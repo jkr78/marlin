@@ -128,6 +128,20 @@ the wire cannot carry.
 checksum, for callers that only need a cheap timestamp peek; it takes
 exactly one packet too.
 
+A PES payload or a file of recorded metadata holds several packets back
+to back. `packets(data)` splits it, and yields a `Packet` of any key:
+
+```python
+from marlin.klv import UAS_LS_KEY, decode, packets
+
+for packet in packets(data):
+    if packet.key == UAS_LS_KEY:
+        print(decode(packet.bytes).timestamp_us)
+```
+
+Bytes that cannot be framed as a packet are skipped;
+`packets(data, strict=True)` raises `KlvSplitError` at them.
+
 ## AIS clock modes
 
 Fragment reassembly has three timeout behaviours, selected at construction.
@@ -188,6 +202,9 @@ from `marlin`):
 - `KlvEncodeError` (a `KlvError`) — a KLV encode failed: a value outside
   its tag's range or NaN, or a field state the wire cannot carry;
   carries `variant`, `tag` and `kind`
+- `KlvSplitError` (a `KlvError`) — bytes of a buffer that
+  `marlin.klv.packets` could not frame as a packet, raised by strict
+  iteration only; carries `variant`, `offset` and `count`
 
 Iterating a parser (`for msg in parser`) is lenient iteration: it skips
 a `MarlinError` and raises any other exception.
