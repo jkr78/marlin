@@ -216,8 +216,12 @@ impl TagSet {
 ///
 /// A value emits its range-checked count, a sender error the tag's own error
 /// indicator; a not-available or unparsable field emits nothing (the bytes of an
-/// unparsable field ride in `unknown`). Any other state, or a value outside the tag's
-/// range or NaN, is a [`KlvEncodeError`], and `out` is untouched on `Err`.
+/// unparsable field ride in `unknown`).
+///
+/// # Errors
+///
+/// Any other state, or a value outside the tag's range or NaN, is a
+/// [`KlvEncodeError`], and `out` is untouched on `Err`.
 pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
     let mut items: Vec<u8> = Vec::new();
     // Tag 2 Precision Time Stamp — mandatory, prepended first.
@@ -386,6 +390,10 @@ pub fn precision_timestamp_us(input: &[u8]) -> Result<Option<u64>, KlvDecodeErro
 
 /// Encode a set into freshly allocated `bytes::Bytes` for callers that hand ownership
 /// downstream. Available under the `bytes` feature.
+///
+/// # Errors
+///
+/// Fails as [`encode`] does.
 #[cfg(feature = "bytes")]
 pub fn encode_to_bytes(set: &St0601) -> Result<bytes::Bytes, KlvEncodeError> {
     let mut out = Vec::new();
