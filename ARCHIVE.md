@@ -3,6 +3,28 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Bound a KLV item by the outer length of its set **DONE 2026-12-13**
+  `marlin_klv::decode` reads an item's value against the end of the
+  input, not the end the outer BER length declares. Probed 2026-12-13: a
+  set whose outer length is 11, with Tag 2 and then a Tag 1 whose value
+  ends at byte 14, decodes when the checksum fits. The walk starts an
+  item while its offset is below the declared end and never checks where
+  the value ends; `frame` is the same in 0.3.0. Decide whether such an
+  item is `Truncated` (the declared length cannot back it) and whether
+  `precision_timestamp_us` follows. Bytes after the declared end are
+  ignored today; say whether that stays. Breaking for `marlin-klv`, so
+  it fits 0.4.0 if decided before release prep. [marlin-klv][draft]
+  Landed for 0.4.0 (ADR-0017). The input to `decode` and to
+  `precision_timestamp_us` is exactly one packet. Bytes after the end
+  the outer length declares are `KlvDecodeError::TrailingBytes
+  { offset, count }`, and an item whose length octets or value run past
+  that end is `ItemOverrun { tag, offset }`. `Truncated` is left for an
+  input shorter than the key or the outer length demands. The probed set
+  is `TrailingBytes`: framing is reported in the order it is read, so
+  `ItemOverrun` is reached only when the input ends at the declared end.
+  Python raises `KlvError` with `variant` `"trailing_bytes"` or
+  `"item_overrun"`. Not done, by decision: a function that cuts a buffer
+  of several packets, which has a card of its own.
 - [x] Read a repeated single-use ST 0601 tag as invalid **DONE 2026-12-13**
   Decided 2026-12-13 (ADR-0016), for 0.4.0. ST 0601.13-24 has a sender
   include each item once; no standard gives the receiver a rule. A typed

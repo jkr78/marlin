@@ -167,6 +167,39 @@ def test_two_timestamps_raise_repeated_tag() -> None:
     assert precision_timestamp_us(packet) == 7
 
 
+def test_bytes_after_the_packet_raise_trailing_bytes() -> None:
+    packet = _packet(TIMESTAMP_ITEM)
+    with pytest.raises(KlvError, match="2 bytes after the packet's declared end") as ei:
+        decode(packet + b"\xaa\xbb")
+    assert ei.value.variant == "trailing_bytes"
+    assert not hasattr(ei.value, "offset")
+    # The peek takes exactly one packet too.
+    with pytest.raises(KlvError) as peek:
+        precision_timestamp_us(packet + b"\xaa\xbb")
+    assert peek.value.variant == "trailing_bytes"
+
+
+def test_two_packets_in_one_buffer_raise_trailing_bytes() -> None:
+    first = encode(St0601(timestamp_us=7))
+    second = encode(St0601(timestamp_us=8))
+    with pytest.raises(KlvError) as ei:
+        decode(first + second)
+    assert ei.value.variant == "trailing_bytes"
+    assert decode(first).timestamp_us == 7
+    assert decode(second).timestamp_us == 8
+
+
+def test_item_past_the_declared_end_raises_item_overrun() -> None:
+    # Tag 5 claims 2 bytes and 1 lies inside the packet.
+    packet = _packet(TIMESTAMP_ITEM + bytes([5, 2, 0x71]), checksum=False)
+    with pytest.raises(KlvError, match="Tag 5 item at offset 27 runs past") as ei:
+        decode(packet)
+    assert ei.value.variant == "item_overrun"
+    assert not hasattr(ei.value, "tag")
+    # The peek stops at the first Tag 2 and never reaches the item.
+    assert precision_timestamp_us(packet) == 7
+
+
 def test_bad_key_raises() -> None:
     with pytest.raises(KlvError, match="local-set key is not the UAS Datalink LS UL") as ei:
         decode(b"\x00" * 20)

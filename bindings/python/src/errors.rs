@@ -131,6 +131,8 @@ pub(crate) fn klv_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
     let variant = match err {
         RustKlvDecodeError::Truncated { .. } => "truncated",
         RustKlvDecodeError::LengthOverflow => "length_overflow",
+        RustKlvDecodeError::TrailingBytes { .. } => "trailing_bytes",
+        RustKlvDecodeError::ItemOverrun { .. } => "item_overrun",
         RustKlvDecodeError::BadChecksum { .. } => "bad_checksum",
         RustKlvDecodeError::MissingChecksum => "missing_checksum",
         RustKlvDecodeError::RepeatedTag { .. } => "repeated_tag",

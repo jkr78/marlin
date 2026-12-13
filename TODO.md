@@ -7,17 +7,25 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Bound a KLV item by the outer length of its set
-  `marlin_klv::decode` reads an item's value against the end of the
-  input, not the end the outer BER length declares. Probed 2026-12-13: a
-  set whose outer length is 11, with Tag 2 and then a Tag 1 whose value
-  ends at byte 14, decodes when the checksum fits. The walk starts an
-  item while its offset is below the declared end and never checks where
-  the value ends; `frame` is the same in 0.3.0. Decide whether such an
-  item is `Truncated` (the declared length cannot back it) and whether
-  `precision_timestamp_us` follows. Bytes after the declared end are
-  ignored today; say whether that stays. Breaking for `marlin-klv`, so
-  it fits 0.4.0 if decided before release prep. [marlin-klv][draft]
+- [ ] Keep the KLV decode fault order in one place
+  The faults `decode` reports and their order are restated by hand in
+  the `KlvDecodeError` doc, the `decode` doc, the crate doc,
+  `docs/architecture.md`, the Python guide and README, the stub and the
+  binding docstring. Two new variants on 2026-12-13 touched each one and
+  the guide's order came out wrong. Make the `KlvDecodeError` doc the
+  one ordered list; the others say what fails and point to it.
+  Changelogs, ADRs and migration guides are records and stay as
+  written. Do it before the next decode fault is added. [docs][draft]
+- [ ] Split a buffer into its KLV packets
+  `decode` takes exactly one packet (ADR-0017), and the crate has no
+  function that cuts a buffer holding several: a PES payload under
+  SMPTE RP 217, or a file of recorded metadata. A caller cuts by hand at
+  `TrailingBytes.offset`. Wanted: a step that reads only the 16-byte key
+  and the outer length and yields each packet's bytes, so a packet that
+  fails `decode` does not lose the ones after it. Decide first: what it
+  yields for a key that is not the UAS Datalink one, whether it looks
+  for the next `06 0E 2B 34` after bytes it cannot frame, and its
+  Python shape. [marlin-klv][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.

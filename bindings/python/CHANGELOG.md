@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `ShipSubtype` member's int is its code.
 - `KlvError.variant` `"repeated_tag"`: Tag 1 or Tag 2 occurs more than
   once in the set; see Changed.
+- `KlvError.variant` `"trailing_bytes"` and `"item_overrun"`: the input
+  holds bytes after the end the outer length declares, or an item runs
+  past that end; see Changed.
 - `marlin.envelope.RawSentence` has three read-only properties for the
   TAG block, each `None` without one: `tag_block_checksum_ok` (whether
   the TAG block's own checksum matched; a mismatch never rejects the
@@ -108,6 +111,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   then for Tag 2, `"bad_timestamp"`. The `"missing_checksum"` message
   now reads "Tag 1 checksum absent, not the final item, or not 2
   bytes".
+- `marlin.klv.decode` and `precision_timestamp_us` take exactly one
+  packet. Bytes after the end the outer length declares raise
+  `KlvError` with the new `variant` `"trailing_bytes"`, where they used
+  to be ignored: `decode(first + second)` returned the first set. An
+  item whose length octets or value run past that end used to be read
+  from the bytes after the packet when the buffer held them; that
+  buffer raises `"trailing_bytes"` too. Where the buffer ends at the
+  declared end the item raised `"truncated"` and now raises
+  `"item_overrun"`. `"truncated"` now means only that the buffer is shorter than
+  the key or the outer length demands. Each message carries the offset;
+  the error has no attribute for it. A caller with several packets in
+  one buffer cuts it before `decode`.
 - `AisParser` raises one `ReassemblyError` for every partial the
   reassembler discards, and the message names the cause and the
   fragments the partial held, as in `multi-sentence reassembly discarded

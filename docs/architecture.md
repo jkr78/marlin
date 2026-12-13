@@ -101,9 +101,10 @@ no shared envelope layer to sit on. Its only marlin dependency is
   decode-dispatch arm and its `TAGS` row.
 - `checksum` — BCC-16 (Tag 1) running-sum checksum.
 - `error` — `KlvDecodeError` (non_exhaustive, `Clone`): truncated
-  input, BER length overflow, wrong local-set key, checksum mismatch,
-  checksum missing or not the final item, Tag 1 or Tag 2 repeated,
-  Tag 2 absent or not 8 bytes. `KlvEncodeError`
+  input, BER length overflow, wrong local-set key, bytes after the
+  packet, an item that runs past the end of the packet, checksum
+  mismatch, checksum missing or not the final item, Tag 1 or Tag 2
+  repeated, Tag 2 absent or not 8 bytes. `KlvEncodeError`
   (non_exhaustive, `Clone`): a field state the tag cannot carry, a value
   outside the tag's range or NaN.
 - `st0601` — the encode/decode orchestrator. Owns `St0601` and
@@ -164,9 +165,10 @@ as invalid, and a Tag 1 or Tag 2 pushed there encodes to a packet
   covered: `Value` quantises to the tag's resolution.
 - **A field's value never fails the set.** `decode` fails only for a
   structural reason, and reports the first that applies: framing
-  (`BadKey`, `Truncated`, `LengthOverflow`); a final item that is not a
-  2-byte Tag 1 (`MissingChecksum`); a checksum that mismatches
-  (`BadChecksum`); Tag 1 repeated, then Tag 2 repeated (`RepeatedTag`);
+  (`BadKey`; `Truncated` or `LengthOverflow` for the outer length;
+  `TrailingBytes`; `ItemOverrun` or `LengthOverflow` for an item); a
+  final item that is not a 2-byte Tag 1 (`MissingChecksum`); a checksum
+  that mismatches (`BadChecksum`); Tag 1 repeated, then Tag 2 repeated (`RepeatedTag`);
   the mandatory Tag 2 absent or not 8 bytes (`BadTimestamp`). The
   checksum is the one in the final item and covers every byte before
   its value, an earlier Tag 1 included, so no item is decoded into a
@@ -175,6 +177,13 @@ as invalid, and a Tag 1 or Tag 2 pushed there encodes to a packet
   (ADR-0016). `precision_timestamp_us` stops at the first Tag 2: it
   fails for framing up to there and for a first Tag 2 that is not 8
   bytes, and it checks no checksum and no repeat.
+- **One packet.** The input to `decode` and to `precision_timestamp_us`
+  is exactly one packet (ADR-0017). Bytes after the end the outer
+  length declares are `TrailingBytes`, a second packet included, and an
+  item whose length octets or value run past that end is `ItemOverrun`.
+  `Truncated` is left for an input shorter than the key or the outer
+  length demands. The crate has no function that cuts a buffer of
+  several packets; `TrailingBytes.offset` is where the first one ends.
 - **Fallible encode.** Every state `decode` can produce re-encodes: a
   `Value` as its range-checked count, `NotAvailable` as an omitted tag,
   `SenderError` as the tag's own sentinel, `Invalid(Unparsable)` as

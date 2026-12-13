@@ -181,9 +181,10 @@ causes are structural: the input could not be framed, its checksum did not
 verify, it is not a sentence the decoder takes, the fields around an AIS
 payload or its armor are malformed, its layout differs from what the
 decoder expects, a mandatory field is absent, a KLV set repeats Tag 1 or
-Tag 2 or does not end with Tag 1, a fragment arrived out of order, a
-partial was discarded, or the streaming buffer overflowed. A field's value
-never causes one.
+Tag 2 or does not end with Tag 1, a KLV **packet** has an item that runs
+past the end its **outer length** declares or has bytes after that end, a
+fragment arrived out of order, a partial was discarded, or the streaming
+buffer overflowed. A field's value never causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Layout**:
@@ -197,6 +198,17 @@ identifiable, taken from traffic seen in the wild rather than the standard's
 table. Fields past the transmitted end are not available; a text field
 keeps the whole characters transmitted and loses only the partial one.
 _Avoid_: minimum length, table length, nominal length
+
+**Packet**:
+One MISB ST 0601 local set on the wire: the 16-byte key, the **outer
+length** and the items. One unit of the transport, a UDP datagram or a
+PES payload, may hold several back to back.
+_Avoid_: datagram, frame (the transport's unit)
+
+**Outer length**:
+The BER length after a **packet**'s key. It declares where the packet's
+items end.
+_Avoid_: set length, total length
 
 **Framing order**:
 The item order `marlin_klv::encode` emits: Tag 2, Tag 65, the scaled tags in

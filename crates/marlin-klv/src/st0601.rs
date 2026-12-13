@@ -132,7 +132,7 @@ impl St0601 {
     }
 }
 
-/// One item of a local set: its tag, its value bytes, and the offset of those
+/// One item of a packet: its tag, its value bytes, and the offset of those
 /// bytes in the input.
 #[derive(Clone, Copy)]
 struct Item<'a> {
@@ -141,47 +141,40 @@ struct Item<'a> {
     value_start: usize,
 }
 
-/// The items of a local set, in wire order. An item whose length the input cannot
-/// back is yielded as its error, and the walk ends there.
+/// The items of a packet, in wire order. An item that runs past the end of the
+/// packet is yielded as its error, and the walk ends there.
 #[derive(Clone)]
 struct Items<'a> {
-    input: &'a [u8],
+    /// The whole packet: [`frame`] takes an input that ends where the outer
+    /// length declares, so the end of this slice bounds every item.
+    packet: &'a [u8],
     offset: usize,
-    end: usize,
-}
-
-impl<'a> Items<'a> {
-    /// The item at the current offset, without moving past it.
-    fn peek(&self) -> Result<Item<'a>, KlvDecodeError> {
-        let tag = *self
-            .input
-            .get(self.offset)
-            .ok_or(KlvDecodeError::Truncated {
-                offset: self.offset,
-                needed: 1,
-                available: 0,
-            })?;
-        let (len, value_start) = ber_decode_len(self.input, self.offset + 1)?;
-        let value = read_bytes(self.input, value_start, len)?;
-        Ok(Item {
-            tag,
-            value,
-            value_start,
-        })
-    }
 }
 
 impl<'a> Iterator for Items<'a> {
     type Item = Result<Item<'a>, KlvDecodeError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.offset >= self.end {
-            return None;
-        }
-        let item = self.peek();
+        let offset = self.offset;
+        let tag = *self.packet.get(offset)?;
+        let item = ber_decode_len(self.packet, offset + 1)
+            .and_then(|(len, value_start)| {
+                let value = read_bytes(self.packet, value_start, len)?;
+                Ok(Item {
+                    tag,
+                    value,
+                    value_start,
+                })
+            })
+            // The readers report a read past the end of their slice as
+            // `Truncated`. Here the slice ends at the packet's declared end.
+            .map_err(|err| match err {
+                KlvDecodeError::Truncated { .. } => KlvDecodeError::ItemOverrun { tag, offset },
+                other => other,
+            });
         self.offset = match &item {
             Ok(item) => item.value_start + item.value.len(),
-            Err(_) => self.end,
+            Err(_) => self.packet.len(),
         };
         Some(item)
     }
@@ -218,7 +211,8 @@ impl TagSet {
 /// Encode a `St0601` set into `out` (appended) in framing order: UAS LS key, outer BER
 /// length, Tag 2 (mandatory timestamp), Tag 65, the scaled tags ascending, the
 /// preserved unknown tags, and the Tag 1 checksum last. `out` may be non-empty; the
-/// checksum covers only this call's bytes.
+/// checksum covers only this call's bytes. Two calls on one `out` leave two packets
+/// back to back, and [`decode`] takes one packet: hand it each call's bytes.
 ///
 /// A value emits its range-checked count, a sender error the tag's own error
 /// indicator; a not-available or unparsable field emits nothing (the bytes of an
@@ -260,13 +254,20 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
     Ok(())
 }
 
-/// Decode an ST 0601 local set: verify the UAS LS key, walk every TLV item into typed
-/// fields (unknown tags preserved in order), then verify the Tag 1 checksum in the
-/// final item over every byte before its value.
+/// Decode one ST 0601 packet: verify the UAS LS key and that the input ends where
+/// the outer length declares, walk every TLV item into typed fields (unknown tags
+/// preserved in order), then verify the Tag 1 checksum in the final item over every
+/// byte before its value.
+///
+/// `input` is exactly one packet. Bytes after the end the outer length declares, a
+/// second packet included, are [`KlvDecodeError::TrailingBytes`], whose `offset` is
+/// where the packet ends.
 ///
 /// Fails only for a structural reason, and reports the first of these that applies:
-/// framing ([`KlvDecodeError::BadKey`], [`KlvDecodeError::Truncated`],
-/// [`KlvDecodeError::LengthOverflow`]); a final item that is not a 2-byte Tag 1
+/// framing ([`KlvDecodeError::BadKey`]; [`KlvDecodeError::Truncated`] or
+/// [`KlvDecodeError::LengthOverflow`] for the outer length; `TrailingBytes`; an item
+/// that runs past the declared end, [`KlvDecodeError::ItemOverrun`], or whose own
+/// length is `LengthOverflow`); a final item that is not a 2-byte Tag 1
 /// ([`KlvDecodeError::MissingChecksum`]); a checksum that mismatches
 /// ([`KlvDecodeError::BadChecksum`]); a Tag 1 that occurs more than once, then a
 /// Tag 2 that does ([`KlvDecodeError::RepeatedTag`]); the mandatory Tag 2 timestamp
@@ -333,6 +334,10 @@ pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
 /// [`KlvDecodeError::BadTimestamp`] when present but not 8 bytes. Does NOT verify
 /// the checksum.
 ///
+/// The framing is [`decode`]'s: `input` is exactly one packet, so bytes after the
+/// end the outer length declares are [`KlvDecodeError::TrailingBytes`], and an item
+/// it walks that runs past that end is [`KlvDecodeError::ItemOverrun`].
+///
 /// It returns the first Tag 2 it meets and validates nothing after it, so it
 /// answers for a set with a second Tag 2 that [`decode`] refuses with
 /// [`KlvDecodeError::RepeatedTag`]. A set `decode` accepts has exactly one Tag 2.
@@ -357,7 +362,8 @@ pub fn encode_to_bytes(set: &St0601) -> Result<bytes::Bytes, KlvEncodeError> {
     Ok(bytes::Bytes::from(out))
 }
 
-/// Verify the UAS LS key and the outer BER length; return the items they frame.
+/// Verify the UAS LS key and the outer length, and that the input ends where the
+/// outer length declares; return the items of the packet.
 fn frame(input: &[u8]) -> Result<Items<'_>, KlvDecodeError> {
     if read_bytes(input, 0, 16)? != UAS_LS_KEY.as_slice() {
         return Err(KlvDecodeError::BadKey);
@@ -373,11 +379,21 @@ fn frame(input: &[u8]) -> Result<Items<'_>, KlvDecodeError> {
             available: input.len().saturating_sub(offset),
         });
     }
-    Ok(Items { input, offset, end })
+    if end < input.len() {
+        return Err(KlvDecodeError::TrailingBytes {
+            offset: end,
+            count: input.len() - end,
+        });
+    }
+    Ok(Items {
+        packet: input,
+        offset,
+    })
 }
 
-/// The tags that occur more than once among `items`. The walk stops at an item the
-/// input cannot back; `decode` reports that item's error when it reaches it.
+/// The tags that occur more than once among `items`. The walk stops at an item that
+/// runs past the end of the packet; `decode` reports that item's error when it
+/// reaches it.
 fn repeated_tags(items: Items<'_>) -> TagSet {
     let mut seen = TagSet::default();
     let mut repeated = TagSet::default();
@@ -642,16 +658,227 @@ mod decode_tests {
     }
 
     #[test]
-    fn truncated_item_outranks_a_missing_checksum() {
-        // Tag 2, then Tag 5 claiming 2 bytes with 1 present, and no Tag 1.
+    fn item_overrun_outranks_a_missing_checksum() {
+        // Tag 2, then Tag 5 claiming 2 bytes with 1 inside the packet, and no Tag 1.
         let mut packet = UAS_LS_KEY.to_vec();
         packet.push(13);
         packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
         packet.extend_from_slice(&[0x05, 0x02, 0x71]);
-        assert!(matches!(
+        assert_eq!(
             decode(&packet),
-            Err(KlvDecodeError::Truncated { .. })
-        ));
+            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+        );
+    }
+
+    #[test]
+    fn item_overrun_outranks_a_repeated_tag() {
+        // Two Tag 2 items, then Tag 5 claiming 2 bytes with 1 inside the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(23);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 8]);
+        packet.extend_from_slice(&[0x05, 0x02, 0x71]);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 37 })
+        );
+    }
+
+    #[test]
+    fn item_with_its_length_octet_past_the_declared_end_is_item_overrun() {
+        // Tag 2, then a Tag 5 byte that is the last byte of the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(11);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.push(0x05);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+        );
+    }
+
+    #[test]
+    fn item_with_long_form_length_octets_past_the_declared_end_is_item_overrun() {
+        // Tag 5 with a long-form length of 2 octets, 1 inside the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(13);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x05, 0x82, 0x01]);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+        );
+    }
+
+    #[test]
+    fn final_tag_1_with_its_value_past_the_declared_end_is_item_overrun() {
+        // A packet that decodes, with the length of its Tag 1 raised from 2 to 3.
+        let mut packet = KlvBuilder::new().timestamp(7).build();
+        let tag_1 = packet.len() - 4;
+        assert_eq!(packet[tag_1..tag_1 + 2], [0x01, 0x02]);
+        packet[tag_1 + 1] = 0x03;
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::ItemOverrun {
+                tag: 1,
+                offset: tag_1
+            })
+        );
+    }
+
+    #[test]
+    fn item_with_an_indefinite_length_is_length_overflow() {
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(12);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x05, 0x80]);
+        assert_eq!(decode(&packet), Err(KlvDecodeError::LengthOverflow));
+    }
+
+    #[test]
+    fn item_with_a_length_wider_than_usize_is_length_overflow() {
+        // Nine length octets are announced; the check comes before they are read.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(12);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x05, 0x89]);
+        assert_eq!(decode(&packet), Err(KlvDecodeError::LengthOverflow));
+    }
+
+    #[test]
+    fn bytes_after_the_declared_end_are_trailing_bytes() {
+        let mut packet = KlvBuilder::new().timestamp(7).build();
+        let declared_end = packet.len();
+        packet.extend_from_slice(&[0xAA, 0xBB, 0xCC]);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::TrailingBytes {
+                offset: declared_end,
+                count: 3
+            })
+        );
+    }
+
+    #[test]
+    fn second_packet_in_the_input_is_trailing_bytes() {
+        // `encode` appends, so two calls put two packets back to back.
+        let mut input = Vec::new();
+        encode(&St0601::new(7), &mut input).expect("encode the first");
+        let first_len = input.len();
+        encode(&St0601::new(8), &mut input).expect("encode the second");
+        assert_eq!(
+            decode(&input),
+            Err(KlvDecodeError::TrailingBytes {
+                offset: first_len,
+                count: input.len() - first_len
+            })
+        );
+        assert_eq!(decode(&input[..first_len]), Ok(St0601::new(7)));
+        assert_eq!(decode(&input[first_len..]), Ok(St0601::new(8)));
+    }
+
+    #[test]
+    fn outer_length_that_stops_inside_the_final_tag_1_is_trailing_bytes() {
+        // The outer length says 11: Tag 2 and the first byte of Tag 1. The Tag 1
+        // value ends 3 bytes later and matches the bytes before it. Through 0.3.0
+        // this decoded.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(11);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x01, 0x02]);
+        let checksum = bcc(&packet);
+        packet.extend_from_slice(&checksum.to_be_bytes());
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::TrailingBytes {
+                offset: 28,
+                count: 3
+            })
+        );
+    }
+
+    #[test]
+    fn trailing_bytes_outrank_a_missing_checksum() {
+        // One Tag 2 item and no Tag 1, then a byte after the declared end.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(10);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.push(0xAA);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::TrailingBytes {
+                offset: 27,
+                count: 1
+            })
+        );
+    }
+
+    #[test]
+    fn trailing_bytes_outrank_a_checksum_mismatch() {
+        let mut packet = KlvBuilder::new().timestamp(7).build_bad_checksum();
+        let declared_end = packet.len();
+        packet.push(0xAA);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::TrailingBytes {
+                offset: declared_end,
+                count: 1
+            })
+        );
+    }
+
+    #[test]
+    fn trailing_bytes_outrank_an_item_with_an_indefinite_length() {
+        // Tag 2, then Tag 5 with the indefinite length, then a byte after the
+        // declared end.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(12);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x05, 0x80]);
+        packet.push(0xAA);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::TrailingBytes {
+                offset: 29,
+                count: 1
+            })
+        );
+    }
+
+    #[test]
+    fn wrong_key_outranks_a_fault_in_the_outer_length() {
+        let wrong_key = [0xFF; 16];
+        // The outer length says 5 and no byte follows.
+        let mut cut_short = wrong_key.to_vec();
+        cut_short.push(0x05);
+        assert_eq!(decode(&cut_short), Err(KlvDecodeError::BadKey));
+        // The outer length is the indefinite form.
+        let mut indefinite = wrong_key.to_vec();
+        indefinite.push(0x80);
+        assert_eq!(decode(&indefinite), Err(KlvDecodeError::BadKey));
+    }
+
+    #[test]
+    fn wrong_key_outranks_trailing_bytes() {
+        let mut packet = KlvBuilder::new().timestamp(7).build();
+        packet[0] = 0x00;
+        packet.push(0xAA);
+        assert_eq!(decode(&packet), Err(KlvDecodeError::BadKey));
+    }
+
+    #[test]
+    fn input_shorter_than_the_outer_length_is_truncated() {
+        // The outer length says 5 and 2 bytes follow.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.extend_from_slice(&[0x05, 0x41, 0x01]);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::Truncated {
+                offset: 17,
+                needed: 5,
+                available: 2
+            })
+        );
     }
 
     #[test]
@@ -843,10 +1070,13 @@ mod decode_tests {
     }
 
     #[test]
-    fn item_claiming_more_bytes_than_the_input_is_truncated() {
+    fn item_claiming_more_bytes_than_the_packet_holds_is_item_overrun() {
         let mut v = UAS_LS_KEY.to_vec();
         v.extend_from_slice(&[0x03, 0x02, 0x08, 0x00]); // Tag 2 claims 8 bytes, 1 present
-        assert!(matches!(decode(&v), Err(KlvDecodeError::Truncated { .. })));
+        assert_eq!(
+            decode(&v),
+            Err(KlvDecodeError::ItemOverrun { tag: 2, offset: 17 })
+        );
     }
 }
 
@@ -915,6 +1145,47 @@ mod precision_timestamp_us_tests {
     fn truncated_input_errors_without_panicking() {
         assert!(precision_timestamp_us(&[0x06, 0x0E]).is_err());
         assert!(precision_timestamp_us(&UAS_LS_KEY).is_err());
+    }
+
+    #[test]
+    fn bytes_after_the_declared_end_are_trailing_bytes() {
+        let mut packet = KlvBuilder::new().timestamp(7).build();
+        let declared_end = packet.len();
+        packet.extend_from_slice(&[0xAA, 0xBB]);
+        assert_eq!(
+            precision_timestamp_us(&packet),
+            Err(KlvDecodeError::TrailingBytes {
+                offset: declared_end,
+                count: 2
+            })
+        );
+    }
+
+    #[test]
+    fn timestamp_with_its_value_past_the_declared_end_is_item_overrun() {
+        // Tag 65, then a Tag 2 claiming 8 bytes with 3 inside the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(8);
+        packet.extend_from_slice(&[0x41, 0x01, 0x0B]);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0]);
+        assert_eq!(
+            precision_timestamp_us(&packet),
+            Err(KlvDecodeError::ItemOverrun { tag: 2, offset: 20 })
+        );
+    }
+
+    #[test]
+    fn item_overrun_after_the_first_timestamp_is_not_reached() {
+        // Tag 2, then Tag 5 claiming 2 bytes with 1 inside the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(13);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x05, 0x02, 0x71]);
+        assert_eq!(precision_timestamp_us(&packet), Ok(Some(7)));
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+        );
     }
 }
 

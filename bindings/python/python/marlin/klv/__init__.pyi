@@ -12,12 +12,14 @@ class KlvError(MarlinError):
     a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp absent or
     malformed. A field's value never fails the set, it decodes to a
     `FieldState`. `variant` names the reason: `"truncated"`,
-    `"length_overflow"`, `"bad_checksum"`, `"missing_checksum"` (Tag 1
-    absent, not the final item, or not 2 bytes), `"repeated_tag"` (Tag 1
-    or Tag 2 more than once; the message names the tag),
-    `"bad_timestamp"` or `"bad_key"`."""
+    `"length_overflow"`, `"trailing_bytes"` (bytes after the end the outer
+    length declares; `decode` takes exactly one packet), `"item_overrun"`
+    (an item runs past that end; the message names its tag),
+    `"bad_checksum"`, `"missing_checksum"` (Tag 1 absent, not the final
+    item, or not 2 bytes), `"repeated_tag"` (Tag 1 or Tag 2 more than
+    once; the message names the tag), `"bad_timestamp"` or `"bad_key"`."""
 
-    # `str`, not a `Literal` of the seven: `KlvEncodeError` is a `KlvError`
+    # `str`, not a `Literal` of the nine: `KlvEncodeError` is a `KlvError`
     # and carries two tags of its own.
     variant: str
 

@@ -232,7 +232,9 @@ Each parser owns its own buffer. Feeding the same bytes to both is fine.
 
 `marlin.klv` has no streaming parser — MISB ST 0601 local sets aren't
 framed inside a byte stream the way NMEA/AIS sentences are, so `decode`
-and `encode` work on one complete datagram at a time:
+and `encode` work on one complete packet at a time. `decode` takes
+exactly one: a buffer that holds two packets back to back, or any byte
+after the end the outer length declares, raises `KlvError`.
 
 ```python
 from marlin.klv import St0601, decode, encode
@@ -264,17 +266,23 @@ match got.platform_roll_deg:
 assignment (`s.sensor_latitude_deg = ...`), never a `set_*` method
 call — none exist. A setter takes a number, `None` or a `FieldState`.
 `decode` raises `KlvError` for a structural reason only; a field's value
-never fails the set. `variant` names the reason: `"bad_key"`,
-`"truncated"` or `"length_overflow"` for framing, `"missing_checksum"`
-when the final item is not a 2-byte Tag 1, `"bad_checksum"`,
-`"repeated_tag"` when Tag 1 or Tag 2 occurs more than once, and
-`"bad_timestamp"` when Tag 2 is absent or not 8 bytes. A set with
-several of these faults raises the first in that order.
-`precision_timestamp_us` stops at the first Tag 2: it raises for framing
-up to there and for a first Tag 2 that is not 8 bytes, and checks no
-checksum and no repeat. `encode` raises `KlvEncodeError` for a value
-outside its tag's range or NaN (nothing is pulled into range) and for a
-state the wire cannot carry, such as `FieldState.AtLeast`.
+never fails the set. `variant` names the reason. For framing it is
+`"bad_key"`; `"truncated"` when the buffer is shorter than the key or
+the outer length demands, or `"length_overflow"` for an outer length
+that cannot be read; `"trailing_bytes"` when bytes follow the end the
+outer length declares; then, for an item, `"item_overrun"` when it runs
+past that end or `"length_overflow"`. After framing come
+`"missing_checksum"` when the final item is not a 2-byte Tag 1,
+`"bad_checksum"`, `"repeated_tag"` when Tag 1 or Tag 2 occurs more than
+once, and `"bad_timestamp"` when Tag 2 is absent or not 8 bytes. A
+packet with several of these faults raises the first in that order.
+`precision_timestamp_us` takes exactly one packet too and stops at the
+first Tag 2: it raises for the key, the outer length and bytes after the
+packet, for an item up to that Tag 2, and for a first Tag 2 that is not
+8 bytes, and checks no checksum and no repeat. `encode` raises
+`KlvEncodeError` for a value outside its tag's range or NaN (nothing is
+pulled into range) and for a state the wire cannot carry, such as
+`FieldState.AtLeast`.
 
 ---
 
