@@ -216,8 +216,12 @@ impl TagSet {
 ///
 /// A value emits its range-checked count, a sender error the tag's own error
 /// indicator; a not-available or unparsable field emits nothing (the bytes of an
-/// unparsable field ride in `unknown`). Any other state, or a value outside the tag's
-/// range or NaN, is a [`KlvEncodeError`], and `out` is untouched on `Err`.
+/// unparsable field ride in `unknown`).
+///
+/// # Errors
+///
+/// Any other state, or a value outside the tag's range or NaN, is a
+/// [`KlvEncodeError`], and `out` is untouched on `Err`.
 pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
     let mut items: Vec<u8> = Vec::new();
     // Tag 2 Precision Time Stamp — mandatory, prepended first.
@@ -263,21 +267,49 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
 /// second packet included, are [`KlvDecodeError::TrailingBytes`], whose `offset` is
 /// where the packet ends.
 ///
-/// Fails only for a structural reason, and reports the first of these that applies:
-/// framing ([`KlvDecodeError::BadKey`]; [`KlvDecodeError::Truncated`] or
-/// [`KlvDecodeError::LengthOverflow`] for the outer length; `TrailingBytes`; an item
-/// that runs past the declared end, [`KlvDecodeError::ItemOverrun`], or whose own
-/// length is `LengthOverflow`); a final item that is not a 2-byte Tag 1
-/// ([`KlvDecodeError::MissingChecksum`]); a checksum that mismatches
-/// ([`KlvDecodeError::BadChecksum`]); a Tag 1 that occurs more than once, then a
-/// Tag 2 that does ([`KlvDecodeError::RepeatedTag`]); the mandatory Tag 2 timestamp
-/// absent or not 8 bytes ([`KlvDecodeError::BadTimestamp`]). So no item after a
-/// Tag 1 is ever decoded into a returned set, and a returned set had exactly one
-/// Tag 2. Where Tag 2 sits among the items is not checked.
-///
 /// A field's value never fails the set, and neither does a scaled tag or Tag 65
 /// that occurs more than once: its field is `Invalid(Unparsable)` and every
 /// occurrence is kept in [`St0601::unknown`].
+///
+/// # Errors
+///
+/// Fails only for a fault, a structural defect of the input. This list is the fault
+/// order: an input that holds several faults reports the first of them.
+///
+/// 1. Framing: [`Truncated`](KlvDecodeError::Truncated), the input is shorter than
+///    the 16-byte key.
+/// 2. Framing: [`BadKey`](KlvDecodeError::BadKey), the key is not [`UAS_LS_KEY`].
+/// 3. Framing: `Truncated`, the input ends before the octets of the outer length or
+///    before the end it declares; [`LengthOverflow`](KlvDecodeError::LengthOverflow),
+///    the outer length is the indefinite form, has more octets than a `usize`, or
+///    declares an end past `usize::MAX`.
+/// 4. Framing: [`TrailingBytes`](KlvDecodeError::TrailingBytes), the input holds
+///    bytes after the end the outer length declares.
+/// 5. Framing, for the first item that has one:
+///    [`ItemOverrun`](KlvDecodeError::ItemOverrun), its length octets or its value
+///    run past that end; `LengthOverflow`, its own length is one of the three in
+///    step 3.
+/// 6. Checksum: [`MissingChecksum`](KlvDecodeError::MissingChecksum), the packet has
+///    no item, or its final item is not a 2-byte Tag 1.
+/// 7. Checksum: [`BadChecksum`](KlvDecodeError::BadChecksum), the Tag 1 value does
+///    not match the checksum computed over every byte before it.
+/// 8. Repeat: [`RepeatedTag`](KlvDecodeError::RepeatedTag) for Tag 1, which occurs
+///    more than once.
+/// 9. Repeat: `RepeatedTag` for Tag 2, which occurs more than once.
+/// 10. Timestamp: [`BadTimestamp`](KlvDecodeError::BadTimestamp), the mandatory
+///     Tag 2 is absent or not 8 bytes.
+///
+/// The two variants of step 3 are not ranked against each other, and neither are
+/// those of step 5: a length is read from its first octet on, and the first thing
+/// wrong with it decides.
+///
+/// Framing is reported in the order it is read, and the checksum cannot come before
+/// it, because the final item is found through the outer length (ADR-0017). The
+/// mismatch comes before the repeats because one flipped bit can turn any tag byte
+/// into 1 or 2, and corruption is not reported as a repeat (ADR-0016).
+///
+/// So no item after a Tag 1 is ever decoded into a returned set, and a returned set
+/// had exactly one Tag 2. Where Tag 2 sits among the items is not checked.
 pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
     let items = frame(input)?;
     let repeated = repeated_tags(items.clone());
@@ -330,17 +362,20 @@ pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
 }
 
 /// Cheap Tag 2 peek: skip the key + outer length, scan items for Tag 2, return its
-/// microsecond value. Returns `Ok(None)` when absent and
-/// [`KlvDecodeError::BadTimestamp`] when present but not 8 bytes. Does NOT verify
-/// the checksum.
+/// microsecond value. Returns `Ok(None)` when absent. Does NOT verify the checksum.
 ///
-/// The framing is [`decode`]'s: `input` is exactly one packet, so bytes after the
-/// end the outer length declares are [`KlvDecodeError::TrailingBytes`], and an item
-/// it walks that runs past that end is [`KlvDecodeError::ItemOverrun`].
+/// `input` is exactly one packet, as for [`decode`].
 ///
 /// It returns the first Tag 2 it meets and validates nothing after it, so it
 /// answers for a set with a second Tag 2 that [`decode`] refuses with
 /// [`KlvDecodeError::RepeatedTag`]. A set `decode` accepts has exactly one Tag 2.
+///
+/// # Errors
+///
+/// Fails for the framing faults of [`decode`](decode#errors), in the fault order
+/// given there, with the items read only as far as the first Tag 2; then
+/// [`KlvDecodeError::BadTimestamp`] when that Tag 2 is not 8 bytes. It checks no
+/// checksum and no repeat.
 pub fn precision_timestamp_us(input: &[u8]) -> Result<Option<u64>, KlvDecodeError> {
     for item in frame(input)? {
         let item = item?;
@@ -355,6 +390,10 @@ pub fn precision_timestamp_us(input: &[u8]) -> Result<Option<u64>, KlvDecodeErro
 
 /// Encode a set into freshly allocated `bytes::Bytes` for callers that hand ownership
 /// downstream. Available under the `bytes` feature.
+///
+/// # Errors
+///
+/// Fails as [`encode`] does.
 #[cfg(feature = "bytes")]
 pub fn encode_to_bytes(set: &St0601) -> Result<bytes::Bytes, KlvEncodeError> {
     let mut out = Vec::new();

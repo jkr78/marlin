@@ -128,9 +128,10 @@ _Avoid_: unknown, invalid, missing, null, absent
 
 **Sender error**:
 The field state for a sentinel meaning the sender knows it has no usable
-value: a sensor fault or an unrepresentable reading. An out-of-range code
+value: a failed sensor or an unrepresentable reading. An out-of-range code
 with no known bound is a sender error, not over-range.
-_Avoid_: error indicator (MISB's wording for one case), flagged, fault
+_Avoid_: error indicator (MISB's wording for one case), flagged, fault (a
+**fault** is structural)
 
 **Invalid**:
 The field state for a wire field the decoder could not give a meaning: a
@@ -199,6 +200,16 @@ past the end its **outer length** declares or has bytes after that end, a
 fragment arrived out of order, a partial was discarded, or the streaming
 buffer overflowed. A field's value never causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
+
+**Fault**:
+A structural defect of an input that causes a **message failure**. An
+input may hold several, and the result reports one of them.
+_Avoid_: error (the Rust type), violation
+
+**Fault order**:
+The order that decides which **fault** an input that holds several
+reports: the first in it.
+_Avoid_: precedence, priority, error order
 
 **Layout**:
 The field count or bit length a decoder expects of a message. Fewer than

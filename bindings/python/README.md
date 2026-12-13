@@ -118,10 +118,9 @@ print(got.sensor_latitude_deg.value, got.timestamp_us)
 `St0601` fields are properties in engineering units, not setter methods:
 assign `s.sensor_latitude_deg = ...` (a number, `None` for not
 available, or a `FieldState`). `decode` raises `KlvError` for a
-structural reason only (bad key, truncated bytes, bytes after the
-packet, an item that runs past the end of the packet, checksum missing,
-not the final item or mismatched, Tag 1 or Tag 2 repeated, Tag 2 absent
-or the wrong length); a field's value never fails the set. `decode`
+fault only, a structural defect of the packet (in the framing, the
+Tag 1 checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2
+timestamp); a field's value never fails the set. `decode`
 takes exactly one packet. `encode` raises
 `KlvEncodeError` for a value outside its tag's range or a field state
 the wire cannot carry.
@@ -181,11 +180,11 @@ from `marlin`):
   reassembler discarded (replaced, timed out, evicted, or broken by a
   fragment out of order); the message names the cause and how many
   fragments the partial held
-- `KlvError` — a KLV decode failed for a structural reason (bad
-  local-set key, truncated bytes, bytes after the packet, an item that
-  runs past the end of the packet, checksum missing, not the final item
-  or mismatched, Tag 1 or Tag 2 repeated, Tag 2 absent or the wrong
-  length); `variant` names the reason
+- `KlvError` — a KLV decode failed for a fault, a structural defect of
+  the packet (in the framing, the Tag 1 checksum, a repeated Tag 1 or
+  Tag 2, or the mandatory Tag 2 timestamp); `variant` names the fault,
+  and a packet with several raises one, picked by the
+  [fault order of `decode`](https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors)
 - `KlvEncodeError` (a `KlvError`) — a KLV encode failed: a value outside
   its tag's range or NaN, or a field state the wire cannot carry;
   carries `variant`, `tag` and `kind`

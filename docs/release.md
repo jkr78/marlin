@@ -31,7 +31,11 @@ part that matters; each step's command is in the justfile.
    `cargo publish --dry-run` works only for a crate whose dependencies
    are already on crates.io.
 7. **Confirm.** crates.io reports the version for all five; docs.rs builds
-   `marlin-field`; PyPI lists the wheels and the sdist.
+   `marlin-field`, and `marlin-klv` with the two pages the Python docs
+   link to (`fn.decode.html#errors` and
+   `fn.precision_timestamp_us.html#errors`), which the wheel published in
+   step 5 points at before they exist; PyPI lists the wheels and the
+   sdist.
 
 Downstream consumers (nexus, bosun) pin exact versions and migrate in
 their own repos, with `docs/migration-<minor>.md` as the guide when the
