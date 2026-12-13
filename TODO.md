@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Hold the Python stub docstrings to the runtime ones
+  A class has two hand-written docstrings: the `#[pyclass]` doc comment
+  that `help()` shows, and the one in the `.pyi` that an editor shows.
+  Measured 2026-12-13 over the 71 public classes: none identical, 30
+  worded differently, 37 documented at runtime with none in the stub,
+  and 4 with none at all (`MarlinError`, `AisError`, `ReassemblyError`,
+  `EnvelopeError`). A test holds the eleven variant classes equal since
+  0.4.0. Decide the source first: generate the stub text from the
+  runtime, or hold the two equal by a test. May not need doing where a
+  stub is short on purpose; the four error classes need a docstring
+  either way. [py][draft]
 - [ ] Move marlin-ais from ITU-R M.1371-5 to edition 6
   The crate decodes and cites edition 5; edition 6 (02/2026) replaces
   it. Known differences in fields the crate decodes: the AIS version
