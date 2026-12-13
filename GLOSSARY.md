@@ -380,5 +380,6 @@ _Avoid_: raising mode
 
 **Unsupported variant**:
 A Rust variant the bindings have no member for. It is a bug in the
-bindings, not a message failure.
-_Avoid_: other, unknown variant, fallback
+bindings, not a message failure. The bindings raise for it and never
+read it as another member.
+_Avoid_: other, unknown variant, fallback, stand-in
