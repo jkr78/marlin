@@ -101,6 +101,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `TrailingBytes`; `ItemOverrun` or `LengthOverflow` for an item; the
   other faults follow as above.
 
+### Changed
+
+- The message of `KlvDecodeError::BadKey` is "key is not the UAS
+  Datalink Local Set key", where it said "local-set key is not the UAS
+  Datalink LS UL". The variant and what it is returned for are
+  unchanged.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

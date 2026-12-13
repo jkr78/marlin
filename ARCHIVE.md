@@ -28,8 +28,8 @@ newest on top.
   length that is too large and still fits the buffer takes the packets
   after it into one. The
   passages that said to cut at `TrailingBytes.offset` name `packets`.
-  The message of `KlvDecodeError::BadKey` still says "UL", which the
-  glossary's new Key entry avoids.
+  The message of `KlvDecodeError::BadKey` said "UL", which the
+  glossary's new Key entry avoids, and now says "key".
 - [x] Add a splitter that buffers a byte stream of KLV **CANCELLED 2026-12-13** no consumer has one; reopen when a caller cannot hold a unit whole
   `packets` takes one complete buffer. A splitter fed chunk by chunk,
   as the NMEA `Streaming` parser is, was left out when `packets` was

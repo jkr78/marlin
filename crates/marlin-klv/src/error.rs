@@ -86,7 +86,7 @@ pub enum KlvDecodeError {
     BadTimestamp,
     /// The first 16 bytes of the input are not the UAS Datalink LS key
     /// ([`crate::UAS_LS_KEY`]).
-    #[error("local-set key is not the UAS Datalink LS UL")]
+    #[error("key is not the UAS Datalink Local Set key")]
     BadKey,
 }
 

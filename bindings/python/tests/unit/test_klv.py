@@ -204,7 +204,7 @@ def test_item_past_the_declared_end_raises_item_overrun() -> None:
 
 
 def test_bad_key_raises() -> None:
-    with pytest.raises(KlvError, match="local-set key is not the UAS Datalink LS UL") as ei:
+    with pytest.raises(KlvError, match="key is not the UAS Datalink Local Set key") as ei:
         decode(b"\x00" * 20)
     assert ei.value.variant == "bad_key"
 

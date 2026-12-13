@@ -253,6 +253,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   layout string has more than 6 data fields" for a string that names
   more than six of the PSXN `dataN` wire fields, where the message said
   "data slots".
+- A `KlvError` with `variant` `"bad_key"` has the message "key is not
+  the UAS Datalink Local Set key", where it said "local-set key is not
+  the UAS Datalink LS UL". What `decode` raises it for is unchanged.
 
 ## [0.3.0] - 2026-10-09
 
