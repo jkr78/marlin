@@ -3,6 +3,22 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Raise RuntimeError for an unsupported variant in the Python bindings **DONE 2026-12-13**
+  The bindings raise `ValueError` for a Rust variant they have no member
+  for: the `unsupported_variant` helper and two inline copies, in
+  `message_body_to_py` and where a `Nmea0183Message` becomes an object.
+  `ValueError` says the caller passed a bad value, and callers write
+  `except ValueError` around parsing, which hides a bug in the bindings.
+  `RuntimeError` is the class for it. Change the helper, fold the two
+  copies into it and update the README sentence. Changes the raised type,
+  so it belongs in a breaking minor. Decided 2026-12-12. [py][ready]
+  Landed: `unsupported_variant` raises `RuntimeError` and both copies go
+  through it, so every such message names the variant. The conversion of
+  a `Nmea0183Message` raises where the variant is still known, so
+  `OwnedMessage` no longer has a member that stands for the failure.
+  CHANGELOG under Changed, not marked breaking: the bindings name every
+  variant of the crates they are released with, checked at each tag from
+  v0.1.0 to v0.3.0 and at this change. No test: no input reaches the raise.
 - [x] Move the append on a partial into `PartialMessage` **CANCELLED 2026-12-13**
   `AisReassembler::append_to_partial` writes four fields of the partial
   it found and reads two more, and touches one field of its own. A

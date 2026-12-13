@@ -253,9 +253,11 @@ pub(crate) fn enum_state<R, P: TryFrom<R, Error = PyErr>>(
     })
 }
 
-/// The error for a Rust enum variant these bindings have no member for.
+/// The error for an unsupported variant: a Rust enum variant these
+/// bindings have no member for. A `RuntimeError`, since it is a bug in the
+/// bindings and never a bad value from the caller.
 pub(crate) fn unsupported_variant(enum_name: &str, variant: &dyn core::fmt::Debug) -> PyErr {
-    pyo3::exceptions::PyValueError::new_err(format!(
+    pyo3::exceptions::PyRuntimeError::new_err(format!(
         "marlin Python bindings encountered an unsupported {enum_name} variant {variant:?} — bindings need updating"
     ))
 }

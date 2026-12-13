@@ -195,7 +195,7 @@ a `MarlinError` and raises any other exception.
 `parser.iter(strict=True)` is strict iteration and raises the
 `MarlinError` too.
 
-A `ValueError` that names an unsupported variant reports a bug in the
+A `RuntimeError` that names an unsupported variant reports a bug in the
 bindings, never bad input: the Rust crates produced a variant these
 bindings have no member for. It is not a `MarlinError`, so lenient
 iteration raises it. Please report it.

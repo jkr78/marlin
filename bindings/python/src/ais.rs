@@ -2321,25 +2321,21 @@ impl PyOther {
 ///
 /// Types 1/2/3 all produce `PyPositionReportA` — the variant
 /// distinction is preserved at the `AisMessage` wrapper level, not
-/// here. Unknown future variants of the `#[non_exhaustive]` upstream
-/// enum surface as `PyValueError` so the binding can be updated
-/// deliberately rather than silently misrouting payloads.
+/// here. The upstream enum is `#[non_exhaustive]`: an unsupported
+/// variant is the `RuntimeError` of `unsupported_variant`, never a
+/// payload routed to the wrong class.
 pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResult<Py<PyAny>> {
     Ok(match body {
         AisMessageBody::Type1(d) | AisMessageBody::Type2(d) | AisMessageBody::Type3(d) => {
             Py::new(py, PyPositionReportA::try_from(d)?)?.into_any()
         }
         AisMessageBody::Type5(d) => Py::new(py, PyStaticAndVoyageA::try_from(d)?)?.into_any(),
-        AisMessageBody::Type9(d) => {
-            Py::new(py, PySarAircraftPositionReport::from(d))?.into_any()
-        }
+        AisMessageBody::Type9(d) => Py::new(py, PySarAircraftPositionReport::from(d))?.into_any(),
         AisMessageBody::Type18(d) => Py::new(py, PyPositionReportB::from(d))?.into_any(),
         AisMessageBody::Type19(d) => {
             Py::new(py, PyExtendedPositionReportB::try_from(d)?)?.into_any()
         }
-        AisMessageBody::Type21(d) => {
-            Py::new(py, PyAidToNavigationReport::try_from(d)?)?.into_any()
-        }
+        AisMessageBody::Type21(d) => Py::new(py, PyAidToNavigationReport::try_from(d)?)?.into_any(),
         AisMessageBody::Type24A(d) => Py::new(py, PyStaticDataB24A::from(d))?.into_any(),
         AisMessageBody::Type24B(d) => Py::new(py, PyStaticDataB24B::try_from(d)?)?.into_any(),
         AisMessageBody::Other {
@@ -2355,11 +2351,7 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
             },
         )?
         .into_any(),
-        _ => {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "marlin Python bindings encountered an unsupported AisMessageBody variant — bindings need updating",
-            ))
-        }
+        other => return Err(unsupported_variant("AisMessageBody", &other)),
     })
 }
 
