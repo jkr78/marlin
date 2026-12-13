@@ -433,6 +433,16 @@ for every lookup, so the same sequential id can be open on channels A
 and B at once. A single-fragment sentence returns immediately and
 touches no state.
 
+- A TAG block group replaces that key when it is valid.
+  `feed_fragment_tagged` takes the TAG block of the sentence. When its
+  `g:` part and total equal the AIVDM fragment number and count, the
+  partial is keyed on the group id and the source (`s:`). Two stations
+  that reuse a channel and a sequential id then stay apart. NMEA 4.10
+  puts `s:` on the first sentence only, so a fragment without a source
+  joins the oldest open group with its id that waits for its part. A
+  malformed group, or one that disagrees with the header, falls back to
+  the header key. The partial keeps the TAG block of its first
+  fragment, and `AisMessage::tag_block` carries it.
 - Fragments must arrive in order. A fragment that is out of order, or a
   continuation with no partial on its key, yields
   `AisError::ReassemblyOutOfOrder` and discards the partial on its key,

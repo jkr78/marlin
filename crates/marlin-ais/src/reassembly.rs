@@ -12,6 +12,16 @@
 //!   lets two multi-sentence messages interleave cleanly on different
 //!   channels or different sequential IDs.
 //!
+//! - **A TAG block group replaces that key when it is valid.** Two
+//!   stations on one merged feed often reuse a channel and a sequential
+//!   id. A fragment whose TAG block carries a `g:` group that agrees
+//!   with the AIVDM header is keyed on the group id and the source
+//!   (`s:`) instead, through
+//!   [`feed_fragment_tagged`](AisReassembler::feed_fragment_tagged).
+//!   Any other fragment keeps the header key. The ordering rule, the
+//!   slot limit, the timeout and the discard records are the same for
+//!   both keys.
+//!
 //! - **Single-fragment fast path**: when `fragment_count == 1`, the
 //!   reassembler returns a [`ReassembledPayload`] immediately without
 //!   touching internal state. No allocation beyond the one `Vec<u8>`
@@ -44,6 +54,8 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::fmt;
 
+use marlin_nmea_envelope::{OwnedTagBlock, TagBlock};
+
 use crate::{AisError, AivdmHeader};
 
 /// Default maximum number of concurrent multi-sentence assemblies held
@@ -68,6 +80,8 @@ pub struct ReassembledPayload {
     pub fill_bits: u8,
     /// `is_own_ship` propagated from the first fragment.
     pub is_own_ship: bool,
+    /// The TAG block of the first fragment, if it had one.
+    pub tag_block: Option<OwnedTagBlock>,
 }
 
 /// A partial the reassembler discarded before it completed.
@@ -184,8 +198,21 @@ pub struct AisReassembler {
     pending_discards: VecDeque<DiscardedPartial>,
 }
 
+/// The key of a partial opened from a valid TAG block group.
+#[derive(Debug)]
+struct GroupKey {
+    id: u32,
+    /// The `s:` of the first fragment that had one. NMEA 4.10 puts `s:`
+    /// on the first sentence only, so a later fragment may lack it.
+    source: Option<Vec<u8>>,
+}
+
 #[derive(Debug)]
 struct PartialMessage {
+    /// `Some` when the partial is keyed on a TAG block group, `None`
+    /// when it is keyed on `(channel, sequential_id)`.
+    group: Option<GroupKey>,
+    tag_block: Option<OwnedTagBlock>,
     channel: Option<u8>,
     sequential_id: u8,
     fragment_count: u8,
@@ -208,7 +235,20 @@ impl PartialMessage {
     /// reassembly key. Every lookup goes through here so the two
     /// channels can never alias each other's sequential-id space.
     fn has_key(&self, channel: Option<u8>, sequential_id: u8) -> bool {
-        self.channel == channel && self.sequential_id == sequential_id
+        self.group.is_none() && self.channel == channel && self.sequential_id == sequential_id
+    }
+
+    /// Whether this partial is in the TAG block group `id`. A source
+    /// that is missing on either side matches, so a fragment without `s:`
+    /// joins the group its first fragment opened.
+    fn in_group(&self, id: u32, source: Option<&[u8]>) -> bool {
+        self.group.as_ref().is_some_and(|key| {
+            key.id == id
+                && match (key.source.as_deref(), source) {
+                    (Some(own), Some(other)) => own == other,
+                    _ => true,
+                }
+        })
     }
 
     /// How many fragments this partial holds: `next_expected` is one
@@ -341,6 +381,26 @@ impl AisReassembler {
         &mut self,
         header: &AivdmHeader<'_>,
     ) -> Result<Option<ReassembledPayload>, AisError> {
+        self.feed_fragment_tagged(header, None)
+    }
+
+    /// Feed an AIVDM/AIVDO header with the TAG block of its sentence.
+    ///
+    /// With `None`, this is [`feed_fragment`](Self::feed_fragment). With
+    /// a TAG block whose `g:` group is valid, the fragment is keyed on
+    /// the group id and the source instead of `(channel,
+    /// sequential_id)`. A group is valid when its part and total equal
+    /// the header's fragment number and fragment count; any other
+    /// group, or none, falls back to the header key.
+    ///
+    /// # Errors
+    ///
+    /// As [`feed_fragment`](Self::feed_fragment).
+    pub fn feed_fragment_tagged(
+        &mut self,
+        header: &AivdmHeader<'_>,
+        tag_block: Option<&TagBlock<'_>>,
+    ) -> Result<Option<ReassembledPayload>, AisError> {
         // Validate the fragment-numbering invariants first — these
         // checks apply to single and multi-fragment messages alike.
         if header.fragment_count == 0
@@ -356,18 +416,32 @@ impl AisReassembler {
                 payload: header.payload.to_vec(),
                 fill_bits: header.fill_bits,
                 is_own_ship: header.is_own_ship,
+                tag_block: tag_block.map(|tag| OwnedTagBlock::from(*tag)),
             }));
         }
 
         // Multi-fragment: sequential_id is required.
         let seq_id = header.sequential_id.ok_or(AisError::MalformedWrapper)?;
+        let group = tag_block.and_then(|tag| Self::valid_group(header, tag));
 
         if header.fragment_number == 1 {
-            self.open_partial(header, seq_id);
+            self.open_partial(header, seq_id, tag_block, group);
             return Ok(None);
         }
 
-        self.append_to_partial(header, seq_id)
+        self.append_to_partial(header, seq_id, group)
+    }
+
+    /// The group id and source of a TAG block whose `g:` agrees with the
+    /// header.
+    fn valid_group<'t>(
+        header: &AivdmHeader<'_>,
+        tag_block: &TagBlock<'t>,
+    ) -> Option<(u32, Option<&'t [u8]>)> {
+        let group = tag_block.group()?;
+        (group.part == u32::from(header.fragment_number)
+            && group.total == u32::from(header.fragment_count))
+        .then(|| (group.id, tag_block.source()))
     }
 
     /// Advance the clock to `now_ms` and discard any partial whose
@@ -399,13 +473,22 @@ impl AisReassembler {
 
     /// Open a partial for a first fragment, replacing one already open
     /// on its key.
-    fn open_partial(&mut self, header: &AivdmHeader<'_>, seq_id: u8) {
+    fn open_partial(
+        &mut self,
+        header: &AivdmHeader<'_>,
+        seq_id: u8,
+        tag_block: Option<&TagBlock<'_>>,
+        group: Option<(u32, Option<&[u8]>)>,
+    ) {
         // Replacement: a partial already open on the key was cut short
         // by this fragment 1, as when a transmitter truncates a
         // multi-sentence message and starts the next one at once.
         let pending_discards = &mut self.pending_discards;
         self.partials.retain(|p| {
-            let replaced = p.has_key(header.channel, seq_id);
+            let replaced = match group {
+                Some((id, source)) => p.in_group(id, source),
+                None => p.has_key(header.channel, seq_id),
+            };
             if replaced {
                 pending_discards.push_back(p.discard_record(DiscardCause::Replaced));
             }
@@ -421,6 +504,11 @@ impl AisReassembler {
         }
 
         self.partials.push(PartialMessage {
+            group: group.map(|(id, source)| GroupKey {
+                id,
+                source: source.map(<[u8]>::to_vec),
+            }),
+            tag_block: tag_block.map(|tag| OwnedTagBlock::from(*tag)),
             channel: header.channel,
             sequential_id: seq_id,
             fragment_count: header.fragment_count,
@@ -432,22 +520,44 @@ impl AisReassembler {
         });
     }
 
+    /// The partial a fragment 2 or later belongs to. On the group key
+    /// the oldest partial of the group that waits for this fragment is
+    /// the one; if none waits for it, the oldest of the group, which the
+    /// fragment then breaks.
+    fn find_partial(
+        &self,
+        header: &AivdmHeader<'_>,
+        seq_id: u8,
+        group: Option<(u32, Option<&[u8]>)>,
+    ) -> Option<usize> {
+        let Some((id, source)) = group else {
+            return self
+                .partials
+                .iter()
+                .position(|p| p.has_key(header.channel, seq_id));
+        };
+        self.partials
+            .iter()
+            .position(|p| {
+                p.in_group(id, source)
+                    && p.fragment_count == header.fragment_count
+                    && p.next_expected == header.fragment_number
+            })
+            .or_else(|| self.partials.iter().position(|p| p.in_group(id, source)))
+    }
+
     /// Append to an existing partial. `fragment_number` is guaranteed
     /// to be >= 2 at this point.
     fn append_to_partial(
         &mut self,
         header: &AivdmHeader<'_>,
         seq_id: u8,
+        group: Option<(u32, Option<&[u8]>)>,
     ) -> Result<Option<ReassembledPayload>, AisError> {
-        // Find the partial on the same `(channel, sequential_id)` key.
         // Channels A and B carry independent sequential-id spaces, so
         // a partial on the other channel is simply not ours; a
         // fragment with no partial on its own key is out of order.
-        let Some(idx) = self
-            .partials
-            .iter()
-            .position(|p| p.has_key(header.channel, seq_id))
-        else {
+        let Some(idx) = self.find_partial(header, seq_id, group) else {
             return Err(AisError::ReassemblyOutOfOrder);
         };
 
@@ -479,6 +589,9 @@ impl AisReassembler {
             // Refresh the age stamp. A partial opened before the first
             // tick picks up a stamp on its first append after one.
             partial.last_touched_ms = self.now_ms;
+            if let (Some(key), Some((_, Some(source)))) = (partial.group.as_mut(), group) {
+                key.source.get_or_insert_with(|| source.to_vec());
+            }
             header.fragment_number == partial.fragment_count
         };
 
@@ -488,6 +601,7 @@ impl AisReassembler {
                 payload: complete.payload,
                 fill_bits: complete.last_fill_bits,
                 is_own_ship: complete.is_own_ship,
+                tag_block: complete.tag_block,
             }));
         }
 
@@ -1131,5 +1245,260 @@ mod tests {
         assert_eq!(r.held_fragments(), 2);
         assert_eq!((fed, completed, errored, discarded), (15, 3, 3, 7));
         assert_eq!(fed, completed + errored + discarded + 2);
+    }
+
+    // -----------------------------------------------------------------
+    // TAG block groups
+    // -----------------------------------------------------------------
+
+    fn feed(
+        r: &mut AisReassembler,
+        h: &AivdmHeader<'_>,
+        tag: &[u8],
+    ) -> Result<Option<ReassembledPayload>, AisError> {
+        r.feed_fragment_tagged(h, Some(&TagBlock::new(tag, true)))
+    }
+
+    #[test]
+    fn stations_that_share_a_channel_and_a_sequential_id_stay_apart_by_group() {
+        let a1 = header(2, 1, Some(1), Some(b'A'), b"AAAA", 0);
+        let a2 = header(2, 2, Some(1), Some(b'A'), b"aaaa", 2);
+        let b1 = header(2, 1, Some(1), Some(b'A'), b"BBBB", 0);
+        let b2 = header(2, 2, Some(1), Some(b'A'), b"bbbb", 4);
+        let mut r = AisReassembler::new();
+
+        assert!(feed(&mut r, &a1, b"s:one,g:1-2-10").unwrap().is_none());
+        assert!(feed(&mut r, &b1, b"s:two,g:1-2-10").unwrap().is_none());
+        let second = feed(&mut r, &b2, b"g:2-2-10,s:two").unwrap().unwrap();
+        let first = feed(&mut r, &a2, b"g:2-2-10,s:one").unwrap().unwrap();
+
+        assert_eq!(
+            (second.payload.as_slice(), second.fill_bits),
+            (&b"BBBBbbbb"[..], 4)
+        );
+        assert_eq!(
+            (first.payload.as_slice(), first.fill_bits),
+            (&b"AAAAaaaa"[..], 2)
+        );
+        assert_eq!(r.held_partials(), 0);
+    }
+
+    #[test]
+    fn the_same_stations_collide_on_the_header_key_without_a_group() {
+        let mut r = AisReassembler::new();
+        r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"AAAA", 0))
+            .unwrap();
+        r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"BBBB", 0))
+            .unwrap();
+        assert_eq!(
+            Some(discarded(DiscardCause::Replaced, 1, b'A', 1)),
+            r.take_pending_error()
+        );
+    }
+
+    #[test]
+    fn a_later_fragment_without_a_source_joins_the_group() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(2, 1, Some(4), Some(b'A'), b"AA", 0),
+            b"s:one,g:1-2-7",
+        )
+        .unwrap();
+        let out = feed(
+            &mut r,
+            &header(2, 2, Some(4), Some(b'A'), b"BB", 0),
+            b"g:2-2-7",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(out.payload, b"AABB");
+    }
+
+    #[test]
+    fn a_fragment_without_a_source_takes_the_oldest_group_that_waits_for_its_part() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"11", 0),
+            b"s:one,g:1-2-7",
+        )
+        .unwrap();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"22", 0),
+            b"s:two,g:1-2-7",
+        )
+        .unwrap();
+        let out = feed(
+            &mut r,
+            &header(2, 2, Some(1), Some(b'A'), b"xx", 0),
+            b"g:2-2-7",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(out.payload, b"11xx");
+        assert_eq!(r.held_partials(), 1);
+    }
+
+    #[test]
+    fn a_group_that_disagrees_with_the_header_falls_back_to_the_header_key() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"AA", 0),
+            b"g:1-3-7",
+        )
+        .unwrap();
+        let out = feed(
+            &mut r,
+            &header(2, 2, Some(1), Some(b'A'), b"BB", 0),
+            b"g:2-3-7",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(out.payload, b"AABB");
+    }
+
+    #[test]
+    fn a_malformed_group_falls_back_to_the_header_key() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"AA", 0),
+            b"g:1-2",
+        )
+        .unwrap();
+        let out = r
+            .feed_fragment(&header(2, 2, Some(1), Some(b'A'), b"BB", 0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(out.payload, b"AABB");
+    }
+
+    #[test]
+    fn a_group_partial_is_not_found_by_the_header_key() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"AA", 0),
+            b"g:1-2-7",
+        )
+        .unwrap();
+        assert_eq!(
+            Err(AisError::ReassemblyOutOfOrder),
+            r.feed_fragment(&header(2, 2, Some(1), Some(b'A'), b"BB", 0))
+        );
+        assert_eq!(1, r.held_partials());
+    }
+
+    #[test]
+    fn a_new_first_fragment_replaces_the_open_partial_of_its_group() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"AA", 0),
+            b"s:one,g:1-2-7",
+        )
+        .unwrap();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"BB", 0),
+            b"s:one,g:1-2-7",
+        )
+        .unwrap();
+        assert_eq!(
+            Some(discarded(DiscardCause::Replaced, 1, b'A', 1)),
+            r.take_pending_error()
+        );
+        assert_eq!(1, r.held_partials());
+    }
+
+    #[test]
+    fn a_fragment_out_of_order_in_a_group_discards_the_partial() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(3, 1, Some(1), Some(b'A'), b"AA", 0),
+            b"g:1-3-7",
+        )
+        .unwrap();
+        assert_eq!(
+            Err(AisError::ReassemblyOutOfOrder),
+            feed(
+                &mut r,
+                &header(3, 3, Some(1), Some(b'A'), b"CC", 0),
+                b"g:3-3-7"
+            )
+        );
+        assert_eq!(
+            Some(discarded(DiscardCause::OutOfOrder, 1, b'A', 1)),
+            r.take_pending_error()
+        );
+        assert_eq!(0, r.held_partials());
+    }
+
+    #[test]
+    fn group_partials_share_the_slots_and_the_timeout() {
+        let mut r = AisReassembler::with_timeout_ms(2, 1_000);
+        r.tick(0);
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"11", 0),
+            b"g:1-2-1",
+        )
+        .unwrap();
+        feed(
+            &mut r,
+            &header(2, 1, Some(2), Some(b'A'), b"22", 0),
+            b"g:1-2-2",
+        )
+        .unwrap();
+        feed(
+            &mut r,
+            &header(2, 1, Some(3), Some(b'A'), b"33", 0),
+            b"g:1-2-3",
+        )
+        .unwrap();
+        assert_eq!(
+            Some(discarded(DiscardCause::Evicted, 1, b'A', 1)),
+            r.take_pending_error()
+        );
+        r.tick(2_000);
+        assert_eq!(0, r.held_partials());
+        assert!(r.take_pending_error().is_some());
+        assert!(r.take_pending_error().is_some());
+        assert!(r.take_pending_error().is_none());
+    }
+
+    #[test]
+    fn the_payload_carries_the_tag_block_of_the_first_fragment() {
+        let mut r = AisReassembler::new();
+        feed(
+            &mut r,
+            &header(2, 1, Some(1), Some(b'A'), b"AA", 0),
+            b"s:one,c:5,g:1-2-7",
+        )
+        .unwrap();
+        let out = feed(
+            &mut r,
+            &header(2, 2, Some(1), Some(b'A'), b"BB", 0),
+            b"g:2-2-7,c:6",
+        )
+        .unwrap()
+        .unwrap();
+        let tag = out.tag_block.unwrap();
+        assert_eq!(b"s:one,c:5,g:1-2-7", tag.content.as_slice());
+        assert!(tag.checksum_ok);
+
+        let single = feed(&mut r, &header(1, 1, None, None, b"X", 0), b"s:x")
+            .unwrap()
+            .unwrap();
+        assert_eq!(b"s:x", single.tag_block.unwrap().content.as_slice());
+        let plain = r
+            .feed_fragment(&header(1, 1, None, None, b"X", 0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(None, plain.tag_block);
     }
 }

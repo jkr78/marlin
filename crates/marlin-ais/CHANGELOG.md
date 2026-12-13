@@ -44,6 +44,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ship, no sequential id, no channel, no fill bits. A header with a
   fragment count above 1 needs `sequential_id` assigned, or the
   reassembler answers `AisError::MalformedWrapper`.
+- `AisReassembler::feed_fragment_tagged(header, Option<&TagBlock>)` keys
+  a fragment on the group id and the source of a valid TAG block group,
+  where `feed_fragment` keys on `(channel, sequential_id)`. A group is
+  valid when its part and total equal the AIVDM fragment number and
+  count. Two stations that reuse a channel and a sequential id no longer
+  join each other's fragments. A fragment without `s:` joins the oldest
+  open group with its id that waits for its part. Ordering, slots,
+  timeout and discard records are the same on both keys.
+- `AisMessage::tag_block` and `ReassembledPayload::tag_block`
+  (`Option<OwnedTagBlock>`): the TAG block of the first sentence of the
+  message. `AisFragmentParser` and `decode` fill it; `decode_message`
+  leaves it `None`.
 
 ### Changed (BREAKING)
 

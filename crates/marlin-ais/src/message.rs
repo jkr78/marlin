@@ -20,7 +20,7 @@
 
 use alloc::vec::Vec;
 
-use marlin_nmea_envelope::RawSentence;
+use marlin_nmea_envelope::{OwnedTagBlock, RawSentence};
 
 use crate::{
     armor, decode_aid_to_navigation_report, decode_extended_position_report_b,
@@ -58,6 +58,9 @@ pub struct AisMessage {
     /// How many times a repeater station has relayed the message, 0 to
     /// 3. 3 also tells repeaters not to relay it again.
     pub repeat_indicator: u8,
+    /// The TAG block of the first sentence of the message, if it had
+    /// one. [`decode_message`] has no sentence and leaves it `None`.
+    pub tag_block: Option<OwnedTagBlock>,
     /// The decoded message body.
     pub body: AisMessageBody,
 }
@@ -166,6 +169,7 @@ pub fn decode_message(
     Ok(AisMessage {
         is_own_ship,
         repeat_indicator,
+        tag_block: None,
         body,
     })
 }
@@ -191,7 +195,9 @@ pub fn decode_message(
 pub fn decode(raw: &RawSentence<'_>) -> Result<AisMessage, AisError> {
     let header = parse_aivdm_wrapper(raw)?;
     let (bits, total_bits) = armor::decode(header.payload, header.fill_bits)?;
-    decode_message(&bits, total_bits, header.is_own_ship)
+    let mut message = decode_message(&bits, total_bits, header.is_own_ship)?;
+    message.tag_block = raw.tag_block.map(OwnedTagBlock::from);
+    Ok(message)
 }
 
 /// Build an `Other` variant by copying the bit buffer out. Factored

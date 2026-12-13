@@ -166,7 +166,10 @@ where
                 Ok(h) => h,
                 Err(e) => return Some(Err(e)),
             };
-            match self.reassembler.feed_fragment(&header) {
+            match self
+                .reassembler
+                .feed_fragment_tagged(&header, raw.tag_block.as_ref())
+            {
                 Ok(Some(assembled)) => return Some(finish_assembled(&assembled)),
                 Ok(None) => {}
                 Err(e) => return Some(Err(e)),
@@ -183,7 +186,9 @@ where
 /// ("P does not live long enough").
 fn finish_assembled(assembled: &ReassembledPayload) -> Result<AisMessage, AisError> {
     let (bits, total_bits) = armor::decode(&assembled.payload, assembled.fill_bits)?;
-    decode_message(&bits, total_bits, assembled.is_own_ship)
+    let mut message = decode_message(&bits, total_bits, assembled.is_own_ship)?;
+    message.tag_block.clone_from(&assembled.tag_block);
+    Ok(message)
 }
 
 impl<P: Default> Default for AisFragmentParser<P> {
@@ -501,6 +506,51 @@ mod tests {
             other => panic!("expected Type5, got {other:?}"),
         }
         assert!(p.next_message().is_none());
+    }
+
+    fn tagged(tag: &[u8], sentence: &[u8]) -> Vec<u8> {
+        let mut out = tag_block(tag);
+        out.extend_from_slice(sentence);
+        out.extend_from_slice(b"\r\n");
+        out
+    }
+
+    #[test]
+    fn streaming_joins_interleaved_stations_by_tag_block_group() {
+        let mut p = AisFragmentParser::new(Streaming::new());
+        let a1 = build_aivdm(2, 1, Some(3), Some(b'A'), TYPE5_FRAG_A, 0);
+        let b1 = build_aivdm(2, 1, Some(3), Some(b'A'), TYPE5_FRAG_A, 0);
+        let a2 = build_aivdm(2, 2, Some(3), Some(b'A'), TYPE5_FRAG_B, 2);
+        let b2 = build_aivdm(2, 2, Some(3), Some(b'A'), TYPE5_FRAG_B, 2);
+        for frame in [
+            tagged(b"s:one,g:1-2-9", &a1),
+            tagged(b"s:two,g:1-2-9", &b1),
+            tagged(b"s:two,g:2-2-9", &b2),
+            tagged(b"s:one,g:2-2-9", &a2),
+        ] {
+            p.feed(&frame);
+        }
+
+        for source in [&b"two"[..], b"one"] {
+            let message = p.next_message().unwrap().unwrap();
+            assert!(matches!(message.body, AisMessageBody::Type5(_)));
+            let tag = message.tag_block.unwrap();
+            assert_eq!(Some(source), tag.as_tag_block().source());
+            assert_eq!(Some(1), tag.as_tag_block().group().map(|g| g.part));
+        }
+        assert!(p.next_message().is_none());
+    }
+
+    #[test]
+    fn a_message_without_a_tag_block_has_none() {
+        let mut p = AisFragmentParser::new(Streaming::new());
+        let frame = build_aivdm(2, 1, Some(3), Some(b'A'), TYPE5_FRAG_A, 0);
+        p.feed(&frame);
+        p.feed(b"\r\n");
+        p.feed(&build_aivdm(2, 2, Some(3), Some(b'A'), TYPE5_FRAG_B, 2));
+        p.feed(b"\r\n");
+        let message = p.next_message().unwrap().unwrap();
+        assert_eq!(None, message.tag_block);
     }
 
     #[test]

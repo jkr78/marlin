@@ -32,7 +32,7 @@ One sentence carrying part of a multi-sentence AIS message.
 _Avoid_: part (reserved for Type 24 Part A/B), chunk, segment
 
 **Reassembly**:
-Joining the fragments of one AIS message, keyed by channel and sequential id.
+Joining the fragments of one AIS message, keyed by channel and sequential id, or by the TAG block group and source.
 _Avoid_: defragmentation, stitching
 
 **Partial**:

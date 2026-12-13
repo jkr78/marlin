@@ -31,7 +31,8 @@ floor or reassembly.
 
 `AisFragmentParser` takes bytes and yields `AisMessage` values. It
 reassembles multi-sentence messages keyed on `(channel,
-sequential_id)`, evicts the oldest partial once 16 are open, and can
+sequential_id)`, or on the TAG block group and source when the sentence
+has a valid `g:`, evicts the oldest partial once 16 are open, and can
 time partials out by age when you supply a clock. Every partial it
 discards comes back as an `AisError::ReassemblyDiscarded` record with
 the cause and the fragments the partial held.
