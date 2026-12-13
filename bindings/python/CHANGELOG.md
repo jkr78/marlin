@@ -63,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the stub is a `Literal` of the eight tags. A Rust error the bindings
   do not name, which `"other"` stood for, raises the `ValueError` for
   an unsupported variant, a bug in the bindings to report.
+- The variant classes of `FieldState`, `RateOfTurn`, `Timestamp` and
+  `Type24BExtent` (`FieldState.Value`, `Timestamp.Second` and the nine
+  others) have a docstring at runtime, the one their stub gives.
+  `help()` and `__doc__` showed none.
 - The docstring of the `marlin.field` stub showed a setter on an AIS
   property. Only `marlin.klv.St0601` has setters; the example now uses
   one of its properties.

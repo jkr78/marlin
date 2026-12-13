@@ -33,7 +33,8 @@ use marlin_nmea_envelope::Parser;
 use crate::envelope::DEFAULT_MAX_SIZE;
 use crate::errors::{ais_err, MarlinError};
 use crate::field::{
-    enum_state, field_arg, name_variants, repr_state, to_py, unsupported_variant, PyFieldState,
+    enum_state, field_arg, name_and_document_variants, repr_state, to_py, unsupported_variant,
+    PyFieldState,
 };
 
 // ---------- NavStatus ----------
@@ -932,14 +933,13 @@ impl From<RustEta> for PyEta {
 #[pyclass(name = "RateOfTurn", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub enum PyRateOfTurn {
-    /// A measured rate in degrees per minute.
+    /// Variant class `DegPerMin`; its docstring is in `VARIANTS`.
     #[pyo3(name = "DegPerMin")]
     DegPerMin {
         /// The rate, starboard positive.
         deg_per_min: f32,
     },
-    /// Turning at more than 5° per 30 s with no turn indicator; only
-    /// the direction is known.
+    /// Variant class `NoIndicator`; its docstring is in `VARIANTS`.
     #[pyo3(name = "NoIndicator")]
     NoIndicator {
         /// Which way the vessel is turning.
@@ -979,7 +979,19 @@ impl PyRateOfTurn {
 }
 
 impl PyRateOfTurn {
-    const VARIANTS: [&'static str; 2] = ["DegPerMin", "NoIndicator"];
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        (
+            "DegPerMin",
+            "A measured rate in degrees per minute, starboard positive.",
+        ),
+        (
+            "NoIndicator",
+            "Wire codes ±127: turning at more than 5° per 30 s, no turn\n\
+             indicator; only the direction is known. A value of the field, not\n\
+             a field state.",
+        ),
+    ];
 
     fn variant_name(&self) -> &'static str {
         match self {
@@ -1016,13 +1028,13 @@ impl From<RustRateOfTurn> for PyRateOfTurn {
 #[pyclass(name = "Timestamp", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub enum PyTimestamp {
-    /// The UTC second within the minute of the position fix.
+    /// Variant class `Second`; its docstring is in `VARIANTS`.
     #[pyo3(name = "Second")]
     Second {
         /// The second, 0 to 59.
         second: u8,
     },
-    /// The positioning system reports a status instead of a second.
+    /// Variant class `PositioningStatus`; its docstring is in `VARIANTS`.
     #[pyo3(name = "PositioningStatus")]
     PositioningStatus {
         /// The status.
@@ -1060,7 +1072,18 @@ impl PyTimestamp {
 }
 
 impl PyTimestamp {
-    const VARIANTS: [&'static str; 2] = ["Second", "PositioningStatus"];
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        (
+            "Second",
+            "The UTC second within the minute of the position fix, 0 to 59.",
+        ),
+        (
+            "PositioningStatus",
+            "Wire codes 61 to 63: the positioning system reports a status\n\
+             instead of a second. A value of the field, not a field state.",
+        ),
+    ];
 
     fn variant_name(&self) -> &'static str {
         match self {
@@ -1095,13 +1118,13 @@ impl From<RustTimestamp> for PyTimestamp {
 #[pyclass(name = "Type24BExtent", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub enum PyType24BExtent {
-    /// Dimensions A/B/C/D, for every MMSI that is not an auxiliary craft.
+    /// Variant class `Dimensions`; its docstring is in `VARIANTS`.
     #[pyo3(name = "Dimensions")]
     Dimensions {
         /// The extent.
         dimensions: PyDimensions,
     },
-    /// MMSI of the mother ship, for an auxiliary-craft MMSI.
+    /// Variant class `MothershipMmsi`; its docstring is in `VARIANTS`.
     #[pyo3(name = "MothershipMmsi")]
     MothershipMmsi {
         /// The mother ship's MMSI.
@@ -1137,7 +1160,18 @@ impl PyType24BExtent {
 }
 
 impl PyType24BExtent {
-    const VARIANTS: [&'static str; 2] = ["Dimensions", "MothershipMmsi"];
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        (
+            "Dimensions",
+            "Dimensions A/B/C/D, for every MMSI that is not an auxiliary\n\
+             craft.",
+        ),
+        (
+            "MothershipMmsi",
+            "MMSI of the mother ship, for an auxiliary-craft MMSI.",
+        ),
+    ];
 
     fn variant_name(&self) -> &'static str {
         match self {
@@ -2765,11 +2799,11 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     // Sum types in field position, their variant classes named after
     // their variants:
     m.add_class::<PyRateOfTurn>()?;
-    name_variants(&py.get_type::<PyRateOfTurn>(), &PyRateOfTurn::VARIANTS)?;
+    name_and_document_variants(&py.get_type::<PyRateOfTurn>(), &PyRateOfTurn::VARIANTS)?;
     m.add_class::<PyTimestamp>()?;
-    name_variants(&py.get_type::<PyTimestamp>(), &PyTimestamp::VARIANTS)?;
+    name_and_document_variants(&py.get_type::<PyTimestamp>(), &PyTimestamp::VARIANTS)?;
     m.add_class::<PyType24BExtent>()?;
-    name_variants(
+    name_and_document_variants(
         &py.get_type::<PyType24BExtent>(),
         &PyType24BExtent::VARIANTS,
     )?;

@@ -371,9 +371,9 @@ class RateOfTurn:
 
     @final
     class NoIndicator(RateOfTurn):
-        """Raw ±127: turning at more than 5° per 30 s, no turn indicator;
-        only the direction is known. A value of the field, not a field
-        state."""
+        """Wire codes ±127: turning at more than 5° per 30 s, no turn
+        indicator; only the direction is known. A value of the field, not
+        a field state."""
 
         __match_args__ = ("direction",)
         def __new__(cls, direction: TurnDirection) -> Self: ...
