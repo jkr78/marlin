@@ -129,14 +129,21 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `#[non_exhaustive]` from the start. It is only returned, so it has no
   constructor.
 
+### Changed
+
+- `EnvelopeError::MalformedTagBlock` displays as "TAG block is
+  malformed, unclosed, or has junk next to it", where it said "TAG block
+  prefix is malformed".
+
 ### Fixed
 
 - A stream that started inside a TAG block yielded nothing and no error
   until the feed went without a TAG block for longer than the buffer
   holds, and the buffer overflowed: each closing backslash was paired
-  with the next TAG block's opening one. It now yields
-  `MalformedTagBlock` for that TAG block, once more for each further TAG
-  block before the sentence, and then every sentence.
+  with the next TAG block's opening one. It now yields one
+  `MalformedTagBlock` for that TAG block and reads on from the byte
+  after it, so the first sentence is yielded with the TAG blocks that
+  stood after the cut one.
 - A truncated sentence no longer takes the next one with it. The two
   were joined and both lost to one `ChecksumMismatch`; when the next
   sentence carried a TAG block, nothing more was yielded until the feed
@@ -144,9 +151,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   buffer overflowed.
 - In `OneShot`, a frame with no whole sentence no longer costs the frame
   after it. A truncated sentence was joined to the next frame and both
-  were lost to one error; a TAG block that never closed stopped every
-  later frame until one carried a `\`; a frame of a terminator alone
-  cost the next one as `MissingStartDelimiter`; and a frame that held
+  were lost to one error; an unclosed TAG block stopped every later
+  frame until one carried a `\`; a frame of a terminator alone cost
+  the next one as `MissingStartDelimiter`; and a frame that held
   one TAG block and no sentence passed it on to the next frame, whose
   sentence was yielded with it or lost to `MalformedTagBlock`. A blank
   frame and a frame of one well-formed TAG block yield `None` as before,

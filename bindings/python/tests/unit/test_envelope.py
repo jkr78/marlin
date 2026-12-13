@@ -605,7 +605,7 @@ def test_buffer_overflow_surfaces_variant():
         (b"$GP\xff\xff\xff,1*%02X" % _xor(b"GP\xff\xff\xff,1"), "invalid_utf8_in_sentence_type"),
         # Non-proprietary address is only 1 byte long before the first comma.
         (b"$X,f*12", "talker_too_short"),
-        # TAG-block-looking prefix with no closing `\`.
+        # An unclosed TAG block.
         (b"\\no_close_backslash", "malformed_tag_block"),
         # A well-formed TAG block with something other than a sentence
         # after it.

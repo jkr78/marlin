@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Yield one error for a stream that starts inside a TAG block run **DONE 2026-12-13**
+  A stream that started inside the first of several TAG blocks before a
+  sentence yielded one `MalformedTagBlock` for each of them and the
+  sentence with none: `Streaming` paired the cut TAG block's closing
+  backslash with the next one's opening backslash. A well-formed lone
+  TAG block run after the cut was lost the same way. Landed: two
+  backslashes with nothing between them, followed by TAG block content,
+  are read as the end of one TAG block and the start of the next, so
+  the stream yields one error and then the line with the TAG blocks
+  after the cut one. A backslash too many inside a run is read the same
+  way. Two costs: a literally empty TAG block followed by junk yields
+  two errors, where it yielded one; and when the TAG block after the cut
+  one is malformed and stands directly before its sentence, the sentence
+  is lost, as it is in a stream that is whole. The misread used to yield
+  it with no TAG block. Not landed: an unclosed TAG block directly
+  before a tagged sentence with no line end between them, which stays
+  with the cancelled card "Keep the TAG block of a sentence that follows
+  a cut one". No capture has two TAG blocks before one sentence, so only
+  built input exercises the rule. [envelope]
 - [x] Expose TAG block runs and lines in the Python bindings **DONE 2026-12-13**
   `marlin.envelope.RawSentence` had four `tag_block*` properties that
   read the last TAG block before the sentence, and no parser yielded a
@@ -501,7 +520,10 @@ newest on top.
   Reopen if a capture or an ais-ingest report shows TAG blocks cut with
   no line end before the next tagged sentence. Found in the review of the
   Streaming resync rule. 2026-12-11: the same input arises when a stream
-  opens inside any TAG block but the last of a sentence. [envelope][draft]
+  opens inside any TAG block but the last of a sentence. 2026-12-13: that
+  second input landed, as the card "Yield one error for a stream that
+  starts inside a TAG block run"; the first stays cancelled.
+  [envelope][draft]
 - [x] Stop Streaming losing sync for good inside a TAG block **DONE 2026-12-10**
   `scan` (`marlin-nmea-envelope/src/streaming.rs`) looks for a TAG block's
   closing `\`, the sentence's `*` and the two checksum digits across line

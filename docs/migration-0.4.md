@@ -145,11 +145,11 @@ single CR or LF stood in place of the first checksum digit and the next
 sentence carried a TAG block.
 
 The first sentence of a stream that starts inside a TAG block is yielded
-with an empty `tag_blocks`, since its TAG block was cut. When that sentence
-has further TAG blocks after the cut one, each yields a
-`MalformedTagBlock` too, and the sentence still has none. A caller that
-reads `c:` or `g:` from the TAG block already handles a sentence without
-one.
+without the TAG block that was cut. When further TAG blocks stood between
+the cut one and the sentence, it is yielded with those; otherwise its
+`tag_blocks` is empty. A malformed TAG block among those costs the
+sentence, as it does in a stream that is whole. A caller that reads `c:`
+or `g:` from the TAG block already handles a sentence without one.
 
 A loop that counts envelope errors as a feed-quality signal sees
 `MissingChecksumDelimiter` where it saw `ChecksumMismatch` for a
@@ -157,9 +157,10 @@ truncated sentence, and one error for each truncated sentence where 0.3
 could fall silent after the first. Errors are new in three places: one
 or more at a TAG block that is cut, at the start of a connection or
 later; one for a closed TAG block with no sentence directly after it,
-when it is malformed or junk follows it, which 0.3 skipped; and one or
-more for a sentence with a reserved byte in a field, or with a `$`, `!`,
-CR or LF in its TAG block's content, which 0.3 yielded. A loop that
+when it is malformed or junk follows it, which 0.3 skipped (two when it
+is two backslashes with nothing between them and junk follows); and one
+or more for a sentence with a reserved byte in a field, or with a `$`,
+`!`, CR or LF in its TAG block's content, which 0.3 yielded. A loop that
 stops at the first envelope error now stops on those.
 
 NMEA 0183 reserves `$`, `!`, `\`, CR and LF, so a conforming sentence
@@ -188,7 +189,7 @@ the errors as `AisError::Envelope` and `Nmea0183Error::Envelope`.
 | -------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
 | Truncated sentence                                 | `None`; the next frame is lost to `ChecksumMismatch`                                 | `MissingChecksumDelimiter`; the next frame is kept |
 | Ends in the checksum digits                        | `None`; the next frame is lost to `InvalidChecksumDigits`                            | `InvalidChecksumDigits`; the next frame is kept    |
-| TAG block that never closes                        | `None`, and for every later frame until one has a `\`                                | `MalformedTagBlock`; the next frame is kept        |
+| Unclosed TAG block                                 | `None`, and for every later frame until one has a `\`                                | `MalformedTagBlock`; the next frame is kept        |
 | Malformed TAG block and nothing else               | `None`; the next frame is lost to `MalformedTagBlock`                                | `MalformedTagBlock`; the next frame is kept        |
 | A terminator alone                                 | `None`; the next frame is lost to `MissingStartDelimiter`                            | `None`; the next frame is kept                     |
 | One well-formed TAG block and no sentence          | `None`; the next frame's sentence is yielded with it, or lost to `MalformedTagBlock` | `None`; the next frame is kept                     |

@@ -43,10 +43,13 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// after it yields [`EnvelopeError::MalformedTagBlock`] too.
 ///
 /// A stream that starts inside a TAG block therefore yields one
-/// [`EnvelopeError::MalformedTagBlock`] and then the sentence that TAG
-/// block belonged to, with [`RawSentence::tag_blocks`] empty. When further
-/// TAG blocks stand between the cut one and the sentence, each yields the
-/// error too, and the sentence still has no TAG block.
+/// [`EnvelopeError::MalformedTagBlock`] for it, and scanning resumes
+/// with what stood after it. That is the sentence, yielded with
+/// [`RawSentence::tag_blocks`] empty, or the rest of its TAG block run:
+/// two backslashes with nothing between them, followed by TAG block
+/// content, are read as the end of one TAG block and the start of the
+/// next. The rest of the run is read as any run is, so the sentence is
+/// yielded with it, and a fault in it is a fault in a run.
 ///
 /// NMEA 0183 reserves those five bytes, so a conforming sentence or TAG
 /// block holds none. A non-conforming sentence that holds one of them in
@@ -77,7 +80,10 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 ///   yielded with the TAG blocks after the fault, and when a line end
 ///   follows those instead, they are a lone run;
 /// - anything else: scanning resumes at that byte, and a sentence that
-///   starts there has no TAG block.
+///   starts there has no TAG block. One exception: when the faulty TAG
+///   block is two backslashes with nothing between them and TAG block
+///   content follows, scanning resumes at the second backslash, which
+///   opens the next TAG block.
 ///
 /// So a sentence or a lone run that directly follows a
 /// `MalformedTagBlock` may hold only the end of the run it was sent
@@ -343,8 +349,9 @@ enum ScanResult {
     /// [`ends_attempt`] came first, or a closed TAG block was followed by
     /// something other than `$`, `!`, a line end or another TAG block, or
     /// was malformed and had no sentence directly after it. The caller
-    /// yields `error` and scans again from `resume_at`, the byte that
-    /// ended the attempt.
+    /// yields `error` and scans again from `resume_at`: the byte that
+    /// ended the attempt, or the second backslash of an empty pair that
+    /// TAG block content follows.
     Abandoned {
         start: usize,
         resume_at: usize,
@@ -396,6 +403,7 @@ fn scan(buf: &[u8], from: usize) -> ScanResult {
             return abandoned(tag_stop, EnvelopeError::MalformedTagBlock);
         }
         let after = tag_stop.saturating_add(1);
+        let nothing_between = tag_stop == sentence_start.saturating_add(1);
         let well_formed =
             parser::holds_only_tag_blocks(buf.get(sentence_start..after).unwrap_or(&[]));
         match buf.get(after) {
@@ -411,6 +419,15 @@ fn scan(buf: &[u8], from: usize) -> ScanResult {
                     found: Found::LoneRun(start..after),
                     consume_end: past_line_end(buf, after),
                 };
+            }
+            // Two backslashes with nothing between them, then content:
+            // the first has no TAG block of its own, because the stream
+            // started inside that TAG block or holds a backslash too
+            // many, and the second opens the next one, so the scan
+            // resumes there. A conforming stream holds such a pair only
+            // where one TAG block of a run ends and the next begins.
+            Some(&next) if nothing_between && !ends_attempt(next) => {
+                return abandoned(tag_stop, EnvelopeError::MalformedTagBlock);
             }
             // Junk after the TAG block, or a malformed one with no
             // sentence directly after it. A TAG block that follows starts
@@ -1215,19 +1232,111 @@ mod tests {
     }
 
     #[test]
-    fn streaming_started_inside_the_first_of_two_tag_blocks_yields_the_sentence_untagged() {
+    fn streaming_started_inside_the_first_tag_block_of_a_run_yields_one_error_then_the_rest() {
+        let relayed = [b"s:relay".as_slice(), b"g:1-1-7"];
+        // Past the opening backslash of the first TAG block, before its
+        // closing one.
+        let inside_first_tag_block = 9;
+
+        for after_the_cut in [&relayed[..1], &relayed[..]] {
+            let mut stream = closed_tag_block(b"c:1577836800");
+            for content in after_the_cut {
+                stream.extend(closed_tag_block(content));
+            }
+            stream.extend(build_with_terminator(b"INHDT,99.0,T", b"\r\n"));
+
+            let mut parser = Streaming::new();
+            parser.feed(&stream[inside_first_tag_block..]);
+
+            // One error, for the cut TAG block alone.
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap_err(),
+                EnvelopeError::MalformedTagBlock
+            );
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(contents(s.tag_blocks), after_the_cut);
+            assert_eq!(s.sentence_type, "HDT");
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_started_inside_a_run_whose_next_tag_block_is_malformed_costs_the_sentence() {
+        // As in a stream that is whole: a malformed TAG block directly
+        // before a sentence costs that sentence.
         let stream = concat(&[
             &closed_tag_block(b"c:1577836800"),
-            &build_with_tag_and_terminator(b"s:relay", b"INHDT,99.0,T", b"\r\n"),
+            b"\\s:relay\\",
+            &build_with_terminator(b"GPGGA,1", b"\r\n"),
+            &build_sentence(b"INHDT,99.0,T"),
         ]);
         // Past the opening backslash of the first TAG block, before its
         // closing one.
         let inside_first_tag_block = 9;
 
-        let mut parser = Streaming::new();
-        parser.feed(&stream[inside_first_tag_block..]);
+        for start in [0, inside_first_tag_block] {
+            let mut parser = Streaming::new();
+            parser.feed(&stream[start..]);
 
-        // One error for the cut TAG block, one for the TAG block after it.
+            let mut yielded = Vec::new();
+            while let Some(result) = parser.next_sentence() {
+                if let Ok(s) = result {
+                    yielded.push(s.sentence_type.to_owned());
+                }
+            }
+            assert_eq!(yielded, ["HDT"], "stream from byte {start}");
+        }
+    }
+
+    #[test]
+    fn streaming_cut_anywhere_in_a_first_line_with_a_run_yields_at_most_one_error() {
+        let first = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &build_with_tag_and_terminator(b"s:relay", b"AIVDM,1,1,,A,x,0", b"\r\n"),
+        ]);
+        let second = concat(&[
+            &closed_tag_block(b"c:1577836801"),
+            &build_with_tag_and_terminator(b"s:relay", b"GPGGA,1,2", b"\r\n"),
+        ]);
+        let stream = concat(&[&first, &second]);
+
+        for cut in 0..first.len() {
+            let mut parser = Streaming::new();
+            parser.feed(&stream[cut..]);
+
+            let mut errors = 0;
+            let mut second_line = Vec::new();
+            while let Some(result) = parser.next_sentence() {
+                match result {
+                    Err(_) => errors += 1,
+                    Ok(s) if s.sentence_type == "GGA" => {
+                        second_line.push(
+                            s.tag_blocks
+                                .iter()
+                                .map(|t| t.content.to_vec())
+                                .collect::<Vec<_>>(),
+                        );
+                    }
+                    Ok(_) => {}
+                }
+            }
+            assert!(errors <= 1, "{errors} errors, stream cut at byte {cut}");
+            assert_eq!(
+                second_line,
+                [[b"c:1577836801".to_vec(), b"s:relay".to_vec()]],
+                "stream cut at byte {cut}"
+            );
+        }
+    }
+
+    #[test]
+    fn streaming_empty_pair_of_backslashes_before_junk_is_two_errors() {
+        // The pair reads as the end of a cut TAG block and the start of
+        // the next one, which the line end then cuts.
+        let good = build_sentence(b"INHDT,99.0,T");
+        let mut parser = Streaming::new();
+        parser.feed(&concat(&[b"\\\\junk\r\n", &good]));
+
         assert_eq!(
             parser.next_sentence().unwrap().unwrap_err(),
             EnvelopeError::MalformedTagBlock
@@ -1613,6 +1722,26 @@ mod tests {
     }
 
     #[test]
+    fn streaming_backslash_too_many_inside_a_run_is_an_error_and_the_sentence_carries_the_rest() {
+        let stream = concat(&[
+            &closed_tag_block(b"g:1-1-7"),
+            b"\\",
+            &closed_tag_block(b"c:7"),
+            &build_with_tag(b"s:relay", b"INHDT,99.0,T"),
+        ]);
+        let mut parser = Streaming::new();
+        parser.feed(&stream);
+
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(contents(s.tag_blocks), [b"c:7".as_slice(), b"s:relay"]);
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
     fn streaming_fault_in_the_last_tag_block_of_a_run_costs_the_sentence() {
         let sentence = build_sentence(b"INHDT,99.0,T");
         for malformed in MALFORMED_TAG_BLOCKS {
@@ -1814,6 +1943,28 @@ mod tests {
             assert_eq!(lone_run_contents(parser.next_line()), [b"c:1".to_vec()]);
             assert!(parser.next_line().is_none());
         }
+    }
+
+    #[test]
+    fn streaming_started_inside_a_lone_run_yields_one_error_then_the_rest_as_a_lone_run() {
+        let stream = concat(&[
+            &closed_tag_block(b"c:1577836800"),
+            &closed_tag_block(b"s:relay"),
+            b"\r\n",
+        ]);
+        // Past the opening backslash of the first TAG block, before its
+        // closing one.
+        let inside_first_tag_block = 9;
+
+        let mut parser = Streaming::new();
+        parser.feed(&stream[inside_first_tag_block..]);
+
+        assert_eq!(
+            parser.next_line().unwrap().unwrap_err(),
+            EnvelopeError::MalformedTagBlock
+        );
+        assert_eq!(lone_run_contents(parser.next_line()), [b"s:relay".to_vec()]);
+        assert!(parser.next_line().is_none());
     }
 
     #[test]

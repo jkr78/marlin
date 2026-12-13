@@ -156,7 +156,7 @@ fn golden_tagged_sentence_via_one_shot() {
         Some(b"c:1577836800".as_slice())
     );
     assert_eq!(s.sentence_type, "GGA");
-    // Raw must NOT include the TAG prefix.
+    // Raw must NOT include the TAG block.
     assert!(s.raw.starts_with(b"$GPGGA"));
 }
 

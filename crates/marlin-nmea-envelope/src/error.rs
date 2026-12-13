@@ -77,22 +77,19 @@ pub enum EnvelopeError {
     #[error("talker ID is shorter than 2 bytes")]
     TalkerTooShort,
 
-    /// A TAG block prefix (`\...*hh\`) was detected but could not be parsed.
+    /// A TAG block (`\...*hh\`) is malformed or unclosed, or something
+    /// other than a sentence, a line end or another TAG block follows it.
     ///
-    /// Reasons include an unterminated opening backslash, a missing `*`
-    /// separator inside the TAG block, or invalid hex digits in the TAG
-    /// block's own checksum.
+    /// A malformed TAG block is closed but has no `*` separator, or what
+    /// follows its first `*` is not two hex digits.
     ///
-    /// In `Streaming` mode it is also yielded for a TAG block that a CR,
-    /// LF, `$` or `!` interrupts before its closing backslash, and for one
-    /// that closes with something other than a sentence, a line end or
-    /// another TAG block after it. A stream that starts inside a TAG block
-    /// yields it for the closing backslash, and again for each further TAG
-    /// block before the sentence.
+    /// In `Streaming` mode a TAG block is unclosed when a CR, LF, `$` or
+    /// `!` comes before its closing backslash. A stream that starts
+    /// inside a TAG block yields the error for the closing backslash.
     ///
-    /// `OneShot` and `parse` yield it for a TAG block that the frame ends
-    /// inside, and for one followed by something other than a sentence or
-    /// another TAG block. A frame of well-formed TAG blocks and nothing
+    /// In `OneShot` and `parse` a TAG block is unclosed when the frame
+    /// ends inside it, and a line end after a TAG block is junk unless it
+    /// ends the frame. A frame of well-formed TAG blocks and nothing
     /// else is valid: `OneShot::next_sentence` yields `None` for it, and
     /// `OneShot::next_line` and `parse_line` yield the TAG blocks.
     ///
@@ -102,8 +99,7 @@ pub enum EnvelopeError {
     /// Note: a TAG block checksum *mismatch* does **not**
     /// produce this error — the sentence checksum is authoritative, and the
     /// TAG block content is preserved even if its own checksum is wrong.
-    /// Only a structurally malformed TAG block surfaces here.
-    #[error("TAG block prefix is malformed")]
+    #[error("TAG block is malformed, unclosed, or has junk next to it")]
     MalformedTagBlock,
 
     /// In `Streaming` mode: the internal buffer reached its configured

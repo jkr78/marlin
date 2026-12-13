@@ -232,7 +232,7 @@ impl DoubleEndedIterator for Blocks<'_> {
 /// after it, which is where a sentence's `$` or `!` belongs.
 ///
 /// [`EnvelopeError::MalformedTagBlock`] when any TAG block of the run is
-/// unterminated, has no `*`, or does not end in two hex digits. No
+/// unclosed, has no `*`, or does not end in two hex digits. No
 /// checksum is judged here.
 pub(crate) fn split_run(input: &[u8]) -> Result<(TagBlocks<'_>, &[u8]), EnvelopeError> {
     let mut rest = input;

@@ -22,6 +22,20 @@ backslashes and with its own checksum. A sentence may have several, and
 a TAG block may stand with no sentence after it.
 _Avoid_: tag prefix, header, TAG header
 
+**Well-formed TAG block**:
+A **TAG block** that is closed and holds, between its backslashes,
+content with no `*` in it, then `*` and two hex digits. Its checksum need
+not match.
+_Avoid_: valid TAG block (a mismatched checksum is still well-formed)
+
+**Malformed TAG block**:
+A **TAG block** that is closed and is not a **well-formed TAG block**.
+_Avoid_: invalid TAG block, malformed for an **unclosed TAG block**
+
+**Unclosed TAG block**:
+A **TAG block** with an opening backslash and no closing one.
+_Avoid_: unterminated TAG block, TAG block that never closes
+
 **TAG block run**:
 The TAG blocks that stand one after another with nothing between them,
 before a sentence or with none after them. A sentence has at most one.
