@@ -154,11 +154,13 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 // mode chosen at runtime) and the trait they are driven through,
 // `RawSentence` for pattern-matching `Nmea0183Message::Unknown` with the
 // types of its `tag_blocks`, `Grouping` and `EnvelopeGroupError` for
-// their `grouping`, `Line` for the `next_line` of the sources, and the
+// their `grouping`, `Line` for the `next_line` of the sources, the
+// TAG block group assembler with what it returns, and the
 // error `Nmea0183Error::Envelope` carries.
 pub use marlin_nmea_envelope::{
-    EnvelopeError, EnvelopeGroupError, Grouping, Line, OneShot, Parser, RawSentence,
-    SentenceSource, Streaming, TagBlock, TagBlocks,
+    DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line,
+    OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock, TagBlockGroup,
+    TagBlockGroupAssembler, TagBlocks,
 };
 
 use marlin_nmea_envelope::RawSentence as Raw;

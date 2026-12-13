@@ -112,8 +112,9 @@ pub enum EnvelopeError {
     BufferOverflow,
 }
 
-/// The errors of a TAG block group: what reading a `g:` field can
-/// return.
+/// The errors of a TAG block group: what reading a `g:` field and
+/// feeding a line to a
+/// [`TagBlockGroupAssembler`](crate::TagBlockGroupAssembler) can return.
 ///
 /// It is apart from [`EnvelopeError`], which is what parsing a line
 /// yields: no parser returns one of these.
@@ -125,4 +126,26 @@ pub enum EnvelopeGroupError {
     /// fitting a `u32`, with the line number from 1 to the total.
     #[error("`g:` field does not read as <line>-<total>-<code>")]
     InvalidGrouping,
+
+    /// A line of a TAG block group is not the one its group expects
+    /// next: its line number is not the next one, its total differs
+    /// from the group's, or it is not a first line and no group is open
+    /// on its group code. A repeated line is one of these.
+    ///
+    /// An open group on the group code is discarded, with a record of
+    /// its own.
+    #[error("line of a TAG block group is out of order")]
+    LineOutOfOrder,
+
+    /// The first line of a TAG block group gives a total above the
+    /// number of lines the assembler takes in one group. No group is
+    /// opened.
+    #[error("TAG block group of {total} lines is above the limit of {max_lines}")]
+    TooManyLines {
+        /// The total the line gave.
+        total: u32,
+        /// The limit,
+        /// [`TagBlockGroupAssembler::max_lines`](crate::TagBlockGroupAssembler::max_lines).
+        max_lines: u32,
+    },
 }

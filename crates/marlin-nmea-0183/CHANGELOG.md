@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   root: what `grouping()` on `TagBlocks` and `TagBlock` returns for the
   `g:` field of a TAG block group. See the `marlin-nmea-envelope`
   changelog.
+- `TagBlockGroupAssembler`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`
+  and `GroupDiscardCause` are re-exported from the crate root: the
+  assembler of TAG block groups and what it returns. The parser of this
+  crate pulls sentences and does not use it; a caller that wants the
+  groups pulls lines from a source and feeds them. See the
+  `marlin-nmea-envelope` changelog.
 - A one-shot parser decodes a sentence that several TAG blocks precede,
   where it yielded `Nmea0183Error::Envelope`. See the
   `marlin-nmea-envelope` changelog.

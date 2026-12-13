@@ -287,8 +287,17 @@ before. `next_line` on `OneShot`, `Streaming` and `Parser`, and
 `parse_line`, yield a `Line`: `Line::Sentence` with the sentence, or
 `Line::TagBlocks` with a lone run. A loop that needs the `s:` or `c:`
 that a feed sends on a line of its own, or the lines of a `g:` group,
-pulls lines. The envelope does not link them: a lone run is not
-attached to the sentence after it, and a group is not assembled.
+pulls lines. A source does not link them: a lone run is not attached
+to the sentence after it, and a group is not assembled by it.
+
+`TagBlockGroupAssembler`, new in 0.4, assembles the groups. Feed it
+every line: it answers `Grouped::NotGrouped` for a line with no `g:`,
+holds the lines of a group, and returns the group whole with its last
+line, as a `TagBlockGroup` whose `source()` and `unix_time()` read
+across its lines. A group it gives up comes out of `take_discard()`
+with the lines it held; drain it after every `feed` and every `tick`.
+Code that linked the lines by hand can read `g:` with
+`TagBlocks::grouping()` or hand the lines to the assembler.
 
 ## `AisMessage` carries the repeat indicator
 

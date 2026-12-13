@@ -332,7 +332,7 @@ fn read_inside(inside: &[u8]) -> Result<TagBlock<'_>, EnvelopeError> {
 }
 
 /// The value of the last of `fields` with this code.
-fn last_value<'a>(
+pub(crate) fn last_value<'a>(
     fields: impl Iterator<Item = (&'a [u8], &'a [u8])>,
     code: &[u8],
 ) -> Option<&'a [u8]> {

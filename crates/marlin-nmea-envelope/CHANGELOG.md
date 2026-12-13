@@ -38,6 +38,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the last `s:` and `c:` of it, as sent. A relay adds its TAG block
   last, so on a relayed sentence `source()` is the relay's and the
   receiver that heard the message is `first()`'s. Nothing is allocated.
+- `TagBlockGroupAssembler` assembles TAG block groups, the lines that
+  NMEA 0183 4.10 (7.7) links with a `g:` field. The caller feeds it
+  every `Line` a source yields, and `feed` answers `Grouped::NotGrouped`
+  for a line with no `g:` (nothing is copied), `Grouped::Held` for a
+  line of a group that waits for more, and
+  `Grouped::Complete(TagBlockGroup)` for the last line of a group. A
+  `TagBlockGroup` gives its `code()` and its `lines()`, each a `Line`
+  as the source yielded it, and reads `fields()`, `source()`,
+  `unix_time()` and `checksums_ok()` across every TAG block of every
+  line, the last occurrence winning: the second fragment of a grouped
+  AIS message has the `s:` and the `c:` that were sent on the first
+  line. A group may hold lone TAG block runs.
+  - The lines of a group arrive in order. A first line on a group code
+    that is open replaces that group. A line that is not the next
+    number, or gives another total, or finds no group open on its code,
+    is `EnvelopeGroupError::LineOutOfOrder`, and an open group on the
+    code is discarded. An unreadable `g:` is
+    `EnvelopeGroupError::InvalidGrouping`.
+  - Two limits are set at construction: `DEFAULT_MAX_OPEN_GROUPS` (16)
+    open groups, the oldest evicted when a new one opens with every
+    slot full, and `DEFAULT_MAX_GROUP_LINES` (16) lines in one group, a
+    first line with a larger total being
+    `EnvelopeGroupError::TooManyLines`. `tick(now_ms)` advances the
+    clock and discards open groups older than the age limit, when one
+    is set with `with_timeout_ms` or `set_timeout_ms`.
+  - Every discarded group is a `DiscardedGroup` from `take_discard()`,
+    with its `cause()` (a `GroupDiscardCause`: `Replaced`, `TimedOut`,
+    `Evicted`, `OutOfOrder`), its `code()` and the `lines()` it held.
+    The queue has no limit: drain it after every `feed` and every
+    `tick`. Every line fed is then accounted for: not grouped, in a
+    complete group, an error, in a discard record, or still held, which
+    `held_lines()` counts.
+  - A TAG block checksum that mismatched rejects nothing here either
+    (ADR-0006). One assembler takes the lines of one sender, since a
+    group is known by its group code alone (ADR-0019).
 - `Grouping` and `grouping()` on `TagBlock` and `TagBlocks`: the value
   of a `g:` field, which NMEA 0183 4.10 (7.9.3) writes as
   `g:<line>-<total>-<code>`, as the line number, the total and the
@@ -60,8 +95,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   only, and the content of a lone run was lost to them. `Streaming`
   takes a run for lone once a line end follows it; for `OneShot` it is a
   frame of well-formed TAG blocks only. A lone run is not attached to
-  the sentence after it, and the lines of a group are not assembled.
-  `Line` is `#[non_exhaustive]`.
+  the sentence after it, and a source does not assemble the lines of a
+  group: `TagBlockGroupAssembler` does. `Line::tag_blocks()` is the
+  TAG block run of a line of either kind. `Line` is
+  `#[non_exhaustive]`.
 - `parse` and `OneShot` accept a sentence that several TAG blocks
   precede. NMEA 0183 4.10 allows several TAG blocks before one
   sentence. `OneShot` answered `MalformedTagBlock` for it and `parse`
