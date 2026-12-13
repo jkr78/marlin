@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Split a buffer into its KLV packets
+  `decode` takes exactly one packet (ADR-0017), and the crate has no
+  function that cuts a buffer holding several: a PES payload under
+  SMPTE RP 217, or a file of recorded metadata. A caller cuts by hand at
+  `TrailingBytes.offset`. Wanted: a step that reads only the 16-byte key
+  and the outer length and yields each packet's bytes, so a packet that
+  fails `decode` does not lose the ones after it. Decide first: what it
+  yields for a key that is not the UAS Datalink one, whether it looks
+  for the next `06 0E 2B 34` after bytes it cannot frame, and its
+  Python shape. [marlin-klv][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.
