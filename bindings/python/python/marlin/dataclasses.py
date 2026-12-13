@@ -466,7 +466,7 @@ class StaticAndVoyageA:
     """Dataclass mirror of marlin.ais.StaticAndVoyageA (Type 5).
 
     `ais_version` and the `epfd` payload are int (wire codes), and the
-    `ship_type` payload is the int Table 53 code of the `ShipType`.
+    `ship_type` payload is the int Table 51 code of the `ShipType`.
     `dimensions` and `eta` are always present (non-Optional) per the Rust
     type, each member a `FieldState`.
     """
@@ -536,7 +536,7 @@ class ExtendedPositionReportB:
     """Dataclass mirror of marlin.ais.ExtendedPositionReportB (Type 19).
 
     The `epfd` payload is int (wire code), and the `ship_type` payload is
-    the int Table 53 code of the `ShipType`. `dimensions` is always present.
+    the int Table 51 code of the `ShipType`. `dimensions` is always present.
     """
 
     mmsi: int
@@ -597,7 +597,7 @@ class StaticDataB24B:
     `extent` is the `Type24BExtent` variant mirror: dimensions, or the
     mother ship's MMSI for an auxiliary craft (MMSI `98MIDxxxx`). The
     `epfd` payload is int (wire code), and the `ship_type` payload is the
-    int Table 53 code of the `ShipType`.
+    int Table 51 code of the `ShipType`.
     """
 
     mmsi: int
@@ -721,7 +721,7 @@ def _convert(value: object) -> object:
 
     A binding class becomes its dataclass mirror, field by field. Any other
     value from a binding module is an enum or a `ShipType` and becomes its
-    integer: the member's value, or the Table 53 code. Everything
+    integer: the member's value, or the Table 51 code. Everything
     else (``None``, numbers, ``str``, ``bytes``, tuples of those) passes through.
     """
     mirror = _mirror_of(value)

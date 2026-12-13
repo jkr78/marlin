@@ -23,7 +23,7 @@ use marlin_ais::{
     NavStatus as RustNavStatus, PositionReportA as RustPositionReportA,
     PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
     RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
-    ShipCategory as RustShipCategory, ShipType as RustShipType,
+    ShipCategory as RustShipCategory, ShipSubtype as RustShipSubtype, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
     TurnDirection as RustTurnDirection, Type24BExtent as RustType24BExtent, DEFAULT_MAX_PARTIALS,
@@ -33,16 +33,17 @@ use marlin_nmea_envelope::Parser;
 use crate::envelope::DEFAULT_MAX_SIZE;
 use crate::errors::{ais_err, MarlinError};
 use crate::field::{
-    enum_state, field_arg, name_variants, repr_state, to_py, unsupported_variant, PyFieldState,
+    enum_state, field_arg, name_and_document_variants, repr_state, to_py, unsupported_variant,
+    PyFieldState,
 };
 
 // ---------- NavStatus ----------
 
 /// Navigation status of a Class A position report (binding class for
-/// `NavStatus`). The int values are the 4-bit wire codes 0..=8 and 14.
+/// `NavStatus`). The int values are the 4-bit wire codes 0 to 8 and 14.
 ///
 /// Code 15 (not defined) decodes to `FieldState.NotAvailable()` and the
-/// reserved codes 9..=13 to `FieldState.Invalid(code)` on the message,
+/// reserved codes 9 to 13 to `FieldState.Invalid(code)` on the message,
 /// so neither is a member here.
 #[pyclass(name = "NavStatus", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -228,8 +229,8 @@ impl From<RustAltitudeSensor> for PyAltitudeSensor {
 // ---------- AtonType ----------
 
 /// Type of aid to navigation (binding class for `AtonType`, ITU-R
-/// M.1371-5 Table 74). The int values are the 5-bit wire codes 0..=31;
-/// codes 5–19 are fixed AtoN, 20–31 floating AtoN, 0–4 neither.
+/// M.1371-5 Table 74). The int values are the 5-bit wire codes 0 to 31;
+/// codes 5 to 19 are fixed AtoN, 20 to 31 floating AtoN, 0 to 4 neither.
 #[pyclass(name = "AtonType", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyAtonType {
@@ -343,10 +344,10 @@ impl From<RustAtonType> for PyAtonType {
 // ---------- EpfdType ----------
 
 /// Electronic Position-Fixing Device type (binding class for `EpfdType`).
-/// The int values are the 4-bit wire codes 1..=8 and 15.
+/// The int values are the 4-bit wire codes 1 to 8 and 15.
 ///
 /// Code 0 (undefined) decodes to `FieldState.NotAvailable()` and the
-/// reserved codes 9..=14 to `FieldState.Invalid(code)` on the message,
+/// reserved codes 9 to 14 to `FieldState.Invalid(code)` on the message,
 /// so neither is a member here.
 #[pyclass(name = "EpfdType", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -427,15 +428,19 @@ impl From<RustAisVersion> for PyAisVersion {
 // ---------- ShipCategory ----------
 
 /// Ship category of a ship type (binding class for `ShipCategory`): what
-/// the ship is, or what it is engaged in, per ITU-R M.1371-5 Table 53.
-/// The int value is the lowest Table 53 code of the ship category, so
-/// `TANKER` is 80 for the codes 80..=89 and `LOCAL_VESSEL` is 56 for
-/// 56 and 57.
+/// the ship is, or what it is engaged in, per ITU-R M.1371-6 Table 51.
+/// The int value is the lowest Table 51 code of the ship category, so
+/// `TANKER` is 80 for the codes 80 to 89, `SPECIAL_PURPOSE` is 1 for
+/// the codes 1 to 9 and `LOCAL_VESSEL` is 56 for the codes 56 and 57.
 ///
 /// Read from `ShipType.category`.
 #[pyclass(name = "ShipCategory", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyShipCategory {
+    #[pyo3(name = "SPECIAL_PURPOSE")]
+    SpecialPurpose = 1,
+    #[pyo3(name = "SUPPORT")]
+    Support = 10,
     #[pyo3(name = "WING_IN_GROUND")]
     WingInGround = 20,
     #[pyo3(name = "FISHING")]
@@ -454,6 +459,10 @@ pub enum PyShipCategory {
     Sailing = 36,
     #[pyo3(name = "PLEASURE_CRAFT")]
     PleasureCraft = 37,
+    #[pyo3(name = "TRAWLER")]
+    Trawler = 38,
+    #[pyo3(name = "PATROL_VESSEL")]
+    PatrolVessel = 39,
     #[pyo3(name = "HIGH_SPEED_CRAFT")]
     HighSpeedCraft = 40,
     #[pyo3(name = "PILOT_VESSEL")]
@@ -489,6 +498,8 @@ impl TryFrom<RustShipCategory> for PyShipCategory {
 
     fn try_from(v: RustShipCategory) -> PyResult<Self> {
         Ok(match v {
+            RustShipCategory::SpecialPurpose => Self::SpecialPurpose,
+            RustShipCategory::Support => Self::Support,
             RustShipCategory::WingInGround => Self::WingInGround,
             RustShipCategory::Fishing => Self::Fishing,
             RustShipCategory::Towing => Self::Towing,
@@ -498,6 +509,8 @@ impl TryFrom<RustShipCategory> for PyShipCategory {
             RustShipCategory::Military => Self::Military,
             RustShipCategory::Sailing => Self::Sailing,
             RustShipCategory::PleasureCraft => Self::PleasureCraft,
+            RustShipCategory::Trawler => Self::Trawler,
+            RustShipCategory::PatrolVessel => Self::PatrolVessel,
             RustShipCategory::HighSpeedCraft => Self::HighSpeedCraft,
             RustShipCategory::PilotVessel => Self::PilotVessel,
             RustShipCategory::SearchAndRescue => Self::SearchAndRescue,
@@ -521,7 +534,7 @@ impl TryFrom<RustShipCategory> for PyShipCategory {
 
 /// IMO hazard or pollutant category of what a ship carries (binding
 /// class for `HazardCategory`). The int value is the second digit of the
-/// ITU-R M.1371-5 Table 53 code, 1..=4.
+/// ITU-R M.1371-6 Table 51 code, 1 to 4.
 ///
 /// Read from `ShipType.hazard`, which is `None` when the ship type
 /// states no hazard category.
@@ -556,19 +569,115 @@ impl TryFrom<RustHazardCategory> for PyHazardCategory {
     }
 }
 
+// ---------- ShipSubtype ----------
+
+/// Ship subtype of a ship type (binding class for `ShipSubtype`): what
+/// the ship is within its ship category, such as an ice breaker among
+/// special purpose ships or a container ship among cargo ships. The int
+/// value is the ITU-R M.1371-6 Table 51 code that names the ship subtype.
+///
+/// Read from `ShipType.subtype`, which is `None` when the ship type
+/// states no ship subtype.
+#[pyclass(name = "ShipSubtype", frozen, eq, eq_int, hash, module = "marlin.ais")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyShipSubtype {
+    #[pyo3(name = "RESEARCH_VESSEL")]
+    ResearchVessel = 1,
+    #[pyo3(name = "TRAINING_VESSEL")]
+    TrainingVessel = 2,
+    #[pyo3(name = "GOVERNMENT_SHIP")]
+    GovernmentShip = 3,
+    #[pyo3(name = "ICE_BREAKER")]
+    IceBreaker = 4,
+    #[pyo3(name = "BUOY_TENDER")]
+    BuoyTender = 5,
+    #[pyo3(name = "CABLE_LAYER")]
+    CableLayer = 6,
+    #[pyo3(name = "PIPE_LAYER")]
+    PipeLayer = 7,
+    #[pyo3(name = "FPSO")]
+    Fpso = 11,
+    #[pyo3(name = "FISH_FACTORY_SHIP")]
+    FishFactoryShip = 12,
+    #[pyo3(name = "FISH_FARM_SUPPORT_VESSEL")]
+    FishFarmSupportVessel = 13,
+    #[pyo3(name = "OFFSHORE_SUPPORT_VESSEL")]
+    OffshoreSupportVessel = 14,
+    #[pyo3(name = "CONSTRUCTION_VESSEL")]
+    ConstructionVessel = 17,
+    #[pyo3(name = "CREW_BOAT")]
+    CrewBoat = 18,
+    #[pyo3(name = "HIGH_SPEED_PASSENGER_CRAFT")]
+    HighSpeedPassengerCraft = 45,
+    #[pyo3(name = "HIGH_SPEED_RO_RO_SHIP")]
+    HighSpeedRoRoShip = 46,
+    #[pyo3(name = "CRUISE_SHIP")]
+    CruiseShip = 65,
+    #[pyo3(name = "FERRY")]
+    Ferry = 66,
+    #[pyo3(name = "EXCURSION_SHIP")]
+    ExcursionShip = 67,
+    #[pyo3(name = "BULK_CARRIER")]
+    BulkCarrier = 75,
+    #[pyo3(name = "CONTAINER_SHIP")]
+    ContainerShip = 76,
+    #[pyo3(name = "RO_RO_CARRIER")]
+    RoRoCarrier = 77,
+    #[pyo3(name = "LANDING_CRAFT")]
+    LandingCraft = 78,
+    #[pyo3(name = "NON_HAZARDOUS_CARRIER")]
+    NonHazardousCarrier = 85,
+    #[pyo3(name = "TUG_AND_TANK_BARGE")]
+    TugAndTankBarge = 86,
+}
+
+impl TryFrom<RustShipSubtype> for PyShipSubtype {
+    type Error = PyErr;
+
+    fn try_from(v: RustShipSubtype) -> PyResult<Self> {
+        Ok(match v {
+            RustShipSubtype::ResearchVessel => Self::ResearchVessel,
+            RustShipSubtype::TrainingVessel => Self::TrainingVessel,
+            RustShipSubtype::GovernmentShip => Self::GovernmentShip,
+            RustShipSubtype::IceBreaker => Self::IceBreaker,
+            RustShipSubtype::BuoyTender => Self::BuoyTender,
+            RustShipSubtype::CableLayer => Self::CableLayer,
+            RustShipSubtype::PipeLayer => Self::PipeLayer,
+            RustShipSubtype::Fpso => Self::Fpso,
+            RustShipSubtype::FishFactoryShip => Self::FishFactoryShip,
+            RustShipSubtype::FishFarmSupportVessel => Self::FishFarmSupportVessel,
+            RustShipSubtype::OffshoreSupportVessel => Self::OffshoreSupportVessel,
+            RustShipSubtype::ConstructionVessel => Self::ConstructionVessel,
+            RustShipSubtype::CrewBoat => Self::CrewBoat,
+            RustShipSubtype::HighSpeedPassengerCraft => Self::HighSpeedPassengerCraft,
+            RustShipSubtype::HighSpeedRoRoShip => Self::HighSpeedRoRoShip,
+            RustShipSubtype::CruiseShip => Self::CruiseShip,
+            RustShipSubtype::Ferry => Self::Ferry,
+            RustShipSubtype::ExcursionShip => Self::ExcursionShip,
+            RustShipSubtype::BulkCarrier => Self::BulkCarrier,
+            RustShipSubtype::ContainerShip => Self::ContainerShip,
+            RustShipSubtype::RoRoCarrier => Self::RoRoCarrier,
+            RustShipSubtype::LandingCraft => Self::LandingCraft,
+            RustShipSubtype::NonHazardousCarrier => Self::NonHazardousCarrier,
+            RustShipSubtype::TugAndTankBarge => Self::TugAndTankBarge,
+            other => return Err(unsupported_variant("ShipSubtype", &other)),
+        })
+    }
+}
+
 // ---------- ShipType ----------
 
 /// Ship type of a Type 5, 19 or 24 Part B report (binding class for
-/// `ShipType`): an ITU-R M.1371-5 Table 53 code that has a ship category,
-/// 20..=37 or 40..=99.
+/// `ShipType`): an ITU-R M.1371-6 Table 51 code, 1 to 99.
 ///
 /// `ShipType(code)` raises `ValueError` for any other code: on a message
-/// the code 0 is `FieldState.NotAvailable()` and a code the table gives
-/// no ship category (1..=19, 38, 39, 100..=255) is
-/// `FieldState.Invalid(code)`. `category` is the `ShipCategory` and
-/// `hazard` the `HazardCategory`, or `None` when the code states none. A
-/// reserved second digit keeps its ship category: `ShipType(85)` is a
-/// tanker with `hazard` `None`. `int(ship_type)` is the code.
+/// the code 0 is `FieldState.NotAvailable()` and the codes 100 to 255 are
+/// `FieldState.Invalid(code)`. `category` is the `ShipCategory`.
+/// `hazard` is the `HazardCategory` and `subtype` the `ShipSubtype`,
+/// each `None` when the code states none; no code states both. A code
+/// the table reserves keeps the ship category of its group:
+/// `ShipType(87)` is a tanker with `hazard` and `subtype` `None`.
+/// `int(ship_type)` is the code.
 #[pyclass(name = "ShipType", frozen, eq, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PyShipType(RustShipType);
@@ -578,7 +687,7 @@ pub struct PyShipType(RustShipType);
 #[pymethods]
 impl PyShipType {
     // Takes any int, so that one outside the field's eight bits is the
-    // same `ValueError` as a code inside them that has no ship category.
+    // same `ValueError` as a code inside them that is outside the table.
     #[new]
     fn new(code: &Bound<'_, PyInt>) -> PyResult<Self> {
         code.extract::<u8>()
@@ -587,7 +696,7 @@ impl PyShipType {
             .map(Self)
             .ok_or_else(|| {
                 pyo3::exceptions::PyValueError::new_err(format!(
-                    "{code} is not a ship type: ITU-R M.1371-5 Table 53 gives it no ship category"
+                    "{code} is not a ship type: ITU-R M.1371-6 Table 51 has the codes 1 to 99"
                 ))
             })
     }
@@ -605,6 +714,11 @@ impl PyShipType {
     #[getter]
     fn hazard(&self) -> PyResult<Option<PyHazardCategory>> {
         self.0.hazard().map(TryInto::try_into).transpose()
+    }
+
+    #[getter]
+    fn subtype(&self) -> PyResult<Option<PyShipSubtype>> {
+        self.0.subtype().map(TryInto::try_into).transpose()
     }
 
     fn __int__(&self) -> u8 {
@@ -717,8 +831,9 @@ impl From<RustDimensions> for PyDimensions {
 /// Estimated time of arrival of a Type 5 report (binding class for
 /// `Eta`). Each of the four attributes is a `marlin.field.FieldState[int]`
 /// with its own not-available code (month `0`, day `0`, hour `24`,
-/// minute `60`); a code the standard leaves undefined (month `13..=15`,
-/// hour `25..=31`, minute `61..=63`) is `FieldState.Invalid(code)`.
+/// minute `60`); a code the standard leaves undefined (month `13` to
+/// `15`, hour `25` to `31`, minute `61` to `63`) is
+/// `FieldState.Invalid(code)`.
 ///
 /// The constructor accepts `FieldState[int] | int | None` per attribute,
 /// coerces a bare value to `FieldState.Value` and `None` to
@@ -818,14 +933,13 @@ impl From<RustEta> for PyEta {
 #[pyclass(name = "RateOfTurn", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub enum PyRateOfTurn {
-    /// A measured rate in degrees per minute.
+    /// Variant class `DegPerMin`; its docstring is in `VARIANTS`.
     #[pyo3(name = "DegPerMin")]
     DegPerMin {
         /// The rate, starboard positive.
         deg_per_min: f32,
     },
-    /// Turning at more than 5° per 30 s with no turn indicator; only
-    /// the direction is known.
+    /// Variant class `NoIndicator`; its docstring is in `VARIANTS`.
     #[pyo3(name = "NoIndicator")]
     NoIndicator {
         /// Which way the vessel is turning.
@@ -865,7 +979,19 @@ impl PyRateOfTurn {
 }
 
 impl PyRateOfTurn {
-    const VARIANTS: [&'static str; 2] = ["DegPerMin", "NoIndicator"];
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        (
+            "DegPerMin",
+            "A measured rate in degrees per minute, starboard positive.",
+        ),
+        (
+            "NoIndicator",
+            "Wire codes ±127: turning at more than 5° per 30 s, no turn\n\
+             indicator; only the direction is known. A value of the field, not\n\
+             a field state.",
+        ),
+    ];
 
     fn variant_name(&self) -> &'static str {
         match self {
@@ -893,8 +1019,8 @@ impl From<RustRateOfTurn> for PyRateOfTurn {
 /// 1/2/3, 9, 18, 19 and 21.
 ///
 /// One of two variant classes: `Timestamp.Second(second)`, the UTC
-/// second of the position fix (0..=59); or
-/// `Timestamp.PositioningStatus(status)`, the wire codes 61..=63 that
+/// second of the position fix (0 to 59); or
+/// `Timestamp.PositioningStatus(status)`, the wire codes 61 to 63 that
 /// report the positioning system's status instead of a second, a value
 /// of this field and not a field state. The code 60 is
 /// `FieldState.NotAvailable()` on the message. Read one with
@@ -902,13 +1028,13 @@ impl From<RustRateOfTurn> for PyRateOfTurn {
 #[pyclass(name = "Timestamp", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub enum PyTimestamp {
-    /// The UTC second within the minute of the position fix.
+    /// Variant class `Second`; its docstring is in `VARIANTS`.
     #[pyo3(name = "Second")]
     Second {
-        /// The second, 0..=59.
+        /// The second, 0 to 59.
         second: u8,
     },
-    /// The positioning system reports a status instead of a second.
+    /// Variant class `PositioningStatus`; its docstring is in `VARIANTS`.
     #[pyo3(name = "PositioningStatus")]
     PositioningStatus {
         /// The status.
@@ -946,7 +1072,18 @@ impl PyTimestamp {
 }
 
 impl PyTimestamp {
-    const VARIANTS: [&'static str; 2] = ["Second", "PositioningStatus"];
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        (
+            "Second",
+            "The UTC second within the minute of the position fix, 0 to 59.",
+        ),
+        (
+            "PositioningStatus",
+            "Wire codes 61 to 63: the positioning system reports a status\n\
+             instead of a second. A value of the field, not a field state.",
+        ),
+    ];
 
     fn variant_name(&self) -> &'static str {
         match self {
@@ -981,13 +1118,13 @@ impl From<RustTimestamp> for PyTimestamp {
 #[pyclass(name = "Type24BExtent", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub enum PyType24BExtent {
-    /// Dimensions A/B/C/D, for every MMSI that is not an auxiliary craft.
+    /// Variant class `Dimensions`; its docstring is in `VARIANTS`.
     #[pyo3(name = "Dimensions")]
     Dimensions {
         /// The extent.
         dimensions: PyDimensions,
     },
-    /// MMSI of the mother ship, for an auxiliary-craft MMSI.
+    /// Variant class `MothershipMmsi`; its docstring is in `VARIANTS`.
     #[pyo3(name = "MothershipMmsi")]
     MothershipMmsi {
         /// The mother ship's MMSI.
@@ -1023,7 +1160,18 @@ impl PyType24BExtent {
 }
 
 impl PyType24BExtent {
-    const VARIANTS: [&'static str; 2] = ["Dimensions", "MothershipMmsi"];
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        (
+            "Dimensions",
+            "Dimensions A/B/C/D, for every MMSI that is not an auxiliary\n\
+             craft.",
+        ),
+        (
+            "MothershipMmsi",
+            "MMSI of the mother ship, for an auxiliary-craft MMSI.",
+        ),
+    ];
 
     fn variant_name(&self) -> &'static str {
         match self {
@@ -2644,17 +2792,18 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyAisVersion>()?;
     m.add_class::<PyShipCategory>()?;
     m.add_class::<PyHazardCategory>()?;
+    m.add_class::<PyShipSubtype>()?;
     m.add_class::<PyShipType>()?;
     m.add_class::<PyDimensions>()?;
     m.add_class::<PyEta>()?;
     // Sum types in field position, their variant classes named after
     // their variants:
     m.add_class::<PyRateOfTurn>()?;
-    name_variants(&py.get_type::<PyRateOfTurn>(), &PyRateOfTurn::VARIANTS)?;
+    name_and_document_variants(&py.get_type::<PyRateOfTurn>(), &PyRateOfTurn::VARIANTS)?;
     m.add_class::<PyTimestamp>()?;
-    name_variants(&py.get_type::<PyTimestamp>(), &PyTimestamp::VARIANTS)?;
+    name_and_document_variants(&py.get_type::<PyTimestamp>(), &PyTimestamp::VARIANTS)?;
     m.add_class::<PyType24BExtent>()?;
-    name_variants(
+    name_and_document_variants(
         &py.get_type::<PyType24BExtent>(),
         &PyType24BExtent::VARIANTS,
     )?;

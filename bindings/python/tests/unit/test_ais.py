@@ -30,6 +30,7 @@ from marlin.ais import (
     ReassemblyError,
     SarAircraftPositionReport,
     ShipCategory,
+    ShipSubtype,
     ShipType,
     StaticAndVoyageA,
     StaticDataB24A,
@@ -135,8 +136,9 @@ def test_ais_enums_are_hashable() -> None:
         AisVersion.ITU1371V5,
         ShipCategory.TANKER,
         HazardCategory.X,
+        ShipSubtype.FERRY,
     }
-    assert len(members) == 10
+    assert len(members) == 11
     assert NavStatus.MOORED in members
     assert hash(NavStatus.MOORED) == hash(NavStatus.MOORED)
 
@@ -408,7 +410,9 @@ def test_position_report_a_repr_prints_the_variant_form() -> None:
 
 
 def test_ship_category_values() -> None:
-    # The int value is the lowest Table 53 code of the ship category.
+    # The int value is the lowest Table 51 code of the ship category.
+    assert int(ShipCategory.SPECIAL_PURPOSE) == 1
+    assert int(ShipCategory.SUPPORT) == 10
     assert int(ShipCategory.WING_IN_GROUND) == 20
     assert int(ShipCategory.FISHING) == 30
     assert int(ShipCategory.TOWING) == 31
@@ -418,6 +422,8 @@ def test_ship_category_values() -> None:
     assert int(ShipCategory.MILITARY) == 35
     assert int(ShipCategory.SAILING) == 36
     assert int(ShipCategory.PLEASURE_CRAFT) == 37
+    assert int(ShipCategory.TRAWLER) == 38
+    assert int(ShipCategory.PATROL_VESSEL) == 39
     assert int(ShipCategory.HIGH_SPEED_CRAFT) == 40
     assert int(ShipCategory.PILOT_VESSEL) == 50
     assert int(ShipCategory.SEARCH_AND_RESCUE) == 51
@@ -435,11 +441,39 @@ def test_ship_category_values() -> None:
 
 
 def test_hazard_category_values() -> None:
-    # The int value is the second digit of the Table 53 code.
+    # The int value is the second digit of the Table 51 code.
     assert int(HazardCategory.X) == 1
     assert int(HazardCategory.Y) == 2
     assert int(HazardCategory.Z) == 3
     assert int(HazardCategory.OS) == 4
+
+
+def test_ship_subtype_values() -> None:
+    # The int value is the Table 51 code that names the ship subtype.
+    assert int(ShipSubtype.RESEARCH_VESSEL) == 1
+    assert int(ShipSubtype.TRAINING_VESSEL) == 2
+    assert int(ShipSubtype.GOVERNMENT_SHIP) == 3
+    assert int(ShipSubtype.ICE_BREAKER) == 4
+    assert int(ShipSubtype.BUOY_TENDER) == 5
+    assert int(ShipSubtype.CABLE_LAYER) == 6
+    assert int(ShipSubtype.PIPE_LAYER) == 7
+    assert int(ShipSubtype.FPSO) == 11
+    assert int(ShipSubtype.FISH_FACTORY_SHIP) == 12
+    assert int(ShipSubtype.FISH_FARM_SUPPORT_VESSEL) == 13
+    assert int(ShipSubtype.OFFSHORE_SUPPORT_VESSEL) == 14
+    assert int(ShipSubtype.CONSTRUCTION_VESSEL) == 17
+    assert int(ShipSubtype.CREW_BOAT) == 18
+    assert int(ShipSubtype.HIGH_SPEED_PASSENGER_CRAFT) == 45
+    assert int(ShipSubtype.HIGH_SPEED_RO_RO_SHIP) == 46
+    assert int(ShipSubtype.CRUISE_SHIP) == 65
+    assert int(ShipSubtype.FERRY) == 66
+    assert int(ShipSubtype.EXCURSION_SHIP) == 67
+    assert int(ShipSubtype.BULK_CARRIER) == 75
+    assert int(ShipSubtype.CONTAINER_SHIP) == 76
+    assert int(ShipSubtype.RO_RO_CARRIER) == 77
+    assert int(ShipSubtype.LANDING_CRAFT) == 78
+    assert int(ShipSubtype.NON_HAZARDOUS_CARRIER) == 85
+    assert int(ShipSubtype.TUG_AND_TANK_BARGE) == 86
 
 
 def test_ship_type_category_and_hazard() -> None:
@@ -451,21 +485,58 @@ def test_ship_type_category_and_hazard() -> None:
     tanker_carrying_x = ShipType(81)
     assert tanker_carrying_x.category == ShipCategory.TANKER
     assert tanker_carrying_x.hazard == HazardCategory.X
+    assert tanker_carrying_x.subtype is None
 
-    # 30..=37 and 50..=59 are assigned code by code and state no hazard
+    # 30..=39 and 50..=59 are assigned code by code and state no hazard
     # category; 56 and 57 share one ship category.
     fishing = ShipType(30)
     assert fishing.category == ShipCategory.FISHING
     assert fishing.hazard is None
+    assert ShipType(38).category == ShipCategory.TRAWLER
+    assert ShipType(39).category == ShipCategory.PATROL_VESSEL
     assert ShipType(56).category == ShipCategory.LOCAL_VESSEL
     assert ShipType(57).category == ShipCategory.LOCAL_VESSEL
 
 
-def test_ship_type_reserved_second_digit_keeps_the_ship_category() -> None:
-    reserved = ShipType(85)
-    assert reserved.code == 85
-    assert reserved.category == ShipCategory.TANKER
-    assert reserved.hazard is None
+def test_ship_type_subtype_within_its_ship_category() -> None:
+    ice_breaker = ShipType(4)
+    assert ice_breaker.category == ShipCategory.SPECIAL_PURPOSE
+    assert ice_breaker.subtype == ShipSubtype.ICE_BREAKER
+    assert ice_breaker.hazard is None
+
+    crew_boat = ShipType(18)
+    assert crew_boat.category == ShipCategory.SUPPORT
+    assert crew_boat.subtype == ShipSubtype.CREW_BOAT
+
+    assert ShipType(46).category == ShipCategory.HIGH_SPEED_CRAFT
+    assert ShipType(46).subtype == ShipSubtype.HIGH_SPEED_RO_RO_SHIP
+    assert ShipType(65).category == ShipCategory.PASSENGER
+    assert ShipType(65).subtype == ShipSubtype.CRUISE_SHIP
+    assert ShipType(76).category == ShipCategory.CARGO
+    assert ShipType(76).subtype == ShipSubtype.CONTAINER_SHIP
+    assert ShipType(85).category == ShipCategory.TANKER
+    assert ShipType(85).subtype == ShipSubtype.NON_HAZARDOUS_CARRIER
+
+    # "All ships of this type", "no additional information" and the
+    # codes of 30..=39 and 50..=59 state no ship subtype.
+    assert ShipType(70).subtype is None
+    assert ShipType(9).subtype is None
+    assert ShipType(79).subtype is None
+    assert ShipType(30).subtype is None
+    assert ShipType(52).subtype is None
+
+
+def test_ship_type_reserved_code_keeps_the_ship_category_of_its_group() -> None:
+    reserved_tanker = ShipType(87)
+    assert reserved_tanker.code == 87
+    assert reserved_tanker.category == ShipCategory.TANKER
+    assert reserved_tanker.hazard is None
+    assert reserved_tanker.subtype is None
+
+    assert ShipType(8).category == ShipCategory.SPECIAL_PURPOSE
+    assert ShipType(8).subtype is None
+    assert ShipType(10).category == ShipCategory.SUPPORT
+    assert ShipType(10).subtype is None
 
 
 def test_ship_type_eq_hash_repr_int() -> None:
@@ -478,10 +549,34 @@ def test_ship_type_eq_hash_repr_int() -> None:
     assert ShipType(70) != 70
 
 
+def test_every_code_of_the_table_is_a_ship_type() -> None:
+    for code in range(1, 100):
+        ship_type = ShipType(code)
+        assert ship_type.code == code
+        # Each read converts a Rust enum to its binding class, and
+        # raises for a variant that has no member here.
+        assert isinstance(ship_type.category, ShipCategory)
+        assert ship_type.hazard is None or ship_type.subtype is None
+
+
+def test_every_ship_category_is_the_category_of_its_lowest_code() -> None:
+    members = [m for m in vars(ShipCategory).values() if isinstance(m, ShipCategory)]
+    assert len(members) == 27
+    for member in members:
+        assert ShipType(int(member)).category == member
+
+
+def test_every_ship_subtype_is_the_subtype_of_its_code() -> None:
+    members = [m for m in vars(ShipSubtype).values() if isinstance(m, ShipSubtype)]
+    assert len(members) == 24
+    for member in members:
+        assert ShipType(int(member)).subtype == member
+
+
 # 256 and -1 do not fit the field's eight bits; they are refused as any
-# other code without a ship category is.
-@pytest.mark.parametrize("code", [0, 1, 19, 38, 39, 100, 255, 256, -1])
-def test_ship_type_rejects_a_code_without_a_ship_category(code: int) -> None:
+# other code outside the table is.
+@pytest.mark.parametrize("code", [0, 100, 255, 256, -1])
+def test_ship_type_rejects_a_code_outside_the_table(code: int) -> None:
     with pytest.raises(ValueError, match=rf"^{code} is not a ship type"):
         ShipType(code)
 
@@ -503,7 +598,7 @@ def test_ship_type_field_accepts_a_field_state() -> None:
     assert invalid.ship_type == FieldState.Invalid(100)
 
 
-def test_ship_type_code_without_a_ship_category_decodes_to_invalid() -> None:
+def test_ship_type_code_outside_the_table_decodes_to_invalid() -> None:
     p = AisParser.streaming()
     p.feed(AIVDM_TYPE24B_SHIP_TYPE_100)
     msgs = list(p)

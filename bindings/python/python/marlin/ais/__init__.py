@@ -17,6 +17,7 @@ ManeuverIndicator = _core.ais.ManeuverIndicator
 NavStatus = _core.ais.NavStatus
 PositioningStatus = _core.ais.PositioningStatus
 ShipCategory = _core.ais.ShipCategory
+ShipSubtype = _core.ais.ShipSubtype
 TurnDirection = _core.ais.TurnDirection
 
 # Value types
@@ -93,6 +94,7 @@ __all__ = [
     "ReassemblyError",
     "SarAircraftPositionReport",
     "ShipCategory",
+    "ShipSubtype",
     "ShipType",
     "StaticAndVoyageA",
     "StaticDataB24A",

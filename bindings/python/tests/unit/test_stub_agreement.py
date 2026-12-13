@@ -67,6 +67,36 @@ def stub_alias_members(stub: ast.Module) -> dict[str, set[str]]:
     return aliases
 
 
+def stub_nested_class_docstrings(stub: ast.Module) -> dict[str, str | None]:
+    """Map each class nested in a stub class to its docstring, if any.
+
+    The key is dotted (`Timestamp.Second`). These are the variant classes
+    of the sum types.
+    """
+    docstrings = {}
+    for outer in stub.body:
+        if not isinstance(outer, ast.ClassDef):
+            continue
+        for inner in outer.body:
+            if isinstance(inner, ast.ClassDef):
+                docstrings[f"{outer.name}.{inner.name}"] = ast.get_docstring(inner)
+    return docstrings
+
+
+def runtime_nested_class_docstrings(module_name: str) -> dict[str, str | None]:
+    """Map each class nested in a public class of a module to its `__doc__`."""
+    module = importlib.import_module(module_name)
+    docstrings = {}
+    for outer_name in module.__all__:
+        outer = getattr(module, outer_name)
+        if not isinstance(outer, type):
+            continue
+        for inner_name, inner in vars(outer).items():
+            if isinstance(inner, type):
+                docstrings[f"{outer_name}.{inner_name}"] = inner.__doc__
+    return docstrings
+
+
 def test_the_glob_finds_every_public_stub() -> None:
     assert set(STUBBED_MODULES) >= {
         "marlin",
@@ -94,3 +124,36 @@ def test_stub_type_aliases_match_runtime_aliases(module_name: str) -> None:
             for m in typing.get_args(getattr(module, alias))
         }
         assert runtime_members == stub_members, alias
+
+
+def test_the_runtime_has_the_variant_classes() -> None:
+    # Guards the test below against passing on no classes at all.
+    assert runtime_nested_class_docstrings("marlin.field").keys() == {
+        "FieldState.Value",
+        "FieldState.AtLeast",
+        "FieldState.NotAvailable",
+        "FieldState.SenderError",
+        "FieldState.Invalid",
+    }
+    assert runtime_nested_class_docstrings("marlin.ais").keys() == {
+        "RateOfTurn.DegPerMin",
+        "RateOfTurn.NoIndicator",
+        "Timestamp.Second",
+        "Timestamp.PositioningStatus",
+        "Type24BExtent.Dimensions",
+        "Type24BExtent.MothershipMmsi",
+    }
+
+
+@pytest.mark.parametrize("module_name", STUBBED_MODULES)
+def test_a_variant_class_has_its_stub_docstring_at_runtime(module_name: str) -> None:
+    # The pyo3 macros give a variant class no docstring; the bindings set
+    # it when they register the class. Compared from the runtime, so a
+    # variant class with no docstring, or with none in the stub, fails.
+    runtime = runtime_nested_class_docstrings(module_name)
+    stub = stub_nested_class_docstrings(parse_stub(module_name))
+
+    assert runtime.keys() == stub.keys()
+    for dotted, runtime_docstring in runtime.items():
+        assert runtime_docstring, dotted
+        assert runtime_docstring == stub[dotted], dotted

@@ -33,8 +33,8 @@ renames fields; see
 [Numbers end in a unit token](#numbers-end-in-a-unit-token).
 The PSXN angles are degrees under every layout; see
 [PSXN angles are always degrees](#psxn-angles-are-always-degrees).
-The AIS ship type is a type of its own, and the codes its table gives
-no ship category are invalid; see
+The AIS ship type is a type of its own, read against ITU-R M.1371-6, and
+the codes above its table are invalid; see
 [`ship_type` is a `ShipType`](#ship_type-is-a-shiptype).
 The Python bindings follow each of these; see [Python](#python).
 
@@ -471,14 +471,14 @@ set:
 
 `ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
 `StaticDataB24B` was `FieldState<u8>`, with every code but 0 a value. It
-is `FieldState<ShipType>`, and `marlin-ais` now holds ITU-R M.1371-5
-Table 53 (ADR-0015):
+is `FieldState<ShipType>`, and `marlin-ais` now holds the ship type
+table, Table 51 of ITU-R M.1371-6 (ADR-0015):
 
-| Code                    | 0.3            | 0.4                                 |
-| ----------------------- | -------------- | ----------------------------------- |
-| 0                       | `NotAvailable` | unchanged                           |
-| 20 to 37, 40 to 99      | `Value(code)`  | `Value(ShipType)`                   |
-| 1 to 19, 38, 39, 100 up | `Value(code)`  | `Invalid(Undefined(RawCode(code)))` |
+| Code       | 0.3            | 0.4                                 |
+| ---------- | -------------- | ----------------------------------- |
+| 0          | `NotAvailable` | unchanged                           |
+| 1 to 99    | `Value(code)`  | `Value(ShipType)`                   |
+| 100 to 255 | `Value(code)`  | `Invalid(Undefined(RawCode(code)))` |
 
 A lookup table of your own becomes a match on the ship category:
 
@@ -499,13 +499,20 @@ let kind = match report.ship_type.value().map(ShipType::category) {
 ```
 
 `ShipCategory` is `#[non_exhaustive]`, so the wildcard arm is required.
-A reserved second digit keeps its ship category: 85 is still
-`ShipCategory::Tanker`. `ShipType::hazard()` gives the hazard category
-(`X`, `Y`, `Z` or `Os`) for a second digit of 1 to 4 and `None`
-otherwise.
+A code the table reserves keeps the ship category of its group: 87 is
+still `ShipCategory::Tanker`. Two more reads give what the second digit
+adds: `ShipType::hazard()` the hazard category (`X`, `Y`, `Z` or `Os`),
+and `ShipType::subtype()` the ship subtype (`ShipSubtype::ContainerShip`
+for 76, `ShipSubtype::IceBreaker` for 4). Each is `None` where the code
+states none, and no code states both.
 
-`value()` no longer returns a code the table gives no ship category. A
-caller that reports the code whatever it is reads it from two states:
+The table is edition 6's for every station. It assigns codes that
+edition 5 reserved (38, 39 and most of 1 to 19 among them), moves no
+code edition 5 assigned to another ship category, and rewords a few
+rows.
+
+`value()` no longer returns a code above 99. A caller that reports the
+code whatever it is reads it from two states:
 
 ```rust
 let code: Option<u8> = match report.ship_type {
@@ -577,12 +584,13 @@ radians, drop the `1` and convert with `math.radians()`.
 
 `ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
 `StaticDataB24B` is `FieldState[ShipType]`, with the same three rows as
-the Rust table above: a code Table 53 gives no ship category is
+the Rust table above: a code from 100 to 255 is
 `FieldState.Invalid(code)`. `marlin.ais.ShipType` has `code`, `category`
-(a `ShipCategory`) and `hazard` (a `HazardCategory` or `None`), and
-`int(ship_type)` is the code. A constructor takes a `ShipType` where it
-took an `int`: `ship_type=ShipType(70)`, and `ShipType(code)` raises
-`ValueError` for a code that is not a ship type. The dataclass mirrors
-keep the code as an `int`, so `dataclasses.asdict()` gives the same
-value for a code that is still a value and `{"kind": "invalid",
-"code": 100}` for one that is not.
+(a `ShipCategory`), `hazard` (a `HazardCategory` or `None`) and
+`subtype` (a `ShipSubtype` or `None`), and `int(ship_type)` is the code.
+A constructor takes a `ShipType` where it took an `int`:
+`ship_type=ShipType(70)`, and `ShipType(code)` raises `ValueError` for a
+code that is not from 1 to 99. The dataclass mirrors keep the code as
+an `int`, so `dataclasses.asdict()` gives the same value for a code
+from 0 to 99, and the invalid state with the code for one above:
+`{"kind": "invalid", "code": 100}` for 100.

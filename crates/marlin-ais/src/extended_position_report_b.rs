@@ -56,10 +56,9 @@ pub struct ExtendedPositionReportB {
     pub timestamp: FieldState<Timestamp>,
     /// Vessel name (up to 20 characters). Not available on all-padding.
     pub vessel_name: FieldState<String>,
-    /// Ship type (ITU-R M.1371-5 Table 53). A value on 20..=37 and
-    /// 40..=99, where a reserved second digit keeps its ship category.
-    /// Not available on `0`; invalid, with the raw code, on a code the
-    /// table gives no ship category (1..=19, 38, 39, 100..=255).
+    /// Ship type (ITU-R M.1371-6 Table 51). A value on 1..=99, where a
+    /// code the table reserves keeps the ship category of its group.
+    /// Not available on `0`; invalid, with the raw code, on 100..=255.
     pub ship_type: FieldState<ShipType>,
     /// Vessel dimensions.
     pub dimensions: Dimensions,
@@ -376,15 +375,10 @@ mod tests {
     fn ship_type_rows() {
         for (raw, expected) in [
             (0, FieldState::NotAvailable),
-            (1, FieldState::Invalid(undefined(1))),
-            (19, FieldState::Invalid(undefined(19))),
-            (20, ship_type(20)),
-            (29, ship_type(29)),
-            (37, ship_type(37)),
-            (38, FieldState::Invalid(undefined(38))),
-            (39, FieldState::Invalid(undefined(39))),
-            (40, ship_type(40)),
-            // A reserved second digit keeps its ship category.
+            (1, ship_type(1)),
+            (8, ship_type(8)), // reserved, and still a value
+            (19, ship_type(19)),
+            (38, ship_type(38)),
             (85, ship_type(85)),
             (99, ship_type(99)),
             (100, FieldState::Invalid(undefined(100))),

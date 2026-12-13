@@ -27,31 +27,28 @@ use marlin_field::{FieldState, Invalid, Kind, RawCode};
 #[pyclass(name = "FieldState", frozen, module = "marlin.field")]
 #[derive(Debug)]
 pub enum PyFieldState {
-    /// The wire gave the field a meaning and the decoder accepted it.
+    /// Variant class `Value`; its docstring is in `variant_doc`.
     #[pyo3(name = "Value")]
     Value {
         /// The decoded value.
         value: Py<PyAny>,
     },
-    /// Over-range: the true value is at or beyond this bound, in
-    /// engineering units.
+    /// Variant class `AtLeast`; its docstring is in `variant_doc`.
     #[pyo3(name = "AtLeast")]
     AtLeast {
         /// The over-range bound, which is not a value.
         bound: Py<PyAny>,
     },
-    /// The sender supplied no value. Not an error.
+    /// Variant class `NotAvailable`; its docstring is in `variant_doc`.
     #[pyo3(name = "NotAvailable")]
     NotAvailable {},
-    /// The sender knows it has no usable value; carries the raw code.
+    /// Variant class `SenderError`; its docstring is in `variant_doc`.
     #[pyo3(name = "SenderError")]
     SenderError {
         /// The raw code.
         code: i64,
     },
-    /// The decoder could not give the wire field a meaning: the raw code
-    /// of an undefined number, or `None` when no wire integer could be
-    /// read.
+    /// Variant class `Invalid`; its docstring is in `variant_doc`.
     #[pyo3(name = "Invalid")]
     Invalid {
         /// The raw code, or `None` for an unparsable field.
@@ -80,6 +77,23 @@ impl PyFieldState {
             Self::NotAvailable {} => "NotAvailable",
             Self::SenderError { .. } => "SenderError",
             Self::Invalid { .. } => "Invalid",
+        }
+    }
+
+    /// The docstring of this state's variant class.
+    fn variant_doc(&self) -> &'static str {
+        match self {
+            Self::Value { .. } => "The wire gave the field a meaning and the decoder accepted it.",
+            Self::AtLeast { .. } => "Over-range: the true value is at or beyond `bound`.",
+            Self::NotAvailable {} => "The sender supplied no value. Not an error.",
+            Self::SenderError { .. } => {
+                "The sender knows it has no usable value; `code` is the raw code."
+            }
+            Self::Invalid { .. } => {
+                "The decoder could not give the wire field a meaning.\n\n\
+                 `code` is the raw code of an undefined number, or `None` when no\n\
+                 wire integer could be read."
+            }
         }
     }
 
@@ -247,20 +261,27 @@ pub(crate) fn unsupported_variant(enum_name: &str, variant: &dyn core::fmt::Debu
 }
 
 /// Name the variant classes of a sum-type binding class after their
-/// variants.
+/// variants and give each its docstring. `variants` pairs each variant
+/// name with the docstring of its class.
 ///
 /// The `pyo3` 0.27 macros name each variant class after the Rust enum
 /// and variant (`PyFieldState_Value`) and ignore the variant's
 /// `#[pyo3(name)]` for that purpose, so the classes are renamed here:
 /// `type(x).__name__` is the bare variant name (`Value`), which the
 /// dataclass converter keys on, and `__qualname__` is dotted
-/// (`FieldState.Value`).
-pub(crate) fn name_variants(base: &Bound<'_, PyType>, variants: &[&str]) -> PyResult<()> {
+/// (`FieldState.Value`). The macros also give a variant class no
+/// docstring: the doc comment on the Rust variant does not reach
+/// Python, so `__doc__` is set here too.
+pub(crate) fn name_and_document_variants(
+    base: &Bound<'_, PyType>,
+    variants: &[(&str, &str)],
+) -> PyResult<()> {
     let base_name = base.name()?;
-    for name in variants {
+    for (name, doc) in variants {
         let cls = base.getattr(name)?;
         cls.setattr("__name__", name)?;
         cls.setattr("__qualname__", format!("{base_name}.{name}"))?;
+        cls.setattr("__doc__", doc)?;
     }
     Ok(())
 }
@@ -282,8 +303,10 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
         PyFieldState::SenderError { code: 0 },
         PyFieldState::Invalid { code: None },
     ];
-    let names = one_of_each.each_ref().map(PyFieldState::variant_name);
-    name_variants(&py.get_type::<PyFieldState>(), &names)?;
+    let variants = one_of_each
+        .each_ref()
+        .map(|state| (state.variant_name(), state.variant_doc()));
+    name_and_document_variants(&py.get_type::<PyFieldState>(), &variants)?;
     parent.add_submodule(&m)?;
     Ok(())
 }

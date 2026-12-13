@@ -101,54 +101,54 @@ macro_rules! st0601_methods {
 
 st0601_methods! {
     { platform_heading_deg, set_platform_heading_deg,
-      "Tag 5: platform heading in degrees (0..=360)." },
+      "Tag 5: platform heading in degrees (0 to 360)." },
     { platform_pitch_deg, set_platform_pitch_deg,
-      "Tag 6: platform pitch in degrees (-20..=20); \
+      "Tag 6: platform pitch in degrees (-20 to 20); \
        the sentinel reads `FieldState.SenderError(-32768)`." },
     { platform_roll_deg, set_platform_roll_deg,
-      "Tag 7: platform roll in degrees (-50..=50); \
+      "Tag 7: platform roll in degrees (-50 to 50); \
        the sentinel reads `FieldState.SenderError(-32768)`." },
     { platform_true_airspeed_mps, set_platform_true_airspeed_mps,
-      "Tag 8: platform true airspeed in m/s (0..=255)." },
+      "Tag 8: platform true airspeed in m/s (0 to 255)." },
     { sensor_latitude_deg, set_sensor_latitude_deg,
-      "Tag 13: sensor latitude in degrees WGS84 (-90..=90); \
+      "Tag 13: sensor latitude in degrees WGS84 (-90 to 90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { sensor_longitude_deg, set_sensor_longitude_deg,
-      "Tag 14: sensor longitude in degrees WGS84 (-180..=180); \
+      "Tag 14: sensor longitude in degrees WGS84 (-180 to 180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { sensor_true_altitude_m, set_sensor_true_altitude_m,
-      "Tag 15: sensor true altitude in metres MSL (-900..=19000)." },
+      "Tag 15: sensor true altitude in metres MSL (-900 to 19000)." },
     { sensor_horizontal_fov_deg, set_sensor_horizontal_fov_deg,
-      "Tag 16: sensor horizontal field of view in degrees (0..=180)." },
+      "Tag 16: sensor horizontal field of view in degrees (0 to 180)." },
     { sensor_vertical_fov_deg, set_sensor_vertical_fov_deg,
-      "Tag 17: sensor vertical field of view in degrees (0..=180)." },
+      "Tag 17: sensor vertical field of view in degrees (0 to 180)." },
     { sensor_relative_azimuth_deg, set_sensor_relative_azimuth_deg,
-      "Tag 18: sensor relative azimuth in degrees (0..=360)." },
+      "Tag 18: sensor relative azimuth in degrees (0 to 360)." },
     { sensor_relative_elevation_deg, set_sensor_relative_elevation_deg,
-      "Tag 19: sensor relative elevation in degrees (-180..=180, negative = below horizon); \
+      "Tag 19: sensor relative elevation in degrees (-180 to 180, negative = below horizon); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { sensor_relative_roll_deg, set_sensor_relative_roll_deg,
-      "Tag 20: sensor relative roll in degrees (0..=360, clockwise from behind the camera)." },
+      "Tag 20: sensor relative roll in degrees (0 to 360, clockwise from behind the camera)." },
     { slant_range_m, set_slant_range_m,
-      "Tag 21: slant range in metres (0..=5000000)." },
+      "Tag 21: slant range in metres (0 to 5000000)." },
     { target_width_m, set_target_width_m,
-      "Tag 22: target width in metres (0..=10000)." },
+      "Tag 22: target width in metres (0 to 10000)." },
     { frame_center_latitude_deg, set_frame_center_latitude_deg,
-      "Tag 23: frame center latitude in degrees WGS84 (-90..=90); \
+      "Tag 23: frame center latitude in degrees WGS84 (-90 to 90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { frame_center_longitude_deg, set_frame_center_longitude_deg,
-      "Tag 24: frame center longitude in degrees WGS84 (-180..=180); \
+      "Tag 24: frame center longitude in degrees WGS84 (-180 to 180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { frame_center_elevation_m, set_frame_center_elevation_m,
-      "Tag 25: frame center elevation in metres MSL (-900..=19000)." },
+      "Tag 25: frame center elevation in metres MSL (-900 to 19000)." },
     { target_location_latitude_deg, set_target_location_latitude_deg,
-      "Tag 40: target location latitude in degrees WGS84 (-90..=90); \
+      "Tag 40: target location latitude in degrees WGS84 (-90 to 90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { target_location_longitude_deg, set_target_location_longitude_deg,
-      "Tag 41: target location longitude in degrees WGS84 (-180..=180); \
+      "Tag 41: target location longitude in degrees WGS84 (-180 to 180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { target_location_elevation_m, set_target_location_elevation_m,
-      "Tag 42: target location elevation in metres MSL (-900..=19000)." },
+      "Tag 42: target location elevation in metres MSL (-900 to 19000)." },
 }
 
 /// Read-only metadata for one ST 0601 tag: its wire `number`, the `St0601`

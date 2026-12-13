@@ -9,15 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `marlin.ais.ShipType`, `ShipCategory` and `HazardCategory`: the ship
-  type of ITU-R M.1371-5 Table 53. `ShipType(code)` takes a code that
-  has a ship category (20 to 37, 40 to 99) and raises `ValueError` for
-  any other. `category` is one of 23 `ShipCategory` members (what the
-  ship is, or what it is engaged in), `hazard` the `HazardCategory` `X`,
-  `Y`, `Z` or `OS` where the code states one and `None` otherwise, and
-  `code` and `int(ship_type)` the code. A `ShipCategory` member's int is
-  the lowest code of its ship category; a `HazardCategory` member's int
-  is the second digit.
+- `marlin.ais.ShipType`, `ShipCategory`, `HazardCategory` and
+  `ShipSubtype`: the ship type of ITU-R M.1371-6 Table 51.
+  `ShipType(code)` takes a code from 1 to 99 and raises `ValueError` for
+  any other. `category` is one of 27 `ShipCategory` members (what the
+  ship is, or what it is engaged in). `hazard` is the `HazardCategory`
+  `X`, `Y`, `Z` or `OS`, and `subtype` one of 24 `ShipSubtype` members
+  (an ice breaker, a cruise ship, a container ship); each is `None`
+  where the code states none. `code` and `int(ship_type)` are the code.
+  A `ShipCategory` member's int is the lowest code of its ship
+  category, a `HazardCategory` member's int is the second digit, and a
+  `ShipSubtype` member's int is its code.
 - `marlin.envelope.RawSentence` has three read-only properties for the
   TAG block, each `None` without one: `tag_block_checksum_ok` (whether
   the TAG block's own checksum matched; a mismatch never rejects the
@@ -61,6 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the stub is a `Literal` of the eight tags. A Rust error the bindings
   do not name, which `"other"` stood for, raises the `ValueError` for
   an unsupported variant, a bug in the bindings to report.
+- The variant classes of `FieldState`, `RateOfTurn`, `Timestamp` and
+  `Type24BExtent` (`FieldState.Value`, `Timestamp.Second` and the nine
+  others) have a docstring at runtime, the one their stub gives.
+  `help()` and `__doc__` showed none.
 - The docstring of the `marlin.field` stub showed a setter on an AIS
   property. Only `marlin.klv.St0601` has setters; the example now uses
   one of its properties.
@@ -73,13 +79,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `StaticDataB24B` is `FieldState[ShipType]`; it was `FieldState[int]`.
   Read the code with `ship_type.value.code`. The constructors take
   `FieldState[ShipType] | ShipType | None`; `ship_type=70` raises
-  `TypeError`, so write `ship_type=ShipType(70)`. The codes Table 53
-  gives no ship category (1 to 19, 38, 39 and 100 to 255) decode to
-  `FieldState.Invalid(code)`; they were values. Codes 20 to 37 and 40 to
-  99 stay values, a reserved second digit included: `ShipType(85)` is a
-  tanker with `hazard` `None`. The dataclass mirrors keep
+  `TypeError`, so write `ship_type=ShipType(70)`. The codes 100 to 255,
+  which are outside Table 51, decode to `FieldState.Invalid(code)`;
+  they were values. Codes 1 to 99 stay values, the ones the table
+  reserves included: `ShipType(87)` is a tanker with `hazard` and
+  `subtype` `None`. The dataclass mirrors keep
   `ship_type: FieldState[int]` with the code, so `dataclasses.asdict()`
-  is unchanged for a code that is still a value.
+  is unchanged for a code from 0 to 99.
 - `AisParser` raises one `ReassemblyError` for every partial the
   reassembler discards, and the message names the cause and the
   fragments the partial held, as in `multi-sentence reassembly discarded

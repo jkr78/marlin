@@ -23,10 +23,10 @@ class ReassemblyError(AisError): ...
 
 @final
 class NavStatus:
-    """Navigation status, int values the 4-bit wire codes 0..=8 and 14.
+    """Navigation status, int values the 4-bit wire codes 0 to 8 and 14.
 
     Code 15 (not defined) is `FieldState.NotAvailable()` and the reserved
-    codes 9..=13 are `FieldState.Invalid(code)` on the message.
+    codes 9 to 13 are `FieldState.Invalid(code)` on the message.
     """
 
     UNDERWAY_USING_ENGINE: NavStatus
@@ -101,8 +101,8 @@ class AltitudeSensor:
 @final
 class AtonType:
     """Type of aid to navigation (Type 21, ITU-R M.1371-5 Table 74).
-    Int values are the 5-bit wire codes 0..=31; codes 5-19 are fixed AtoN,
-    20-31 floating AtoN, 0-4 neither."""
+    Int values are the 5-bit wire codes 0 to 31; codes 5 to 19 are fixed
+    AtoN, 20 to 31 floating AtoN, 0 to 4 neither."""
 
     NOT_SPECIFIED: AtonType
     REFERENCE_POINT: AtonType
@@ -143,10 +143,10 @@ class AtonType:
 @final
 class EpfdType:
     """Electronic position-fixing device type, int values the 4-bit wire
-    codes 1..=8 and 15.
+    codes 1 to 8 and 15.
 
     Code 0 (undefined) is `FieldState.NotAvailable()` and the reserved
-    codes 9..=14 are `FieldState.Invalid(code)` on the message.
+    codes 9 to 14 are `FieldState.Invalid(code)` on the message.
     """
 
     GPS: EpfdType
@@ -175,11 +175,14 @@ class AisVersion:
 @final
 class ShipCategory:
     """Ship category of a ship type: what the ship is, or what it is
-    engaged in (ITU-R M.1371-5 Table 53). The int value is the lowest
-    Table 53 code of the ship category: `TANKER` is 80 for the codes
-    80..=89 and `LOCAL_VESSEL` is 56 for 56 and 57.
+    engaged in (ITU-R M.1371-6 Table 51). The int value is the lowest
+    Table 51 code of the ship category: `TANKER` is 80 for the codes
+    80 to 89, `SPECIAL_PURPOSE` is 1 for the codes 1 to 9 and
+    `LOCAL_VESSEL` is 56 for the codes 56 and 57.
     """
 
+    SPECIAL_PURPOSE: ShipCategory
+    SUPPORT: ShipCategory
     WING_IN_GROUND: ShipCategory
     FISHING: ShipCategory
     TOWING: ShipCategory
@@ -189,6 +192,8 @@ class ShipCategory:
     MILITARY: ShipCategory
     SAILING: ShipCategory
     PLEASURE_CRAFT: ShipCategory
+    TRAWLER: ShipCategory
+    PATROL_VESSEL: ShipCategory
     HIGH_SPEED_CRAFT: ShipCategory
     PILOT_VESSEL: ShipCategory
     SEARCH_AND_RESCUE: ShipCategory
@@ -210,7 +215,7 @@ class ShipCategory:
 @final
 class HazardCategory:
     """IMO hazard or pollutant category of what a ship carries, int values
-    the second digit 1..=4 of the ITU-R M.1371-5 Table 53 code.
+    the second digit 1 to 4 of the ITU-R M.1371-6 Table 51 code.
     """
 
     X: HazardCategory
@@ -222,16 +227,53 @@ class HazardCategory:
     def __hash__(self) -> int: ...
 
 @final
+class ShipSubtype:
+    """Ship subtype of a ship type: what the ship is within its ship
+    category, such as an ice breaker among special purpose ships or a
+    container ship among cargo ships. The int value is the ITU-R M.1371-6
+    Table 51 code that names the ship subtype.
+    """
+
+    RESEARCH_VESSEL: ShipSubtype
+    TRAINING_VESSEL: ShipSubtype
+    GOVERNMENT_SHIP: ShipSubtype
+    ICE_BREAKER: ShipSubtype
+    BUOY_TENDER: ShipSubtype
+    CABLE_LAYER: ShipSubtype
+    PIPE_LAYER: ShipSubtype
+    FPSO: ShipSubtype
+    FISH_FACTORY_SHIP: ShipSubtype
+    FISH_FARM_SUPPORT_VESSEL: ShipSubtype
+    OFFSHORE_SUPPORT_VESSEL: ShipSubtype
+    CONSTRUCTION_VESSEL: ShipSubtype
+    CREW_BOAT: ShipSubtype
+    HIGH_SPEED_PASSENGER_CRAFT: ShipSubtype
+    HIGH_SPEED_RO_RO_SHIP: ShipSubtype
+    CRUISE_SHIP: ShipSubtype
+    FERRY: ShipSubtype
+    EXCURSION_SHIP: ShipSubtype
+    BULK_CARRIER: ShipSubtype
+    CONTAINER_SHIP: ShipSubtype
+    RO_RO_CARRIER: ShipSubtype
+    LANDING_CRAFT: ShipSubtype
+    NON_HAZARDOUS_CARRIER: ShipSubtype
+    TUG_AND_TANK_BARGE: ShipSubtype
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class ShipType:
-    """Ship type of a Type 5, 19 or 24 Part B report: an ITU-R M.1371-5
-    Table 53 code that has a ship category, 20..=37 or 40..=99.
+    """Ship type of a Type 5, 19 or 24 Part B report: an ITU-R M.1371-6
+    Table 51 code, 1 to 99.
 
     `ShipType(code)` raises `ValueError` for any other code: on a message
-    the code 0 is `FieldState.NotAvailable()` and a code the table gives
-    no ship category (1..=19, 38, 39, 100..=255) is
-    `FieldState.Invalid(code)`. A reserved second digit keeps its ship
-    category: `ShipType(85)` is a tanker with `hazard` `None`.
-    `int(ship_type)` is the code.
+    the code 0 is `FieldState.NotAvailable()` and the codes 100 to 255 are
+    `FieldState.Invalid(code)`. `hazard` and `subtype` are each `None`
+    when the code states none; no code states both. A code the table
+    reserves keeps the ship category of its group: `ShipType(87)` is a
+    tanker with `hazard` and `subtype` `None`. `int(ship_type)` is the
+    code.
     """
 
     def __new__(cls, code: int) -> ShipType: ...
@@ -241,6 +283,8 @@ class ShipType:
     def category(self) -> ShipCategory: ...
     @property
     def hazard(self) -> HazardCategory | None: ...
+    @property
+    def subtype(self) -> ShipSubtype | None: ...
     def __int__(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -279,7 +323,7 @@ class Eta:
 
     Each attribute is a `FieldState[int]` with its own not-available code
     (month 0, day 0, hour 24, minute 60); a code the standard leaves
-    undefined (month 13..=15, hour 25..=31, minute 61..=63) is
+    undefined (month 13 to 15, hour 25 to 31, minute 61 to 63) is
     `FieldState.Invalid(code)`.
     """
 
@@ -327,9 +371,9 @@ class RateOfTurn:
 
     @final
     class NoIndicator(RateOfTurn):
-        """Raw ±127: turning at more than 5° per 30 s, no turn indicator;
-        only the direction is known. A value of the field, not a field
-        state."""
+        """Wire codes ±127: turning at more than 5° per 30 s, no turn
+        indicator; only the direction is known. A value of the field, not
+        a field state."""
 
         __match_args__ = ("direction",)
         def __new__(cls, direction: TurnDirection) -> Self: ...
@@ -352,7 +396,7 @@ class Timestamp:
 
     @final
     class Second(Timestamp):
-        """The UTC second within the minute of the position fix, 0..=59."""
+        """The UTC second within the minute of the position fix, 0 to 59."""
 
         __match_args__ = ("second",)
         def __new__(cls, second: int) -> Self: ...
@@ -361,7 +405,7 @@ class Timestamp:
 
     @final
     class PositioningStatus(Timestamp):
-        """Wire codes 61..=63: the positioning system reports a status
+        """Wire codes 61 to 63: the positioning system reports a status
         instead of a second. A value of the field, not a field state."""
 
         __match_args__ = ("status",)
@@ -891,6 +935,7 @@ __all__ = [
     "ReassemblyError",
     "SarAircraftPositionReport",
     "ShipCategory",
+    "ShipSubtype",
     "ShipType",
     "StaticAndVoyageA",
     "StaticDataB24A",

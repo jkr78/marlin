@@ -319,8 +319,8 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
   numeric field (longitude, latitude, COG, heading, SOG, dimensions)
   and `coded` for the coded fields and the timestamp. The not-available
   and over-range codes are crate-private constants.
-- `ship_type` — `ShipType`, `ShipCategory` and `HazardCategory`: the
-  ship type of ITU-R M.1371-5 Table 53.
+- `ship_type` — `ShipType`, `ShipCategory`, `HazardCategory` and
+  `ShipSubtype`: the ship type of ITU-R M.1371-6 Table 51.
 - `error` — `AisError` (`non_exhaustive`).
 - One module per message layout, each with a public `decode_*` function
   and a minimum-bit-count constant:
@@ -358,13 +358,13 @@ Enum fields follow the same rule: `NavStatus`, `ManeuverIndicator` and
 the `NotAvailable` and invalid states on the field. Strings are
 `FieldState<String>`, `NotAvailable` when all padding.
 
-`ship_type` is `FieldState<ShipType>`, read against ITU-R M.1371-5
-Table 53: 0 is not available, a code the table gives a ship category
-(20–37 and 40–99) is a value, and every other code is invalid. A
-reserved second digit keeps its ship category, so 85 is a tanker with
-no hazard category stated: the one coded field where a reserved code
-is a value
-([ADR-0015](adr/0015-a-ship-type-keeps-its-category-under-a-reserved-second-digit.md)).
+`ship_type` is `FieldState<ShipType>`, read against ITU-R M.1371-6
+Table 51: 0 is not available, 1–99 is a value, and 100–255 is invalid.
+A code the table reserves keeps the ship category of its group, so 87
+is a tanker with no hazard category and no ship subtype stated: the one
+coded field where a reserved code is a value
+([ADR-0015](adr/0015-a-ship-type-keeps-its-category-under-a-reserved-code.md)).
+The other fields still follow edition 5 of the recommendation.
 
 A status-carrying field is a `FieldState` of its own enum, so a status
 is a value: timestamp 61–63 is `Timestamp::PositioningStatus` and rate
@@ -431,9 +431,10 @@ and 3 share `PositionReportA`) plus a `type_tag` string on `AisMessage`
 that names the variant. Coded enums (`NavStatus`, `EpfdType`, `AtonType`,
 `PositioningStatus`) are int-backed binding classes, and the dataclass
 mirrors in `marlin.dataclasses` store them as `int`. `ShipType` is a
-value type that converts to its Table 53 code with `int()`, and a mirror
-stores that code; its `ShipCategory` and `HazardCategory` are int-backed
-too and are read from the `ShipType`, never from a mirror.
+value type that converts to its Table 51 code with `int()`, and a mirror
+stores that code; its `ShipCategory`, `HazardCategory` and `ShipSubtype`
+are int-backed too and are read from the `ShipType`, never from a
+mirror.
 
 A field state is `marlin.field.FieldState`, a frozen class with five
 nested variant classes (`FieldState.Value(value)`,

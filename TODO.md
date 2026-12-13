@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Move marlin-ais from ITU-R M.1371-5 to edition 6
+  The crate decodes and cites edition 5; edition 6 (02/2026) replaces
+  it. Known differences in fields the crate decodes: the AIS version
+  indicator's code 3 is edition 6 (`AisVersion::Future` today); EPFD 9
+  is BDS and 12 to 14 are assigned (the invalid state today); the table
+  and annex numbers of every citation have moved. The ship type moves
+  on its own. First step: read each decoded message (Types 1 to 3, 5,
+  9, 18, 19, 21, 24) against edition 6 and list what differs. A code
+  that turns from invalid to a value changes behaviour, so this wants a
+  breaking minor: 0.4.0 if ready before release prep, else the next.
+  [marlin-ais][draft]
 - [ ] Settle American or British spelling in identifiers
   marlin-ais has `draught_m` next to `NavStatus::ConstrainedByDraft`.
   `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`

@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `ShipType`, `ShipCategory` and `HazardCategory` (re-exported from the
-  crate root): the ship type of ITU-R M.1371-5 Table 53.
-  `ShipType::category()` gives one of 23 ship categories (what the ship
-  is, or what it is engaged in), `hazard()` the hazard category X, Y,
-  Z or OS where the code states one, and `code()` the Table 53 code.
+- `ShipType`, `ShipCategory`, `HazardCategory` and `ShipSubtype`
+  (re-exported from the crate root): the ship type of ITU-R M.1371-6
+  Table 51. `ShipType::category()` gives one of 27 ship categories
+  (what the ship is, or what it is engaged in), `hazard()` the hazard
+  category X, Y, Z or OS where the code states one, `subtype()` one of
+  24 ship subtypes (an ice breaker, a cruise ship, a container ship)
+  where the code states one, and `code()` the Table 51 code.
   `ShipType::from_code` builds one from a code (ADR-0015).
 - `TagBlock`, `EnvelopeError` and `SentenceSource` are re-exported from
   the crate root, beside `RawSentence` and the sentence sources. A crate
@@ -49,11 +51,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 - `ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
   `StaticDataB24B` is `FieldState<ShipType>`; it was `FieldState<u8>`.
-  `ShipType::code()` reads the code. The codes Table 53 gives no ship
-  category (1 to 19, 38, 39 and 100 to 255) are
-  `Invalid(Undefined(RawCode(code)))`; they were values. Codes 20 to 37
-  and 40 to 99 stay values, a reserved second digit included: 85 is a
-  tanker with no hazard category stated.
+  `ShipType::code()` reads the code. The codes 100 to 255, which are
+  outside Table 51, are `Invalid(Undefined(RawCode(code)))`; they were
+  values. Codes 1 to 99 stay values, the ones the table reserves
+  included: 87 is a tanker with no hazard category and no ship subtype
+  stated.
 - `AisError::ReassemblyDiscarded(DiscardedPartial)` replaces
   `AisError::ReassemblyTimeout`, which is removed. One is queued for
   every discarded partial, from `AisReassembler::take_pending_error` and
