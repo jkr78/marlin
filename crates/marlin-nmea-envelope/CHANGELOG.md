@@ -134,9 +134,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - A stream that started inside a TAG block yielded nothing and no error
   until the feed went without a TAG block for longer than the buffer
   holds, and the buffer overflowed: each closing backslash was paired
-  with the next TAG block's opening one. It now yields
-  `MalformedTagBlock` for that TAG block, once more for each further TAG
-  block before the sentence, and then every sentence.
+  with the next TAG block's opening one. It now yields one
+  `MalformedTagBlock` for that TAG block and reads on from the byte
+  after it, so the first sentence is yielded with the TAG blocks that
+  stood after the cut one.
 - A truncated sentence no longer takes the next one with it. The two
   were joined and both lost to one `ChecksumMismatch`; when the next
   sentence carried a TAG block, nothing more was yielded until the feed

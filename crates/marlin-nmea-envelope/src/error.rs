@@ -87,8 +87,7 @@ pub enum EnvelopeError {
     /// LF, `$` or `!` interrupts before its closing backslash, and for one
     /// that closes with something other than a sentence, a line end or
     /// another TAG block after it. A stream that starts inside a TAG block
-    /// yields it for the closing backslash, and again for each further TAG
-    /// block before the sentence.
+    /// yields it for the closing backslash.
     ///
     /// `OneShot` and `parse` yield it for a TAG block that the frame ends
     /// inside, and for one followed by something other than a sentence or

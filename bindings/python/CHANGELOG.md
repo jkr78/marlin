@@ -186,12 +186,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   keeps the sentence after it: `StreamingParser` and
   `Nmea0183Parser.streaming()` raise `EnvelopeError`, and
   `AisParser.streaming()` raises `AisError` with it as the cause. A
-  stream that starts inside a TAG block raises for it (`variant`
-  `"malformed_tag_block"`), once more for each further TAG block before
-  the sentence, and then yields every sentence, where it yielded none
-  until the feed went without a TAG block for longer than the buffer
-  holds, and the buffer overflowed; a truncated sentence raises
-  `"missing_checksum_delimiter"` and no longer takes the next sentence;
+  stream that starts inside a TAG block raises once for it (`variant`
+  `"malformed_tag_block"`) and reads on from the byte after it, so the
+  first sentence has the TAG blocks that stood after the cut one, where
+  nothing was yielded until the feed went without a TAG block for longer
+  than the buffer holds, and the buffer overflowed; a truncated sentence
+  raises `"missing_checksum_delimiter"` and no longer takes the next
+  sentence;
   a TAG block with no sentence directly after it raises when it is
   malformed itself or when something other than a line end or another
   TAG block follows it, where it was skipped.
