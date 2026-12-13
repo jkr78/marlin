@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Keep the KLV decode fault order in one place
+  The faults `decode` reports and their order are restated by hand in
+  the `KlvDecodeError` doc, the `decode` doc, the crate doc,
+  `docs/architecture.md`, the Python guide and README, the stub and the
+  binding docstring. Two new variants on 2026-12-13 touched each one and
+  the guide's order came out wrong. Make the `KlvDecodeError` doc the
+  one ordered list; the others say what fails and point to it.
+  Changelogs, ADRs and migration guides are records and stay as
+  written. Do it before the next decode fault is added. [docs][draft]
 - [ ] Split a buffer into its KLV packets
   `decode` takes exactly one packet (ADR-0017), and the crate has no
   function that cuts a buffer holding several: a PES payload under
