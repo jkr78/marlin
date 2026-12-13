@@ -35,8 +35,8 @@ _I = TypeVar("_I")
 # The `kind` of a `FieldState`: its snake-case state tag.
 Kind: TypeAlias = Literal["value", "at_least", "not_available", "sender_error", "invalid"]
 
-# The one binding class that is not `@final`: the five variant classes
-# derive from it. `@disjoint_base` is what stubtest requires of a PyO3 base.
+# No `@final`: the five variant classes derive from it. `@disjoint_base`
+# is what stubtest requires of a PyO3 base.
 @disjoint_base
 class FieldState(Generic[_T]):
     """The decoded outcome of one wire field: the field state.
