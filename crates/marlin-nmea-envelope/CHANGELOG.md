@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   it to a decoder. `RawSentence::new` takes `raw`, `start_delimiter`,
   `talker`, `sentence_type` and `fields`, and leaves `tag_block` at
   `None` and `checksum_ok` at `true`. Neither checks its arguments.
+- `TagBlock` reads the rest of the NMEA 4.10 parameters on request:
+  `group()` for `g:` as a `TagGroup { part, total, id }`, `line_count()`
+  for `n:`, `relative_time()` for `r:`, `destination()` for `d:` and
+  `text()` for `t:`. Each reads the last field of its code and returns
+  `None` for a value that is malformed, so one bad parameter never hides
+  the others. `OwnedTagBlock` is a `TagBlock` that owns its bytes, from
+  `TagBlock::to_owned_block()` or `From<TagBlock>`.
 
 ### Changed (BREAKING)
 

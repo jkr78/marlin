@@ -1,5 +1,24 @@
 //! The TAG block of a parsed sentence.
 
+use alloc::vec::Vec;
+
+/// The sentence group of a TAG block, from its `g:` field: this
+/// sentence is `part` of `total`, in the group `id`.
+///
+/// A sender gives the sentences of one multi-sentence message the same
+/// `id`, so two stations that reuse an AIVDM sequential id can still be
+/// told apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct TagGroup {
+    /// The 1-based position of the sentence in the group.
+    pub part: u32,
+    /// The number of sentences in the group.
+    pub total: u32,
+    /// The identifier the sender gave the group.
+    pub id: u32,
+}
+
 /// The NMEA 4.10 TAG block that preceded a sentence, borrowed from the
 /// same buffer as the [`RawSentence`](crate::RawSentence) that carries it.
 ///
@@ -69,16 +88,62 @@ impl<'a> TagBlock<'a> {
     /// does not stand in for it.
     #[must_use]
     pub fn unix_time(&self) -> Option<u64> {
-        let digits = self.field(b"c")?;
-        if digits.is_empty() {
+        parse_u64(self.field(b"c")?)
+    }
+
+    /// The sentence group, from the last `g:` field, written
+    /// `part-total-id`. Empty parts are dropped, so `1-2--001` reads as
+    /// 1, 2, 1. `None` if the TAG block has no `g:` field, or if the last
+    /// one is not exactly three numbers of ASCII digits that fit a `u32`.
+    #[must_use]
+    pub fn group(&self) -> Option<TagGroup> {
+        let mut numbers = self
+            .field(b"g")?
+            .split(|&b| b == b'-')
+            .filter(|part| !part.is_empty())
+            .map(parse_u32);
+        let part = numbers.next()??;
+        let total = numbers.next()??;
+        let id = numbers.next()??;
+        if numbers.next().is_some() {
             return None;
         }
-        digits.iter().try_fold(0u64, |acc, &b| {
-            if !b.is_ascii_digit() {
-                return None;
-            }
-            acc.checked_mul(10)?.checked_add(u64::from(b - b'0'))
-        })
+        Some(TagGroup { part, total, id })
+    }
+
+    /// The line count, the value of the last `n:` field. `None` if the
+    /// TAG block has none, or if it is not one or more ASCII digits that
+    /// fit a `u64`.
+    #[must_use]
+    pub fn line_count(&self) -> Option<u64> {
+        parse_u64(self.field(b"n")?)
+    }
+
+    /// The relative time, the value of the last `r:` field. `None` if the
+    /// TAG block has none, or if it is not one or more ASCII digits that
+    /// fit a `u64`.
+    #[must_use]
+    pub fn relative_time(&self) -> Option<u64> {
+        parse_u64(self.field(b"r")?)
+    }
+
+    /// The destination identification, the value of the last `d:` field
+    /// as sent.
+    #[must_use]
+    pub fn destination(&self) -> Option<&'a [u8]> {
+        self.field(b"d")
+    }
+
+    /// The text string, the value of the last `t:` field as sent.
+    #[must_use]
+    pub fn text(&self) -> Option<&'a [u8]> {
+        self.field(b"t")
+    }
+
+    /// A copy that does not borrow the buffer the sentence came from.
+    #[must_use]
+    pub fn to_owned_block(&self) -> OwnedTagBlock {
+        OwnedTagBlock::from(*self)
     }
 
     /// The value of the last field with this code. Its callers read codes
@@ -89,6 +154,50 @@ impl<'a> TagBlock<'a> {
             .filter_map(|(found, value)| (found == code).then_some(value))
             .last()
     }
+}
+
+/// A [`TagBlock`] that owns its bytes, for a value that outlives the
+/// buffer the sentence was read from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct OwnedTagBlock {
+    /// The bytes of [`TagBlock::content`].
+    pub content: Vec<u8>,
+    /// The value of [`TagBlock::checksum_ok`].
+    pub checksum_ok: bool,
+}
+
+impl OwnedTagBlock {
+    /// The borrowed view of the same TAG block.
+    #[must_use]
+    pub fn as_tag_block(&self) -> TagBlock<'_> {
+        TagBlock::new(&self.content, self.checksum_ok)
+    }
+}
+
+impl From<TagBlock<'_>> for OwnedTagBlock {
+    fn from(block: TagBlock<'_>) -> Self {
+        Self {
+            content: block.content.to_vec(),
+            checksum_ok: block.checksum_ok,
+        }
+    }
+}
+
+fn parse_u64(digits: &[u8]) -> Option<u64> {
+    if digits.is_empty() {
+        return None;
+    }
+    digits.iter().try_fold(0u64, |acc, &b| {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        acc.checked_mul(10)?.checked_add(u64::from(b - b'0'))
+    })
+}
+
+fn parse_u32(digits: &[u8]) -> Option<u32> {
+    u32::try_from(parse_u64(digits)?).ok()
 }
 
 #[cfg(test)]
@@ -235,5 +344,70 @@ mod tests {
         let tag_block = parse(&bytes).unwrap().tag_block.unwrap();
 
         assert_eq!(tag_block.unix_time(), None);
+    }
+
+    #[test]
+    fn group_reads_part_total_and_id() {
+        let block = TagBlock::new(b"s:r1,g:1-2-73874", true);
+        let group = block.group().unwrap();
+        assert_eq!((group.part, group.total, group.id), (1, 2, 73874));
+    }
+
+    #[test]
+    fn group_drops_empty_parts_and_reads_the_last_field() {
+        let group = TagBlock::new(b"g:9-9-9,g:1-2--001", true).group().unwrap();
+        assert_eq!((group.part, group.total, group.id), (1, 2, 1));
+    }
+
+    #[test]
+    fn group_needs_exactly_three_numbers() {
+        for content in [
+            &b"g:1-2"[..],
+            b"g:1-2-3-4",
+            b"g:",
+            b"g:1-x-3",
+            b"g:1--2",
+            b"g:1-2-+3",
+            b"n:1",
+        ] {
+            assert_eq!(None, TagBlock::new(content, true).group(), "{content:?}");
+        }
+        assert_eq!(None, TagBlock::new(b"g:1-2-4294967296", true).group());
+    }
+
+    #[test]
+    fn numbers_are_ascii_digits_only() {
+        let block = TagBlock::new(b"n:157036,r:77", true);
+        assert_eq!(Some(157_036), block.line_count());
+        assert_eq!(Some(77), block.relative_time());
+        for content in [
+            &b"n:+5"[..],
+            b"n: 5",
+            b"n:-5",
+            b"n:",
+            b"n:99999999999999999999",
+        ] {
+            assert_eq!(
+                None,
+                TagBlock::new(content, true).line_count(),
+                "{content:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn destination_and_text_are_the_last_value_as_sent() {
+        let block = TagBlock::new(b"d:a,d:dest,t:x:y", true);
+        assert_eq!(Some(&b"dest"[..]), block.destination());
+        assert_eq!(Some(&b"x:y"[..]), block.text());
+        assert_eq!(None, TagBlock::new(b"s:a", true).text());
+    }
+
+    #[test]
+    fn owned_block_reads_the_same() {
+        let borrowed = TagBlock::new(b"s:a,g:1-2-3", false);
+        let owned = borrowed.to_owned_block();
+        assert_eq!(borrowed, owned.as_tag_block());
+        assert!(!owned.checksum_ok);
     }
 }
