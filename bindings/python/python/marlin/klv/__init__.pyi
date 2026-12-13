@@ -9,12 +9,15 @@ from ..field import FieldState
 
 class KlvError(MarlinError):
     """A KLV decode failed for a structural reason: framing, the checksum,
-    or the mandatory Tag 2 timestamp absent or malformed. A field's value
-    never fails the set, it decodes to a `FieldState`. `variant` names the
-    reason: `"truncated"`, `"length_overflow"`, `"bad_checksum"`,
-    `"missing_checksum"`, `"bad_timestamp"` or `"bad_key"`."""
+    a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp absent or
+    malformed. A field's value never fails the set, it decodes to a
+    `FieldState`. `variant` names the reason: `"truncated"`,
+    `"length_overflow"`, `"bad_checksum"`, `"missing_checksum"` (Tag 1
+    absent, not the final item, or not 2 bytes), `"repeated_tag"` (Tag 1
+    or Tag 2 more than once; the message names the tag),
+    `"bad_timestamp"` or `"bad_key"`."""
 
-    # `str`, not a `Literal` of the six: `KlvEncodeError` is a `KlvError`
+    # `str`, not a `Literal` of the seven: `KlvEncodeError` is a `KlvError`
     # and carries two tags of its own.
     variant: str
 

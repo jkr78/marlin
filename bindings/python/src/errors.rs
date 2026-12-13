@@ -36,7 +36,7 @@ create_exception!(
     _core,
     KlvError,
     MarlinError,
-    "A KLV decode failed for a structural reason: framing, the checksum, or the mandatory Tag 2 timestamp absent or malformed. A field's value never fails the set, it decodes to a FieldState. `variant` names the reason."
+    "A KLV decode failed for a structural reason: framing, the checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp absent or malformed. A field's value never fails the set, it decodes to a FieldState. `variant` names the reason."
 );
 create_exception!(
     _core,
@@ -133,6 +133,7 @@ pub(crate) fn klv_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
         RustKlvDecodeError::LengthOverflow => "length_overflow",
         RustKlvDecodeError::BadChecksum { .. } => "bad_checksum",
         RustKlvDecodeError::MissingChecksum => "missing_checksum",
+        RustKlvDecodeError::RepeatedTag { .. } => "repeated_tag",
         RustKlvDecodeError::BadTimestamp => "bad_timestamp",
         RustKlvDecodeError::BadKey => "bad_key",
         _ => return unsupported_variant("KlvDecodeError", &err),

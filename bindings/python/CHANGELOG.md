@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   A `ShipCategory` member's int is the lowest code of its ship
   category, a `HazardCategory` member's int is the second digit, and a
   `ShipSubtype` member's int is its code.
+- `KlvError.variant` `"repeated_tag"`: Tag 1 or Tag 2 occurs more than
+  once in the set; see Changed.
 - `marlin.envelope.RawSentence` has three read-only properties for the
   TAG block, each `None` without one: `tag_block_checksum_ok` (whether
   the TAG block's own checksum matched; a mismatch never rejects the
@@ -95,6 +97,17 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   occurrence beside a readable one used to keep the value. In `unknown`
   such a tag that is there once had the wrong length, and one that is
   there more than once was repeated.
+- `marlin.klv.decode` raises `KlvError` for a set that repeats Tag 1 or
+  Tag 2, with the new `variant` `"repeated_tag"` and the tag in the
+  message, and with `"missing_checksum"` for a set whose final item is
+  not Tag 1. Two Tag 2 items used to decode with the last one, while
+  `precision_timestamp_us` returned the first, as it still does. An
+  item after Tag 1 used to be decoded with no checksum over it. A set
+  with several faults raises the first of: framing,
+  `"missing_checksum"`, `"bad_checksum"`, `"repeated_tag"` for Tag 1,
+  then for Tag 2, `"bad_timestamp"`. The `"missing_checksum"` message
+  now reads "Tag 1 checksum absent, not the final item, or not 2
+  bytes".
 - `AisParser` raises one `ReassemblyError` for every partial the
   reassembler discards, and the message names the cause and the
   fragments the partial held, as in `multi-sentence reassembly discarded

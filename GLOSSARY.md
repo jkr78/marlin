@@ -180,9 +180,10 @@ A parser or decoder result that reports an error instead of a message. The
 causes are structural: the input could not be framed, its checksum did not
 verify, it is not a sentence the decoder takes, the fields around an AIS
 payload or its armor are malformed, its layout differs from what the
-decoder expects, a mandatory field is absent, a fragment arrived out of
-order, a partial was discarded, or the streaming buffer overflowed. A
-field's value never causes one.
+decoder expects, a mandatory field is absent, a KLV set repeats Tag 1 or
+Tag 2 or does not end with Tag 1, a fragment arrived out of order, a
+partial was discarded, or the streaming buffer overflowed. A field's value
+never causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Layout**:
@@ -203,6 +204,7 @@ ascending tag order, then the items kept as bytes in their original order
 (unknown tags, a wrong-length tag, every occurrence of a **repeated tag**),
 Tag 1 last. A decoded packet already in framing order re-encodes to its
 source bytes; any other order re-encodes to the same set in different bytes.
+`decode` requires only the end of that order: Tag 1 is the final item.
 _Avoid_: canonical order, item order, wire order (for the output)
 
 **Single-use tag**:
@@ -213,7 +215,8 @@ _Avoid_: unique tag, single tag
 **Repeated tag**:
 A **single-use tag** that occurs more than once in one local set, whatever
 its occurrences hold. A field that carries a **field state** is **invalid**
-when its tag is repeated.
+when its tag is repeated; a repeated Tag 1 or Tag 2 is a **message
+failure**.
 _Avoid_: duplicate tag, duplicated tag, multiple
 
 **Turn indicator (TI)**:

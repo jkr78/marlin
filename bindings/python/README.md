@@ -114,10 +114,11 @@ print(got.sensor_latitude_deg.value, got.timestamp_us)
 `St0601` fields are properties in engineering units, not setter methods:
 assign `s.sensor_latitude_deg = ...` (a number, `None` for not
 available, or a `FieldState`). `decode` raises `KlvError` for a
-structural reason only (bad key, truncated bytes, checksum missing or
-mismatched, Tag 2 absent or the wrong length); a field's value never
-fails the set. `encode` raises `KlvEncodeError` for a value outside its
-tag's range or a field state the wire cannot carry.
+structural reason only (bad key, truncated bytes, checksum missing, not
+the final item or mismatched, Tag 1 or Tag 2 repeated, Tag 2 absent or
+the wrong length); a field's value never fails the set. `encode` raises
+`KlvEncodeError` for a value outside its tag's range or a field state
+the wire cannot carry.
 `precision_timestamp_us(data)` reads Tag 2 alone, without verifying the
 checksum, for callers that only need a cheap timestamp peek.
 
@@ -174,8 +175,9 @@ from `marlin`):
   fragment out of order); the message names the cause and how many
   fragments the partial held
 - `KlvError` — a KLV decode failed for a structural reason (bad
-  local-set key, truncated bytes, checksum missing or mismatched, Tag 2
-  absent or the wrong length); `variant` names the reason
+  local-set key, truncated bytes, checksum missing, not the final item
+  or mismatched, Tag 1 or Tag 2 repeated, Tag 2 absent or the wrong
+  length); `variant` names the reason
 - `KlvEncodeError` (a `KlvError`) — a KLV encode failed: a value outside
   its tag's range or NaN, or a field state the wire cannot carry;
   carries `variant`, `tag` and `kind`

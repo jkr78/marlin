@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `KlvDecodeError::RepeatedTag { tag }`: Tag 1 or Tag 2 occurs more than
+  once in the set.
+
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
@@ -40,6 +45,21 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   the same bytes twice. In `unknown`, such a tag that is there once had
   the wrong length and one that is there more than once was repeated.
   `decode(encode(set)) == set` holds as before.
+- `decode` fails a set that repeats Tag 1 or Tag 2, or whose final item
+  is not Tag 1 (ADR-0016). Tag 1 shall be the final item (ST 0601.8-11),
+  and both tags are single-use. A set with two Tag 2 items is
+  `RepeatedTag { tag: 2 }`, where the last one used to give the
+  timestamp while `precision_timestamp` returned the first. A set with
+  an item after its Tag 1 is `MissingChecksum`, where the item used to
+  be decoded with no checksum over it. A set with an earlier Tag 1 and a
+  final one that verifies is `RepeatedTag { tag: 1 }`, where the earlier
+  one used to be ignored, or to fail as `MissingChecksum` when it was
+  not 2 bytes. `MissingChecksum` now means the set does not end with a
+  2-byte Tag 1; its message says so. A set with several faults reports
+  the first of: framing, `MissingChecksum`, `BadChecksum`, `RepeatedTag`
+  for Tag 1, `RepeatedTag` for Tag 2, `BadTimestamp`.
+  `precision_timestamp_us` is unchanged: it returns the first Tag 2 and
+  checks nothing after it.
 
 ## [0.3.0] - 2026-10-09
 

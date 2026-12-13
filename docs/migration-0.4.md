@@ -39,6 +39,9 @@ the codes above its table are invalid; see
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
+A KLV set that repeats Tag 1 or Tag 2, or has an item after Tag 1, no
+longer decodes; see
+[A KLV set ends with its one checksum](#a-klv-set-ends-with-its-one-checksum).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -577,6 +580,47 @@ a set from the items it accepts and decodes that.
 A set that `decode` returned still re-encodes and decodes to an equal
 set.
 
+## A KLV set ends with its one checksum
+
+Tag 1 and Tag 2 are single-use as well, and ST 0601 has Tag 1 as the
+final item (ST 0601.8-11). Through 0.3 `decode` took the last Tag 1 it
+met as the checksum and decoded any item after it with no checksum over
+it, and it took the last Tag 2 while `precision_timestamp` returned the
+first. From 0.4 such a set fails (ADR-0016). Neither tag has a field
+state to carry the fault: the timestamp is a plain `u64`.
+
+| Items                                 | 0.3                                    | 0.4                        |
+| ------------------------------------- | -------------------------------------- | -------------------------- |
+| Tag 2, ..., Tag 1                     | decodes                                | unchanged                  |
+| Tag 2, Tag 2, ..., Tag 1              | decodes with the last Tag 2            | `RepeatedTag { tag: 2 }`   |
+| Tag 2, a 7-byte Tag 2, ..., Tag 1     | `BadTimestamp`                         | `RepeatedTag { tag: 2 }`   |
+| Tag 2, ..., Tag 1, Tag 5              | decodes; Tag 5 is outside the checksum | `MissingChecksum`          |
+| Tag 2, Tag 1, ..., Tag 1              | decodes on the final Tag 1             | `RepeatedTag { tag: 1 }`   |
+| Tag 2, a 1-byte Tag 1, ..., Tag 1     | `MissingChecksum`                      | `RepeatedTag { tag: 1 }`   |
+| ..., Tag 1, with no Tag 2             | `BadTimestamp`                         | unchanged                  |
+
+Where a row ends with Tag 1, that Tag 1 verifies. The checksum is the
+one in the final item and covers every byte before its value, an earlier
+Tag 1 included. When it mismatches the result is `BadChecksum`, whatever is
+repeated: one flipped bit can turn any tag byte into 1 or 2, and that is
+corruption, not a repeat. A set with several faults reports the first
+of framing, `MissingChecksum`, `BadChecksum`, `RepeatedTag` for Tag 1,
+`RepeatedTag` for Tag 2, `BadTimestamp`.
+
+`KlvDecodeError` is `#[non_exhaustive]`, so a `match` on it already has
+a wildcard arm and compiles as before. `MissingChecksum` now means the
+set does not end with a 2-byte Tag 1, and its message reads "Tag 1
+checksum absent, not the final item, or not 2 bytes".
+
+`precision_timestamp_us` is unchanged. It returns the first Tag 2 and
+reads nothing after it, so it still answers for a set with a second
+Tag 2 that `decode` refuses. Where Tag 2 sits among the items is not
+checked.
+
+`unknown` is not validated on `encode`. A set built by hand with a
+2-byte Tag 1 or an 8-byte Tag 2 in `unknown` used to encode to a packet
+that decoded; it now encodes to one `decode` refuses.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -653,4 +697,7 @@ from 0 to 99, and the invalid state with the code for one above:
 `marlin.klv.decode` reads a repeated scaled tag or Tag 65 as Rust does: the
 property is
 `FieldState.Invalid(None)` and `St0601.unknown` holds every occurrence
-as `(tag, bytes)`, in wire order.
+as `(tag, bytes)`, in wire order. For a repeated Tag 1 or Tag 2 it
+raises `KlvError` with the new `variant` `"repeated_tag"`; the message
+names the tag. For a set with an item after Tag 1 it raises
+`"missing_checksum"`.

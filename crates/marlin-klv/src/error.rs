@@ -4,12 +4,22 @@ use marlin_field::Kind;
 ///
 /// A decode fails only for a structural reason: the input ends early, a
 /// length claim the input cannot back, a wrong local-set key, a checksum
-/// that is missing or mismatches, or the one mandatory field, the Tag 2
+/// that is missing, is not the final item or mismatches, a Tag 1 or a
+/// Tag 2 that occurs more than once, or the one mandatory field, the Tag 2
 /// precision timestamp, absent or malformed. A field's value never fails
-/// the set: a scaled tag carrying the ST 0601 sentinel, or a known tag
-/// with the wrong wire length, decodes to a field state on the
-/// [`St0601`](crate::St0601) field. The crate never panics; malformed input
-/// always surfaces as one of these.
+/// the set: a scaled tag carrying the ST 0601 sentinel, a known tag with
+/// the wrong wire length, or a scaled tag or Tag 65 that occurs more than
+/// once decodes to a field state on the [`St0601`](crate::St0601) field.
+/// The crate never panics; malformed input always surfaces as one of these.
+///
+/// When a set has several faults, [`crate::decode`] reports the first of:
+/// framing ([`BadKey`](Self::BadKey), [`Truncated`](Self::Truncated),
+/// [`LengthOverflow`](Self::LengthOverflow)),
+/// [`MissingChecksum`](Self::MissingChecksum),
+/// [`BadChecksum`](Self::BadChecksum), [`RepeatedTag`](Self::RepeatedTag)
+/// for Tag 1, `RepeatedTag` for Tag 2, [`BadTimestamp`](Self::BadTimestamp).
+/// The mismatch comes before the repeats because one flipped bit can turn
+/// any tag byte into 1 or 2, and corruption is not reported as a repeat.
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KlvDecodeError {
@@ -28,8 +38,8 @@ pub enum KlvDecodeError {
     /// platform, or uses the illegal indefinite-length form (`0x80`).
     #[error("BER length too large for this platform")]
     LengthOverflow,
-    /// The embedded Tag 1 checksum does not match the BCC computed over the
-    /// decoded bytes.
+    /// The Tag 1 checksum in the final item does not match the BCC computed
+    /// over every byte before its value, an earlier Tag 1 included.
     #[error("checksum mismatch: computed {computed:#06x}, embedded {embedded:#06x}")]
     BadChecksum {
         /// Checksum computed over the input bytes.
@@ -37,10 +47,19 @@ pub enum KlvDecodeError {
         /// Checksum embedded in the input's Tag 1 item.
         embedded: u16,
     },
-    /// The set carries no readable Tag 1 checksum: the item is absent, or its
-    /// value is not 2 bytes.
-    #[error("Tag 1 checksum absent or not 2 bytes")]
+    /// The set does not end with a readable Tag 1 checksum: the item is
+    /// absent, is not the final item, or its value is not 2 bytes.
+    #[error("Tag 1 checksum absent, not the final item, or not 2 bytes")]
     MissingChecksum,
+    /// Tag 1 (the checksum) or Tag 2 (the precision timestamp) occurs more
+    /// than once in the set; each is single-use. The occurrences are
+    /// counted whatever their lengths, so a wrong-length Tag 2 beside a
+    /// readable one is this and not [`BadTimestamp`](Self::BadTimestamp).
+    #[error("Tag {tag} occurs more than once in the set")]
+    RepeatedTag {
+        /// The tag that is repeated: 1 or 2.
+        tag: u8,
+    },
     /// The set carries no readable Tag 2 precision timestamp, the one mandatory
     /// field: the item is absent, or its value is not 8 bytes.
     #[error("Tag 2 precision timestamp absent or not 8 bytes")]
