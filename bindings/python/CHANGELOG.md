@@ -255,7 +255,7 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   "data slots".
 - A `KlvError` with `variant` `"bad_key"` has the message "key is not
   the UAS Datalink Local Set key", where it said "local-set key is not
-  the UAS Datalink LS UL". What `decode` raises it for is unchanged.
+  the UAS Datalink LS UL". What raises it is unchanged.
 
 ## [0.3.0] - 2026-10-09
 
