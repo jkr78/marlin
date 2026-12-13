@@ -3,6 +3,29 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Keep the KLV decode fault order in one place **DONE 2026-12-13**
+  The faults `decode` reports and their order are restated by hand in
+  the `KlvDecodeError` doc, the `decode` doc, the crate doc,
+  `docs/architecture.md`, the Python guide and README, the stub and the
+  binding docstring. Two new variants on 2026-12-13 touched each one and
+  the guide's order came out wrong. Make the `KlvDecodeError` doc the
+  one ordered list; the others say what fails and point to it.
+  Changelogs, ADRs and migration guides are records and stay as
+  written. Do it before the next decode fault is added. [docs][draft]
+  Landed: the one list is the `# Errors` section of `decode`, not the
+  `KlvDecodeError` doc this card named. The order is behaviour of the
+  function, and `precision_timestamp_us` returns the same type in a
+  shorter order, stated in a section of its own. The list is numbered
+  and starts with `Truncated` for an input shorter than the key, which
+  three of the four old lists left out. Every other document names the
+  four kinds of fault (the framing, the Tag 1 checksum, a repeated Tag 1
+  or Tag 2, the Tag 2 timestamp) and links to the list; a ninth site,
+  the `error` module line of `docs/architecture.md`, was found at
+  review. The Python docs carry no order: they link to the Rust doc on
+  docs.rs, a link that works once 0.4.0 is published. The nine `variant`
+  strings stay in the stub, sorted by name. `GLOSSARY.md` gains fault
+  and fault order. `encode` and `encode_to_bytes` got an `# Errors`
+  heading too. No changelog entry: no ordered list was ever released.
 - [x] Stop non-error Python conversions fabricating a member **DONE 2026-12-13**
   Five conversions map an unsupported variant to a stand-in member,
   which the field-state converters refuse to do: `PsxnSlot` to `IGNORED`,
