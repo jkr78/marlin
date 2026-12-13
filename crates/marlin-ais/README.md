@@ -34,7 +34,11 @@ reassembles multi-sentence messages keyed on `(channel,
 sequential_id)`, evicts the oldest partial once 16 are open, and can
 time partials out by age when you supply a clock. Every partial it
 discards comes back as an `AisError::ReassemblyDiscarded` record with
-the cause and the fragments the partial held.
+the cause and the fragments the partial held. Give one parser the
+sentences of one receiver: each receiver assigns its own sequential
+ids, so a feed that interleaves the fragments of two receivers can put
+two messages on one key, and the parser can then complete a message
+from fragments of both.
 
 ## Quickstart
 

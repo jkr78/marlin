@@ -3,6 +3,40 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Move the append on a partial into `PartialMessage` **CANCELLED 2026-12-13**
+  `AisReassembler::append_to_partial` writes four fields of the partial
+  it found and reads two more, and touches one field of its own. A
+  `PartialMessage::append` beside `has_key` and `discard_record` would
+  hold that. Found in review on 2026-12-13 and not done: it moves five
+  lines that have one caller, and nothing a caller or a test can see
+  changes. Reopen if the append gains a second caller or a fifth field
+  to update. [ais]
+- [x] Decide whether a repeated fragment should discard its partial **CANCELLED 2026-12-13**
+  A continuation fragment whose number was already taken (fragment 2
+  again while 3 is expected) discards the partial in
+  `AisReassembler::append_to_partial`, although ignoring it would let the
+  message complete. A feed that merges two stations repeats fragments.
+  Changes behaviour; measure first with the `OutOfOrder` discard records.
+  Found while grilling the discard records. While there: the lookup is
+  `position`, `get`, `get_mut` with three identical fallbacks, only to
+  satisfy `clippy::indexing_slicing`; one `iter_mut` reshaping does it.
+  [ais][draft]
+  Decided 2026-12-13: the discard stays. IEC 61162-1:2007 (7.3.8) has
+  a listener discard the whole message on an error in any of its
+  sentences. Three real captures (9,358 sentences, 1,512 multi-fragment
+  messages, all of two fragments) hold no fragment out of order, and a
+  repeated fragment on an open partial needs a message of three or
+  more. Ignoring every repeated fragment, as gpsd, libais and pyais do,
+  can join two messages: X1 and X2 arrive, X3 and Y1 are lost, Y2 is
+  ignored and Y3 completes X1+X2+Y3. Ignoring only a byte-identical one
+  is safe but needs fragment boundaries in the partial and a place for
+  the ignored fragment in the fragment accounting. A test now holds the
+  rule and the glossary has **Out of order**. The premise was weak: each
+  receiver assigns its own sequential ids, so a merged feed risks two
+  messages on one key, which has a card of its own. The lookup became
+  one `iter_mut` search.
+  Reopen on an `OutOfOrder` discard record from a real feed whose fed
+  fragment number was below the one expected.
 - [x] Bound a KLV item by the outer length of its set **DONE 2026-12-13**
   `marlin_klv::decode` reads an item's value against the end of the
   input, not the end the outer BER length declares. Probed 2026-12-13: a

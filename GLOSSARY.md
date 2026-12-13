@@ -64,6 +64,19 @@ The discard of the oldest partial because the reassembler's slots were
 full when a new one opened.
 _Avoid_: slot eviction, timeout (a different cause), drop
 
+**Out of order**:
+A fragment that is not the one reassembly expects next on its channel and
+sequential id: its number is not the next one, its fragment count differs
+from the partial's, or no partial is open for it. A repeated fragment is
+out of order. A partial open on the key is discarded.
+_Avoid_: duplicate fragment, repeated fragment (as a cause of its own),
+sequence error
+
+**Receiver**:
+The device that hears AIS transmissions and writes them out as sentences,
+giving each multi-sentence message its sequential id.
+_Avoid_: station (a station transmits), source (the TAG block parameter)
+
 **Frame**:
 The bytes a caller hands a **one-shot** parser as one unit, delimited by the
 transport or by the caller: a UDP datagram, or one line of a line-delimited
@@ -88,7 +101,7 @@ partial sentences and the parser finds the boundaries.
 _Avoid_: buffered mode, stream mode
 
 **Own ship**:
-The receiving station's own AIS transmissions, framed as `!AIVDO`.
+The receiver's own AIS transmissions, framed as `!AIVDO`.
 _Avoid_: ownship, self, local vessel
 
 ### Field state

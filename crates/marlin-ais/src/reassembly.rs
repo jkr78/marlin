@@ -19,7 +19,12 @@
 //!
 //! - **Strict fragment ordering**: fragments must arrive in order
 //!   1, 2, 3, ... . Any out-of-order arrival yields
-//!   [`AisError::ReassemblyOutOfOrder`] and discards the partial.
+//!   [`AisError::ReassemblyOutOfOrder`] and discards the partial. A
+//!   repeated fragment (2 again while 3 is expected) is out of order
+//!   too. IEC 61162-1:2007 (7.3.8) has a listener discard the whole
+//!   message on an error in any of its sentences, and the reassembler
+//!   does not compare payloads, so it cannot tell a repeated fragment
+//!   from a fragment of another message on the same key.
 //!
 //! - **Eviction for memory safety**: this crate is sans-I/O and
 //!   `#![no_std]`, so it cannot bound memory with a wall clock. The
@@ -114,7 +119,7 @@ pub enum DiscardCause {
     Evicted,
     /// A fragment arrived on the partial's channel and sequential id
     /// with a fragment number or a fragment count the partial did not
-    /// expect.
+    /// expect. A number the partial already holds is one of these.
     OutOfOrder,
 }
 
@@ -167,6 +172,16 @@ impl fmt::Display for DiscardCause {
 ///
 /// So fragments fed = completed + errored + discarded + held, and
 /// [`held_fragments`](Self::held_fragments) reads the last term.
+///
+/// # One receiver per reassembler
+///
+/// The reassembler takes the sentences of one receiver. Each receiver
+/// assigns its own sequential ids, so a feed that interleaves the
+/// fragments of two receivers can put two messages on one key, and the
+/// reassembler can then complete a message from fragments of both. A
+/// feed that merges receivers and keeps each message's fragments
+/// together is as safe as one receiver; split any other by receiver
+/// first, one reassembler each.
 #[derive(Debug)]
 pub struct AisReassembler {
     partials: Vec<PartialMessage>,
@@ -443,19 +458,15 @@ impl AisReassembler {
         // Channels A and B carry independent sequential-id spaces, so
         // a partial on the other channel is simply not ours; a
         // fragment with no partial on its own key is out of order.
-        let Some(idx) = self
+        let Some((idx, partial)) = self
             .partials
-            .iter()
-            .position(|p| p.has_key(header.channel, seq_id))
+            .iter_mut()
+            .enumerate()
+            .find(|(_, p)| p.has_key(header.channel, seq_id))
         else {
             return Err(AisError::ReassemblyOutOfOrder);
         };
 
-        // Validate against the partial through an immutable borrow so
-        // we stay clear of `clippy::indexing-slicing`.
-        let Some(partial) = self.partials.get(idx) else {
-            return Err(AisError::ReassemblyOutOfOrder);
-        };
         if partial.fragment_count != header.fragment_count
             || partial.next_expected != header.fragment_number
         {
@@ -467,20 +478,13 @@ impl AisReassembler {
             return Err(AisError::ReassemblyOutOfOrder);
         }
 
-        // Append via a scoped mutable borrow; the borrow ends before
-        // we touch `self.partials` again to remove on completion.
-        let is_complete = {
-            let Some(partial) = self.partials.get_mut(idx) else {
-                return Err(AisError::ReassemblyOutOfOrder);
-            };
-            partial.payload.extend_from_slice(header.payload);
-            partial.next_expected = partial.next_expected.saturating_add(1);
-            partial.last_fill_bits = header.fill_bits;
-            // Refresh the age stamp. A partial opened before the first
-            // tick picks up a stamp on its first append after one.
-            partial.last_touched_ms = self.now_ms;
-            header.fragment_number == partial.fragment_count
-        };
+        partial.payload.extend_from_slice(header.payload);
+        partial.next_expected = partial.next_expected.saturating_add(1);
+        partial.last_fill_bits = header.fill_bits;
+        // Refresh the age stamp. A partial opened before the first
+        // tick picks up a stamp on its first append after one.
+        partial.last_touched_ms = self.now_ms;
+        let is_complete = header.fragment_number == partial.fragment_count;
 
         if is_complete {
             let complete = self.partials.remove(idx);
@@ -644,6 +648,65 @@ mod tests {
             r.take_pending_error(),
             Some(discarded(DiscardCause::OutOfOrder, 1, b'A', 1))
         );
+    }
+
+    #[test]
+    fn repeated_fragment_is_out_of_order_and_discards_partial() {
+        let mut r = AisReassembler::new();
+        r.feed_fragment(&header(3, 1, Some(1), Some(b'A'), b"AAA", 0))
+            .unwrap();
+        r.feed_fragment(&header(3, 2, Some(1), Some(b'A'), b"BBB", 0))
+            .unwrap();
+        // Fragment 2 again, byte for byte, while 3 is expected.
+        match r.feed_fragment(&header(3, 2, Some(1), Some(b'A'), b"BBB", 0)) {
+            Err(AisError::ReassemblyOutOfOrder) => {}
+            other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
+        }
+        assert_eq!(r.held_partials(), 0);
+        // The record counts the two fragments held, not the one fed.
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::OutOfOrder, 2, b'A', 1))
+        );
+        // Fragment 3 finds no partial, so the message does not complete.
+        match r.feed_fragment(&header(3, 3, Some(1), Some(b'A'), b"CCC", 0)) {
+            Err(AisError::ReassemblyOutOfOrder) => {}
+            other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
+        }
+        assert!(r.take_pending_error().is_none());
+    }
+
+    #[test]
+    fn out_of_order_discards_only_the_partial_on_its_key() {
+        let mut r = AisReassembler::new();
+        r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"A", 0))
+            .unwrap();
+        r.feed_fragment(&header(3, 1, Some(2), Some(b'A'), b"B", 0))
+            .unwrap();
+        r.feed_fragment(&header(2, 1, Some(3), Some(b'A'), b"C", 0))
+            .unwrap();
+        // Fragment 3 on (A, 2), the second partial opened, while 2 is
+        // expected.
+        match r.feed_fragment(&header(3, 3, Some(2), Some(b'A'), b"x", 0)) {
+            Err(AisError::ReassemblyOutOfOrder) => {}
+            other => panic!("expected ReassemblyOutOfOrder, got {other:?}"),
+        }
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::OutOfOrder, 1, b'A', 2))
+        );
+        assert_eq!(r.held_partials(), 2);
+        // The partials opened before and after it still complete.
+        let first = r
+            .feed_fragment(&header(2, 2, Some(1), Some(b'A'), b"a", 0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.payload, b"Aa");
+        let third = r
+            .feed_fragment(&header(2, 2, Some(3), Some(b'A'), b"c", 0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(third.payload, b"Cc");
     }
 
     // -----------------------------------------------------------------
