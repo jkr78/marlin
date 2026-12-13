@@ -16,7 +16,9 @@
 //! - **Field state:** an omitted tag is `NotAvailable`; the ST 0601 sentinel
 //!   (`i16::MIN` / `i32::MIN`) on a signed tag is `SenderError` with the raw code; a
 //!   known tag with the wrong wire length is `Invalid(Unparsable)` with its bytes kept
-//!   in [`St0601::unknown`]. Unknown tags round-trip verbatim via `unknown`.
+//!   in [`St0601::unknown`], and so is a scaled tag or Tag 65 that occurs more than
+//!   once in a set, with every occurrence kept. Unknown tags round-trip verbatim via
+//!   `unknown`.
 //! - **Structural failures only:** `decode` fails for framing, the checksum and the
 //!   mandatory Tag 2 timestamp; a field's value never fails the set. `encode` fails
 //!   for a state the wire cannot carry and for a value outside the tag's range or NaN;

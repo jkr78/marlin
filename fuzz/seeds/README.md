@@ -25,7 +25,7 @@ builds a sentence that parses after TAG blocks.
 | `ais_bit_reader` | 2-byte payloads exercising past-end saturation |
 | `ais_parser` | Truncations of the full envelope→armor→decode pipeline |
 | `nmea_0183_decode` | Well-formed sentences with a not-available, invalid or half-filled paired field (hand-curated, not libfuzzer-minimized) |
-| `klv_decode` | Checksum-valid ST 0601 sets: every typed tag, every signed-tag sentinel, wrong-length and duplicate tags, the minimal set (hand-curated, not libfuzzer-minimized; a blind run rarely produces a valid Tag 1) |
+| `klv_decode` | Checksum-valid ST 0601 sets: every typed tag, every signed-tag sentinel, a wrong-length tag, a wrong-length occurrence beside a readable one, a tag with two readable occurrences and an unknown tag between them, the minimal set (hand-curated, not libfuzzer-minimized; a blind run rarely produces a valid Tag 1) |
 
 Filenames are SHA1 hashes of the input content, the name libfuzzer
 gives a corpus entry. The hashes are stable across hosts; renaming a

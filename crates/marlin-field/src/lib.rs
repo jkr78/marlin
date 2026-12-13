@@ -42,8 +42,9 @@ pub enum Invalid {
     /// undefined, such as a reserved enum code or a latitude beyond ±90°
     /// by any code other than not available. Carries the raw code.
     Undefined(RawCode),
-    /// No wire integer of the field's width could be read: unparsable
-    /// 0183 text, a wrong-length KLV tag.
+    /// No single wire integer of the field's width could be read:
+    /// unparsable 0183 text, a wrong-length KLV tag, a KLV tag that occurs
+    /// more than once where the standard allows it once.
     Unparsable,
 }
 

@@ -17,8 +17,12 @@ pub const UAS_LS_KEY: [u8; 16] = [
 /// [`FieldState<f64>`] in engineering units; an omitted tag is `NotAvailable`,
 /// the ST 0601 sentinel on a signed tag is `SenderError` with the raw
 /// code, and a known tag with the wrong wire length is `Invalid(Unparsable)`
-/// with its bytes kept in [`St0601::unknown`]. Unrecognized 1-byte tags
-/// round-trip via [`St0601::unknown`], so broadening the typed set is additive.
+/// with its bytes kept in [`St0601::unknown`]. ST 0601 lets a set carry each
+/// of these tags once (requirement ST 0601.13-24), so one that occurs more
+/// than once is `Invalid(Unparsable)` too, with every occurrence kept in
+/// [`St0601::unknown`]: the decoder does not pick one. Unrecognized 1-byte
+/// tags round-trip via [`St0601::unknown`], so broadening the typed set is
+/// additive.
 ///
 /// Build one with [`St0601::new`] and assign the fields directly:
 /// `set.sensor_latitude_deg = FieldState::Value(60.1768)`.
@@ -83,10 +87,13 @@ pub struct St0601 {
     /// Tags this crate does not type, preserved verbatim as `(tag, value)` in wire order
     /// and re-emitted on encode after the typed tags. The bytes of a known tag decoded
     /// with the wrong wire length also land here, beside its `Invalid(Unparsable)`
-    /// field (or beside the value an occurrence with the right length gave it).
-    /// Unvalidated: a typed tag pushed here by hand is emitted twice and the
-    /// last occurrence wins on re-decode. Tag 2 (the mandatory timestamp) is never
-    /// routed here — a malformed Tag 2 fails the whole decode instead.
+    /// field, and so does every occurrence of a scaled tag or of Tag 65 that
+    /// occurs more than once: there once, the tag had the wrong length; more than
+    /// once, it was repeated. Unvalidated: such a tag pushed here by hand beside a
+    /// field that holds a value or a sender error is emitted twice and decodes as
+    /// invalid.
+    /// Tag 2 (the mandatory timestamp) is never routed here — a malformed Tag 2
+    /// fails the whole decode instead.
     pub unknown: Vec<(u8, Vec<u8>)>,
 }
 
@@ -120,6 +127,88 @@ impl St0601 {
             target_location_elevation_m: FieldState::NotAvailable,
             unknown: Vec::new(),
         }
+    }
+}
+
+/// One item of a local set: its tag, its value bytes, and the offset of those
+/// bytes in the input.
+struct Item<'a> {
+    tag: u8,
+    value: &'a [u8],
+    value_start: usize,
+}
+
+/// The items of a local set, in wire order. An item whose length the input cannot
+/// back is yielded as its error, and the walk ends there.
+#[derive(Clone)]
+struct Items<'a> {
+    input: &'a [u8],
+    offset: usize,
+    end: usize,
+}
+
+impl<'a> Items<'a> {
+    /// The item at the current offset, without moving past it.
+    fn peek(&self) -> Result<Item<'a>, KlvDecodeError> {
+        let tag = *self
+            .input
+            .get(self.offset)
+            .ok_or(KlvDecodeError::Truncated {
+                offset: self.offset,
+                needed: 1,
+                available: 0,
+            })?;
+        let (len, value_start) = ber_decode_len(self.input, self.offset + 1)?;
+        let value = read_bytes(self.input, value_start, len)?;
+        Ok(Item {
+            tag,
+            value,
+            value_start,
+        })
+    }
+}
+
+impl<'a> Iterator for Items<'a> {
+    type Item = Result<Item<'a>, KlvDecodeError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.offset >= self.end {
+            return None;
+        }
+        let item = self.peek();
+        self.offset = match &item {
+            Ok(item) => item.value_start + item.value.len(),
+            Err(_) => self.end,
+        };
+        Some(item)
+    }
+}
+
+/// A set of tag numbers, one bit per tag.
+#[derive(Default)]
+struct TagSet([u64; 4]);
+
+impl TagSet {
+    /// Add `tag`; `true` when it was not in the set.
+    fn insert(&mut self, tag: u8) -> bool {
+        let (word, bit) = Self::place(tag);
+        // `place` gives a word below 4, so the word is always there.
+        let Some(word) = self.0.get_mut(word) else {
+            return false;
+        };
+        let added = *word & bit == 0;
+        *word |= bit;
+        added
+    }
+
+    fn contains(&self, tag: u8) -> bool {
+        let (word, bit) = Self::place(tag);
+        self.0.get(word).is_some_and(|word| word & bit != 0)
+    }
+
+    /// The index of the word that holds `tag`, and the tag's bit in that word.
+    fn place(tag: u8) -> (usize, u64) {
+        (usize::from(tag >> 6), 1 << (tag & 63))
     }
 }
 
@@ -175,23 +264,24 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
 /// [`KlvDecodeError::Truncated`], [`KlvDecodeError::LengthOverflow`]), the checksum
 /// ([`KlvDecodeError::MissingChecksum`], [`KlvDecodeError::BadChecksum`]) or the
 /// mandatory Tag 2 timestamp absent or not 8 bytes ([`KlvDecodeError::BadTimestamp`]).
-/// A field's value never fails the set.
+/// A field's value never fails the set, and neither does a scaled tag or Tag 65
+/// that occurs more than once: its field is `Invalid(Unparsable)` and every
+/// occurrence is kept in [`St0601::unknown`].
 pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
-    let (mut offset, end) = frame(input)?;
+    let items = frame(input)?;
+    let repeated = repeated_tags(items.clone());
     // The timestamp is settled after the checksum: a checksum failure outranks a
     // missing or malformed Tag 2. The 0 is a placeholder the loop never reads; the set
     // takes the decoded timestamp or is not returned.
     let mut timestamp: Result<u64, KlvDecodeError> = Err(KlvDecodeError::BadTimestamp);
     let mut set = St0601::new(0);
     let mut checksum: Option<(u16, usize)> = None;
-    while offset < end {
-        let tag = *input.get(offset).ok_or(KlvDecodeError::Truncated {
-            offset,
-            needed: 1,
-            available: 0,
-        })?;
-        let (len, value_start) = ber_decode_len(input, offset + 1)?;
-        let value = read_bytes(input, value_start, len)?;
+    for item in items {
+        let Item {
+            tag,
+            value,
+            value_start,
+        } = item?;
         match tag {
             1 => {
                 checksum = Some((
@@ -200,23 +290,19 @@ pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
                 ));
             }
             2 => timestamp = read_u64(value).ok_or(KlvDecodeError::BadTimestamp),
-            65 => {
-                if let Some(v) = read_u8(value) {
-                    set.version = FieldState::Value(v);
-                } else {
+            65 => match read_u8(value) {
+                Some(v) if !repeated.contains(65) => set.version = FieldState::Value(v),
+                _ => {
                     set.unknown.push((65, value.to_vec()));
-                    if set.version == FieldState::NotAvailable {
-                        set.version = FieldState::Invalid(Invalid::Unparsable);
-                    }
+                    set.version = FieldState::Invalid(Invalid::Unparsable);
                 }
-            }
+            },
             other => {
-                if !crate::tags::decode_scaled(other, value, &mut set) {
+                if !crate::tags::decode_scaled(other, value, repeated.contains(other), &mut set) {
                     set.unknown.push((other, value.to_vec()));
                 }
             }
         }
-        offset = value_start + len;
     }
 
     // Tag 1 is mandatory and always last; verify it over everything up to its value bytes.
@@ -234,19 +320,13 @@ pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
 /// [`KlvDecodeError::BadTimestamp`] when present but not 8 bytes. Does NOT verify
 /// the checksum.
 pub fn precision_timestamp_us(input: &[u8]) -> Result<Option<u64>, KlvDecodeError> {
-    let (mut offset, end) = frame(input)?;
-    while offset < end {
-        let tag = *input.get(offset).ok_or(KlvDecodeError::Truncated {
-            offset,
-            needed: 1,
-            available: 0,
-        })?;
-        let (len, value_start) = ber_decode_len(input, offset + 1)?;
-        let value = read_bytes(input, value_start, len)?;
-        if tag == 2 {
-            return Ok(Some(read_u64(value).ok_or(KlvDecodeError::BadTimestamp)?));
+    for item in frame(input)? {
+        let item = item?;
+        if item.tag == 2 {
+            return Ok(Some(
+                read_u64(item.value).ok_or(KlvDecodeError::BadTimestamp)?,
+            ));
         }
-        offset = value_start + len;
     }
     Ok(None)
 }
@@ -260,9 +340,8 @@ pub fn encode_to_bytes(set: &St0601) -> Result<bytes::Bytes, KlvEncodeError> {
     Ok(bytes::Bytes::from(out))
 }
 
-/// Verify the UAS LS key and the outer BER length; return the `(first item offset,
-/// end of items)` pair.
-fn frame(input: &[u8]) -> Result<(usize, usize), KlvDecodeError> {
+/// Verify the UAS LS key and the outer BER length; return the items they frame.
+fn frame(input: &[u8]) -> Result<Items<'_>, KlvDecodeError> {
     if read_bytes(input, 0, 16)? != UAS_LS_KEY.as_slice() {
         return Err(KlvDecodeError::BadKey);
     }
@@ -277,7 +356,20 @@ fn frame(input: &[u8]) -> Result<(usize, usize), KlvDecodeError> {
             available: input.len().saturating_sub(offset),
         });
     }
-    Ok((offset, end))
+    Ok(Items { input, offset, end })
+}
+
+/// The tags that occur more than once among `items`. The walk stops at an item the
+/// input cannot back; `decode` reports that item's error when it reaches it.
+fn repeated_tags(items: Items<'_>) -> TagSet {
+    let mut seen = TagSet::default();
+    let mut repeated = TagSet::default();
+    for item in items.map_while(Result::ok) {
+        if !seen.insert(item.tag) {
+            repeated.insert(item.tag);
+        }
+    }
+    repeated
 }
 
 #[cfg(test)]
@@ -510,6 +602,40 @@ mod decode_tests {
         assert_eq!(
             re_encoded, packet,
             "tag 65 kept bytes must re-encode verbatim"
+        );
+    }
+
+    #[test]
+    fn tag_65_occurring_twice_is_invalid_and_both_are_kept() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .version(11)
+            .version(12)
+            .build();
+
+        let decoded = decode(&packet).expect("decode");
+        assert_eq!(decoded.version, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(decoded.unknown, vec![(65, vec![11]), (65, vec![12])]);
+
+        let mut re_encoded = Vec::new();
+        encode(&decoded, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "both occurrences re-encode verbatim");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), decoded);
+    }
+
+    #[test]
+    fn tag_65_readable_beside_a_wrong_length_occurrence_is_invalid() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .version(11)
+            .tag(65, &[0x0B, 0x00])
+            .build();
+
+        let decoded = decode(&packet).expect("decode");
+        assert_eq!(decoded.version, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(
+            decoded.unknown,
+            vec![(65, vec![11]), (65, vec![0x0B, 0x00])]
         );
     }
 

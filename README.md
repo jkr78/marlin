@@ -106,9 +106,10 @@ Framing tags: Tag 2 (precision timestamp, mandatory), Tag 65 (LS
 version), Tag 1 (16-bit BCC checksum, mandatory, last). Unknown tags
 round-trip verbatim; a known tag with the wrong wire length is `Invalid`
 on its field and keeps its bytes on the same unknown-tag path instead
-of failing the set. Every scaled tag is a `FieldState<f64>` in
-engineering units, with the ST 0601 sentinel on a signed tag read as a
-sender error carrying the raw code.
+of failing the set, and so is a scaled tag or Tag 65 that occurs more
+than once in a set, with every occurrence kept. Every scaled tag is a
+`FieldState<f64>` in engineering units, with the ST 0601 sentinel on a
+signed tag read as a sender error carrying the raw code.
 
 `marlin-klv` is the suite's first **encoder** — every other crate here
 is decode-only, and `encode` is fallible: a value outside its tag's

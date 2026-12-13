@@ -132,25 +132,33 @@ The states a tag can be in:
   survives: a client that wants counts calls `encode`.
 - A known tag with the wrong wire length (Tag 65 included) is
   `Invalid(Unparsable)` on its field, and its bytes are kept in
-  `unknown`. When the same tag also occurs with the right length, the
-  readable occurrence keeps the field (last readable wins) and the
-  wrong-length bytes still ride in `unknown`.
+  `unknown`.
+- A scaled tag or Tag 65 that occurs more than once in a set is
+  `Invalid(Unparsable)` whatever its occurrences hold, and every
+  occurrence is kept in `unknown` in wire order. ST 0601 lets a set
+  carry each of them once (requirement ST 0601.13-24) and gives a
+  receiver no rule for a set that breaks it, so the decoder does not
+  pick an occurrence (ADR-0016). In `unknown`, such a tag that is there
+  once had the wrong length; more than once, it was repeated.
 - `AtLeast` and `Invalid::Undefined` are unreachable on every ST 0601
   tag.
 
 Unrecognized tags round-trip verbatim through
 `St0601::unknown: Vec<(u8, Vec<u8>)>`, preserved in wire order.
-`unknown` is unvalidated: a typed tag pushed there by hand is emitted
-twice and last-wins on re-decode.
+`unknown` is unvalidated: a typed tag pushed there by hand, beside a
+field that holds a value or a sender error, is emitted twice and decodes
+as invalid.
 
 ### Invariants
 
 - **Round-trip.** `decode(encode(set)) == set` for every set `decode`
   produces (fuzz-asserted on `klv_decode`), and `encode(decode(b)) == b`
   for every decodable packet `b` whose items already sit in the framing
-  order below, a known tag with an unexpected wire length included. A
-  packet in any other item order decodes to the same set but re-encodes
-  in framing order, so its bytes differ. A hand-built set is not
+  order below. The items of a known tag with an unexpected wire length,
+  and of a repeated tag, count there with the unknown tags: after the
+  scaled tags, in their original order. A packet in any other item order
+  decodes to the same set but re-encodes in framing order, so its bytes
+  differ. A hand-built set is not
   covered: `Value` quantises to the tag's resolution.
 - **A field's value never fails the set.** `decode` fails only for a
   structural reason: framing (`BadKey`, `Truncated`, `LengthOverflow`),

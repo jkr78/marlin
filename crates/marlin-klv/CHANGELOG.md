@@ -29,6 +29,17 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `"microseconds"`; `"mps"` is unchanged. For a tag that has a unit,
   `name`, an underscore and `unit` now give the `St0601` field name for
   Tag 2 as well (`timestamp_us`).
+- A scaled tag or Tag 65 that occurs more than once in one set decodes to
+  `Invalid(Unparsable)`, and every occurrence's bytes are kept in
+  `unknown` in wire order (ADR-0016). ST 0601 lets a set carry each of
+  these tags once (requirement ST 0601.13-24) and no standard says which
+  occurrence a receiver reads, so `decode` no longer picks one. Through
+  0.3.0 the last readable occurrence took the field and the others left
+  no trace. The rule holds whatever the occurrences are: two values, a
+  wrong length beside a value (which kept the value), the sentinel, or
+  the same bytes twice. In `unknown`, such a tag that is there once had
+  the wrong length and one that is there more than once was repeated.
+  `decode(encode(set)) == set` holds as before.
 
 ## [0.3.0] - 2026-10-09
 

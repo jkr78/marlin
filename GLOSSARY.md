@@ -122,7 +122,8 @@ _Avoid_: error indicator (MISB's wording for one case), flagged, fault
 **Invalid**:
 The field state for a wire field the decoder could not give a meaning: a
 number inside the field's width the spec leaves undefined, or bytes from
-which no such number can be read (unparsable text, a wrong-length tag).
+which no one such number can be read (unparsable text, a wrong-length tag,
+a **repeated tag**).
 _Avoid_: rejected, malformed (reserved for sentence framing), corrupt
 
 **Over-range**:
@@ -198,10 +199,22 @@ _Avoid_: minimum length, table length, nominal length
 
 **Framing order**:
 The item order `marlin_klv::encode` emits: Tag 2, Tag 65, the scaled tags in
-ascending tag order, unknown tags in their original order, Tag 1 last. A
-decoded packet already in framing order re-encodes to its source bytes; any
-other order re-encodes to the same set in different bytes.
+ascending tag order, then the items kept as bytes in their original order
+(unknown tags, a wrong-length tag, every occurrence of a **repeated tag**),
+Tag 1 last. A decoded packet already in framing order re-encodes to its
+source bytes; any other order re-encodes to the same set in different bytes.
 _Avoid_: canonical order, item order, wire order (for the output)
+
+**Single-use tag**:
+A tag MISB ST 0601 allows at most once in a local set. Every tag the
+decoder reads into a field is one, and so is the checksum (Tag 1).
+_Avoid_: unique tag, single tag
+
+**Repeated tag**:
+A **single-use tag** that occurs more than once in one local set, whatever
+its occurrences hold. A field that carries a **field state** is **invalid**
+when its tag is repeated.
+_Avoid_: duplicate tag, duplicated tag, multiple
 
 **Turn indicator (TI)**:
 The onboard rate-of-turn sensor behind the ROT field. Codes ±127 mean "turning

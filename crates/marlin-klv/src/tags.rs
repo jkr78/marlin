@@ -101,22 +101,26 @@ macro_rules! scaled_tags {
             Ok(())
         }
 
-        /// Try to decode `tag` as a scaled tag; `true` = the tag is a scaled tag. With
-        /// the right wire length the field takes the tag's partition of the count;
-        /// with the wrong length the bytes are kept in `unknown` and the field is
-        /// `Invalid(Unparsable)` unless an earlier occurrence of the tag already gave it
-        /// a state, so re-encode stays lossless and re-decodes to the same set.
-        pub(crate) fn decode_scaled(tag: u8, value: &[u8], set: &mut St0601) -> bool {
+        /// Try to decode `tag` as a scaled tag; `true` = the tag is a scaled tag. A
+        /// tag that occurs once with the right wire length gives the field the tag's
+        /// partition of the count. With the wrong length, or when the tag is
+        /// `repeated` in the set, the bytes are kept in `unknown` and the field is
+        /// `Invalid(Unparsable)`, so re-encode stays lossless and re-decodes to the
+        /// same set.
+        pub(crate) fn decode_scaled(
+            tag: u8,
+            value: &[u8],
+            repeated: bool,
+            set: &mut St0601,
+        ) -> bool {
             match tag {
                 $(
                     $tag => {
                         match $reader(value) {
-                            Some(raw) => set.$field = ($decode)(raw),
-                            None => {
+                            Some(raw) if !repeated => set.$field = ($decode)(raw),
+                            _ => {
                                 set.unknown.push(($tag, value.to_vec()));
-                                if set.$field == FieldState::NotAvailable {
-                                    set.$field = FieldState::Invalid(Invalid::Unparsable);
-                                }
+                                set.$field = FieldState::Invalid(Invalid::Unparsable);
                             }
                         }
                         true
@@ -381,36 +385,270 @@ mod decode_tests {
     }
 
     #[test]
-    fn wrong_length_duplicate_after_a_readable_one_keeps_the_value() {
+    fn single_readable_occurrence_is_a_value_and_nothing_is_kept() {
+        // 0x4000_0000 = 2^30 of i32::MAX: half of 90 degrees, one count over.
         let packet = KlvBuilder::new()
             .timestamp(1)
             .tag(13, &[0x40, 0x00, 0x00, 0x00])
-            .tag(13, &[0x01, 0x02, 0x03])
             .build();
         let set = decode(&packet).expect("decode");
-        assert!(matches!(set.sensor_latitude_deg, FieldState::Value(_)));
-        assert_eq!(set.unknown, vec![(13, vec![0x01, 0x02, 0x03])]);
+        let latitude = set.sensor_latitude_deg.value().expect("latitude");
+        assert!((latitude - 45.0).abs() < 1e-6, "got {latitude}");
+        assert_eq!(set.unknown, vec![]);
 
         let mut re_encoded = Vec::new();
         encode(&set, &mut re_encoded).expect("re-encode");
-        assert_eq!(re_encoded, packet, "typed then kept bytes is framing order");
+        assert_eq!(re_encoded, packet, "the count re-encodes exactly");
         assert_eq!(decode(&re_encoded).expect("re-decode"), set);
     }
 
     #[test]
-    fn readable_duplicate_after_a_wrong_length_one_takes_the_field() {
+    fn two_readable_occurrences_are_invalid_and_both_are_kept() {
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(13, &[0x20, 0x00, 0x00, 0x00])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            set.unknown,
+            vec![
+                (13, vec![0x40, 0x00, 0x00, 0x00]),
+                (13, vec![0x20, 0x00, 0x00, 0x00])
+            ]
+        );
+
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "both occurrences re-encode verbatim");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn two_occurrences_with_the_same_bytes_are_invalid() {
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            set.unknown,
+            vec![
+                (13, vec![0x40, 0x00, 0x00, 0x00]),
+                (13, vec![0x40, 0x00, 0x00, 0x00])
+            ]
+        );
+
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "every occurrence re-encodes verbatim");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn wrong_length_occurrence_after_a_readable_one_is_invalid() {
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(13, &[0x01, 0x02, 0x03])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            set.unknown,
+            vec![
+                (13, vec![0x40, 0x00, 0x00, 0x00]),
+                (13, vec![0x01, 0x02, 0x03])
+            ]
+        );
+
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn readable_occurrence_after_a_wrong_length_one_is_invalid() {
         let packet = KlvBuilder::new()
             .timestamp(1)
             .tag(13, &[0x01, 0x02, 0x03])
             .tag(13, &[0x40, 0x00, 0x00, 0x00])
             .build();
         let set = decode(&packet).expect("decode");
-        assert!(matches!(set.sensor_latitude_deg, FieldState::Value(_)));
-        assert_eq!(set.unknown, vec![(13, vec![0x01, 0x02, 0x03])]);
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            set.unknown,
+            vec![
+                (13, vec![0x01, 0x02, 0x03]),
+                (13, vec![0x40, 0x00, 0x00, 0x00])
+            ]
+        );
 
-        // Not framing order, so not byte-exact; the re-encoded set re-decodes equal.
         let mut re_encoded = Vec::new();
         encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn sentinel_beside_a_readable_occurrence_is_invalid_not_a_sender_error() {
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(13, &[0x80, 0x00, 0x00, 0x00])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            set.unknown,
+            vec![
+                (13, vec![0x40, 0x00, 0x00, 0x00]),
+                (13, vec![0x80, 0x00, 0x00, 0x00])
+            ]
+        );
+
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "every occurrence re-encodes verbatim");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn three_occurrences_are_all_kept_in_wire_order() {
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(13, &[0x20, 0x00, 0x00, 0x00])
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            set.unknown,
+            vec![
+                (13, vec![0x40, 0x00, 0x00, 0x00]),
+                (13, vec![0x20, 0x00, 0x00, 0x00]),
+                (13, vec![0x40, 0x00, 0x00, 0x00])
+            ]
+        );
+
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "every occurrence re-encodes verbatim");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn unknown_tag_between_two_occurrences_keeps_its_place() {
+        // Tag 99 is not typed. The first Tag 13 is known to be a repeat before
+        // it is placed, so the three items stay in wire order.
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(99, &[0xAB])
+            .tag(13, &[0x20, 0x00, 0x00, 0x00])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            set.unknown,
+            vec![
+                (13, vec![0x40, 0x00, 0x00, 0x00]),
+                (99, vec![0xAB]),
+                (13, vec![0x20, 0x00, 0x00, 0x00])
+            ]
+        );
+
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "all three re-encode verbatim");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn repeated_tag_leaves_the_other_fields_of_the_set_alone() {
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(5, &[0x80, 0x00])
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(14, &[0xC0, 0x00, 0x00, 0x01])
+            .tag(13, &[0x20, 0x00, 0x00, 0x00])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(
+            set.sensor_latitude_deg,
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        // 0xC000_0001 = -1_073_741_823 = -(i32::MAX / 2): a quarter of the span.
+        let longitude = set.sensor_longitude_deg.value().expect("longitude");
+        assert!((longitude + 90.0).abs() < 1e-6, "got {longitude}");
+        // 0x8000 = 32768 of 65535: just over half of 360 degrees.
+        let heading = set.platform_heading_deg.value().expect("heading");
+        assert!((heading - 180.0).abs() < 0.01, "got {heading}");
+        assert_eq!(set.platform_pitch_deg, FieldState::NotAvailable);
+
+        // The occurrences are re-emitted after the typed tags, where the packet
+        // had Tag 14 between them, so not byte-exact; the re-encoded set
+        // re-decodes equal.
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), set);
+    }
+
+    #[test]
+    fn tag_whose_number_is_64_higher_is_not_an_occurrence_of_it() {
+        // Tag 77 is not typed; 77 = 13 + 64.
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(13, &[0x40, 0x00, 0x00, 0x00])
+            .tag(77, &[0xAB])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert!(matches!(set.sensor_latitude_deg, FieldState::Value(_)));
+        assert_eq!(set.unknown, vec![(77, vec![0xAB])]);
+    }
+
+    #[test]
+    fn multi_use_tag_occurring_twice_stays_two_unknown_items() {
+        // Tag 100 (Segment Local Set) is one of the four ST 0601 lets a set
+        // carry more than once, and it is not typed.
+        let packet = KlvBuilder::new()
+            .timestamp(1)
+            .tag(100, &[0x01])
+            .tag(100, &[0x02])
+            .build();
+        let set = decode(&packet).expect("decode");
+        assert_eq!(set.unknown, vec![(100, vec![0x01]), (100, vec![0x02])]);
+        let mut bare = St0601::new(1);
+        bare.unknown.clone_from(&set.unknown);
+        assert_eq!(set, bare, "no typed field is touched");
+
+        let mut re_encoded = Vec::new();
+        encode(&set, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "both items re-encode verbatim");
         assert_eq!(decode(&re_encoded).expect("re-decode"), set);
     }
 

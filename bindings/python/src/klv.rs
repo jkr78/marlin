@@ -16,7 +16,10 @@ use crate::field::{field_arg, from_py, repr_state, to_py, PyFieldState};
 /// (`sensor_latitude_deg`, `slant_range_m`, ...): an omitted tag reads
 /// `FieldState.NotAvailable()`, the ST 0601 sentinel on a signed tag
 /// `FieldState.SenderError(code)`, a known tag with the wrong wire length
-/// `FieldState.Invalid(None)` with its bytes kept in `unknown`. A setter takes
+/// `FieldState.Invalid(None)` with its bytes kept in `unknown`. A scaled tag
+/// or Tag 65 that occurs more than once in one set also reads
+/// `FieldState.Invalid(None)`, with every occurrence kept in `unknown`. A
+/// setter takes
 /// a `FieldState`, a bare number (which becomes `FieldState.Value`) or `None`
 /// (`FieldState.NotAvailable()`); nothing is clamped, `encode` rejects a value
 /// outside the tag's range.
@@ -78,7 +81,8 @@ macro_rules! st0601_methods {
 
             /// Tags the codec does not type, as `(tag, bytes)` in wire order,
             /// plus the bytes of any known tag that arrived with the wrong wire
-            /// length. Read-only.
+            /// length, and every occurrence of a scaled tag or of Tag 65 that
+            /// occurs more than once in the set. Read-only.
             #[getter]
             fn unknown(&self, py: Python<'_>) -> Vec<(u8, Py<PyAny>)> {
                 self.inner

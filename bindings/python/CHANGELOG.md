@@ -86,6 +86,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `subtype` `None`. The dataclass mirrors keep
   `ship_type: FieldState[int]` with the code, so `dataclasses.asdict()`
   is unchanged for a code from 0 to 99.
+- `marlin.klv.decode` reads a scaled tag or Tag 65 that occurs more than
+  once in one set as `FieldState.Invalid(None)`, and `St0601.unknown`
+  holds every occurrence as `(tag, bytes)` in wire order. ST 0601 allows
+  each of them once in a set and no standard says which occurrence a
+  receiver reads, so none is picked. The last readable occurrence used
+  to take the property and the others were dropped; a wrong-length
+  occurrence beside a readable one used to keep the value. In `unknown`
+  such a tag that is there once had the wrong length, and one that is
+  there more than once was repeated.
 - `AisParser` raises one `ReassemblyError` for every partial the
   reassembler discards, and the message names the cause and the
   fragments the partial held, as in `multi-sentence reassembly discarded

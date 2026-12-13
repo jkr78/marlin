@@ -36,6 +36,9 @@ The PSXN angles are degrees under every layout; see
 The AIS ship type is a type of its own, read against ITU-R M.1371-6, and
 the codes above its table are invalid; see
 [`ship_type` is a `ShipType`](#ship_type-is-a-shiptype).
+A KLV tag that occurs twice in one set no longer decodes to its last
+value; see
+[A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -522,6 +525,58 @@ let code: Option<u8> = match report.ship_type {
 };
 ```
 
+## A repeated KLV tag is invalid
+
+ST 0601 lets a local set carry each scaled tag and Tag 65 once
+(requirement ST 0601.13-24), and no standard says which occurrence a
+receiver reads when a set breaks that. Through 0.3 `decode` took the
+last readable one and dropped the others. From 0.4 it does not pick: the
+field is `Invalid(Unparsable)` and every occurrence is in `unknown`, in
+wire order (ADR-0016).
+
+For a set with Tag 2, then the items below, then Tag 1, where `a` and
+`b` are 4-byte values and `w` is 3 bytes:
+
+| Items              | 0.3: field, `unknown`      | 0.4: field, `unknown`                         |
+| ------------------ | -------------------------- | --------------------------------------------- |
+| Tag 13 `a`         | `Value(a)`, empty          | unchanged                                     |
+| Tag 13 `w`         | `Invalid(Unparsable)`, `w` | unchanged                                     |
+| Tag 13 `a`, `b`    | `Value(b)`, empty          | `Invalid(Unparsable)`, `a` then `b`           |
+| Tag 13 `a`, `a`    | `Value(a)`, empty          | `Invalid(Unparsable)`, `a` then `a`           |
+| Tag 13 `a`, `w`    | `Value(a)`, `w`            | `Invalid(Unparsable)`, `a` then `w`           |
+| Tag 13 `w`, `a`    | `Value(a)`, `w`            | `Invalid(Unparsable)`, `w` then `a`           |
+
+Tag 65 follows the same rows. A tag the crate does not type is in
+`unknown` once per occurrence, as before; that includes the four tags
+ST 0601 allows more than once (100, 101, 102 and 115).
+
+`Invalid(Unparsable)` now has two causes on a KLV field, and `unknown`
+tells them apart. A caller that still wants the last occurrence reads
+it there:
+
+```rust
+const SENSOR_LATITUDE: u8 = 13;
+
+let occurrences: Vec<&[u8]> = set
+    .unknown
+    .iter()
+    .filter(|(tag, _)| *tag == SENSOR_LATITUDE)
+    .map(|(_, bytes)| bytes.as_slice())
+    .collect();
+match occurrences.as_slice() {
+    [] => {}                      // the field holds what the wire gave
+    [_wrong_length] => {}         // one occurrence, not 4 bytes
+    [.., _last] => {}             // repeated: every occurrence, in wire order
+}
+```
+
+The bytes are the wire count, not degrees. The crate has no public
+function that scales one count, so a caller that wants the number builds
+a set from the items it accepts and decodes that.
+
+A set that `decode` returned still re-encodes and decodes to an equal
+set.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -594,3 +649,8 @@ code that is not from 1 to 99. The dataclass mirrors keep the code as
 an `int`, so `dataclasses.asdict()` gives the same value for a code
 from 0 to 99, and the invalid state with the code for one above:
 `{"kind": "invalid", "code": 100}` for 100.
+
+`marlin.klv.decode` reads a repeated scaled tag or Tag 65 as Rust does: the
+property is
+`FieldState.Invalid(None)` and `St0601.unknown` holds every occurrence
+as `(tag, bytes)`, in wire order.

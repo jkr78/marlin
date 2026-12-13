@@ -122,6 +122,20 @@ def test_wrong_length_tag_is_invalid_and_keeps_its_bytes() -> None:
     assert encode(got) == packet
 
 
+def test_tag_occurring_twice_is_invalid_and_keeps_every_occurrence() -> None:
+    # Two readable Tag 13 items: ST 0601 allows one, so neither is picked.
+    first = bytes([13, 4, 0x40, 0x00, 0x00, 0x00])
+    second = bytes([13, 4, 0x20, 0x00, 0x00, 0x00])
+    packet = _packet(TIMESTAMP_ITEM + first + second)
+    got = decode(packet)
+    assert got.sensor_latitude_deg == FieldState.Invalid(None)
+    assert got.unknown == [
+        (13, b"\x40\x00\x00\x00"),
+        (13, b"\x20\x00\x00\x00"),
+    ]
+    assert encode(got) == packet
+
+
 def test_missing_timestamp_raises_bad_timestamp() -> None:
     with pytest.raises(KlvError, match="Tag 2 precision timestamp absent") as ei:
         decode(_packet(bytes([65, 1, 9])))

@@ -168,21 +168,15 @@ commit that closes them.
   unpinned because it is not one, and the workspace lockfile is tracked.
   Tracking it changes the policy stated in the bindings `.gitignore`, so
   decide before the next release. [py][draft]
-- [ ] Decide what a duplicated tag in one ST 0601 local set decodes to
-  `marlin_klv::decode` lets a later occurrence of a typed tag silently
-  overwrite an earlier one, so a set with two Tag 13 items yields the
-  second with no trace of the first. May not need fixing: ST 0601 gives
-  no rule to cite, no captured stream has shown a duplicate, and the
-  decode loop is rewritten for 0.3.0 anyway. Re-check the standard
-  before choosing between last-wins, first-wins and the invalid field
-  state. Decided 2026-10-08: an optional passenger for 0.3.0, not a gate.
-  Half settled 2026-10-08 with the field-state decode loop: a wrong-length
-  occurrence never overwrites the state an earlier occurrence gave the
-  field, so re-encoding a decoded set re-decodes equal. Still open: two
-  readable occurrences, where the later one wins with no trace of the
-  first. Missed 0.3.0: still open when release prep began on 2026-10-09;
-  the remaining half, if it changes the decode, waits for the next
-  breaking minor. [marlin-klv][draft]
+- [ ] Read a repeated single-use ST 0601 tag as invalid
+  Decided 2026-12-13 (ADR-0016), for 0.4.0. ST 0601.13-24 has a sender
+  include each item once; no standard gives the receiver a rule. A typed
+  tag that occurs more than once in a set becomes `Invalid(Unparsable)`
+  with every occurrence kept in `unknown`, replacing "last readable
+  wins". A repeated Tag 1 or Tag 2 fails the set with a new
+  `KlvDecodeError::RepeatedTag`, and a set that does not end with Tag 1
+  is `MissingChecksum`. Two commits: the typed tags, then the framing
+  tags. [marlin-klv][ready]
 - [ ] Compile-test the crate README examples
   No crate README is doctested, so an example can drift from the API without
   CI noticing. Tried 2026-12-10: `#[cfg(doctest)] #[doc =

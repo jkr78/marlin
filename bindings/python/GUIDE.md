@@ -255,7 +255,7 @@ match got.platform_roll_deg:
     case FieldState.SenderError(code):
         print(f"roll sender error, raw code {code}")
     case FieldState.Invalid(None):
-        print("roll tag had the wrong length; its bytes are in got.unknown")
+        print("roll tag had the wrong length or occurred twice; see got.unknown")
     case _:
         pass
 ```
