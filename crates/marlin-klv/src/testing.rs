@@ -8,7 +8,7 @@ use crate::ber::{ber_encode_len, push_item};
 use crate::checksum::bcc;
 use crate::st0601::UAS_LS_KEY;
 
-/// Assemble a KLV datagram from raw `(tag, value)` items, framing with the UAS LS key,
+/// Assemble a KLV packet from raw `(tag, value)` items, framing with the UAS LS key,
 /// a correct outer BER length, and a correct Tag 1 checksum. Lets negative-case tests
 /// place arbitrary tags / wrong lengths without hand-computing the checksum.
 pub(crate) struct KlvBuilder {
@@ -48,7 +48,7 @@ impl KlvBuilder {
         self
     }
 
-    /// Frame into a complete datagram: the items, a Tag 1 with the correct
+    /// Frame into a complete packet: the items, a Tag 1 with the correct
     /// checksum for the bytes before it, then any `after_checksum` items.
     pub(crate) fn build(self) -> Vec<u8> {
         let value_len = self.items.len() + 4 + self.after_checksum.len();

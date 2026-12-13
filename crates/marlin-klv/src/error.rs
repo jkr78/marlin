@@ -2,29 +2,37 @@ use marlin_field::Kind;
 
 /// Errors returned by [`crate::decode`] and [`crate::precision_timestamp_us`].
 ///
-/// A decode fails only for a structural reason: the input ends early, a
-/// length claim the input cannot back, a wrong local-set key, a checksum
-/// that is missing, is not the final item or mismatches, a Tag 1 or a
-/// Tag 2 that occurs more than once, or the one mandatory field, the Tag 2
-/// precision timestamp, absent or malformed. A field's value never fails
-/// the set: a scaled tag carrying the ST 0601 sentinel, a known tag with
-/// the wrong wire length, or a scaled tag or Tag 65 that occurs more than
-/// once decodes to a field state on the [`St0601`](crate::St0601) field.
-/// The crate never panics; malformed input always surfaces as one of these.
+/// A decode fails only for a structural reason: the input ends before the
+/// packet does, a length too large for the platform, a wrong local-set key,
+/// bytes after the end the outer length declares, an item that runs past
+/// that end, a checksum that is missing, is not the final item or
+/// mismatches, a Tag 1 or a Tag 2 that occurs more than once, or the one
+/// mandatory field, the Tag 2 precision timestamp, absent or malformed. A
+/// field's value never fails the set: a scaled tag carrying the ST 0601
+/// sentinel, a known tag with the wrong wire length, or a scaled tag or
+/// Tag 65 that occurs more than once decodes to a field state on the
+/// [`St0601`](crate::St0601) field. The crate never panics; malformed
+/// input always surfaces as one of these.
 ///
-/// When a set has several faults, [`crate::decode`] reports the first of:
-/// framing ([`BadKey`](Self::BadKey), [`Truncated`](Self::Truncated),
-/// [`LengthOverflow`](Self::LengthOverflow)),
-/// [`MissingChecksum`](Self::MissingChecksum),
+/// When a packet has several faults, [`crate::decode`] reports the first
+/// of: framing, [`MissingChecksum`](Self::MissingChecksum),
 /// [`BadChecksum`](Self::BadChecksum), [`RepeatedTag`](Self::RepeatedTag)
 /// for Tag 1, `RepeatedTag` for Tag 2, [`BadTimestamp`](Self::BadTimestamp).
-/// The mismatch comes before the repeats because one flipped bit can turn
-/// any tag byte into 1 or 2, and corruption is not reported as a repeat.
+/// Framing is itself in order: [`Truncated`](Self::Truncated) for an input
+/// shorter than the key, or [`BadKey`](Self::BadKey); `Truncated` or
+/// [`LengthOverflow`](Self::LengthOverflow) for the outer length;
+/// [`TrailingBytes`](Self::TrailingBytes); then
+/// [`ItemOverrun`](Self::ItemOverrun) or `LengthOverflow` for the first
+/// item that has one. The mismatch comes before the repeats because one
+/// flipped bit can turn any tag byte into 1 or 2, and corruption is not
+/// reported as a repeat.
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KlvDecodeError {
-    /// The input ended before a length claim (the outer BER length, an
-    /// item's BER length, or the 16-byte key) could be satisfied.
+    /// The input ended before the 16-byte key, the octets of the outer
+    /// length, or the bytes the outer length declares. More input could
+    /// complete the packet; an item that runs past the declared end is
+    /// [`ItemOverrun`](Self::ItemOverrun) instead.
     #[error("input truncated: needed {needed} bytes at offset {offset}, had {available}")]
     Truncated {
         /// Byte offset into the input where the missing data was expected.
@@ -38,6 +46,29 @@ pub enum KlvDecodeError {
     /// platform, or uses the illegal indefinite-length form (`0x80`).
     #[error("BER length too large for this platform")]
     LengthOverflow,
+    /// The input holds bytes after the end the outer length declares: a
+    /// second packet, padding, or an outer length that is too small.
+    /// [`crate::decode`] takes exactly one packet. A caller that holds
+    /// several back to back can cut the input at `offset`.
+    #[error("{count} bytes after the packet's declared end at offset {offset}")]
+    TrailingBytes {
+        /// Byte offset of the end the outer length declares, which is the
+        /// length of the packet.
+        offset: usize,
+        /// Number of bytes from `offset` to the end of the input.
+        count: usize,
+    },
+    /// An item's length octets or its value run past the end the outer
+    /// length declares, so the item lengths and the outer length disagree.
+    /// The input ends at the declared end, and more input cannot complete
+    /// the packet.
+    #[error("Tag {tag} item at offset {offset} runs past the packet's declared end")]
+    ItemOverrun {
+        /// The tag of the item.
+        tag: u8,
+        /// Byte offset of the item's tag byte.
+        offset: usize,
+    },
     /// The Tag 1 checksum in the final item does not match the BCC computed
     /// over every byte before its value, an earlier Tag 1 included.
     #[error("checksum mismatch: computed {computed:#06x}, embedded {embedded:#06x}")]

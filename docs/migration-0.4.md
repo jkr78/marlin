@@ -42,6 +42,9 @@ value; see
 A KLV set that repeats Tag 1 or Tag 2, or has an item after Tag 1, no
 longer decodes; see
 [A KLV set ends with its one checksum](#a-klv-set-ends-with-its-one-checksum).
+A KLV input with bytes after its packet, or with an item that runs past
+the end of the packet, no longer decodes; see
+[A KLV decode takes exactly one packet](#a-klv-decode-takes-exactly-one-packet).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -621,6 +624,57 @@ checked.
 2-byte Tag 1 or an 8-byte Tag 2 in `unknown` used to encode to a packet
 that decoded; it now encodes to one `decode` refuses.
 
+## A KLV decode takes exactly one packet
+
+A packet is the 16-byte key, the outer length, and the items that
+length covers; the items of a set total its outer length (SMPTE ST 336,
+7.4). Through 0.3 `decode` checked only that the end the outer length
+declares was not past the input. It read each item against the end of
+the input and ignored every byte after the declared end. From 0.4 the
+input to `decode` and to `precision_timestamp_us` is exactly one packet
+(ADR-0017).
+
+| Input                                                       | 0.3                               | 0.4                               |
+| ----------------------------------------------------------- | --------------------------------- | --------------------------------- |
+| One packet                                                  | decodes                           | unchanged                         |
+| One packet, then any bytes                                  | decodes; the bytes are ignored    | `TrailingBytes { offset, count }` |
+| Two packets back to back                                    | decodes to the first              | `TrailingBytes { offset, count }` |
+| An item ends after the declared end, in bytes the input has | decodes when the checksum matches | `TrailingBytes { offset, count }` |
+| An item ends after the declared end, where the input ends   | `Truncated`                       | `ItemOverrun { tag, offset }`     |
+| The input is shorter than the outer length declares         | `Truncated`                       | unchanged                         |
+
+`TrailingBytes.offset` is the end the outer length declares, which is
+the length of the first packet, and `count` is the number of bytes after
+it. `ItemOverrun.offset` is the item's tag byte. `Truncated` now means
+only that the input is shorter than the key or the outer length demands,
+so it is the one framing fault that more input can cure.
+
+A caller that holds several packets in one buffer, as a PES payload or
+a file of recorded metadata may, cuts the buffer before `decode`. The
+crate has no function for it. Each packet is 16 bytes of key, a BER
+length, and that many bytes; where the first packet is an ST 0601 one,
+`TrailingBytes.offset` is its length:
+
+```rust
+use marlin_klv::{decode, KlvDecodeError};
+
+let first = match decode(buffer) {
+    Err(KlvDecodeError::TrailingBytes { offset, .. }) => decode(&buffer[..offset])?,
+    other => other?,
+};
+```
+
+`encode` appends to its output, so two calls on one `Vec` leave such a
+buffer. Decode each call's bytes on their own.
+
+Framing is reported in the order it is read: `BadKey`; `Truncated` or
+`LengthOverflow` for the outer length; `TrailingBytes`; then
+`ItemOverrun` or `LengthOverflow` for an item. So an outer length that
+is too small is `TrailingBytes` whatever the checksum says, and
+`ItemOverrun` is reached only when the input ends at the declared end.
+`precision_timestamp_us` reports the same two faults, `ItemOverrun` for
+an item up to the first Tag 2.
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -701,3 +755,9 @@ as `(tag, bytes)`, in wire order. For a repeated Tag 1 or Tag 2 it
 raises `KlvError` with the new `variant` `"repeated_tag"`; the message
 names the tag. For a set with an item after Tag 1 it raises
 `"missing_checksum"`.
+
+`marlin.klv.decode` and `precision_timestamp_us` take exactly one
+packet, as in Rust. `KlvError.variant` is `"trailing_bytes"` for bytes
+after the end the outer length declares and `"item_overrun"` for an
+item that runs past it. The error has no attribute for the offset; the
+message carries it.

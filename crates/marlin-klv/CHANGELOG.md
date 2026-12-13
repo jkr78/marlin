@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `KlvDecodeError::RepeatedTag { tag }`: Tag 1 or Tag 2 occurs more than
   once in the set.
+- `KlvDecodeError::TrailingBytes { offset, count }`: the input holds
+  bytes after the end the outer length declares. `offset` is that end.
+- `KlvDecodeError::ItemOverrun { tag, offset }`: an item runs past the
+  end the outer length declares. `offset` is the item's tag byte.
 
 ### Changed (BREAKING)
 
@@ -60,6 +64,21 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   for Tag 1, `RepeatedTag` for Tag 2, `BadTimestamp`.
   `precision_timestamp_us` is unchanged: it returns the first Tag 2 and
   checks nothing after it.
+- The input to `decode` and to `precision_timestamp_us` is exactly one
+  packet (ADR-0017). A set's items total its outer length (SMPTE ST 336,
+  7.4). An input with bytes after the end the outer length declares is
+  `TrailingBytes`, where the bytes used to be ignored: two packets back
+  to back decoded to the first. An item whose length octets or value
+  run past that end used to be read from the bytes after the packet
+  when the input held them; that input is now `TrailingBytes` too.
+  Where the input ends at the declared end the item was `Truncated` and
+  is now `ItemOverrun`. `Truncated` now means only that the input is shorter
+  than the key or the outer length demands. A caller that holds several
+  packets in one buffer cuts it before `decode`; `TrailingBytes.offset`
+  is where the first packet ends. Framing is reported in the order
+  `BadKey`; `Truncated` or `LengthOverflow` for the outer length;
+  `TrailingBytes`; `ItemOverrun` or `LengthOverflow` for an item; the
+  other faults follow as above.
 
 ## [0.3.0] - 2026-10-09
 

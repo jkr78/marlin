@@ -214,10 +214,12 @@ fn tag_name(number: u8) -> Option<String> {
     marlin_klv::tag_name(number).map(Into::into)
 }
 
-/// Decode a KLV datagram into an `St0601`. Raises `KlvError` for a structural
-/// reason only: framing, the checksum (Tag 1 absent, not the final item or
-/// mismatching), a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp
-/// absent or malformed. A field's value never fails the set.
+/// Decode one KLV packet into an `St0601`. `data` is exactly one packet:
+/// bytes after the end the outer length declares, a second packet included,
+/// raise `KlvError`. Raises `KlvError` for a structural reason only: framing,
+/// the checksum (Tag 1 absent, not the final item or mismatching), a repeated
+/// Tag 1 or Tag 2, or the mandatory Tag 2 timestamp absent or malformed. A
+/// field's value never fails the set.
 #[pyfunction]
 fn decode(py: Python<'_>, data: &[u8]) -> PyResult<PySt0601> {
     marlin_klv::decode(data)
@@ -225,7 +227,7 @@ fn decode(py: Python<'_>, data: &[u8]) -> PyResult<PySt0601> {
         .map_err(|err| klv_err(py, err))
 }
 
-/// Encode an `St0601` into a KLV datagram (`bytes`). Raises `KlvEncodeError`
+/// Encode an `St0601` into a KLV packet (`bytes`). Raises `KlvEncodeError`
 /// for a field in a state the wire cannot carry, or a value outside its tag's
 /// range or NaN.
 #[pyfunction]
@@ -238,7 +240,8 @@ fn encode<'py>(py: Python<'py>, set: &PySt0601) -> PyResult<Bound<'py, PyBytes>>
 /// Cheap Tag 2 peek: return the precision timestamp (microseconds) without
 /// verifying the checksum. `None` when Tag 2 is absent. Returns the first
 /// Tag 2 and checks nothing after it, so it answers for a set with a second
-/// Tag 2, which `decode` refuses.
+/// Tag 2, which `decode` refuses. `data` is exactly one packet, as for
+/// `decode`.
 #[pyfunction]
 fn precision_timestamp_us(py: Python<'_>, data: &[u8]) -> PyResult<Option<u64>> {
     marlin_klv::precision_timestamp_us(data).map_err(|err| klv_err(py, err))
