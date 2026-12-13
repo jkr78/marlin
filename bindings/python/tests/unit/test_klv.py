@@ -11,10 +11,13 @@ from marlin.klv import (
     UAS_LS_KEY,
     KlvEncodeError,
     KlvError,
+    KlvSplitError,
+    Packet,
     St0601,
     TagInfo,
     decode,
     encode,
+    packets,
     precision_timestamp_us,
     tag_name,
     tag_number,
@@ -201,7 +204,7 @@ def test_item_past_the_declared_end_raises_item_overrun() -> None:
 
 
 def test_bad_key_raises() -> None:
-    with pytest.raises(KlvError, match="local-set key is not the UAS Datalink LS UL") as ei:
+    with pytest.raises(KlvError, match="key is not the UAS Datalink Local Set key") as ei:
         decode(b"\x00" * 20)
     assert ei.value.variant == "bad_key"
 
@@ -363,3 +366,189 @@ def test_the_timestamp_tag_names_its_property_the_same_way() -> None:
 def test_tag_info_is_hashable() -> None:
     # Frozen + hashable so census code can dedupe into a set.
     assert len(set(tags())) == len(tags())
+
+
+# MISB ST 0903 VMTI Local Set: a key `decode` does not take.
+VMTI_LS_KEY = bytes.fromhex("060e2b34020b01010e01030306000000")
+
+
+def test_packets_yields_each_packet_of_a_buffer() -> None:
+    first = encode(St0601(timestamp_us=1))
+    second = encode(St0601(timestamp_us=2))
+
+    found = list(packets(first + second))
+
+    assert [p.bytes for p in found] == [first, second]
+    assert [p.offset for p in found] == [0, len(first)]
+    assert [decode(p.bytes).timestamp_us for p in found] == [1, 2]
+
+
+def test_packets_of_an_empty_buffer_yields_nothing() -> None:
+    assert list(packets(b"")) == []
+
+
+def test_a_packet_gives_its_key_value_bytes_and_offset() -> None:
+    wire = _packet(TIMESTAMP_ITEM)
+
+    (packet,) = packets(wire)
+
+    assert isinstance(packet, Packet)
+    assert packet.key == UAS_LS_KEY
+    # 16 bytes of key and one octet of outer length come before the value.
+    assert packet.value == wire[17:]
+    assert packet.bytes == wire
+    assert packet.offset == 0
+
+
+def test_a_packet_after_other_bytes_gives_its_own_value_and_offset() -> None:
+    # 300 bytes of value take the long form of the outer length: 0x82 and
+    # two octets, so the value starts 19 bytes into the packet.
+    long_form = VMTI_LS_KEY + bytes([0x82, 0x01, 0x2C]) + b"\x5a" * 300
+    empty = VMTI_LS_KEY + bytes([0x00])
+
+    first, second = packets(b"\xff\xff" + long_form + empty)
+
+    assert first.offset == 2
+    assert first.bytes == long_form
+    assert first.value == b"\x5a" * 300
+    assert second.offset == 2 + len(long_form)
+    assert second.bytes == empty
+    assert second.value == b""
+
+
+def test_packets_yields_a_packet_of_another_key() -> None:
+    vmti = VMTI_LS_KEY + bytes([4, 0x01, 0x02, 0xAB, 0xCD])
+    uas = _packet(TIMESTAMP_ITEM)
+
+    found = list(packets(vmti + uas))
+
+    assert [p.key for p in found] == [VMTI_LS_KEY, UAS_LS_KEY]
+    assert found[0].value == bytes([0x01, 0x02, 0xAB, 0xCD])
+    assert found[0].bytes == vmti
+
+
+def test_a_packet_that_fails_decode_does_not_lose_the_one_after_it() -> None:
+    refused = bytearray(_packet(TIMESTAMP_ITEM))
+    refused[-1] ^= 0xFF
+    taken = encode(St0601(timestamp_us=2))
+
+    first, second = packets(bytes(refused) + taken)
+
+    with pytest.raises(KlvError, match="checksum mismatch") as ei:
+        decode(first.bytes)
+    assert ei.value.variant == "bad_checksum"
+    assert decode(second.bytes).timestamp_us == 2
+
+
+def test_lenient_iteration_skips_bytes_that_are_not_a_packet() -> None:
+    first = encode(St0601(timestamp_us=1))
+    second = encode(St0601(timestamp_us=2))
+
+    found = list(packets(b"\xff\xff\xff" + first + b"\x00" * 5 + second))
+
+    assert [p.offset for p in found] == [3, 3 + len(first) + 5]
+    assert [p.bytes for p in found] == [first, second]
+
+
+def test_lenient_iteration_skips_a_packet_cut_short_at_the_end() -> None:
+    whole = encode(St0601(timestamp_us=1))
+    cut = encode(St0601(timestamp_us=2))[:20]
+
+    assert [p.bytes for p in packets(whole + cut)] == [whole]
+
+
+def test_strict_iteration_raises_not_a_key_for_bytes_before_a_packet() -> None:
+    wire = b"\xff\xff\xff" + _packet(TIMESTAMP_ITEM)
+
+    with pytest.raises(KlvSplitError, match="3 bytes at offset 0 do not begin with a key") as ei:
+        next(packets(wire, strict=True))
+
+    assert ei.value.variant == "not_a_key"
+    assert ei.value.offset == 0
+    assert ei.value.count == 3
+
+
+def test_strict_iteration_raises_truncated_at_the_offset_to_carry_over() -> None:
+    whole = _packet(TIMESTAMP_ITEM)
+    cut = _packet(TIMESTAMP_ITEM)[:20]
+    walk = packets(whole + cut, strict=True)
+    assert next(walk).bytes == whole
+
+    with pytest.raises(KlvSplitError, match="runs past the end of the buffer") as ei:
+        next(walk)
+
+    assert ei.value.variant == "truncated"
+    assert ei.value.offset == len(whole)
+    assert ei.value.count == 20
+    assert (whole + cut)[ei.value.offset :] == cut
+
+
+def test_strict_iteration_raises_length_overflow_for_an_indefinite_outer_length() -> None:
+    wire = UAS_LS_KEY + bytes([0x80, 0x01, 0x02])
+
+    with pytest.raises(KlvSplitError, match="outer length of the packet at offset 0") as ei:
+        next(packets(wire, strict=True))
+
+    assert ei.value.variant == "length_overflow"
+    assert ei.value.offset == 0
+    assert ei.value.count == len(wire)
+
+
+def test_strict_iteration_resumes_after_the_bytes_it_raised_for() -> None:
+    first = encode(St0601(timestamp_us=1))
+    second = encode(St0601(timestamp_us=2))
+    walk = packets(first + b"\x00" * 5 + second, strict=True)
+
+    assert next(walk).bytes == first
+    with pytest.raises(KlvSplitError) as ei:
+        next(walk)
+    assert ei.value.variant == "not_a_key"
+    assert (ei.value.offset, ei.value.count) == (len(first), 5)
+    assert next(walk).bytes == second
+    with pytest.raises(StopIteration):
+        next(walk)
+
+
+def test_klv_split_error_is_a_klv_error() -> None:
+    assert issubclass(KlvSplitError, KlvError)
+
+
+def test_packets_takes_strict_by_keyword_only() -> None:
+    with pytest.raises(TypeError, match="takes 1 positional argument"):
+        packets(b"", True)  # type: ignore[call-arg]
+
+
+def test_packets_takes_bytes_only() -> None:
+    with pytest.raises(TypeError, match="bytearray"):
+        packets(bytearray(b""))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("name", ["key", "value", "bytes", "offset"])
+def test_a_packet_is_read_only(name: str) -> None:
+    (packet,) = packets(_packet(TIMESTAMP_ITEM))
+
+    with pytest.raises(
+        AttributeError,
+        match=f"attribute '{name}' of 'marlin.klv.Packet' objects is not writable",
+    ):
+        setattr(packet, name, None)
+
+
+def test_packets_at_the_same_offset_with_the_same_bytes_are_equal_and_hash_alike() -> None:
+    wire = _packet(TIMESTAMP_ITEM)
+
+    (one,) = packets(wire)
+    (other,) = packets(wire)
+    (moved,) = packets(b"\xff" + wire)
+
+    assert one == other
+    assert hash(one) == hash(other)
+    assert one != moved
+
+
+def test_packet_repr_names_the_offset_the_key_and_the_length() -> None:
+    wire = _packet(TIMESTAMP_ITEM)
+
+    (packet,) = packets(wire)
+
+    assert repr(packet) == f"Packet(offset=0, key={UAS_LS_KEY.hex()}, {len(wire)} bytes)"

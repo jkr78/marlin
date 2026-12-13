@@ -11,10 +11,11 @@ are the smallest minimized items in the working corpus at the time of
 curation: smallest tends to correlate with "fundamental edge case",
 single-byte sentence-start markers, two-byte truncations, control
 characters that exercise the state machine without any payload to
-distract from it. `nmea_0183_decode` and `klv_decode` hold hand-curated
-inputs instead, because a blind run rarely produces a well-formed
-sentence or a checksum-valid set, and without one the round-trip
-assertions never run. `envelope` holds four hand-curated inputs
+distract from it. `nmea_0183_decode`, `klv_decode` and `klv_packets`
+hold hand-curated inputs instead, because a blind run rarely produces a
+well-formed sentence, a checksum-valid set or two keys in one buffer,
+and without one the round-trip assertions and the walk past the first
+packet never run. `envelope` holds four hand-curated inputs
 beside its minimized ones, for the same reason: a blind run rarely
 builds a sentence that parses after TAG blocks.
 
@@ -26,6 +27,7 @@ builds a sentence that parses after TAG blocks.
 | `ais_parser` | Truncations of the full envelope→armor→decode pipeline |
 | `nmea_0183_decode` | Well-formed sentences with a not-available, invalid or half-filled paired field (hand-curated, not libfuzzer-minimized) |
 | `klv_decode` | Checksum-valid ST 0601 sets: every typed tag, every signed-tag sentinel, a wrong-length tag, a wrong-length occurrence beside a readable one, a tag with two readable occurrences and an unknown tag between them, the minimal set; and three sets `decode` refuses, there to reach those branches: two Tag 2 items, a Tag 1 with an item after it, two Tag 1 items (hand-curated, not libfuzzer-minimized; a blind run rarely produces a valid Tag 1) |
+| `klv_packets` | Buffers of several packets: two back to back, a packet of another key before a UAS Datalink one, bytes before and between packets, an outer length past the buffer before a whole packet, an indefinite outer length before a whole packet, a buffer that ends partway through the key prefix, a packet `decode` refuses before one it takes, a whole packet before one cut short (hand-curated: a blind run rarely writes `06 0E 2B 34` twice) |
 
 Filenames are SHA1 hashes of the input content, the name libfuzzer
 gives a corpus entry. The hashes are stable across hosts; renaming a

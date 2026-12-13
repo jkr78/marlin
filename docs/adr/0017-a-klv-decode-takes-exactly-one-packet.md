@@ -56,6 +56,8 @@ without filler", and MISB ST 1402 follows it for asynchronous metadata
 (requirement ST 1402-18). `jmisb` and `klvdata` walk such a buffer packet
 by packet; `marlin-klv` has no function that does, so a caller cuts the
 buffer itself. `TrailingBytes.offset` is where the first packet ends.
+That was the state when this was decided; `packets` now does it
+(ADR-0018).
 `encode` appends to its output, so two calls on one buffer leave two
 packets that `decode` refuses as one input and takes one at a time.
 

@@ -20,6 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   A `ShipCategory` member's int is the lowest code of its ship
   category, a `HazardCategory` member's int is the second digit, and a
   `ShipSubtype` member's int is its code.
+- `marlin.klv.packets(data, *, strict=False)`: splits a buffer that
+  holds several packets, a PES payload or a file of recorded metadata,
+  into its packets before `decode`. It iterates `Packet`, a read-only
+  class with `key`, `value`, `bytes` (the whole packet, which is what
+  `decode` takes) and `offset`. It reads the key and the outer length of
+  each packet and no item, so it yields every packet whatever its key,
+  and a packet that `decode` refuses does not lose the ones after it.
+  Lenient iteration, the default, skips the bytes that cannot be framed
+  as a packet, a packet cut short at the end of the buffer included.
+- `marlin.klv.KlvSplitError`, a `KlvError`: what `packets(data,
+  strict=True)` raises at those bytes, with `variant` (`"not_a_key"`,
+  `"truncated"`, `"length_overflow"`), `offset` and `count`. `next()` on
+  the iterator resumes after them. A caller that reads a stream in
+  chunks stops at the first `"truncated"` and carries `data[offset:]`
+  over to the next chunk; the guide has the loop.
 - `KlvError.variant` `"repeated_tag"`: Tag 1 or Tag 2 occurs more than
   once in the set; see Changed.
 - `KlvError.variant` `"trailing_bytes"` and `"item_overrun"`: the input
@@ -238,6 +253,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   layout string has more than 6 data fields" for a string that names
   more than six of the PSXN `dataN` wire fields, where the message said
   "data slots".
+- A `KlvError` with `variant` `"bad_key"` has the message "key is not
+  the UAS Datalink Local Set key", where it said "local-set key is not
+  the UAS Datalink LS UL". What `decode` raises it for is unchanged.
 
 ## [0.3.0] - 2026-10-09
 

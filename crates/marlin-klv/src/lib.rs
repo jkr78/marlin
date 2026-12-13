@@ -5,7 +5,7 @@
 //! `decode` returns `Result<_, KlvDecodeError>` on malformed input and `encode`
 //! returns `Result<_, KlvEncodeError>` on a set the wire cannot carry.
 //!
-//! Wire format: 16-byte UAS LS Universal Label key, BER lengths (short + long form),
+//! Wire format: the 16-byte UAS Datalink LS key, BER lengths (short + long form),
 //! big-endian values, framed with Tag 2 (precision timestamp, first) and Tag 1
 //! (16-bit BCC checksum, last).
 //!
@@ -25,6 +25,10 @@
 //!   [`# Errors`](decode#errors) section lists the faults in the fault order.
 //!   `decode` takes exactly one packet. `encode` fails for a state the wire cannot
 //!   carry and for a value outside the tag's range or NaN; it never clamps.
+//! - **Several packets in one buffer:** [`packets`] splits a PES payload or a file of
+//!   recorded metadata into its packets before `decode`. It reads each key and outer
+//!   length and no item, so it yields a packet of any set, and the bytes it cannot
+//!   frame as a [`KlvSplitError`].
 //!
 //! # Example
 //! ```
@@ -51,14 +55,16 @@ extern crate std;
 mod ber;
 mod checksum;
 mod error;
+mod packets;
 mod scale;
 mod st0601;
 mod tags;
 #[cfg(test)]
 pub(crate) mod testing;
 
-pub use error::{KlvDecodeError, KlvEncodeError};
+pub use error::{KlvDecodeError, KlvEncodeError, KlvSplitError};
 pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
+pub use packets::{packets, Packet, Packets};
 #[cfg(feature = "bytes")]
 pub use st0601::encode_to_bytes;
 pub use st0601::{decode, encode, precision_timestamp_us, St0601, UAS_LS_KEY};

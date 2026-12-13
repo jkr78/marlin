@@ -76,3 +76,11 @@ impl KlvBuilder {
         out
     }
 }
+
+/// A packet of any key: the key, a correct outer BER length, the value verbatim.
+pub(crate) fn raw_packet(key: &[u8; 16], value: &[u8]) -> Vec<u8> {
+    let mut out = key.to_vec();
+    ber_encode_len(value.len(), &mut out);
+    out.extend_from_slice(value);
+    out
+}

@@ -224,14 +224,21 @@ keeps the whole characters transmitted and loses only the partial one.
 _Avoid_: minimum length, table length, nominal length
 
 **Packet**:
-One MISB ST 0601 local set on the wire: the 16-byte key, the **outer
-length** and the items. One unit of the transport, a UDP datagram or a
-PES payload, may hold several back to back.
+One top-level KLV unit on the wire: the 16-byte **key**, the **outer
+length** and the value that length covers. One unit of the transport, a
+UDP datagram or a PES payload, may hold several back to back, of
+different keys. `marlin_klv::decode` takes a packet whose key is the UAS
+Datalink one, where the value is the items of a MISB ST 0601 local set.
 _Avoid_: datagram, frame (the transport's unit)
+
+**Key**:
+The 16-byte SMPTE universal label that starts a **packet** and names the
+set it carries. Every key begins `06 0E 2B 34`.
+_Avoid_: universal label, UL, label
 
 **Outer length**:
 The BER length after a **packet**'s key. It declares where the packet's
-items end.
+value ends.
 _Avoid_: set length, total length
 
 **Framing order**:
@@ -381,12 +388,13 @@ never through a sentinel value.
 _Avoid_: subclass, nested class, case class
 
 **Lenient iteration**:
-Iterating a parser so that each message failure is skipped, not raised.
-The default.
+Iterating a parser, or the **packets** of a buffer, so that each message
+failure is skipped, not raised. The default.
 _Avoid_: swallow mode, tolerant iteration
 
 **Strict iteration**:
-Iterating a parser so that the first message failure is raised.
+Iterating a parser, or the **packets** of a buffer, so that the first
+message failure is raised.
 _Avoid_: raising mode
 
 **Unsupported variant**:

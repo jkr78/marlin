@@ -138,7 +138,8 @@ fuzz-bootstrap target="envelope":
 
 # Run a single fuzz target. `target` is one of `envelope`, `ais_armor`,
 # `ais_bit_reader`, `ais_parser`, `ais_reassembler`, `nmea_0183_decode`,
-# `klv_decode`, `klv_encode`. Duration is in seconds (default 60).
+# `klv_decode`, `klv_encode`, `klv_packets`. Duration is in seconds
+# (default 60).
 # Bootstraps the corpus from fuzz/seeds/ first so the regression suite
 # is always part of the working set.
 # Usage: `just fuzz envelope 300`, `just fuzz ais_parser`.
@@ -155,6 +156,7 @@ fuzz-smoke-all:
     @just fuzz nmea_0183_decode 30
     @just fuzz klv_decode 30
     @just fuzz klv_encode 30
+    @just fuzz klv_packets 30
 
 # Long-form fuzz run (one CPU-hour per target) — required before a
 # release.
@@ -167,6 +169,7 @@ fuzz-release:
     @just fuzz nmea_0183_decode 3600
     @just fuzz klv_decode 3600
     @just fuzz klv_encode 3600
+    @just fuzz klv_packets 3600
 
 # List the current fuzz corpus size (number of inputs libfuzzer has kept)
 # for the given target.

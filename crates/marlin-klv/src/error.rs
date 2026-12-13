@@ -38,7 +38,7 @@ pub enum KlvDecodeError {
     /// The input holds bytes after the end the outer length declares: a
     /// second packet, padding, or an outer length that is too small.
     /// [`crate::decode`] takes exactly one packet. A caller that holds
-    /// several back to back can cut the input at `offset`.
+    /// several back to back splits the input with [`crate::packets`] first.
     #[error("{count} bytes after the packet's declared end at offset {offset}")]
     TrailingBytes {
         /// Byte offset of the end the outer length declares, which is the
@@ -84,10 +84,79 @@ pub enum KlvDecodeError {
     /// field: the item is absent, or its value is not 8 bytes.
     #[error("Tag 2 precision timestamp absent or not 8 bytes")]
     BadTimestamp,
-    /// The first 16 bytes of the input are not the UAS Datalink LS universal label
+    /// The first 16 bytes of the input are not the UAS Datalink LS key
     /// ([`crate::UAS_LS_KEY`]).
-    #[error("local-set key is not the UAS Datalink LS UL")]
+    #[error("key is not the UAS Datalink Local Set key")]
     BadKey,
+}
+
+/// Bytes of a buffer that [`crate::packets`] could not frame as a packet.
+///
+/// Every variant covers a span of the buffer: `offset` is where the span starts
+/// and `count` is its length. The walk goes on after the span, so an error costs
+/// only the bytes it covers. [`packets`](crate::packets) states where each span
+/// ends.
+#[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KlvSplitError {
+    /// The bytes at `offset` do not begin with `06 0E 2B 34`, the four bytes every
+    /// key begins with: padding, bytes of another format, or what a wrong outer
+    /// length left behind.
+    #[error("{count} bytes at offset {offset} do not begin with a key")]
+    NotAKey {
+        /// Byte offset of the first byte that is not part of a packet.
+        offset: usize,
+        /// Number of bytes in the span.
+        count: usize,
+    },
+    /// A key begins at `offset`, and the buffer ends inside its 16 bytes, inside
+    /// the octets of its outer length, or before the end that length declares.
+    /// The packet is cut short, which more input can cure, or its outer length is
+    /// wrong. The span runs to the next whole packet, or to the end of the buffer
+    /// when there is none. A caller that reads a stream in chunks stops at the
+    /// first one and carries its bytes over: [`packets`](crate::packets) has the
+    /// rule.
+    #[error("packet at offset {offset} runs past the end of the buffer: {count} bytes not framed")]
+    Truncated {
+        /// Byte offset of the first byte of the key.
+        offset: usize,
+        /// Number of bytes in the span.
+        count: usize,
+    },
+    /// A key begins at `offset`, and its outer length is the indefinite form
+    /// (`0x80`), has more octets than a `usize`, or declares an end past
+    /// `usize::MAX`.
+    #[error(
+        "outer length of the packet at offset {offset} is too large: {count} bytes not framed"
+    )]
+    LengthOverflow {
+        /// Byte offset of the first byte of the key.
+        offset: usize,
+        /// Number of bytes in the span.
+        count: usize,
+    },
+}
+
+impl KlvSplitError {
+    /// Byte offset in the buffer where the span this error covers starts.
+    #[must_use]
+    pub fn offset(&self) -> usize {
+        match self {
+            Self::NotAKey { offset, .. }
+            | Self::Truncated { offset, .. }
+            | Self::LengthOverflow { offset, .. } => *offset,
+        }
+    }
+
+    /// Number of bytes in the span this error covers. Never 0.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        match self {
+            Self::NotAKey { count, .. }
+            | Self::Truncated { count, .. }
+            | Self::LengthOverflow { count, .. } => *count,
+        }
+    }
 }
 
 /// Errors returned by [`crate::encode`] and by `encode_to_bytes` (feature `bytes`).

@@ -112,6 +112,10 @@ occurs more than once in a set, with every occurrence kept. Every scaled
 tag is a `FieldState<f64>` in engineering units, with the ST 0601
 sentinel on a signed tag read as a sender error carrying the raw code.
 
+`decode` takes exactly one packet. `packets` splits a buffer that holds
+several, a PES payload or a file of recorded metadata, into its packets
+first, and yields a packet of any key.
+
 `marlin-klv` is the suite's first **encoder** — every other crate here
 is decode-only, and `encode` is fallible: a value outside its tag's
 range is an error, not pulled into range. Its only sibling dependency is

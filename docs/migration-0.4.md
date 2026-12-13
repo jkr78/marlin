@@ -650,22 +650,32 @@ only that the input is shorter than the key or the outer length demands,
 so it is the one framing fault that more input can cure.
 
 A caller that holds several packets in one buffer, as a PES payload or
-a file of recorded metadata may, cuts the buffer before `decode`. The
-crate has no function for it. Each packet is 16 bytes of key, a BER
-length, and that many bytes; where the first packet is an ST 0601 one,
-`TrailingBytes.offset` is its length:
+a file of recorded metadata may, splits the buffer with `packets` before
+`decode` (ADR-0018). `packets` is new in 0.4. It reads the key and the
+outer length of each packet and no item, so it yields every packet
+whatever its key, and a packet that fails `decode` does not lose the
+ones after it. Bytes it cannot frame as a packet are yielded as a
+`KlvSplitError` that covers them, and the walk goes on after them:
 
 ```rust
-use marlin_klv::{decode, KlvDecodeError};
+use marlin_klv::{decode, packets, UAS_LS_KEY};
 
-let first = match decode(buffer) {
-    Err(KlvDecodeError::TrailingBytes { offset, .. }) => decode(&buffer[..offset])?,
-    other => other?,
-};
+let mut sets = Vec::new();
+for item in packets(buffer) {
+    match item {
+        Ok(packet) if packet.key() == &UAS_LS_KEY => {
+            sets.push(decode(packet.as_bytes())?);
+        }
+        // A packet of another set.
+        Ok(_) => {}
+        // Bytes that are not a packet.
+        Err(unframed) => eprintln!("{unframed}"),
+    }
+}
 ```
 
 `encode` appends to its output, so two calls on one `Vec` leave such a
-buffer. Decode each call's bytes on their own.
+buffer, which `packets` splits back into the two.
 
 Framing is reported in the order it is read: `BadKey`; `Truncated` or
 `LengthOverflow` for the outer length; `TrailingBytes`; then

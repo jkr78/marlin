@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `packets(input)`: splits a buffer that holds several packets, a PES
+  payload or a file of recorded metadata, into its packets before
+  `decode` (ADR-0018). It returns `Packets`, an iterator of
+  `Result<Packet, KlvSplitError>`. It reads the key and the outer length
+  of each packet and no item, so it yields every packet whatever its
+  key, and a packet that fails `decode` does not lose the ones after it.
+  A `Packet` gives its `key()`, its `value()`, the whole packet as
+  `as_bytes()`, which is what `decode` takes, and its `offset()` in the
+  buffer.
+- `KlvSplitError` (`#[non_exhaustive]`): the bytes `packets` could not
+  frame as a packet. `NotAKey { offset, count }`: they do not begin
+  with `06 0E 2B 34`. `Truncated { offset, count }`: a key that the
+  buffer ends before the end of, which is a packet cut short or a wrong
+  outer length. `LengthOverflow { offset, count }`: a key whose outer
+  length no `usize` holds. Each covers a span of the buffer, and the
+  walk goes on after it. A `Truncated` runs to the next whole packet,
+  or to the end of the buffer when there is none, and the items of the
+  walk tile the buffer. A caller that reads a stream in chunks stops at
+  the first `Truncated` and carries the bytes from its `offset` over to
+  the next chunk; the doc of `packets` has the rule. `offset()` and
+  `count()` answer for any variant.
 - `KlvDecodeError::RepeatedTag { tag }`: Tag 1 or Tag 2 occurs more than
   once in the set.
 - `KlvDecodeError::TrailingBytes { offset, count }`: the input holds
@@ -74,11 +95,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   Where the input ends at the declared end the item was `Truncated` and
   is now `ItemOverrun`. `Truncated` now means only that the input is shorter
   than the key or the outer length demands. A caller that holds several
-  packets in one buffer cuts it before `decode`; `TrailingBytes.offset`
-  is where the first packet ends. Framing is reported in the order
+  packets in one buffer splits it with `packets` before `decode`; see
+  Added. Framing is reported in the order
   `BadKey`; `Truncated` or `LengthOverflow` for the outer length;
   `TrailingBytes`; `ItemOverrun` or `LengthOverflow` for an item; the
   other faults follow as above.
+
+### Changed
+
+- The message of `KlvDecodeError::BadKey` is "key is not the UAS
+  Datalink Local Set key", where it said "local-set key is not the UAS
+  Datalink LS UL". The variant and what it is returned for are
+  unchanged.
 
 ## [0.3.0] - 2026-10-09
 

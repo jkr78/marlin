@@ -8,7 +8,7 @@ use crate::ber::{
 use crate::checksum::bcc;
 use crate::error::{KlvDecodeError, KlvEncodeError};
 
-/// MISB ST 0601 UAS Datalink Local Set 16-byte universal label (SMPTE UL key).
+/// The 16-byte key of a MISB ST 0601 UAS Datalink Local Set packet.
 pub const UAS_LS_KEY: [u8; 16] = [
     0x06, 0x0E, 0x2B, 0x34, 0x02, 0x0B, 0x01, 0x01, 0x0E, 0x01, 0x03, 0x01, 0x01, 0x00, 0x00, 0x00,
 ];
@@ -265,7 +265,8 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
 ///
 /// `input` is exactly one packet. Bytes after the end the outer length declares, a
 /// second packet included, are [`KlvDecodeError::TrailingBytes`], whose `offset` is
-/// where the packet ends.
+/// where the packet ends. [`packets`](crate::packets) splits a buffer that holds
+/// several.
 ///
 /// A field's value never fails the set, and neither does a scaled tag or Tag 65
 /// that occurs more than once: its field is `Invalid(Unparsable)` and every
@@ -1010,7 +1011,7 @@ mod decode_tests {
     #[test]
     fn wrong_key_is_bad_key() {
         let mut packet = KlvBuilder::new().timestamp(1).build();
-        packet[0] = 0x00; // break the UL key
+        packet[0] = 0x00; // break the key
         assert_eq!(decode(&packet), Err(KlvDecodeError::BadKey));
     }
 
@@ -1078,7 +1079,7 @@ mod decode_tests {
             vec![],                 // empty
             vec![0x06, 0x0E, 0x2B], // partial key
             UAS_LS_KEY.to_vec(),    // key only, no outer length
-            wrong_key.to_vec(),     // 16 bytes, wrong UL
+            wrong_key.to_vec(),     // 16 bytes, wrong key
             {
                 let mut v = UAS_LS_KEY.to_vec();
                 v.push(0x05); // outer len = 5 but no item bytes follow

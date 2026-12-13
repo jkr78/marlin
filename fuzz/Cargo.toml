@@ -65,6 +65,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "klv_packets"
+path = "fuzz_targets/klv_packets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "nmea_0183_decode"
 path = "fuzz_targets/nmea_0183_decode.rs"
 test = false
