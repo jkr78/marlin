@@ -224,6 +224,7 @@ class RawSentence:
     tag_block_checksum_ok: Optional[bool]
     tag_block_source: Optional[bytes]
     tag_block_unix_time: Optional[int]
+    tag_block_group: Optional[Tuple[int, int, int]]
     checksum_ok: bool
     raw: bytes
 

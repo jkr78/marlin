@@ -187,6 +187,16 @@ def test_tag_block_source_and_unix_time():
     assert untagged.tag_block_unix_time is None
 
 
+def test_tag_block_group():
+    s = parse(_tag_sentence(b"s:r1,g:1-2--001", b"GPGGA,1,2,3"))
+    assert s.tag_block_group == (1, 2, 1)
+    assert s.as_dict()["tag_block_group"] == (1, 2, 1)
+
+    for content in (b"g:1-2", b"g:1-x-3", b"s:r1"):
+        assert parse(_tag_sentence(content, b"GPGGA,1,2,3")).tag_block_group is None
+    assert parse(GGA).tag_block_group is None
+
+
 def test_streaming_clear_discards_buffered_bytes():
     p = StreamingParser()
     p.feed(b"$GPGGA,1,2")  # a truncated datagram

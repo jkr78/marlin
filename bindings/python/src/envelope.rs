@@ -99,6 +99,15 @@ impl PyRawSentence {
         self.rust_tag_block()?.unix_time()
     }
 
+    /// The sentence group from the last `g:` field, as `(part, total,
+    /// id)`. `None` if the TAG block has none, or if the last one is not
+    /// three numbers.
+    #[getter]
+    fn tag_block_group(&self) -> Option<(u32, u32, u32)> {
+        let group = self.rust_tag_block()?.group()?;
+        Some((group.part, group.total, group.id))
+    }
+
     #[getter]
     fn checksum_ok(&self) -> bool {
         self.checksum_ok
@@ -135,6 +144,7 @@ impl PyRawSentence {
         d.set_item("tag_block_checksum_ok", self.tag_block_checksum_ok)?;
         d.set_item("tag_block_source", self.tag_block_source(py))?;
         d.set_item("tag_block_unix_time", self.tag_block_unix_time())?;
+        d.set_item("tag_block_group", self.tag_block_group())?;
         d.set_item("checksum_ok", self.checksum_ok)?;
         d.set_item("raw", self.raw(py))?;
         Ok(d)

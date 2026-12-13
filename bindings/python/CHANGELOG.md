@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   more well-formed TAG blocks and no sentence, where it raised
   `EnvelopeError` (`variant` `"malformed_tag_block"`). The one-shot
   `Nmea0183Parser` and `AisParser` follow.
+- `marlin.envelope.RawSentence.tag_block_group`: the `g:` field of the
+  TAG block as `(part, total, id)`, or `None` without one or when the
+  last one is not three numbers. `as_dict()` carries the key, and the
+  `marlin.dataclasses.RawSentence` mirror has the field after
+  `tag_block_unix_time`.
 
 ### Fixed
 
