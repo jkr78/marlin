@@ -1268,3 +1268,53 @@ def test_ais_envelope_failure_is_an_ais_error_caused_by_the_envelope_error() -> 
     cause = ei.value.__cause__
     assert isinstance(cause, EnvelopeError)
     assert cause.variant == "checksum_mismatch"
+
+
+def _tagged(tag: bytes, sentence: bytes) -> bytes:
+    checksum = 0
+    for byte in tag:
+        checksum ^= byte
+    return b"\\" + tag + b"*%02X\\" % checksum + sentence
+
+
+def test_tag_block_groups_keep_interleaved_stations_apart() -> None:
+    p = AisParser.streaming()
+    for tag, fragment in (
+        (b"s:one,g:1-2-9", AIVDM_TYPE5_FRAG1),
+        (b"s:two,g:1-2-9", AIVDM_TYPE5_FRAG1),
+        (b"s:two,c:1577836800,g:2-2-9", AIVDM_TYPE5_FRAG2),
+        (b"g:2-2-9,s:one", AIVDM_TYPE5_FRAG2),
+    ):
+        p.feed(_tagged(tag, fragment))
+    msgs = list(p)
+
+    assert [m.type_tag for m in msgs] == ["type5", "type5"]
+    assert [m.tag_block_source for m in msgs] == [b"two", b"one"]
+    assert [m.tag_block_group for m in msgs] == [(1, 2, 9), (1, 2, 9)]
+    assert msgs[0].tag_block == b"s:two,g:1-2-9"
+    assert msgs[0].tag_block_checksum_ok is True
+    assert msgs[0].tag_block_unix_time is None
+
+
+def test_message_without_a_tag_block_has_no_tag_block_fields() -> None:
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE5_FRAG1)
+    p.feed(AIVDM_TYPE5_FRAG2)
+    (msg,) = list(p)
+    assert msg.tag_block is None
+    assert msg.tag_block_checksum_ok is None
+    assert msg.tag_block_source is None
+    assert msg.tag_block_unix_time is None
+    assert msg.tag_block_group is None
+
+
+def test_ais_message_constructor_takes_the_tag_block() -> None:
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE5_FRAG1 + AIVDM_TYPE5_FRAG2)
+    (parsed,) = list(p)
+    msg = AisMessage(False, "type5", parsed.body, 0, b"s:r1,c:5,g:1-2-3", False)
+    assert msg.tag_block == b"s:r1,c:5,g:1-2-3"
+    assert msg.tag_block_checksum_ok is False
+    assert msg.tag_block_source == b"r1"
+    assert msg.tag_block_unix_time == 5
+    assert msg.tag_block_group == (1, 2, 3)

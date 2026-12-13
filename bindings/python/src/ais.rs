@@ -2378,19 +2378,76 @@ pub struct PyAisMessage {
     type_tag: String,
     body: Py<PyAny>,
     repeat_indicator: u8,
+    tag_block: Option<Vec<u8>>,
+    tag_block_checksum_ok: Option<bool>,
 }
 
 #[pymethods]
 impl PyAisMessage {
     #[new]
-    #[pyo3(signature = (is_own_ship, type_tag, body, repeat_indicator = 0))]
-    fn new(is_own_ship: bool, type_tag: String, body: Py<PyAny>, repeat_indicator: u8) -> Self {
+    #[pyo3(signature = (
+        is_own_ship,
+        type_tag,
+        body,
+        repeat_indicator = 0,
+        tag_block = None,
+        tag_block_checksum_ok = None,
+    ))]
+    fn new(
+        is_own_ship: bool,
+        type_tag: String,
+        body: Py<PyAny>,
+        repeat_indicator: u8,
+        tag_block: Option<Vec<u8>>,
+        tag_block_checksum_ok: Option<bool>,
+    ) -> Self {
         Self {
             is_own_ship,
             type_tag,
             body,
             repeat_indicator,
+            tag_block,
+            tag_block_checksum_ok,
         }
+    }
+
+    /// The content of the TAG block of the first sentence of the
+    /// message. `None` without a TAG block.
+    #[getter]
+    fn tag_block<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
+        self.tag_block.as_deref().map(|b| PyBytes::new(py, b))
+    }
+
+    /// Whether that TAG block's own checksum matched. `None` without a
+    /// TAG block.
+    #[getter]
+    fn tag_block_checksum_ok(&self) -> Option<bool> {
+        self.tag_block_checksum_ok
+    }
+
+    /// The `s:` field of the TAG block as sent; the last one if it has
+    /// several.
+    #[getter]
+    fn tag_block_source<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
+        let source = self.rust_tag_block()?.source()?;
+        Some(PyBytes::new(py, source))
+    }
+
+    /// The last `c:` field of the TAG block as sent (seconds or
+    /// milliseconds). `None` if it has none, or if the last one is not a
+    /// whole number below 2**64.
+    #[getter]
+    fn tag_block_unix_time(&self) -> Option<u64> {
+        self.rust_tag_block()?.unix_time()
+    }
+
+    /// The sentence group from the last `g:` field, as `(part, total,
+    /// id)`. `None` if the TAG block has none, or if the last one is not
+    /// three numbers.
+    #[getter]
+    fn tag_block_group(&self) -> Option<(u32, u32, u32)> {
+        let group = self.rust_tag_block()?.group()?;
+        Some((group.part, group.total, group.id))
     }
 
     #[getter]
@@ -2435,7 +2492,16 @@ impl PyAisMessage {
             type_tag,
             body,
             repeat_indicator: msg.repeat_indicator,
+            tag_block_checksum_ok: msg.tag_block.as_ref().map(|tag| tag.checksum_ok),
+            tag_block: msg.tag_block.map(|tag| tag.content),
         })
+    }
+
+    fn rust_tag_block(&self) -> Option<marlin_nmea_envelope::TagBlock<'_>> {
+        Some(marlin_nmea_envelope::TagBlock::new(
+            self.tag_block.as_deref()?,
+            self.tag_block_checksum_ok.unwrap_or(false),
+        ))
     }
 
     // `AisMessageBody` is `#[non_exhaustive]`, so the trailing wildcard

@@ -639,6 +639,11 @@ class AisMessage:
     type_tag: str
     body: AisMessageBody
     repeat_indicator: int = 0
+    tag_block: Optional[bytes] = None
+    tag_block_checksum_ok: Optional[bool] = None
+    tag_block_source: Optional[bytes] = None
+    tag_block_unix_time: Optional[int] = None
+    tag_block_group: Optional[Tuple[int, int, int]] = None
 
 
 # ---------- type aliases ----------

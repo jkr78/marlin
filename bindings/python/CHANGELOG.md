@@ -58,6 +58,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   last one is not three numbers. `as_dict()` carries the key, and the
   `marlin.dataclasses.RawSentence` mirror has the field after
   `tag_block_unix_time`.
+- `marlin.ais.AisMessage` has the TAG block of the first sentence of the
+  message: `tag_block`, `tag_block_checksum_ok`, `tag_block_source`,
+  `tag_block_unix_time` and `tag_block_group`, as on `RawSentence`. Each
+  is `None` without a TAG block. The constructor takes `tag_block` and
+  `tag_block_checksum_ok` as the fifth and sixth optional arguments, and
+  the dataclass mirror has the five fields, all `None` by default.
+  `AisParser` joins the fragments of a message by the TAG block group
+  and source, so two stations that reuse a channel and a sequential id
+  no longer join each other's fragments.
 
 ### Fixed
 

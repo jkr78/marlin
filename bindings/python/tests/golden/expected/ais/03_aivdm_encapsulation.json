@@ -58,6 +58,11 @@
     },
     "is_own_ship": false,
     "repeat_indicator": 0,
+    "tag_block": null,
+    "tag_block_checksum_ok": null,
+    "tag_block_group": null,
+    "tag_block_source": null,
+    "tag_block_unix_time": null,
     "type_tag": "type1"
   }
 ]
