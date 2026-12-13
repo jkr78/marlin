@@ -459,15 +459,15 @@ def test_ship_subtype_values() -> None:
     assert int(ShipSubtype.PIPE_LAYER) == 7
     assert int(ShipSubtype.FPSO) == 11
     assert int(ShipSubtype.FISH_FACTORY_SHIP) == 12
-    assert int(ShipSubtype.FISH_FARM_SUPPORT) == 13
-    assert int(ShipSubtype.OFFSHORE_SUPPORT) == 14
+    assert int(ShipSubtype.FISH_FARM_SUPPORT_VESSEL) == 13
+    assert int(ShipSubtype.OFFSHORE_SUPPORT_VESSEL) == 14
     assert int(ShipSubtype.CONSTRUCTION_VESSEL) == 17
     assert int(ShipSubtype.CREW_BOAT) == 18
-    assert int(ShipSubtype.HSC_PASSENGER) == 45
-    assert int(ShipSubtype.HSC_RO_RO) == 46
-    assert int(ShipSubtype.CRUISE) == 65
+    assert int(ShipSubtype.HIGH_SPEED_PASSENGER_CRAFT) == 45
+    assert int(ShipSubtype.HIGH_SPEED_RO_RO_SHIP) == 46
+    assert int(ShipSubtype.CRUISE_SHIP) == 65
     assert int(ShipSubtype.FERRY) == 66
-    assert int(ShipSubtype.EXCURSION) == 67
+    assert int(ShipSubtype.EXCURSION_SHIP) == 67
     assert int(ShipSubtype.BULK_CARRIER) == 75
     assert int(ShipSubtype.CONTAINER_SHIP) == 76
     assert int(ShipSubtype.RO_RO_CARRIER) == 77
@@ -509,9 +509,9 @@ def test_ship_type_subtype_within_its_ship_category() -> None:
     assert crew_boat.subtype == ShipSubtype.CREW_BOAT
 
     assert ShipType(46).category == ShipCategory.HIGH_SPEED_CRAFT
-    assert ShipType(46).subtype == ShipSubtype.HSC_RO_RO
+    assert ShipType(46).subtype == ShipSubtype.HIGH_SPEED_RO_RO_SHIP
     assert ShipType(65).category == ShipCategory.PASSENGER
-    assert ShipType(65).subtype == ShipSubtype.CRUISE
+    assert ShipType(65).subtype == ShipSubtype.CRUISE_SHIP
     assert ShipType(76).category == ShipCategory.CARGO
     assert ShipType(76).subtype == ShipSubtype.CONTAINER_SHIP
     assert ShipType(85).category == ShipCategory.TANKER

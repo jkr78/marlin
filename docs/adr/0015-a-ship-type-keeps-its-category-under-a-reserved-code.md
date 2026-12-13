@@ -54,9 +54,9 @@ and 75 a bulk carrier. A decoder that kept the category needed no
 change to stay right about them.
 
 The same reasoning sets what a ship category is. A cruise ship (65) is
-`Passenger` with the ship subtype `Cruise`, not a category of its own,
-so a client that matches `Passenger` keeps matching when an edition
-gives a reserved code a ship subtype.
+`Passenger` with the ship subtype `CruiseShip`, not a category of its
+own, so a client that matches `Passenger` keeps matching when an
+edition gives a reserved code a ship subtype.
 
 Every ship type is read against this one table, whatever edition the
 station declares. Only Type 5 carries the version indicator. Edition 6
@@ -77,7 +77,7 @@ crate's other fields still follow edition 5.
   the ship category the group does give, so a client that wants it
   reads the raw code out of the invalid state and applies the table
   itself, which is the cost the type exists to remove.
-- One ship category per row of the table (`Cruise`, `IceBreaker`). A
+- One ship category per row of the table (`CruiseShip`, `IceBreaker`). A
   match on `Passenger` would then miss a cruise ship and fall to its
   wildcard arm with no warning, each time an edition names a ship
   subtype.

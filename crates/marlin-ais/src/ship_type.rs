@@ -126,15 +126,15 @@ impl ShipType {
             7 => ShipSubtype::PipeLayer,
             11 => ShipSubtype::Fpso,
             12 => ShipSubtype::FishFactoryShip,
-            13 => ShipSubtype::FishFarmSupport,
-            14 => ShipSubtype::OffshoreSupport,
+            13 => ShipSubtype::FishFarmSupportVessel,
+            14 => ShipSubtype::OffshoreSupportVessel,
             17 => ShipSubtype::ConstructionVessel,
             18 => ShipSubtype::CrewBoat,
-            45 => ShipSubtype::HscPassenger,
-            46 => ShipSubtype::HscRoRo,
-            65 => ShipSubtype::Cruise,
+            45 => ShipSubtype::HighSpeedPassengerCraft,
+            46 => ShipSubtype::HighSpeedRoRoShip,
+            65 => ShipSubtype::CruiseShip,
             66 => ShipSubtype::Ferry,
-            67 => ShipSubtype::Excursion,
+            67 => ShipSubtype::ExcursionShip,
             75 => ShipSubtype::BulkCarrier,
             76 => ShipSubtype::ContainerShip,
             77 => ShipSubtype::RoRoCarrier,
@@ -261,23 +261,23 @@ pub enum ShipSubtype {
     /// 12 — fish factory ship.
     FishFactoryShip,
     /// 13 — fish farm support vessel.
-    FishFarmSupport,
+    FishFarmSupportVessel,
     /// 14 — offshore support vessel, and vessels like it.
-    OffshoreSupport,
+    OffshoreSupportVessel,
     /// 17 — construction vessel.
     ConstructionVessel,
     /// 18 — crew boat.
     CrewBoat,
     /// 45 — high-speed craft carrying passengers.
-    HscPassenger,
+    HighSpeedPassengerCraft,
     /// 46 — high-speed roll-on roll-off ship (vehicle or rail).
-    HscRoRo,
+    HighSpeedRoRoShip,
     /// 65 — passenger cruise ship.
-    Cruise,
+    CruiseShip,
     /// 66 — passenger ferry.
     Ferry,
     /// 67 — passenger excursion ship, such as a harbour cruise boat.
-    Excursion,
+    ExcursionShip,
     /// 75 — bulk carrier.
     BulkCarrier,
     /// 76 — container ship.
@@ -431,15 +431,15 @@ mod tests {
             (7, ShipSubtype::PipeLayer),
             (11, ShipSubtype::Fpso),
             (12, ShipSubtype::FishFactoryShip),
-            (13, ShipSubtype::FishFarmSupport),
-            (14, ShipSubtype::OffshoreSupport),
+            (13, ShipSubtype::FishFarmSupportVessel),
+            (14, ShipSubtype::OffshoreSupportVessel),
             (17, ShipSubtype::ConstructionVessel),
             (18, ShipSubtype::CrewBoat),
-            (45, ShipSubtype::HscPassenger),
-            (46, ShipSubtype::HscRoRo),
-            (65, ShipSubtype::Cruise),
+            (45, ShipSubtype::HighSpeedPassengerCraft),
+            (46, ShipSubtype::HighSpeedRoRoShip),
+            (65, ShipSubtype::CruiseShip),
             (66, ShipSubtype::Ferry),
-            (67, ShipSubtype::Excursion),
+            (67, ShipSubtype::ExcursionShip),
             (75, ShipSubtype::BulkCarrier),
             (76, ShipSubtype::ContainerShip),
             (77, ShipSubtype::RoRoCarrier),

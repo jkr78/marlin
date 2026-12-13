@@ -243,15 +243,15 @@ class ShipSubtype:
     PIPE_LAYER: ShipSubtype
     FPSO: ShipSubtype
     FISH_FACTORY_SHIP: ShipSubtype
-    FISH_FARM_SUPPORT: ShipSubtype
-    OFFSHORE_SUPPORT: ShipSubtype
+    FISH_FARM_SUPPORT_VESSEL: ShipSubtype
+    OFFSHORE_SUPPORT_VESSEL: ShipSubtype
     CONSTRUCTION_VESSEL: ShipSubtype
     CREW_BOAT: ShipSubtype
-    HSC_PASSENGER: ShipSubtype
-    HSC_RO_RO: ShipSubtype
-    CRUISE: ShipSubtype
+    HIGH_SPEED_PASSENGER_CRAFT: ShipSubtype
+    HIGH_SPEED_RO_RO_SHIP: ShipSubtype
+    CRUISE_SHIP: ShipSubtype
     FERRY: ShipSubtype
-    EXCURSION: ShipSubtype
+    EXCURSION_SHIP: ShipSubtype
     BULK_CARRIER: ShipSubtype
     CONTAINER_SHIP: ShipSubtype
     RO_RO_CARRIER: ShipSubtype
