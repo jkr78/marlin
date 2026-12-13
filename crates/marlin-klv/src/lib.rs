@@ -5,7 +5,7 @@
 //! `decode` returns `Result<_, KlvDecodeError>` on malformed input and `encode`
 //! returns `Result<_, KlvEncodeError>` on a set the wire cannot carry.
 //!
-//! Wire format: 16-byte UAS LS Universal Label key, BER lengths (short + long form),
+//! Wire format: the 16-byte UAS Datalink LS key, BER lengths (short + long form),
 //! big-endian values, framed with Tag 2 (precision timestamp, first) and Tag 1
 //! (16-bit BCC checksum, last).
 //!

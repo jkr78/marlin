@@ -84,7 +84,7 @@ pub enum KlvDecodeError {
     /// field: the item is absent, or its value is not 8 bytes.
     #[error("Tag 2 precision timestamp absent or not 8 bytes")]
     BadTimestamp,
-    /// The first 16 bytes of the input are not the UAS Datalink LS universal label
+    /// The first 16 bytes of the input are not the UAS Datalink LS key
     /// ([`crate::UAS_LS_KEY`]).
     #[error("local-set key is not the UAS Datalink LS UL")]
     BadKey,
