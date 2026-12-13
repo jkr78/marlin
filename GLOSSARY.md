@@ -122,7 +122,8 @@ _Avoid_: error indicator (MISB's wording for one case), flagged, fault
 **Invalid**:
 The field state for a wire field the decoder could not give a meaning: a
 number inside the field's width the spec leaves undefined, or bytes from
-which no such number can be read (unparsable text, a wrong-length tag).
+which no one such number can be read (unparsable text, a wrong-length tag,
+a **repeated tag**).
 _Avoid_: rejected, malformed (reserved for sentence framing), corrupt
 
 **Over-range**:
@@ -179,9 +180,10 @@ A parser or decoder result that reports an error instead of a message. The
 causes are structural: the input could not be framed, its checksum did not
 verify, it is not a sentence the decoder takes, the fields around an AIS
 payload or its armor are malformed, its layout differs from what the
-decoder expects, a mandatory field is absent, a fragment arrived out of
-order, a partial was discarded, or the streaming buffer overflowed. A
-field's value never causes one.
+decoder expects, a mandatory field is absent, a KLV set repeats Tag 1 or
+Tag 2 or does not end with Tag 1, a fragment arrived out of order, a
+partial was discarded, or the streaming buffer overflowed. A field's value
+never causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Layout**:
@@ -198,10 +200,24 @@ _Avoid_: minimum length, table length, nominal length
 
 **Framing order**:
 The item order `marlin_klv::encode` emits: Tag 2, Tag 65, the scaled tags in
-ascending tag order, unknown tags in their original order, Tag 1 last. A
-decoded packet already in framing order re-encodes to its source bytes; any
-other order re-encodes to the same set in different bytes.
+ascending tag order, then the items kept as bytes in their original order
+(unknown tags, a wrong-length tag, every occurrence of a **repeated tag**),
+Tag 1 last. A decoded packet already in framing order re-encodes to its
+source bytes; any other order re-encodes to the same set in different bytes.
+`decode` requires only the end of that order: Tag 1 is the final item.
 _Avoid_: canonical order, item order, wire order (for the output)
+
+**Single-use tag**:
+A tag MISB ST 0601 allows at most once in a local set. Every tag the
+decoder reads into a field is one, and so is the checksum (Tag 1).
+_Avoid_: unique tag, single tag
+
+**Repeated tag**:
+A **single-use tag** that occurs more than once in one local set, whatever
+its occurrences hold. A field that carries a **field state** is **invalid**
+when its tag is repeated; a repeated Tag 1 or Tag 2 is a **message
+failure**.
+_Avoid_: duplicate tag, duplicated tag, multiple
 
 **Turn indicator (TI)**:
 The onboard rate-of-turn sensor behind the ROT field. Codes ±127 mean "turning

@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Bound a KLV item by the outer length of its set
+  `marlin_klv::decode` reads an item's value against the end of the
+  input, not the end the outer BER length declares. Probed 2026-12-13: a
+  set whose outer length is 11, with Tag 2 and then a Tag 1 whose value
+  ends at byte 14, decodes when the checksum fits. The walk starts an
+  item while its offset is below the declared end and never checks where
+  the value ends; `frame` is the same in 0.3.0. Decide whether such an
+  item is `Truncated` (the declared length cannot back it) and whether
+  `precision_timestamp_us` follows. Bytes after the declared end are
+  ignored today; say whether that stays. Breaking for `marlin-klv`, so
+  it fits 0.4.0 if decided before release prep. [marlin-klv][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.
@@ -168,21 +179,6 @@ commit that closes them.
   unpinned because it is not one, and the workspace lockfile is tracked.
   Tracking it changes the policy stated in the bindings `.gitignore`, so
   decide before the next release. [py][draft]
-- [ ] Decide what a duplicated tag in one ST 0601 local set decodes to
-  `marlin_klv::decode` lets a later occurrence of a typed tag silently
-  overwrite an earlier one, so a set with two Tag 13 items yields the
-  second with no trace of the first. May not need fixing: ST 0601 gives
-  no rule to cite, no captured stream has shown a duplicate, and the
-  decode loop is rewritten for 0.3.0 anyway. Re-check the standard
-  before choosing between last-wins, first-wins and the invalid field
-  state. Decided 2026-10-08: an optional passenger for 0.3.0, not a gate.
-  Half settled 2026-10-08 with the field-state decode loop: a wrong-length
-  occurrence never overwrites the state an earlier occurrence gave the
-  field, so re-encoding a decoded set re-decodes equal. Still open: two
-  readable occurrences, where the later one wins with no trace of the
-  first. Missed 0.3.0: still open when release prep began on 2026-10-09;
-  the remaining half, if it changes the decode, waits for the next
-  breaking minor. [marlin-klv][draft]
 - [ ] Compile-test the crate README examples
   No crate README is doctested, so an example can drift from the API without
   CI noticing. Tried 2026-12-10: `#[cfg(doctest)] #[doc =

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `Invalid::Unparsable` also covers a KLV tag that occurs more than once
+  where ST 0601 allows it once (ADR-0016). Its doc reads "no single wire
+  integer of the field's width could be read". No API change.
+
 ## [0.3.0] - 2026-10-09
 
 ### Added

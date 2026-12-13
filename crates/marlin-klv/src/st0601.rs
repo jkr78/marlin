@@ -17,8 +17,12 @@ pub const UAS_LS_KEY: [u8; 16] = [
 /// [`FieldState<f64>`] in engineering units; an omitted tag is `NotAvailable`,
 /// the ST 0601 sentinel on a signed tag is `SenderError` with the raw
 /// code, and a known tag with the wrong wire length is `Invalid(Unparsable)`
-/// with its bytes kept in [`St0601::unknown`]. Unrecognized 1-byte tags
-/// round-trip via [`St0601::unknown`], so broadening the typed set is additive.
+/// with its bytes kept in [`St0601::unknown`]. ST 0601 lets a set carry each
+/// of these tags once (requirement ST 0601.13-24), so one that occurs more
+/// than once is `Invalid(Unparsable)` too, with every occurrence kept in
+/// [`St0601::unknown`]: the decoder does not pick one. Unrecognized 1-byte
+/// tags round-trip via [`St0601::unknown`], so broadening the typed set is
+/// additive.
 ///
 /// Build one with [`St0601::new`] and assign the fields directly:
 /// `set.sensor_latitude_deg = FieldState::Value(60.1768)`.
@@ -83,10 +87,15 @@ pub struct St0601 {
     /// Tags this crate does not type, preserved verbatim as `(tag, value)` in wire order
     /// and re-emitted on encode after the typed tags. The bytes of a known tag decoded
     /// with the wrong wire length also land here, beside its `Invalid(Unparsable)`
-    /// field (or beside the value an occurrence with the right length gave it).
-    /// Unvalidated: a typed tag pushed here by hand is emitted twice and the
-    /// last occurrence wins on re-decode. Tag 2 (the mandatory timestamp) is never
-    /// routed here — a malformed Tag 2 fails the whole decode instead.
+    /// field, and so does every occurrence of a scaled tag or of Tag 65 that
+    /// occurs more than once: there once, the tag had the wrong length; more than
+    /// once, it was repeated. Unvalidated: such a tag pushed here by hand beside a
+    /// field that holds a value or a sender error is emitted twice and decodes as
+    /// invalid.
+    /// Tag 1 and Tag 2 are never routed here: one that is repeated or has the
+    /// wrong length fails the whole decode instead. One pushed here by hand is
+    /// emitted beside the item `encode` writes itself, in a packet `decode`
+    /// refuses.
     pub unknown: Vec<(u8, Vec<u8>)>,
 }
 
@@ -120,6 +129,89 @@ impl St0601 {
             target_location_elevation_m: FieldState::NotAvailable,
             unknown: Vec::new(),
         }
+    }
+}
+
+/// One item of a local set: its tag, its value bytes, and the offset of those
+/// bytes in the input.
+#[derive(Clone, Copy)]
+struct Item<'a> {
+    tag: u8,
+    value: &'a [u8],
+    value_start: usize,
+}
+
+/// The items of a local set, in wire order. An item whose length the input cannot
+/// back is yielded as its error, and the walk ends there.
+#[derive(Clone)]
+struct Items<'a> {
+    input: &'a [u8],
+    offset: usize,
+    end: usize,
+}
+
+impl<'a> Items<'a> {
+    /// The item at the current offset, without moving past it.
+    fn peek(&self) -> Result<Item<'a>, KlvDecodeError> {
+        let tag = *self
+            .input
+            .get(self.offset)
+            .ok_or(KlvDecodeError::Truncated {
+                offset: self.offset,
+                needed: 1,
+                available: 0,
+            })?;
+        let (len, value_start) = ber_decode_len(self.input, self.offset + 1)?;
+        let value = read_bytes(self.input, value_start, len)?;
+        Ok(Item {
+            tag,
+            value,
+            value_start,
+        })
+    }
+}
+
+impl<'a> Iterator for Items<'a> {
+    type Item = Result<Item<'a>, KlvDecodeError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.offset >= self.end {
+            return None;
+        }
+        let item = self.peek();
+        self.offset = match &item {
+            Ok(item) => item.value_start + item.value.len(),
+            Err(_) => self.end,
+        };
+        Some(item)
+    }
+}
+
+/// A set of tag numbers, one bit per tag.
+#[derive(Default)]
+struct TagSet([u64; 4]);
+
+impl TagSet {
+    /// Add `tag`; `true` when it was not in the set.
+    fn insert(&mut self, tag: u8) -> bool {
+        let (word, bit) = Self::place(tag);
+        // `place` gives a word below 4, so the word is always there.
+        let Some(word) = self.0.get_mut(word) else {
+            return false;
+        };
+        let added = *word & bit == 0;
+        *word |= bit;
+        added
+    }
+
+    fn contains(&self, tag: u8) -> bool {
+        let (word, bit) = Self::place(tag);
+        self.0.get(word).is_some_and(|word| word & bit != 0)
+    }
+
+    /// The index of the word that holds `tag`, and the tag's bit in that word.
+    fn place(tag: u8) -> (usize, u64) {
+        (usize::from(tag >> 6), 1 << (tag & 63))
     }
 }
 
@@ -169,61 +261,68 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
 }
 
 /// Decode an ST 0601 local set: verify the UAS LS key, walk every TLV item into typed
-/// fields (unknown tags preserved in order), then verify the embedded Tag 1 checksum.
+/// fields (unknown tags preserved in order), then verify the Tag 1 checksum in the
+/// final item over every byte before its value.
 ///
-/// Fails only for a structural reason: framing ([`KlvDecodeError::BadKey`],
-/// [`KlvDecodeError::Truncated`], [`KlvDecodeError::LengthOverflow`]), the checksum
-/// ([`KlvDecodeError::MissingChecksum`], [`KlvDecodeError::BadChecksum`]) or the
-/// mandatory Tag 2 timestamp absent or not 8 bytes ([`KlvDecodeError::BadTimestamp`]).
-/// A field's value never fails the set.
+/// Fails only for a structural reason, and reports the first of these that applies:
+/// framing ([`KlvDecodeError::BadKey`], [`KlvDecodeError::Truncated`],
+/// [`KlvDecodeError::LengthOverflow`]); a final item that is not a 2-byte Tag 1
+/// ([`KlvDecodeError::MissingChecksum`]); a checksum that mismatches
+/// ([`KlvDecodeError::BadChecksum`]); a Tag 1 that occurs more than once, then a
+/// Tag 2 that does ([`KlvDecodeError::RepeatedTag`]); the mandatory Tag 2 timestamp
+/// absent or not 8 bytes ([`KlvDecodeError::BadTimestamp`]). So no item after a
+/// Tag 1 is ever decoded into a returned set, and a returned set had exactly one
+/// Tag 2. Where Tag 2 sits among the items is not checked.
+///
+/// A field's value never fails the set, and neither does a scaled tag or Tag 65
+/// that occurs more than once: its field is `Invalid(Unparsable)` and every
+/// occurrence is kept in [`St0601::unknown`].
 pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
-    let (mut offset, end) = frame(input)?;
-    // The timestamp is settled after the checksum: a checksum failure outranks a
+    let items = frame(input)?;
+    let repeated = repeated_tags(items.clone());
+    // The timestamp is settled after the checksum and the repeats, which outrank a
     // missing or malformed Tag 2. The 0 is a placeholder the loop never reads; the set
     // takes the decoded timestamp or is not returned.
     let mut timestamp: Result<u64, KlvDecodeError> = Err(KlvDecodeError::BadTimestamp);
     let mut set = St0601::new(0);
-    let mut checksum: Option<(u16, usize)> = None;
-    while offset < end {
-        let tag = *input.get(offset).ok_or(KlvDecodeError::Truncated {
-            offset,
-            needed: 1,
-            available: 0,
-        })?;
-        let (len, value_start) = ber_decode_len(input, offset + 1)?;
-        let value = read_bytes(input, value_start, len)?;
+    let mut final_item: Option<Item<'_>> = None;
+    for item in items {
+        let item = item?;
+        let Item { tag, value, .. } = item;
         match tag {
-            1 => {
-                checksum = Some((
-                    read_u16(value).ok_or(KlvDecodeError::MissingChecksum)?,
-                    value_start,
-                ));
-            }
+            // Settled after the walk: only the final item is the checksum.
+            1 => {}
             2 => timestamp = read_u64(value).ok_or(KlvDecodeError::BadTimestamp),
-            65 => {
-                if let Some(v) = read_u8(value) {
-                    set.version = FieldState::Value(v);
-                } else {
+            65 => match read_u8(value) {
+                Some(v) if !repeated.contains(65) => set.version = FieldState::Value(v),
+                _ => {
                     set.unknown.push((65, value.to_vec()));
-                    if set.version == FieldState::NotAvailable {
-                        set.version = FieldState::Invalid(Invalid::Unparsable);
-                    }
+                    set.version = FieldState::Invalid(Invalid::Unparsable);
                 }
-            }
+            },
             other => {
-                if !crate::tags::decode_scaled(other, value, &mut set) {
+                if !crate::tags::decode_scaled(other, value, repeated.contains(other), &mut set) {
                     set.unknown.push((other, value.to_vec()));
                 }
             }
         }
-        offset = value_start + len;
+        final_item = Some(item);
     }
 
-    // Tag 1 is mandatory and always last; verify it over everything up to its value bytes.
-    let (embedded, value_start) = checksum.ok_or(KlvDecodeError::MissingChecksum)?;
+    // Tag 1 is mandatory and the final item; verify it over everything up to its
+    // value bytes.
+    let (embedded, value_start) = final_item
+        .filter(|item| item.tag == 1)
+        .and_then(|item| Some((read_u16(item.value)?, item.value_start)))
+        .ok_or(KlvDecodeError::MissingChecksum)?;
     let computed = bcc(input.get(..value_start).unwrap_or(&[]));
     if computed != embedded {
         return Err(KlvDecodeError::BadChecksum { computed, embedded });
+    }
+    // The repeats come after the checksum: a flipped bit can turn any tag byte
+    // into 1 or 2, and corruption is not reported as a repeat.
+    if let Some(tag) = [1, 2].into_iter().find(|tag| repeated.contains(*tag)) {
+        return Err(KlvDecodeError::RepeatedTag { tag });
     }
     set.timestamp_us = timestamp?;
     Ok(set)
@@ -233,20 +332,18 @@ pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
 /// microsecond value. Returns `Ok(None)` when absent and
 /// [`KlvDecodeError::BadTimestamp`] when present but not 8 bytes. Does NOT verify
 /// the checksum.
+///
+/// It returns the first Tag 2 it meets and validates nothing after it, so it
+/// answers for a set with a second Tag 2 that [`decode`] refuses with
+/// [`KlvDecodeError::RepeatedTag`]. A set `decode` accepts has exactly one Tag 2.
 pub fn precision_timestamp_us(input: &[u8]) -> Result<Option<u64>, KlvDecodeError> {
-    let (mut offset, end) = frame(input)?;
-    while offset < end {
-        let tag = *input.get(offset).ok_or(KlvDecodeError::Truncated {
-            offset,
-            needed: 1,
-            available: 0,
-        })?;
-        let (len, value_start) = ber_decode_len(input, offset + 1)?;
-        let value = read_bytes(input, value_start, len)?;
-        if tag == 2 {
-            return Ok(Some(read_u64(value).ok_or(KlvDecodeError::BadTimestamp)?));
+    for item in frame(input)? {
+        let item = item?;
+        if item.tag == 2 {
+            return Ok(Some(
+                read_u64(item.value).ok_or(KlvDecodeError::BadTimestamp)?,
+            ));
         }
-        offset = value_start + len;
     }
     Ok(None)
 }
@@ -260,9 +357,8 @@ pub fn encode_to_bytes(set: &St0601) -> Result<bytes::Bytes, KlvEncodeError> {
     Ok(bytes::Bytes::from(out))
 }
 
-/// Verify the UAS LS key and the outer BER length; return the `(first item offset,
-/// end of items)` pair.
-fn frame(input: &[u8]) -> Result<(usize, usize), KlvDecodeError> {
+/// Verify the UAS LS key and the outer BER length; return the items they frame.
+fn frame(input: &[u8]) -> Result<Items<'_>, KlvDecodeError> {
     if read_bytes(input, 0, 16)? != UAS_LS_KEY.as_slice() {
         return Err(KlvDecodeError::BadKey);
     }
@@ -277,7 +373,20 @@ fn frame(input: &[u8]) -> Result<(usize, usize), KlvDecodeError> {
             available: input.len().saturating_sub(offset),
         });
     }
-    Ok((offset, end))
+    Ok(Items { input, offset, end })
+}
+
+/// The tags that occur more than once among `items`. The walk stops at an item the
+/// input cannot back; `decode` reports that item's error when it reaches it.
+fn repeated_tags(items: Items<'_>) -> TagSet {
+    let mut seen = TagSet::default();
+    let mut repeated = TagSet::default();
+    for item in items.map_while(Result::ok) {
+        if !seen.insert(item.tag) {
+            repeated.insert(item.tag);
+        }
+    }
+    repeated
 }
 
 #[cfg(test)]
@@ -458,6 +567,155 @@ mod decode_tests {
     }
 
     #[test]
+    fn item_after_the_checksum_is_missing_checksum() {
+        // Tag 2, a Tag 1 that verifies the bytes before it, then Tag 5: the
+        // heading would be decoded with no checksum over it.
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .after_checksum(5, &[0x71, 0xC2])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::MissingChecksum));
+    }
+
+    #[test]
+    fn tag_2_occurring_twice_is_repeated_tag() {
+        let packet = KlvBuilder::new().timestamp(7).timestamp(8).build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::RepeatedTag { tag: 2 }));
+    }
+
+    #[test]
+    fn tag_1_before_the_final_checksum_is_repeated_tag() {
+        // The final Tag 1 is correct over every byte before it, the earlier Tag 1
+        // included.
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .tag(1, &[0xAB, 0xCD])
+            .version(11)
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::RepeatedTag { tag: 1 }));
+    }
+
+    #[test]
+    fn wrong_length_tag_1_before_the_final_checksum_is_repeated_tag() {
+        let packet = KlvBuilder::new().timestamp(7).tag(1, &[0xAB]).build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::RepeatedTag { tag: 1 }));
+    }
+
+    #[test]
+    fn two_tag_1_items_with_neither_final_is_missing_checksum() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .tag(1, &[0xAB, 0xCD])
+            .after_checksum(5, &[0x71, 0xC2])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::MissingChecksum));
+    }
+
+    #[test]
+    fn wrong_length_final_tag_1_after_an_earlier_tag_1_is_missing_checksum() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .after_checksum(1, &[0xAB])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::MissingChecksum));
+    }
+
+    #[test]
+    fn tag_2_occurring_twice_with_one_of_the_wrong_length_is_repeated_tag() {
+        // The count is checked before the length, in either order of the two.
+        let short_last = KlvBuilder::new().timestamp(7).tag(2, &[0; 7]).build();
+        assert_eq!(
+            decode(&short_last),
+            Err(KlvDecodeError::RepeatedTag { tag: 2 })
+        );
+        let short_first = KlvBuilder::new().tag(2, &[0; 7]).timestamp(7).build();
+        assert_eq!(
+            decode(&short_first),
+            Err(KlvDecodeError::RepeatedTag { tag: 2 })
+        );
+    }
+
+    #[test]
+    fn tag_2_occurring_twice_with_the_same_bytes_is_repeated_tag() {
+        let packet = KlvBuilder::new().timestamp(7).timestamp(7).build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::RepeatedTag { tag: 2 }));
+    }
+
+    #[test]
+    fn truncated_item_outranks_a_missing_checksum() {
+        // Tag 2, then Tag 5 claiming 2 bytes with 1 present, and no Tag 1.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(13);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x05, 0x02, 0x71]);
+        assert!(matches!(
+            decode(&packet),
+            Err(KlvDecodeError::Truncated { .. })
+        ));
+    }
+
+    #[test]
+    fn mismatching_tag_1_that_is_not_final_is_missing_checksum() {
+        // The Tag 1 in the middle does not match the bytes before it, and it is
+        // not the checksum: the final item is.
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .after_checksum(5, &[0x71, 0xC2])
+            .build_bad_checksum();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::MissingChecksum));
+    }
+
+    #[test]
+    fn checksum_mismatch_outranks_a_repeated_tag_1() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .tag(1, &[0xAB, 0xCD])
+            .build_bad_checksum();
+        assert!(matches!(
+            decode(&packet),
+            Err(KlvDecodeError::BadChecksum { .. })
+        ));
+    }
+
+    #[test]
+    fn checksum_mismatch_outranks_a_repeated_tag_2() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .timestamp(8)
+            .build_bad_checksum();
+        assert!(matches!(
+            decode(&packet),
+            Err(KlvDecodeError::BadChecksum { .. })
+        ));
+    }
+
+    #[test]
+    fn missing_checksum_outranks_a_repeated_tag() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .timestamp(8)
+            .after_checksum(5, &[0x71, 0xC2])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::MissingChecksum));
+    }
+
+    #[test]
+    fn repeated_tag_1_outranks_a_repeated_tag_2() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .timestamp(8)
+            .tag(1, &[0xAB, 0xCD])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::RepeatedTag { tag: 1 }));
+    }
+
+    #[test]
+    fn repeated_tag_1_outranks_a_bad_timestamp() {
+        let packet = KlvBuilder::new().tag(1, &[0xAB, 0xCD]).version(9).build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::RepeatedTag { tag: 1 }));
+    }
+
+    #[test]
     fn absent_timestamp_is_bad_timestamp() {
         let packet = KlvBuilder::new().version(9).build();
         assert_eq!(decode(&packet), Err(KlvDecodeError::BadTimestamp));
@@ -510,6 +768,40 @@ mod decode_tests {
         assert_eq!(
             re_encoded, packet,
             "tag 65 kept bytes must re-encode verbatim"
+        );
+    }
+
+    #[test]
+    fn tag_65_occurring_twice_is_invalid_and_both_are_kept() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .version(11)
+            .version(12)
+            .build();
+
+        let decoded = decode(&packet).expect("decode");
+        assert_eq!(decoded.version, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(decoded.unknown, vec![(65, vec![11]), (65, vec![12])]);
+
+        let mut re_encoded = Vec::new();
+        encode(&decoded, &mut re_encoded).expect("re-encode");
+        assert_eq!(re_encoded, packet, "both occurrences re-encode verbatim");
+        assert_eq!(decode(&re_encoded).expect("re-decode"), decoded);
+    }
+
+    #[test]
+    fn tag_65_readable_beside_a_wrong_length_occurrence_is_invalid() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .version(11)
+            .tag(65, &[0x0B, 0x00])
+            .build();
+
+        let decoded = decode(&packet).expect("decode");
+        assert_eq!(decoded.version, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(
+            decoded.unknown,
+            vec![(65, vec![11]), (65, vec![0x0B, 0x00])]
         );
     }
 
@@ -597,6 +889,26 @@ mod precision_timestamp_us_tests {
             precision_timestamp_us(&packet),
             Err(KlvDecodeError::BadTimestamp)
         );
+    }
+
+    #[test]
+    fn first_of_two_timestamps_is_returned_from_a_set_decode_refuses() {
+        let packet = KlvBuilder::new()
+            .timestamp(0x0102_0304_0506_0708)
+            .timestamp(0x1112_1314_1516_1718)
+            .build();
+        assert_eq!(
+            precision_timestamp_us(&packet),
+            Ok(Some(0x0102_0304_0506_0708))
+        );
+        assert_eq!(decode(&packet), Err(KlvDecodeError::RepeatedTag { tag: 2 }));
+    }
+
+    #[test]
+    fn nothing_after_the_first_timestamp_is_checked() {
+        // The second Tag 2 has the wrong length; the peek never reaches it.
+        let packet = KlvBuilder::new().timestamp(7).tag(2, &[0; 4]).build();
+        assert_eq!(precision_timestamp_us(&packet), Ok(Some(7)));
     }
 
     #[test]

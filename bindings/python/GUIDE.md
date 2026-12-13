@@ -255,7 +255,7 @@ match got.platform_roll_deg:
     case FieldState.SenderError(code):
         print(f"roll sender error, raw code {code}")
     case FieldState.Invalid(None):
-        print("roll tag had the wrong length; its bytes are in got.unknown")
+        print("roll tag had the wrong length or occurred twice; see got.unknown")
     case _:
         pass
 ```
@@ -263,11 +263,18 @@ match got.platform_roll_deg:
 `St0601` fields are properties in engineering units: set them with plain
 assignment (`s.sensor_latitude_deg = ...`), never a `set_*` method
 call — none exist. A setter takes a number, `None` or a `FieldState`.
-`decode` raises `KlvError` for a structural reason only (framing, the
-checksum, the mandatory Tag 2 timestamp); a field's value never fails
-the set. `encode` raises `KlvEncodeError` for a value outside its tag's
-range or NaN (nothing is pulled into range) and for a state the wire
-cannot carry, such as `FieldState.AtLeast`.
+`decode` raises `KlvError` for a structural reason only; a field's value
+never fails the set. `variant` names the reason: `"bad_key"`,
+`"truncated"` or `"length_overflow"` for framing, `"missing_checksum"`
+when the final item is not a 2-byte Tag 1, `"bad_checksum"`,
+`"repeated_tag"` when Tag 1 or Tag 2 occurs more than once, and
+`"bad_timestamp"` when Tag 2 is absent or not 8 bytes. A set with
+several of these faults raises the first in that order.
+`precision_timestamp_us` stops at the first Tag 2: it raises for framing
+up to there and for a first Tag 2 that is not 8 bytes, and checks no
+checksum and no repeat. `encode` raises `KlvEncodeError` for a value
+outside its tag's range or NaN (nothing is pulled into range) and for a
+state the wire cannot carry, such as `FieldState.AtLeast`.
 
 ---
 

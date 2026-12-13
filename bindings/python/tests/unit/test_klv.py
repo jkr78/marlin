@@ -32,15 +32,16 @@ def _bcc(data: bytes) -> int:
     return total
 
 
-def _packet(items: bytes, *, checksum: bool = True) -> bytes:
+def _packet(items: bytes, *, checksum: bool = True, after_checksum: bytes = b"") -> bytes:
     # Frame raw items with the UAS LS key, a short-form outer length and a
     # correct Tag 1 checksum, so a test can place any tag with any length.
-    body_len = len(items) + (4 if checksum else 0)
+    # `after_checksum` holds items placed after that Tag 1, inside the set.
+    body_len = len(items) + (4 if checksum else 0) + len(after_checksum)
     head = UAS_LS_KEY + bytes([body_len]) + items
     if not checksum:
         return head
     head += bytes([0x01, 0x02])
-    return head + _bcc(head).to_bytes(2, "big")
+    return head + _bcc(head).to_bytes(2, "big") + after_checksum
 
 
 def test_round_trip_engineering_values() -> None:
@@ -122,6 +123,20 @@ def test_wrong_length_tag_is_invalid_and_keeps_its_bytes() -> None:
     assert encode(got) == packet
 
 
+def test_tag_occurring_twice_is_invalid_and_keeps_every_occurrence() -> None:
+    # Two readable Tag 13 items: ST 0601 allows one, so neither is picked.
+    first = bytes([13, 4, 0x40, 0x00, 0x00, 0x00])
+    second = bytes([13, 4, 0x20, 0x00, 0x00, 0x00])
+    packet = _packet(TIMESTAMP_ITEM + first + second)
+    got = decode(packet)
+    assert got.sensor_latitude_deg == FieldState.Invalid(None)
+    assert got.unknown == [
+        (13, b"\x40\x00\x00\x00"),
+        (13, b"\x20\x00\x00\x00"),
+    ]
+    assert encode(got) == packet
+
+
 def test_missing_timestamp_raises_bad_timestamp() -> None:
     with pytest.raises(KlvError, match="Tag 2 precision timestamp absent") as ei:
         decode(_packet(bytes([65, 1, 9])))
@@ -132,6 +147,24 @@ def test_missing_checksum_raises_missing_checksum() -> None:
     with pytest.raises(KlvError, match="Tag 1 checksum absent") as ei:
         decode(_packet(TIMESTAMP_ITEM, checksum=False))
     assert ei.value.variant == "missing_checksum"
+
+
+def test_item_after_the_checksum_raises_missing_checksum() -> None:
+    heading = bytes([5, 2, 0x71, 0xC2])
+    with pytest.raises(KlvError, match="not the final item") as ei:
+        decode(_packet(TIMESTAMP_ITEM, after_checksum=heading))
+    assert ei.value.variant == "missing_checksum"
+
+
+def test_two_timestamps_raise_repeated_tag() -> None:
+    second = bytes([0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 8])  # Tag 2, ts=8
+    packet = _packet(TIMESTAMP_ITEM + second)
+    with pytest.raises(KlvError, match="Tag 2 occurs more than once") as ei:
+        decode(packet)
+    assert ei.value.variant == "repeated_tag"
+    assert not hasattr(ei.value, "tag")
+    # The peek returns the first Tag 2 and reads nothing after it.
+    assert precision_timestamp_us(packet) == 7
 
 
 def test_bad_key_raises() -> None:

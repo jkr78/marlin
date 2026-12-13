@@ -101,8 +101,9 @@ no shared envelope layer to sit on. Its only marlin dependency is
   decode-dispatch arm and its `TAGS` row.
 - `checksum` — BCC-16 (Tag 1) running-sum checksum.
 - `error` — `KlvDecodeError` (non_exhaustive, `Clone`): truncated
-  input, BER length overflow, wrong local-set key, checksum mismatch or
-  missing, Tag 2 absent or not 8 bytes. `KlvEncodeError`
+  input, BER length overflow, wrong local-set key, checksum mismatch,
+  checksum missing or not the final item, Tag 1 or Tag 2 repeated,
+  Tag 2 absent or not 8 bytes. `KlvEncodeError`
   (non_exhaustive, `Clone`): a field state the tag cannot carry, a value
   outside the tag's range or NaN.
 - `st0601` — the encode/decode orchestrator. Owns `St0601` and
@@ -132,31 +133,48 @@ The states a tag can be in:
   survives: a client that wants counts calls `encode`.
 - A known tag with the wrong wire length (Tag 65 included) is
   `Invalid(Unparsable)` on its field, and its bytes are kept in
-  `unknown`. When the same tag also occurs with the right length, the
-  readable occurrence keeps the field (last readable wins) and the
-  wrong-length bytes still ride in `unknown`.
+  `unknown`.
+- A scaled tag or Tag 65 that occurs more than once in a set is
+  `Invalid(Unparsable)` whatever its occurrences hold, and every
+  occurrence is kept in `unknown` in wire order. ST 0601 lets a set
+  carry each of them once (requirement ST 0601.13-24) and gives a
+  receiver no rule for a set that breaks it, so the decoder does not
+  pick an occurrence (ADR-0016). In `unknown`, such a tag that is there
+  once had the wrong length; more than once, it was repeated.
 - `AtLeast` and `Invalid::Undefined` are unreachable on every ST 0601
   tag.
 
 Unrecognized tags round-trip verbatim through
 `St0601::unknown: Vec<(u8, Vec<u8>)>`, preserved in wire order.
-`unknown` is unvalidated: a typed tag pushed there by hand is emitted
-twice and last-wins on re-decode.
+`unknown` is unvalidated: a typed tag pushed there by hand, beside a
+field that holds a value or a sender error, is emitted twice and decodes
+as invalid, and a Tag 1 or Tag 2 pushed there encodes to a packet
+`decode` refuses.
 
 ### Invariants
 
 - **Round-trip.** `decode(encode(set)) == set` for every set `decode`
   produces (fuzz-asserted on `klv_decode`), and `encode(decode(b)) == b`
   for every decodable packet `b` whose items already sit in the framing
-  order below, a known tag with an unexpected wire length included. A
-  packet in any other item order decodes to the same set but re-encodes
-  in framing order, so its bytes differ. A hand-built set is not
+  order below. The items of a known tag with an unexpected wire length,
+  and of a repeated tag, count there with the unknown tags: after the
+  scaled tags, in their original order. A packet in any other item order
+  that ends with Tag 1 decodes to the same set but re-encodes in framing
+  order, so its bytes differ. A hand-built set is not
   covered: `Value` quantises to the tag's resolution.
 - **A field's value never fails the set.** `decode` fails only for a
-  structural reason: framing (`BadKey`, `Truncated`, `LengthOverflow`),
-  the checksum (`BadChecksum`, `MissingChecksum`) or the mandatory Tag 2
-  (`BadTimestamp`). A checksum mismatch outranks a bad Tag 2: the
-  timestamp is settled after the checksum is verified.
+  structural reason, and reports the first that applies: framing
+  (`BadKey`, `Truncated`, `LengthOverflow`); a final item that is not a
+  2-byte Tag 1 (`MissingChecksum`); a checksum that mismatches
+  (`BadChecksum`); Tag 1 repeated, then Tag 2 repeated (`RepeatedTag`);
+  the mandatory Tag 2 absent or not 8 bytes (`BadTimestamp`). The
+  checksum is the one in the final item and covers every byte before
+  its value, an earlier Tag 1 included, so no item is decoded into a
+  returned set without a checksum over it. The mismatch comes before
+  the repeats because one flipped bit can turn any tag byte into 1 or 2
+  (ADR-0016). `precision_timestamp_us` stops at the first Tag 2: it
+  fails for framing up to there and for a first Tag 2 that is not 8
+  bytes, and it checks no checksum and no repeat.
 - **Fallible encode.** Every state `decode` can produce re-encodes: a
   `Value` as its range-checked count, `NotAvailable` as an omitted tag,
   `SenderError` as the tag's own sentinel, `Invalid(Unparsable)` as
@@ -169,7 +187,9 @@ twice and last-wins on re-decode.
   into range. On `Err` the output buffer is untouched.
 - **Framing order.** Tag 2 first, then Tag 65 (version) if present,
   then the scaled tags in ascending tag order, then preserved unknown
-  tags in original order, then Tag 1 (checksum) last.
+  tags in original order, then Tag 1 (checksum) last. `encode` always
+  emits this order. `decode` requires only its end, Tag 1 as the final
+  item, and reads the other items in any order.
 
 ### no_std rounding
 

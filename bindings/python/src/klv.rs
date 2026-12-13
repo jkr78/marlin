@@ -16,7 +16,10 @@ use crate::field::{field_arg, from_py, repr_state, to_py, PyFieldState};
 /// (`sensor_latitude_deg`, `slant_range_m`, ...): an omitted tag reads
 /// `FieldState.NotAvailable()`, the ST 0601 sentinel on a signed tag
 /// `FieldState.SenderError(code)`, a known tag with the wrong wire length
-/// `FieldState.Invalid(None)` with its bytes kept in `unknown`. A setter takes
+/// `FieldState.Invalid(None)` with its bytes kept in `unknown`. A scaled tag
+/// or Tag 65 that occurs more than once in one set also reads
+/// `FieldState.Invalid(None)`, with every occurrence kept in `unknown`. A
+/// setter takes
 /// a `FieldState`, a bare number (which becomes `FieldState.Value`) or `None`
 /// (`FieldState.NotAvailable()`); nothing is clamped, `encode` rejects a value
 /// outside the tag's range.
@@ -78,7 +81,8 @@ macro_rules! st0601_methods {
 
             /// Tags the codec does not type, as `(tag, bytes)` in wire order,
             /// plus the bytes of any known tag that arrived with the wrong wire
-            /// length. Read-only.
+            /// length, and every occurrence of a scaled tag or of Tag 65 that
+            /// occurs more than once in the set. Read-only.
             #[getter]
             fn unknown(&self, py: Python<'_>) -> Vec<(u8, Py<PyAny>)> {
                 self.inner
@@ -211,8 +215,9 @@ fn tag_name(number: u8) -> Option<String> {
 }
 
 /// Decode a KLV datagram into an `St0601`. Raises `KlvError` for a structural
-/// reason only: framing, the checksum, or the mandatory Tag 2 timestamp absent
-/// or malformed. A field's value never fails the set.
+/// reason only: framing, the checksum (Tag 1 absent, not the final item or
+/// mismatching), a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp
+/// absent or malformed. A field's value never fails the set.
 #[pyfunction]
 fn decode(py: Python<'_>, data: &[u8]) -> PyResult<PySt0601> {
     marlin_klv::decode(data)
@@ -231,7 +236,9 @@ fn encode<'py>(py: Python<'py>, set: &PySt0601) -> PyResult<Bound<'py, PyBytes>>
 }
 
 /// Cheap Tag 2 peek: return the precision timestamp (microseconds) without
-/// verifying the checksum. `None` when Tag 2 is absent.
+/// verifying the checksum. `None` when Tag 2 is absent. Returns the first
+/// Tag 2 and checks nothing after it, so it answers for a set with a second
+/// Tag 2, which `decode` refuses.
 #[pyfunction]
 fn precision_timestamp_us(py: Python<'_>, data: &[u8]) -> PyResult<Option<u64>> {
     marlin_klv::precision_timestamp_us(data).map_err(|err| klv_err(py, err))

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `KlvDecodeError::RepeatedTag { tag }`: Tag 1 or Tag 2 occurs more than
+  once in the set.
+
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
@@ -29,6 +34,32 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `"microseconds"`; `"mps"` is unchanged. For a tag that has a unit,
   `name`, an underscore and `unit` now give the `St0601` field name for
   Tag 2 as well (`timestamp_us`).
+- A scaled tag or Tag 65 that occurs more than once in one set decodes to
+  `Invalid(Unparsable)`, and every occurrence's bytes are kept in
+  `unknown` in wire order (ADR-0016). ST 0601 lets a set carry each of
+  these tags once (requirement ST 0601.13-24) and no standard says which
+  occurrence a receiver reads, so `decode` no longer picks one. Through
+  0.3.0 the last readable occurrence took the field and the others left
+  no trace. The rule holds whatever the occurrences are: two values, a
+  wrong length beside a value (which kept the value), the sentinel, or
+  the same bytes twice. In `unknown`, such a tag that is there once had
+  the wrong length and one that is there more than once was repeated.
+  `decode(encode(set)) == set` holds as before.
+- `decode` fails a set that repeats Tag 1 or Tag 2, or whose final item
+  is not Tag 1 (ADR-0016). Tag 1 shall be the final item (ST 0601.8-11),
+  and both tags are single-use. A set with two Tag 2 items is
+  `RepeatedTag { tag: 2 }`, where the last one used to give the
+  timestamp while `precision_timestamp` returned the first. A set with
+  an item after its Tag 1 is `MissingChecksum`, where the item used to
+  be decoded with no checksum over it. A set with an earlier Tag 1 and a
+  final one that verifies is `RepeatedTag { tag: 1 }`, where the earlier
+  one used to be ignored, or to fail as `MissingChecksum` when it was
+  not 2 bytes. `MissingChecksum` now means the set does not end with a
+  2-byte Tag 1; its message says so. A set with several faults reports
+  the first of: framing, `MissingChecksum`, `BadChecksum`, `RepeatedTag`
+  for Tag 1, `RepeatedTag` for Tag 2, `BadTimestamp`.
+  `precision_timestamp_us` is unchanged: it returns the first Tag 2 and
+  checks nothing after it.
 
 ## [0.3.0] - 2026-10-09
 

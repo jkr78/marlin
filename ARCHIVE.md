@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Read a repeated single-use ST 0601 tag as invalid **DONE 2026-12-13**
+  Decided 2026-12-13 (ADR-0016), for 0.4.0. ST 0601.13-24 has a sender
+  include each item once; no standard gives the receiver a rule. A typed
+  tag that occurs more than once in a set becomes `Invalid(Unparsable)`
+  with every occurrence kept in `unknown`, replacing "last readable
+  wins". A repeated Tag 1 or Tag 2 fails the set with a new
+  `KlvDecodeError::RepeatedTag`, and a set that does not end with Tag 1
+  is `MissingChecksum`. Two commits: the typed tags, then the framing
+  tags. [marlin-klv][ready]
+  Landed for 0.4.0 (ADR-0016) in two commits. A scaled tag or Tag 65
+  that occurs more than once is `Invalid(Unparsable)` with every
+  occurrence in `unknown`, in wire order. A repeated Tag 1 or Tag 2 is
+  `KlvDecodeError::RepeatedTag { tag }`, and a set whose final item is
+  not a 2-byte Tag 1 is `MissingChecksum`. Several faults report the
+  first of: framing, `MissingChecksum`, `BadChecksum`, `RepeatedTag` for
+  Tag 1, then for Tag 2, `BadTimestamp`. `precision_timestamp_us` still
+  returns the first Tag 2. Python raises `KlvError` with `variant`
+  `"repeated_tag"`. Not done, by decision: enforcing Tag 2 as the first
+  item, and a check in `encode` for Tag 1 or Tag 2 in `unknown`.
 - [x] Give AIS ship type a typed representation of Table 53 **DONE 2026-12-12**
   `ship_type` on Types 5, 19 and 24B is a raw `u8` with 0 as not
   available; the field-state design keeps every other code, Table 53's

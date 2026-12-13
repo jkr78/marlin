@@ -4,7 +4,7 @@
 
 use alloc::vec::Vec;
 
-use crate::ber::ber_encode_len;
+use crate::ber::{ber_encode_len, push_item};
 use crate::checksum::bcc;
 use crate::st0601::UAS_LS_KEY;
 
@@ -13,11 +13,15 @@ use crate::st0601::UAS_LS_KEY;
 /// place arbitrary tags / wrong lengths without hand-computing the checksum.
 pub(crate) struct KlvBuilder {
     items: Vec<u8>,
+    after_checksum: Vec<u8>,
 }
 
 impl KlvBuilder {
     pub(crate) fn new() -> Self {
-        Self { items: Vec::new() }
+        Self {
+            items: Vec::new(),
+            after_checksum: Vec::new(),
+        }
     }
 
     /// Append Tag 2 (precision timestamp, 8 BE bytes). First item by convention.
@@ -32,15 +36,22 @@ impl KlvBuilder {
 
     /// Append an arbitrary `(tag, value)` item verbatim.
     pub(crate) fn tag(mut self, tag: u8, value: &[u8]) -> Self {
-        self.items.push(tag);
-        ber_encode_len(value.len(), &mut self.items);
-        self.items.extend_from_slice(value);
+        push_item(tag, value, &mut self.items);
         self
     }
 
-    /// Frame into a complete datagram with a correct Tag 1 checksum.
+    /// Append an item after the Tag 1 that [`build`](Self::build) writes, which
+    /// then is not the final item. That Tag 1 still holds the correct checksum
+    /// for the bytes before it.
+    pub(crate) fn after_checksum(mut self, tag: u8, value: &[u8]) -> Self {
+        push_item(tag, value, &mut self.after_checksum);
+        self
+    }
+
+    /// Frame into a complete datagram: the items, a Tag 1 with the correct
+    /// checksum for the bytes before it, then any `after_checksum` items.
     pub(crate) fn build(self) -> Vec<u8> {
-        let value_len = self.items.len() + 4;
+        let value_len = self.items.len() + 4 + self.after_checksum.len();
         let mut out = Vec::new();
         out.extend_from_slice(&UAS_LS_KEY);
         ber_encode_len(value_len, &mut out);
@@ -49,14 +60,18 @@ impl KlvBuilder {
         out.push(2);
         let checksum = bcc(&out);
         out.extend_from_slice(&checksum.to_be_bytes());
+        out.extend_from_slice(&self.after_checksum);
         out
     }
 
-    /// Frame like [`build`] but corrupt the low checksum byte (for `BadChecksum` tests).
+    /// Frame like [`build`] but corrupt the low byte of the Tag 1 it writes: a
+    /// `BadChecksum` when that Tag 1 is the final item.
     pub(crate) fn build_bad_checksum(self) -> Vec<u8> {
+        let after_checksum_len = self.after_checksum.len();
         let mut out = self.build();
-        if let Some(last) = out.last_mut() {
-            *last ^= 0xFF;
+        let low_byte = out.len() - after_checksum_len - 1;
+        if let Some(byte) = out.get_mut(low_byte) {
+            *byte ^= 0xFF;
         }
         out
     }
