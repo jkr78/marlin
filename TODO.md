@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Bound a KLV item by the outer length of its set
+  `marlin_klv::decode` reads an item's value against the end of the
+  input, not the end the outer BER length declares. Probed 2026-12-13: a
+  set whose outer length is 11, with Tag 2 and then a Tag 1 whose value
+  ends at byte 14, decodes when the checksum fits. The walk starts an
+  item while its offset is below the declared end and never checks where
+  the value ends; `frame` is the same in 0.3.0. Decide whether such an
+  item is `Truncated` (the declared length cannot back it) and whether
+  `precision_timestamp_us` follows. Bytes after the declared end are
+  ignored today; say whether that stays. Breaking for `marlin-klv`, so
+  it fits 0.4.0 if decided before release prep. [marlin-klv][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.
