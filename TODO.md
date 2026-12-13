@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Decide whether reassembly keys on the TAG block source
+  `AisReassembler` keys a partial on `(channel, sequential_id)`. Each
+  receiver assigns its own sequential ids, so a feed that interleaves the
+  fragments of two receivers can put two messages on one key: the second
+  first fragment replaces the first partial, and a continuation of the
+  first message is then appended to the second. `TagBlock::source()`
+  already reads `s:`. Options: add the source to the key, or leave
+  splitting by source to the caller, which the docs ask for today.
+  Affects nexus, which feeds an aggregate of many receivers through one
+  reassembler. [ais][draft]
 - [ ] Keep the KLV decode fault order in one place
   The faults `decode` reports and their order are restated by hand in
   the `KlvDecodeError` doc, the `decode` doc, the crate doc,
@@ -170,16 +180,6 @@ commit that closes them.
 - [ ] Decode GSA, GSV, ZDA, DBT and MWV in marlin-nmea-0183
   Common sentences the crate yields as `Unknown`. No consumer needs them yet.
   [nmea-0183][draft]
-- [ ] Decide whether a repeated fragment should discard its partial
-  A continuation fragment whose number was already taken (fragment 2
-  again while 3 is expected) discards the partial in
-  `AisReassembler::append_to_partial`, although ignoring it would let the
-  message complete. A feed that merges two stations repeats fragments.
-  Changes behaviour; measure first with the `OutOfOrder` discard records.
-  Found while grilling the discard records. While there: the lookup is
-  `position`, `get`, `get_mut` with three identical fallbacks, only to
-  satisfy `clippy::indexing_slicing`; one `iter_mut` reshaping does it.
-  [ais][draft]
 - [ ] Track the bindings lockfile so wheels resolve like a local build
   `bindings/python/Cargo.lock` is ignored, so every wheel and the sdist
   resolve PyO3 and the rest fresh (it cost a build during the 0.3.0 release;
