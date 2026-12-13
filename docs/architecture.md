@@ -105,7 +105,12 @@ no shared envelope layer to sit on. Its only marlin dependency is
   repeated Tag 1 or Tag 2, the mandatory Tag 2 timestamp.
   `KlvEncodeError`
   (non_exhaustive, `Clone`): a field state the tag cannot carry, a value
-  outside the tag's range or NaN.
+  outside the tag's range or NaN. `KlvSplitError` (non_exhaustive,
+  `Clone`): the bytes of a buffer that `packets` could not frame, each
+  variant with the span it covers.
+- `packets` — the step before `decode` for a buffer that holds several
+  packets. Owns `packets`, `Packets` and `Packet`. Uses `ber` for the
+  outer length and reads nothing of `st0601`.
 - `st0601` — the encode/decode orchestrator. Owns `St0601` and
   `St0601::new`, `UAS_LS_KEY`, `encode`, `decode`, `precision_timestamp_us`,
   and (behind the `bytes` feature) `encode_to_bytes`. Composes `ber` +
@@ -178,8 +183,18 @@ as invalid, and a Tag 1 or Tag 2 pushed there encodes to a packet
   length declares are `TrailingBytes`, a second packet included, and an
   item whose length octets or value run past that end is `ItemOverrun`.
   `Truncated` is left for an input shorter than the key or the outer
-  length demands. The crate has no function that cuts a buffer of
-  several packets; `TrailingBytes.offset` is where the first one ends.
+  length demands.
+- **Several packets in one buffer.** `packets` splits a buffer into its
+  packets before `decode` (ADR-0018). It reads the key and the outer
+  length of each and no item, so it yields every packet whatever its
+  key, and a packet that fails `decode` does not lose the ones after
+  it. Bytes it cannot frame are yielded as a `KlvSplitError` that
+  covers them, and the walk goes on after them; its doc states where
+  each scan starts and where each span ends. The items tile the buffer.
+  A caller that reads a stream in chunks stops at the first `Truncated`
+  and carries its bytes over, since a value may hold a whole packet of
+  its own and the walk past a `Truncated` would yield it; the doc has
+  the rule.
 - **Fallible encode.** Every state `decode` can produce re-encodes: a
   `Value` as its range-checked count, `NotAvailable` as an omitted tag,
   `SenderError` as the tag's own sentinel, `Invalid(Unparsable)` as

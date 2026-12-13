@@ -265,7 +265,8 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
 ///
 /// `input` is exactly one packet. Bytes after the end the outer length declares, a
 /// second packet included, are [`KlvDecodeError::TrailingBytes`], whose `offset` is
-/// where the packet ends.
+/// where the packet ends. [`packets`](crate::packets) splits a buffer that holds
+/// several.
 ///
 /// A field's value never fails the set, and neither does a scaled tag or Tag 65
 /// that occurs more than once: its field is `Invalid(Unparsable)` and every
