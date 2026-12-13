@@ -239,6 +239,18 @@ def test_several_tag_blocks_before_a_sentence_yield_it_with_the_last() -> None:
     assert pulled is not None and pulled.tag_block == b"s:relay"
 
 
+def test_sentences_that_differ_in_an_earlier_tag_block_are_not_equal() -> None:
+    relayed = _tag_sentence(b"s:relay", b"GPGGA,1,2,3")
+    first = parse(_tag_block(b"c:1") + relayed)
+    again = parse(_tag_block(b"c:1") + relayed)
+    other = parse(_tag_block(b"c:2") + relayed)
+
+    assert first.tag_block == other.tag_block == b"s:relay"
+    assert first != other
+    assert first == again
+    assert hash(first) == hash(again)
+
+
 def test_one_shot_iteration_over_a_truncated_frame() -> None:
     p = OneShotParser()
     p.feed(b"$GPGGA,1,2")

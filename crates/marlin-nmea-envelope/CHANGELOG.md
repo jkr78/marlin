@@ -15,9 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   truncated datagram never joins the bytes of the next one. It returns
   the number of unconsumed bytes it dropped. When every sentence was
   pulled first and the count is above zero, the datagram ended inside
-  a sentence or a TAG block, or with a TAG block that had neither a
-  sentence nor a line end after it.
-- `TagBlock`, the TAG block of a sentence: `content` (the bytes that
+  a sentence or a TAG block, or with TAG blocks that had neither a
+  sentence nor a line end after them, which are counted whole.
+- `TagBlock`, one TAG block: `content` (the bytes that
   `RawSentence::tag_block` used to be), `checksum_ok` (whether the TAG
   block's own `*hh` matched), and three readers that parse on request:
   `source()` for `s:`, `unix_time()` for `c:`, and `fields()` for every
@@ -27,30 +27,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   of a TAG block that gives one more than once, as IEC 61162-450
   (edition 1.1, 7.2.3.1) rules for a code that expects one value;
   `fields()` yields them all.
+- `TagBlocks`, a TAG block run: every TAG block that stood directly
+  before a sentence, in the order sent, or a run with no sentence after
+  it. `iter()` walks it from either end, with `first()`, `last()`,
+  `len()` and `is_empty()`; `as_bytes()` is the run as sent, with every
+  `*hh`, and `TagBlocks::parse` reads a run from such bytes. Each
+  `TagBlock` has its own `checksum_ok`, and `checksums_ok()` says
+  whether all matched, which is the test NMEA 0183 4.10 (7.5) puts on a
+  line. `fields()`, `source()` and `unix_time()` read across the run:
+  the last `s:` and `c:` of it, as sent. A relay adds its TAG block
+  last, so on a relayed sentence `source()` is the relay's and the
+  receiver that heard the message is `first()`'s. Nothing is allocated.
+- `Line`, `parse_line`, and `next_line` on `OneShot`, `Streaming` and
+  `Parser`: a line is a sentence or a lone TAG block run, one or more
+  TAG blocks with no sentence after them, which NMEA 0183 4.10 (7.4.3)
+  allows and a `g:` group may hold. `next_line` yields what
+  `next_sentence` yields, with the lone runs between the sentences in
+  the order sent; `next_sentence` and `parse` still yield sentences
+  only, and the content of a lone run was lost to them. `Streaming`
+  takes a run for lone once a line end follows it; for `OneShot` it is a
+  frame of well-formed TAG blocks only. A lone run is not attached to
+  the sentence after it, and the lines of a group are not assembled.
+  `Line` is `#[non_exhaustive]`.
 - `parse` and `OneShot` accept a sentence that several TAG blocks
-  precede, and return it with the last of them, as `Streaming` does.
-  NMEA 0183 4.10 allows several TAG blocks before one sentence.
-  `OneShot` answered `MalformedTagBlock` for it and `parse`
+  precede. NMEA 0183 4.10 allows several TAG blocks before one
+  sentence. `OneShot` answered `MalformedTagBlock` for it and `parse`
   `MissingStartDelimiter`. A malformed TAG block among them is
   `MalformedTagBlock`, as it was in `OneShot`.
 - `OneShot` yields `None` for a frame that holds two or more well-formed
   TAG blocks and no sentence, where it yielded `MalformedTagBlock`.
   NMEA 0183 4.10 allows TAG blocks with no sentence after them.
-- `RawSentence::new` and `TagBlock::new` build the two types from their
-  parts, for a caller that holds an owned copy of a sentence and hands
-  it to a decoder. `RawSentence::new` takes `raw`, `start_delimiter`,
-  `talker`, `sentence_type` and `fields`, and leaves `tag_block` at
-  `None` and `checksum_ok` at `true`. Neither checks its arguments.
+- `RawSentence::new` builds a sentence from its parts, for a caller
+  that holds an owned copy of one and hands it to a decoder. It takes
+  `raw`, `start_delimiter`, `talker`, `sentence_type` and `fields`,
+  checks none of them, and leaves `tag_blocks` empty and `checksum_ok`
+  at `true`. The run of such a copy is read again from its bytes with
+  `TagBlocks::parse`.
 
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
-- `RawSentence::tag_block` is `Option<TagBlock<'a>>`, where it was
-  `Option<&'a [u8]>`. The bytes are `tag_block.content`. A sentence whose
-  TAG block checksum mismatches is still accepted (ADR-0006), and
-  `TagBlock::checksum_ok` now says so; the checksum is computed with or
-  without the `tracing` feature.
+- `RawSentence::tag_blocks`, a `TagBlocks<'a>`, replaces
+  `RawSentence::tag_block`, an `Option<&'a [u8]>`. It holds every TAG
+  block that stood directly before the sentence, where 0.3 kept the
+  last and skipped the others; it is empty for a sentence that had
+  none. The bytes `tag_block` held are the `content` of
+  `tag_blocks.last()`. A sentence whose TAG block checksum mismatches
+  is still accepted (ADR-0006), and `TagBlock::checksum_ok` now says
+  so, for each TAG block of the run; the checksum is computed with or
+  without the `tracing` feature. Two sentences are equal when their
+  runs were sent as the same bytes, the `*hh` digits included.
 
 - `Streaming` no longer lets a sentence or its TAG block cross a line
   end. A CR, LF, `$`, `!` or `\` that arrives before the TAG block
@@ -59,11 +86,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   yields one error: `MalformedTagBlock`, `MissingChecksumDelimiter` or
   `InvalidChecksumDigits`. A closed TAG block with no sentence directly
   after it yields `MalformedTagBlock` when it is malformed itself, or
-  when junk follows it; it was skipped without an error. A well-formed
-  TAG block that closes before a line end or before another TAG block
-  is skipped, as in 0.3: NMEA 0183 4.10 allows a TAG block with no
-  sentence after it, and several TAG blocks before one sentence. Such a
-  sentence is yielded with the last of them, as in 0.3.
+  when junk follows it; it was skipped without an error. Well-formed
+  TAG blocks that close before a line end are skipped by
+  `next_sentence`, as in 0.3: NMEA 0183 4.10 allows TAG blocks with no
+  sentence after them, and several TAG blocks before one sentence. Such
+  a sentence is yielded with all of them, where 0.3 yielded it with the
+  last. After a malformed TAG block that another TAG block follows, the
+  sentence is yielded with the TAG blocks that stood after the fault; a
+  malformed one directly before the sentence still costs the sentence.
 
 - `OneShot` ends the frame at the pull (ADR-0012). `next_sentence`
   answers for the bytes fed since its last answer and releases them. A
@@ -96,7 +126,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   compiles, with or without `..base`, and a pattern needs `..`; reading
   and assigning a field are unchanged. Build one with
   `RawSentence::new`. `TagBlock`, new in this release, is
-  `#[non_exhaustive]` from the start and built with `TagBlock::new`.
+  `#[non_exhaustive]` from the start. It is only returned, so it has no
+  constructor.
 
 ### Fixed
 

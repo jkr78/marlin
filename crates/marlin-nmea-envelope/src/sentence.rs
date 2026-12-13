@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::TagBlock;
+use crate::TagBlocks;
 
 /// A single NMEA 0183 sentence, borrowed from the parser's internal buffer.
 ///
@@ -49,20 +49,21 @@ use crate::TagBlock;
 ///   `RawSentence` with `checksum_ok = false` — the field exists only for
 ///   future relaxation (e.g. a "lax" mode that accepts bad checksums with a
 ///   warning).
-/// - `tag_block` is `Some` if the sentence was preceded by a NMEA 4.10
-///   TAG block `\<content>*hh\`. A TAG block whose own checksum
-///   mismatches does **not** reject the sentence (ADR-0006);
-///   [`TagBlock::checksum_ok`] reports it. Of several TAG blocks before
-///   one sentence it is the last, and only that one's checksum is judged.
+/// - `tag_blocks` holds every NMEA 4.10 TAG block `\<content>*hh\` that
+///   stood directly before the sentence, in the order sent, and is empty
+///   when there was none. A TAG block whose own checksum mismatches does
+///   **not** reject the sentence (ADR-0006);
+///   [`TagBlock::checksum_ok`](crate::TagBlock::checksum_ok) reports it,
+///   for each TAG block on its own.
 ///
 /// [mismatch]: crate::EnvelopeError::ChecksumMismatch
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RawSentence<'a> {
-    /// The preceding NMEA 4.10 TAG block. `None` if no TAG block was
-    /// present. When several precede the sentence, this is the last; a
-    /// checksum mismatch in an earlier one is not reported.
-    pub tag_block: Option<TagBlock<'a>>,
+    /// The TAG block run that stood directly before the sentence: every
+    /// NMEA 4.10 TAG block of it, in the order sent. Empty if the
+    /// sentence had none.
+    pub tag_blocks: TagBlocks<'a>,
 
     /// The sentence body from the start delimiter up to and including the
     /// final checksum hex digit, with any terminator stripped.
@@ -96,8 +97,9 @@ pub struct RawSentence<'a> {
 }
 
 impl<'a> RawSentence<'a> {
-    /// A sentence made of the given parts, with no TAG block and
-    /// `checksum_ok` set, as a parser returns one that had no TAG block.
+    /// A sentence made of the given parts, with an empty TAG block run
+    /// and `checksum_ok` set, as a parser returns one that had no TAG
+    /// block.
     ///
     /// Nothing is checked: the caller keeps `talker`, `sentence_type` and
     /// `fields` in agreement with `raw`, which the parser does by
@@ -111,7 +113,7 @@ impl<'a> RawSentence<'a> {
         fields: Vec<&'a [u8]>,
     ) -> Self {
         Self {
-            tag_block: None,
+            tag_blocks: TagBlocks::default(),
             raw,
             start_delimiter,
             talker,
@@ -130,8 +132,8 @@ mod tests {
     use super::RawSentence;
     use crate::{
         parse,
-        testing::{build_sentence, build_with_tag},
-        TagBlock,
+        testing::{build_sentence, build_with_tag, closed_tag_block},
+        TagBlocks,
     };
 
     #[test]
@@ -147,14 +149,15 @@ mod tests {
         );
 
         assert_eq!(built, parse(&bytes).unwrap());
-        assert_eq!(built.tag_block, None);
+        assert!(built.tag_blocks.is_empty());
         assert!(built.checksum_ok);
     }
 
     #[test]
-    fn new_and_an_assigned_tag_block_build_what_the_parser_returns() {
+    fn new_and_an_assigned_tag_block_run_build_what_the_parser_returns() {
         let sentence = build_sentence(b"GPHDT,90.0,T");
         let bytes = build_with_tag(b"s:r1", b"GPHDT,90.0,T");
+        let run = closed_tag_block(b"s:r1");
 
         let mut built = RawSentence::new(
             &sentence,
@@ -163,7 +166,7 @@ mod tests {
             "HDT",
             vec![b"90.0".as_slice(), b"T"],
         );
-        built.tag_block = Some(TagBlock::new(b"s:r1", true));
+        built.tag_blocks = TagBlocks::parse(&run).unwrap();
 
         assert_eq!(built, parse(&bytes).unwrap());
     }

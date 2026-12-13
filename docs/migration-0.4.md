@@ -19,7 +19,7 @@ Two of the envelope changes do not compile until the caller follows
 them:
 [`EnvelopeError::Truncated` is removed](#envelopeerrortruncated-is-removed)
 and
-[`RawSentence::tag_block` is a `TagBlock`](#rawsentencetag_block-is-a-tagblock).
+[`RawSentence::tag_blocks` replaces `tag_block`](#rawsentencetag_blocks-replaces-tag_block).
 A third is shared with the other crates: a `RawSentence` built as a
 struct literal.
 `AisMessage` gains the repeat indicator and becomes `#[non_exhaustive]`;
@@ -127,12 +127,14 @@ typed parsers wrap these as `AisError::Envelope` and
 | Line end in place of a checksum digit                                              | `InvalidChecksumDigits`; may take the next `$`  | `InvalidChecksumDigits`; the next sentence is kept |
 | Closed TAG block with no sentence directly after it, malformed or followed by junk | nothing                                         | `MalformedTagBlock`                                |
 
-A well-formed TAG block that closes before a line end or before another
-TAG block is skipped without an error in both versions: NMEA 0183 4.10
-allows a TAG block with no sentence after it, and several TAG blocks
-before one sentence. Such a sentence is yielded with the last of them.
-A malformed TAG block directly before its sentence costs that sentence a
-`MalformedTagBlock` in both versions.
+Well-formed TAG blocks that close before a line end are skipped by
+`next_sentence` without an error in both versions: NMEA 0183 4.10 allows
+TAG blocks with no sentence after them. It allows several TAG blocks
+before one sentence too: 0.3 yielded such a sentence with the last of
+them, 0.4 yields it with all of them. A malformed TAG block directly
+before its sentence costs that sentence a `MalformedTagBlock` in both
+versions. After a malformed TAG block that another TAG block follows,
+0.4 yields the sentence with the TAG blocks that stood after the fault.
 
 On a feed with TAG blocks, 0.3 went silent for longer than the table
 says. In the first row's case, and in the second when the sentence after
@@ -143,7 +145,7 @@ single CR or LF stood in place of the first checksum digit and the next
 sentence carried a TAG block.
 
 The first sentence of a stream that starts inside a TAG block is yielded
-with `tag_block: None`, since its TAG block was cut. When that sentence
+with an empty `tag_blocks`, since its TAG block was cut. When that sentence
 has further TAG blocks after the cut one, each yields a
 `MalformedTagBlock` too, and the sentence still has none. A caller that
 reads `c:` or `g:` from the TAG block already handles a sentence without
@@ -215,15 +217,16 @@ block with something other than a sentence or another well-formed TAG
 block after it, where it returned `MissingStartDelimiter`.
 
 `OneShot` and `parse` now accept several TAG blocks before one sentence
-and return the sentence with the last of them, as `Streaming` does.
+and return the sentence with all of them, as `Streaming` does.
 `OneShot` answered `MalformedTagBlock` for such a frame and `parse`
 `MissingStartDelimiter`. A faulty sentence after several TAG blocks gets
 its own error, such as `ChecksumMismatch`, where it got those.
 
-The fields of the earlier TAG blocks cannot be read in 0.4. On a
-sentence that a relay re-tagged, the last TAG block is the relay's own,
-so a caller that takes a time or a station from `c:` or `s:` gets the
-relay's or none, as for a sentence without a TAG block.
+Input that holds only well-formed TAG blocks is still
+`MissingStartDelimiter` from `parse` and `None` from
+`OneShot::next_sentence`. The new `parse_line` and `next_line` return
+those TAG blocks; see
+[`RawSentence::tag_blocks` replaces `tag_block`](#rawsentencetag_blocks-replaces-tag_block).
 
 ## `EnvelopeError::Truncated` is removed
 
@@ -231,37 +234,60 @@ relay's or none, as for a sentence without a TAG block.
 `EnvelopeError::Truncated`, so a match arm that names it never ran. Code
 that names the variant no longer compiles; delete the arm.
 
-## `RawSentence::tag_block` is a `TagBlock`
+## `RawSentence::tag_blocks` replaces `tag_block`
 
-`RawSentence::tag_block` was `Option<&[u8]>` and is `Option<TagBlock>`.
-The bytes it held are `TagBlock::content`:
+`RawSentence::tag_block` was `Option<&[u8]>`, the content of the last
+TAG block before the sentence. `RawSentence::tag_blocks` is a
+`TagBlocks`: the TAG block run, every TAG block that stood directly
+before the sentence, in the order sent, and empty for a sentence that
+had none. The bytes `tag_block` held are the `content` of its last
+`TagBlock`:
 
 ```rust
 // 0.3
 if let Some(bytes) = sentence.tag_block { read_c(bytes) }
 
 // 0.4
-if let Some(tag_block) = sentence.tag_block {
-    if !tag_block.checksum_ok { /* drop or count, the caller's choice */ }
-    let station = tag_block.source();     // s:, as sent
-    let time = tag_block.unix_time();     // c:, seconds or milliseconds
-}
+let tag_blocks = sentence.tag_blocks;
+if !tag_blocks.checksums_ok() { /* drop or count, the caller's choice */ }
+let source = tag_blocks.source();      // the last s: of the run, as sent
+let time = tag_blocks.unix_time();     // the last c:, seconds or milliseconds
+if let Some(last) = tag_blocks.last() { read_c(last.content) }
 ```
 
-A TAG block whose checksum mismatches is accepted as before (ADR-0006);
-`checksum_ok` is how a strict caller learns of it. `source()`,
-`unix_time()` and `fields()` parse on request and read the fields
-whether or not the checksum matched. Code that builds a `RawSentence` by
-hand builds the `TagBlock` too, and both now through a constructor; see
+A TAG block whose checksum mismatches is accepted as before (ADR-0006).
+Each `TagBlock` has its own `checksum_ok`, and `checksums_ok()` says
+whether all of the run matched, which is how a strict caller learns of
+a mismatch. `source()`, `unix_time()` and `fields()` parse on request
+and read the fields whether or not a checksum matched; a `TagBlock` has
+the same three for its own fields. Code that builds a `RawSentence` by
+hand reads the run from its bytes with `TagBlocks::parse`; see
 [Structs that are `#[non_exhaustive]`](#structs-that-are-non_exhaustive).
 
 `unix_time()` is `None` unless the `c:` value is whole digits. A `c:`
 with a decimal fraction is read from `fields()` or from `content`. When
-a TAG block gives `s:` or `c:` more than once, `source()` and
-`unix_time()` read the last one, as IEC 61162-450 (edition 1.1, 7.2.3.1)
-rules for a code that expects one value. Code that read the first `s:`
-or `c:` out of the 0.3 bytes gets the last one for such a TAG block, and
-`None` from `unix_time()` when that last `c:` is not whole digits.
+a run gives `s:` or `c:` more than once, in one TAG block or in several,
+`source()` and `unix_time()` read the last one, as IEC 61162-450
+(edition 1.1, 7.2.3.1) rules for a code that expects one value. Code
+that read the first `s:` or `c:` out of the 0.3 bytes gets the last one
+for such a run, and `None` from `unix_time()` when that last `c:` is not
+whole digits.
+
+A process that relays a sentence adds its own TAG block after the ones
+that were there. 0.3 kept that one alone, so a caller that took a time
+or a source from `c:` or `s:` got the relay's or none. In 0.4
+`source()` is still the relay's, the receiver that heard the message
+is `tag_blocks.first()`'s, and a `c:` that only the first TAG block
+gives is what `unix_time()` returns.
+
+TAG blocks with no sentence after them, a lone TAG block run, hold no
+sentence, so `next_sentence` and `parse` yield nothing for them, as
+before. `next_line` on `OneShot`, `Streaming` and `Parser`, and
+`parse_line`, yield a `Line`: `Line::Sentence` with the sentence, or
+`Line::TagBlocks` with a lone run. A loop that needs the `s:` or `c:`
+that a feed sends on a line of its own, or the lines of a `g:` group,
+pulls lines. The envelope does not link them: a lone run is not
+attached to the sentence after it, and a group is not assembled.
 
 ## `AisMessage` carries the repeat indicator
 
@@ -343,7 +369,7 @@ let sentence = RawSentence {
 
 // 0.4
 let mut sentence = RawSentence::new(raw, b'$', Some(*b"GP"), "HDT", fields);
-sentence.tag_block = Some(TagBlock::new(content, true));  // if it had one
+sentence.tag_blocks = TagBlocks::parse(run)?;  // if it had TAG blocks
 ```
 
 ```rust
@@ -364,8 +390,9 @@ header.sequential_id = Some(3);
 header.channel = Some(b'A');
 ```
 
-`RawSentence::new` leaves `tag_block` at `None` and `checksum_ok` at
-`true`. `AivdmHeader::new` leaves the fields as `!AIVDM,n,m,,,payload,0`
+`RawSentence::new` leaves `tag_blocks` empty and `checksum_ok` at
+`true`; `run` above is what `TagBlocks::as_bytes` gave for the sentence
+that was copied. `AivdmHeader::new` leaves the fields as `!AIVDM,n,m,,,payload,0`
 gives them; with a fragment count above 1 it needs `sequential_id`
 assigned, or the reassembler answers `AisError::MalformedWrapper`. None
 of the constructors checks its arguments, as the literal did not.

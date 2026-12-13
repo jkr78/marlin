@@ -243,6 +243,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Changed
 
+- `marlin.envelope.RawSentence` equality and hash take in every TAG
+  block that stood before the sentence, as sent. Two sentences that
+  differ only in a TAG block before the last one, or in the `*hh`
+  digits of a TAG block, compared equal and no longer do. The
+  `tag_block` properties still read the last TAG block.
 - An unsupported variant raises `RuntimeError`. It raised `ValueError`,
   and in two places it was read as something else: a `Prdid` whose
   `PrdidRaw` body has no fields, and `AisVersion.FUTURE`. It is a bug in

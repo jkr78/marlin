@@ -17,11 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   24 ship subtypes (an ice breaker, a cruise ship, a container ship)
   where the code states one, and `code()` the Table 51 code.
   `ShipType::from_code` builds one from a code (ADR-0015).
-- `TagBlock`, `EnvelopeError` and `SentenceSource` are re-exported from
-  the crate root, beside `RawSentence` and the sentence sources. A crate
-  that depends on `marlin-ais` alone can name the type of
-  `RawSentence::tag_block`, match the error `AisError::Envelope`
-  carries, and feed and pull a source.
+- `TagBlocks`, `TagBlock`, `Line`, `EnvelopeError` and `SentenceSource`
+  are re-exported from the crate root, beside `RawSentence` and the
+  sentence sources. A crate that depends on `marlin-ais` alone can
+  name the types of `RawSentence::tag_blocks` and of the line that the
+  `next_line` of a source yields, match the error
+  `AisError::Envelope` carries, and feed and pull a source.
 - `DiscardedPartial` and `DiscardCause` (re-exported from the crate
   root): the record of a partial the reassembler discarded, with the
   `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), the

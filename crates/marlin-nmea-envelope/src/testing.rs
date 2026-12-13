@@ -9,6 +9,8 @@
 
 use alloc::vec::Vec;
 
+use crate::TagBlocks;
+
 /// Closed TAG blocks that are not `\content*hh\`: no `*`, empty, and a
 /// checksum field that is not two hex digits.
 pub(crate) const MALFORMED_TAG_BLOCKS: [&[u8]; 8] = [
@@ -120,6 +122,11 @@ pub(crate) fn unclosed_tag_block(content: &[u8]) -> Vec<u8> {
     let mut block = closed_tag_block(content);
     block.pop();
     block
+}
+
+/// The content of each TAG block of `run`, in the order sent.
+pub(crate) fn contents(run: TagBlocks<'_>) -> Vec<&[u8]> {
+    run.iter().map(|t| t.content).collect()
 }
 
 /// Join the parts into one buffer.

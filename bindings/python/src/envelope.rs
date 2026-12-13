@@ -5,7 +5,7 @@ use pyo3::types::{PyBytes, PyModule, PyTuple};
 use pyo3::wrap_pyfunction;
 
 use marlin_nmea_envelope::{
-    parse as rust_parse, OneShot, RawSentence, SentenceSource, Streaming, TagBlock,
+    parse as rust_parse, OneShot, RawSentence, SentenceSource, Streaming, TagBlocks,
 };
 
 use crate::errors::{envelope_err, MarlinError};
@@ -23,8 +23,8 @@ pub struct PyRawSentence {
     talker: Option<[u8; 2]>,
     sentence_type: String,
     fields: Vec<Vec<u8>>,
-    tag_block: Option<Vec<u8>>,
-    tag_block_checksum_ok: Option<bool>,
+    /// The TAG block run before the sentence as sent; empty without one.
+    tag_blocks: Vec<u8>,
     checksum_ok: bool,
     raw: Vec<u8>,
 }
@@ -37,8 +37,7 @@ impl PyRawSentence {
             talker: s.talker,
             sentence_type: s.sentence_type.to_string(),
             fields: s.fields.iter().map(|f| f.to_vec()).collect(),
-            tag_block: s.tag_block.map(|t| t.content.to_vec()),
-            tag_block_checksum_ok: s.tag_block.map(|t| t.checksum_ok),
+            tag_blocks: s.tag_blocks.as_bytes().to_vec(),
             checksum_ok: s.checksum_ok,
             raw: s.raw.to_vec(),
         }
@@ -73,21 +72,22 @@ impl PyRawSentence {
     /// a TAG block. When several precede the sentence, this is the last.
     #[getter]
     fn tag_block<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
-        self.tag_block.as_deref().map(|b| PyBytes::new(py, b))
+        let last = self.rust_tag_blocks().last()?;
+        Some(PyBytes::new(py, last.content))
     }
 
     /// Whether the TAG block's own checksum matched. `None` without a
     /// TAG block. A mismatch never rejects the sentence.
     #[getter]
     fn tag_block_checksum_ok(&self) -> Option<bool> {
-        self.tag_block_checksum_ok
+        self.rust_tag_blocks().last().map(|t| t.checksum_ok)
     }
 
     /// The TAG block's `s:` field as sent, if it has one; the last one
     /// if it has several.
     #[getter]
     fn tag_block_source<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
-        let source = self.rust_tag_block()?.source()?;
+        let source = self.rust_tag_blocks().last()?.source()?;
         Some(PyBytes::new(py, source))
     }
 
@@ -96,7 +96,7 @@ impl PyRawSentence {
     /// one is not a whole number below 2**64.
     #[getter]
     fn tag_block_unix_time(&self) -> Option<u64> {
-        self.rust_tag_block()?.unix_time()
+        self.rust_tag_blocks().last()?.unix_time()
     }
 
     #[getter]
@@ -132,7 +132,7 @@ impl PyRawSentence {
         d.set_item("sentence_type", self.sentence_type())?;
         d.set_item("fields", self.fields(py)?)?;
         d.set_item("tag_block", self.tag_block(py))?;
-        d.set_item("tag_block_checksum_ok", self.tag_block_checksum_ok)?;
+        d.set_item("tag_block_checksum_ok", self.tag_block_checksum_ok())?;
         d.set_item("tag_block_source", self.tag_block_source(py))?;
         d.set_item("tag_block_unix_time", self.tag_block_unix_time())?;
         d.set_item("checksum_ok", self.checksum_ok)?;
@@ -355,16 +355,15 @@ impl PyRawSentence {
             &self.sentence_type,
             self.fields.iter().map(Vec::as_slice).collect(),
         );
-        sentence.tag_block = self.rust_tag_block();
+        sentence.tag_blocks = self.rust_tag_blocks();
         sentence.checksum_ok = self.checksum_ok;
         sentence
     }
 
-    fn rust_tag_block(&self) -> Option<TagBlock<'_>> {
-        Some(TagBlock::new(
-            self.tag_block.as_deref()?,
-            self.tag_block_checksum_ok?,
-        ))
+    /// The TAG block run, read again from the bytes a parser yielded it
+    /// with, which are a run by construction.
+    fn rust_tag_blocks(&self) -> TagBlocks<'_> {
+        TagBlocks::parse(&self.tag_blocks).unwrap_or_default()
     }
 }
 

@@ -3,6 +3,21 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Support TAG blocks alone and several TAG blocks per sentence **DONE 2026-12-13**
+  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
+  TAG blocks with no sentence, which a group (`g:`) may include. The
+  envelope carried the last TAG block of a sentence and skipped the
+  others, and a lone TAG block run was skipped and its content lost.
+  Landed: `RawSentence::tag_blocks` holds the whole TAG block run as a
+  `TagBlocks`, each TAG block with its own checksum status, and replaces
+  `tag_block` (breaking, in 0.4.0). A lone run is a `Line`, yielded by
+  `next_line` on the three sources and by `parse_line`; `next_sentence`,
+  `parse` and the typed parsers yield sentences only, as they did.
+  `Streaming::clear()` counts a run that waits at the end of the buffer
+  whole, where it counted its last TAG block. Not landed: linking the
+  lines of a group, which is the card for TAG block groups, and the
+  Python surface, which has a card of its own. No capture has two TAG
+  blocks before one sentence.
 - [x] Split a buffer into its KLV packets **DONE 2026-12-13**
   `decode` takes exactly one packet (ADR-0017), and the crate has no
   function that cuts a buffer holding several: a PES payload under

@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::{parser, EnvelopeError, RawSentence, SentenceSource};
+use crate::{parser, EnvelopeError, Line, RawSentence, SentenceSource};
 
 /// One-sentence-per-frame NMEA envelope parser.
 ///
@@ -16,10 +16,13 @@ use crate::{parser, EnvelopeError, RawSentence, SentenceSource};
 /// the next one:
 ///
 /// - a frame that starts with a whole sentence, after any TAG blocks,
-///   yields the sentence; bytes after its checksum are ignored;
+///   yields the sentence, with every TAG block before it; bytes after
+///   its checksum are ignored;
 /// - a frame that is blank (empty once its terminator is stripped) or
 ///   holds only well-formed TAG blocks yields `None`: NMEA 0183 allows a
-///   TAG block with no sentence after it, so neither is a fault;
+///   TAG block with no sentence after it, so neither is a fault.
+///   [`next_line`](Self::next_line) yields those TAG blocks, as a lone
+///   TAG block run;
 /// - any other frame yields the error [`parse`](crate::parse) gives for
 ///   the same bytes, such as
 ///   [`MissingChecksumDelimiter`](EnvelopeError::MissingChecksumDelimiter)
@@ -36,9 +39,9 @@ use crate::{parser, EnvelopeError, RawSentence, SentenceSource};
 #[derive(Debug)]
 pub struct OneShot {
     buf: Vec<u8>,
-    /// `true` once `next_sentence` has answered for the frame in `buf`.
-    /// The answer borrows from `buf`, so the frame is released by the
-    /// next `feed`, which clears the buffer before appending.
+    /// `true` once a pull has answered for the frame in `buf`. The answer
+    /// borrows from `buf`, so the frame is released by the next `feed`,
+    /// which clears the buffer before appending.
     yielded: bool,
 }
 
@@ -58,6 +61,33 @@ impl OneShot {
             buf: Vec::with_capacity(cap),
             yielded: false,
         }
+    }
+
+    /// Pull the line the frame holds: its sentence, as
+    /// [`next_sentence`](SentenceSource::next_sentence) yields it, or a
+    /// lone TAG block run, for which `next_sentence` yields `None`.
+    ///
+    /// The pull ends the frame as `next_sentence` does, and the two
+    /// answer for the same frames: a frame answered by one is not
+    /// answered again by the other. `None` means that nothing was fed
+    /// since the last answer, or that the frame is blank.
+    ///
+    /// A lone TAG block run is yielded on its own and is not attached to
+    /// the sentence of the next frame.
+    pub fn next_line(&mut self) -> Option<Result<Line<'_>, EnvelopeError>> {
+        if self.yielded {
+            return None;
+        }
+
+        if parser::strip_terminator(&self.buf).is_empty() {
+            // Nothing was fed, or the frame is blank. Its bytes are
+            // released here, so that they cannot join the next frame.
+            self.buf.clear();
+            return None;
+        }
+
+        self.yielded = true;
+        Some(parser::parse_line(parser::strip_terminator(&self.buf)))
     }
 }
 
@@ -128,7 +158,8 @@ mod tests {
         build_sentence, build_with_bad_tag_checksum, build_with_delim_and_term,
         build_with_lowercase_checksum, build_with_tag, build_with_tag_and_terminator,
         build_with_terminator, build_with_wrong_checksum, closed_tag_block,
-        closed_tag_block_with_bad_checksum, concat, unclosed_tag_block, MALFORMED_TAG_BLOCKS,
+        closed_tag_block_with_bad_checksum, concat, contents, unclosed_tag_block,
+        MALFORMED_TAG_BLOCKS,
     };
     use crate::Streaming;
 
@@ -138,10 +169,7 @@ mod tests {
         parser.feed(&build_with_tag(b"c:1577836801", b"INHDT,100.0,T"));
         let s = parser.next_sentence().unwrap().unwrap();
         assert_eq!(s.sentence_type, "HDT");
-        assert_eq!(
-            s.tag_block.map(|t| t.content),
-            Some(b"c:1577836801".as_slice())
-        );
+        assert_eq!(contents(s.tag_blocks), [b"c:1577836801".as_slice()]);
     }
 
     // -----------------------------------------------------------------
@@ -165,7 +193,7 @@ mod tests {
         assert_eq!(sentence.talker, Some(*b"GP"));
         assert_eq!(sentence.sentence_type, "GGA");
         assert!(sentence.checksum_ok);
-        assert!(sentence.tag_block.is_none());
+        assert!(sentence.tag_blocks.is_empty());
         assert_eq!(sentence.raw, bytes.as_slice());
 
         assert_eq!(sentence.fields.len(), 14);
@@ -370,7 +398,7 @@ mod tests {
         parser.feed(&build_sentence(b"GPGGA,1,2,3"));
         let s = parser.next_sentence().unwrap().unwrap();
         assert_eq!(s.sentence_type, "GGA");
-        assert!(s.tag_block.is_none());
+        assert!(s.tag_blocks.is_empty());
     }
 
     #[test]
@@ -390,7 +418,7 @@ mod tests {
             let s = parser.next_sentence().unwrap().unwrap();
             assert_eq!(s.sentence_type, "GGA");
             assert!(
-                s.tag_block.is_none(),
+                s.tag_blocks.is_empty(),
                 "the sentence took a TAG block from the frame before it"
             );
         }
@@ -572,10 +600,7 @@ mod tests {
         let mut parser = OneShot::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(
-            s.tag_block.map(|t| t.content),
-            Some(b"c:1577836800".as_slice())
-        );
+        assert_eq!(contents(s.tag_blocks), [b"c:1577836800".as_slice()]);
         assert_eq!(s.sentence_type, "GGA");
         // raw must NOT include the TAG block.
         assert!(s.raw.starts_with(b"$GPGGA"));
@@ -589,7 +614,7 @@ mod tests {
         let mut parser = OneShot::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:12345".as_slice()));
+        assert_eq!(contents(s.tag_blocks), [b"c:12345".as_slice()]);
         assert_eq!(s.sentence_type, "GGA");
     }
 
@@ -599,7 +624,7 @@ mod tests {
         let mut parser = OneShot::new();
         parser.feed(&bytes);
         let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.tag_block.map(|t| t.content), Some(b"c:9999".as_slice()));
+        assert_eq!(contents(s.tag_blocks), [b"c:9999".as_slice()]);
         assert_eq!(s.sentence_type, "HDT");
     }
 
@@ -621,41 +646,50 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn one_shot_yields_a_sentence_after_several_tag_blocks_with_the_last_one() {
-        // As a relay sends it: its own TAG block after the one that was
+    fn one_shot_carries_every_tag_block_of_a_run_in_the_order_sent() {
+        // As a relay sends it: its own TAG block after the ones that were
         // there, directly before the sentence.
         let relayed = build_with_tag(b"s:relay", b"INHDT,100.0,T");
         let two = concat(&[&closed_tag_block(b"c:1577836800"), &relayed]);
         let three = concat(&[&closed_tag_block(b"g:1-1-7"), &two]);
-        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
-        let bad_checksum = concat(&[
-            &closed_tag_block_with_bad_checksum(b"c:1577836800"),
-            &relayed,
-        ]);
 
-        for frame in [two, three, bad_checksum] {
+        for (frame, contents) in [
+            (two, [b"c:1577836800".as_slice(), b"s:relay"].as_slice()),
+            (three, &[b"g:1-1-7".as_slice(), b"c:1577836800", b"s:relay"]),
+        ] {
             let mut parser = OneShot::new();
             parser.feed(&frame);
             let s = parser.next_sentence().unwrap().unwrap();
-            let tag_block = s.tag_block.unwrap();
-            assert_eq!(tag_block.content, b"s:relay");
-            assert!(tag_block.checksum_ok);
+            let found: alloc::vec::Vec<&[u8]> = s.tag_blocks.iter().map(|t| t.content).collect();
+            assert_eq!(found, contents);
             assert_eq!(s.sentence_type, "HDT");
         }
     }
 
     #[test]
-    fn one_shot_reports_the_checksum_of_the_last_of_several_tag_blocks() {
-        let frame = concat(&[
+    fn one_shot_judges_the_checksum_of_each_tag_block_of_a_run() {
+        // A checksum is advisory (ADR-0006): the TAG block is kept, and
+        // says so.
+        let first_mismatches = concat(&[
+            &closed_tag_block_with_bad_checksum(b"c:1577836800"),
+            &build_with_tag(b"s:relay", b"INHDT,100.0,T"),
+        ]);
+        let last_mismatches = concat(&[
             &closed_tag_block(b"c:1577836800"),
             &build_with_bad_tag_checksum(b"s:relay", b"INHDT,100.0,T"),
         ]);
-        let mut parser = OneShot::new();
-        parser.feed(&frame);
-        let s = parser.next_sentence().unwrap().unwrap();
-        let tag_block = s.tag_block.unwrap();
-        assert_eq!(tag_block.content, b"s:relay");
-        assert!(!tag_block.checksum_ok);
+        for (frame, expected) in [
+            (first_mismatches, [false, true]),
+            (last_mismatches, [true, false]),
+        ] {
+            let mut parser = OneShot::new();
+            parser.feed(&frame);
+            let s = parser.next_sentence().unwrap().unwrap();
+            let judged: alloc::vec::Vec<bool> =
+                s.tag_blocks.iter().map(|t| t.checksum_ok).collect();
+            assert_eq!(judged, expected);
+            assert!(!s.tag_blocks.checksums_ok());
+        }
     }
 
     #[test]
@@ -791,5 +825,99 @@ mod tests {
         let s = parser.next_sentence().unwrap().unwrap();
         assert_eq!(s.sentence_type, "HDT");
         assert!(s.checksum_ok);
+    }
+
+    // -----------------------------------------------------------------
+    // Lines: a lone TAG block run is yielded by next_line
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn one_shot_next_line_yields_a_frame_of_tag_blocks_only_as_a_lone_run() {
+        let one = closed_tag_block(b"c:1577836800");
+        let two = concat(&[&closed_tag_block(b"g:1-2-7"), &one]);
+        let terminated = concat(&[&one, b"\r\n"]);
+        // Its checksum is advisory (ADR-0006), so it is a TAG block still.
+        let bad_checksum = closed_tag_block_with_bad_checksum(b"c:1577836800");
+
+        for (frame, contents, checksums_ok) in [
+            (one.clone(), [b"c:1577836800".as_slice()].as_slice(), true),
+            (two, &[b"g:1-2-7".as_slice(), b"c:1577836800"], true),
+            (terminated, &[b"c:1577836800".as_slice()], true),
+            (bad_checksum, &[b"c:1577836800".as_slice()], false),
+        ] {
+            let mut parser = OneShot::new();
+            parser.feed(&frame);
+
+            let Line::TagBlocks(run) = parser.next_line().unwrap().unwrap() else {
+                panic!("a frame of TAG blocks only was not yielded as a lone run");
+            };
+            let found: alloc::vec::Vec<&[u8]> = run.iter().map(|t| t.content).collect();
+            assert_eq!(found, contents);
+            assert_eq!(run.checksums_ok(), checksums_ok);
+            assert!(parser.next_line().is_none(), "a frame was answered twice");
+
+            // The lone run is not attached to the sentence of the next
+            // frame.
+            parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+            let Line::Sentence(s) = parser.next_line().unwrap().unwrap() else {
+                panic!("a sentence frame was not yielded as a sentence");
+            };
+            assert!(s.tag_blocks.is_empty());
+        }
+    }
+
+    #[test]
+    fn one_shot_next_line_answers_as_parse_line_does_for_the_same_frame() {
+        let good = build_sentence(b"GPGGA,1,2,3");
+        let frames = [
+            good.clone(),
+            build_with_terminator(b"GPGGA,1,2,3", b"\r\n"),
+            build_with_tag(b"c:1577836800", b"GPGGA,1,2,3"),
+            concat(&[
+                &closed_tag_block(b"c:1577836800"),
+                &build_with_tag(b"s:relay", b"GPGGA,1,2,3"),
+            ]),
+            closed_tag_block(b"c:1577836800"),
+            build_with_wrong_checksum(b"GPGGA,1,2,3"),
+            b"$GPGGA,1,2".to_vec(),
+            b"garbage".to_vec(),
+            unclosed_tag_block(b"c:1577836800"),
+            concat(&[&closed_tag_block(b"c:1577836800"), b"junk"]),
+        ];
+        for frame in frames {
+            let mut parser = OneShot::new();
+            parser.feed(&frame);
+            assert_eq!(
+                parser.next_line(),
+                Some(crate::parse_line(&frame)),
+                "frame {:?}",
+                core::str::from_utf8(&frame)
+            );
+        }
+    }
+
+    #[test]
+    fn one_shot_next_line_yields_none_for_a_blank_frame_and_the_next_frame_parses() {
+        for blank in [b"".as_slice(), b"\r\n", b"\n", b"\r"] {
+            let mut parser = OneShot::new();
+            parser.feed(blank);
+            assert!(parser.next_line().is_none(), "blank frame {blank:?}");
+
+            parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+            assert!(matches!(
+                parser.next_line(),
+                Some(Ok(Line::Sentence(s))) if s.sentence_type == "GGA"
+            ));
+        }
+    }
+
+    #[test]
+    fn one_shot_next_sentence_after_next_line_does_not_answer_the_frame_again() {
+        let mut parser = OneShot::new();
+        parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+
+        assert!(parser.next_line().is_some());
+
+        assert!(parser.next_sentence().is_none());
     }
 }

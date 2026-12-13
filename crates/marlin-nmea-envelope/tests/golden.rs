@@ -28,7 +28,7 @@ fn golden_gga_basic_via_one_shot() {
     assert_eq!(s.talker, Some(*b"GP"));
     assert_eq!(s.sentence_type, "GGA");
     assert!(s.checksum_ok);
-    assert!(s.tag_block.is_none());
+    assert!(s.tag_blocks.is_empty());
     // 14 fields — the trailing ",," preserves two empty fields at the end.
     assert_eq!(s.fields.len(), 14);
     assert_eq!(s.fields[0], b"123519");
@@ -152,7 +152,7 @@ fn golden_tagged_sentence_via_one_shot() {
     parser.feed(TAGGED);
     let s = parser.next_sentence().unwrap().unwrap();
     assert_eq!(
-        s.tag_block.map(|t| t.content),
+        s.tag_blocks.last().map(|t| t.content),
         Some(b"c:1577836800".as_slice())
     );
     assert_eq!(s.sentence_type, "GGA");
@@ -166,7 +166,7 @@ fn golden_tagged_sentence_via_streaming() {
     parser.feed(TAGGED);
     let s = parser.next_sentence().unwrap().unwrap();
     assert_eq!(
-        s.tag_block.map(|t| t.content),
+        s.tag_blocks.last().map(|t| t.content),
         Some(b"c:1577836800".as_slice())
     );
     assert_eq!(s.sentence_type, "GGA");

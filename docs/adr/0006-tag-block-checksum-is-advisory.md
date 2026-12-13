@@ -16,14 +16,17 @@ TAG block before it fails, and that an error in one member of a `g:`
 group voids the whole group.
 
 A caller that pulls `RawSentence` from the envelope can be strict about
-the TAG block it is given: it drops a sentence whose `checksum_ok` is
-`false`. The status covers that one TAG block. When several TAG blocks
-precede a sentence, only the last one's checksum is judged. A TAG block
-with no sentence after it is skipped unjudged, so the group rule cannot
-be followed. And the typed parsers of `marlin-ais` and
-`marlin-nmea-0183` do not pass the status on with a decoded message;
-only `Nmea0183Message::Unknown` carries the `RawSentence`, and with it
-the TAG block.
+the TAG blocks it is given. Every TAG block of the TAG block run before
+a sentence is judged and carries its own `checksum_ok`, and
+`TagBlocks::checksums_ok` says whether all of them matched: a caller
+that drops a sentence for which it is `false` follows the line rule of
+section 7.5. A lone TAG block run is yielded by `next_line` and
+`parse_line` with the same status. The group rule stays with the
+caller: the envelope yields each line of a group and links none of
+them. And the typed parsers of `marlin-ais` and `marlin-nmea-0183` do
+not pass the status on with a decoded message; only
+`Nmea0183Message::Unknown` carries the `RawSentence`, and with it the
+TAG blocks.
 
 The decision stands until `Parser` has a checksum policy that gives
 every caller the choice; this ADR is revisited then.
@@ -31,6 +34,6 @@ every caller the choice; this ADR is revisited then.
 Until 0.4.0 the mismatch was reported only as the `tracing` event, and
 with the feature off the checksum was not computed at all; a caller
 could not re-check it, because the parsed sentence carried the TAG
-content without its `*hh`. `TagBlock::checksum_ok` gives a strict caller
-the status, so rejecting on mismatch is its choice and not the
-envelope's.
+content without its `*hh`, and only that of the last TAG block before
+the sentence. `TagBlock::checksum_ok` gives a strict caller the status,
+so rejecting on mismatch is its choice and not the envelope's.

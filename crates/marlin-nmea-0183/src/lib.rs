@@ -64,21 +64,21 @@
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-nmea-0183` alone can name them: the sentence
 //! sources and the [`SentenceSource`] trait they are driven through,
-//! [`RawSentence`] with its [`TagBlock`], and [`EnvelopeError`], which
+//! [`RawSentence`] with its [`TagBlocks`], and [`EnvelopeError`], which
 //! [`Nmea0183Error::Envelope`] carries.
 //!
 //! ```
 //! use marlin_nmea_0183::{
-//!     EnvelopeError, Nmea0183Error, Nmea0183Parser, OneShot, SentenceSource, TagBlock,
+//!     EnvelopeError, Nmea0183Error, Nmea0183Parser, OneShot, SentenceSource, TagBlocks,
 //! };
 //!
 //! // A source is fed and pulled through `SentenceSource`; the sentence
-//! // it yields has the TAG block that preceded it.
+//! // it yields has the TAG blocks that preceded it.
 //! let mut source = OneShot::new();
 //! source.feed(b"\\s:r003669959,c:1577836800*70\\$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47");
 //! let sentence = source.next_sentence().unwrap().unwrap();
-//! let tag_block: TagBlock<'_> = sentence.tag_block.unwrap();
-//! assert_eq!(tag_block.source(), Some(b"r003669959".as_slice()));
+//! let tag_blocks: TagBlocks<'_> = sentence.tag_blocks;
+//! assert_eq!(tag_blocks.source(), Some(b"r003669959".as_slice()));
 //!
 //! // A frame cut before its checksum reaches the caller as an envelope
 //! // error.
@@ -147,10 +147,11 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 // the sentence sources `Nmea0183Parser` wraps (`Parser` for a source
 // mode chosen at runtime) and the trait they are driven through,
 // `RawSentence` for pattern-matching `Nmea0183Message::Unknown` with the
-// type of its `tag_block`, and the error `Nmea0183Error::Envelope`
-// carries.
+// types of its `tag_blocks`, `Line` for the `next_line` of the sources,
+// and the error `Nmea0183Error::Envelope` carries.
 pub use marlin_nmea_envelope::{
-    EnvelopeError, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+    EnvelopeError, Line, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+    TagBlocks,
 };
 
 use marlin_nmea_envelope::RawSentence as Raw;
