@@ -27,7 +27,6 @@ VtgMode = _core.nmea.VtgMode
 DataStatus = _core.nmea.DataStatus
 RmcNavStatus = _core.nmea.RmcNavStatus
 PsxnLayout = _core.nmea.PsxnLayout
-PsxnSlot = _core.nmea.PsxnSlot
 PrdidDialect = _core.nmea.PrdidDialect
 TargetStatus = _core.nmea.TargetStatus
 AngleReference = _core.nmea.AngleReference
@@ -70,7 +69,6 @@ __all__ = [
     "PrdidRollPitchHeading",
     "Psxn",
     "PsxnLayout",
-    "PsxnSlot",
     "Rmc",
     "RmcNavStatus",
     "TargetStatus",

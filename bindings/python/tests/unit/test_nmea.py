@@ -20,7 +20,6 @@ from marlin.nmea import (
     PrdidRollPitchHeading,
     Psxn,
     PsxnLayout,
-    PsxnSlot,
     Rmc,
     RmcNavStatus,
     Unknown,
@@ -240,11 +239,6 @@ def test_prdid_dialect_enum_values() -> None:
     assert int(PrdidDialect.UNKNOWN) == 0
     assert int(PrdidDialect.PITCH_ROLL_HEADING) == 1
     assert int(PrdidDialect.ROLL_PITCH_HEADING) == 2
-
-
-def test_psxn_slot_enum_values() -> None:
-    assert int(PsxnSlot.ROLL) == 0
-    assert int(PsxnSlot.IGNORED) == 5
 
 
 def test_decode_options_repr_names_each_dialect() -> None:
@@ -587,11 +581,10 @@ def test_nmea_enums_are_hashable() -> None:
         DataStatus.VOID,
         GgaFixQuality.DGPS_FIX,
         PrdidDialect.ROLL_PITCH_HEADING,
-        PsxnSlot.ROLL,
         RmcNavStatus.CAUTION,
         VtgMode.AUTONOMOUS,
     }
-    assert len(members) == 6
+    assert len(members) == 5
     assert DataStatus.VOID in members
     assert hash(VtgMode.AUTONOMOUS) == hash(VtgMode.AUTONOMOUS)
 

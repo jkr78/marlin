@@ -735,6 +735,12 @@ and a roll from an `s` beside a direct pitch is a different angle. The
 bindings do not expose the flag by name; for a sensor that sends
 radians, drop the `1` and convert with `math.radians()`.
 
+`marlin.nmea.PsxnSlot` is removed, in the bindings only: the Rust enum
+stays. No function took one or returned one, so no call changes. An
+import of the name raises `ImportError` and `marlin.nmea.PsxnSlot`
+raises `AttributeError`: delete the import and any use of its members.
+A `PsxnLayout` is built with `PsxnLayout.from_str`, as before.
+
 `ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
 `StaticDataB24B` is `FieldState[ShipType]`, with the same three rows as
 the Rust table above: a code from 100 to 255 is
