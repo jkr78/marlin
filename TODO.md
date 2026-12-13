@@ -22,15 +22,6 @@ commit that closes them.
   caller that pulls lines imports the trait for `feed` alone. `Parser`
   has all three as inherent methods. Add the two to each source, the
   trait methods calling them. Additive. [envelope][draft]
-- [ ] Assemble TAG block groups in the envelope
-  NMEA 0183 4.10 links lines into a group with `g:` (line number, total,
-  group code). A parameter such as `s:` or `c:` is sent once for the
-  group, and an error in one member voids all of them (7.5). A source
-  yields each line as sent and links none. Landed in Rust:
-  `TagBlockGroupAssembler` assembles the groups from the lines fed to
-  it, and `grouping()` reads a `g:` field (ADR-0019). Left: the Python
-  bindings have neither, so a Python caller still links the lines by
-  hand. [py][ready]
 - [ ] Type KlvError.variant as a Literal in the Python stub
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.

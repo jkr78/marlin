@@ -74,9 +74,67 @@ for line in parser.lines():
 ```
 
 The parser links no lines: a lone run is not attached to the sentence
-after it, and the lines of a group are not assembled. `next_line()` and
-`parse_line()` are the single-pull forms of `lines()`, and
-`marlin.envelope.Line` is the type alias for what all three yield.
+after it, and the lines of a TAG block group are not assembled by it.
+`next_line()` and `parse_line()` are the single-pull forms of
+`lines()`, and `marlin.envelope.Line` is the type alias for what all
+three yield.
+
+A `TagBlockGroupAssembler` assembles the TAG block groups, the lines
+that a `g:` field links. A sender gives `s:` and often `c:` once for a
+group, so the second fragment of a grouped AIS message has neither in
+its own TAG block. Feed the assembler every line the parser yields (the
+line itself, never the `tag_blocks` of a sentence):
+
+```python
+from marlin.envelope import (
+    EnvelopeGroupError, Grouped, StreamingParser, TagBlockGroupAssembler,
+)
+
+parser = StreamingParser()
+assembler = TagBlockGroupAssembler()
+parser.feed(chunk)
+for line in parser.lines():
+    try:
+        answer = assembler.feed(line)
+    except EnvelopeGroupError as error:
+        log(error.variant)         # the line claims a group it cannot join
+    else:
+        match answer:
+            case Grouped.NotGrouped():
+                handle(line)       # no g: field, a line on its own
+            case Grouped.Held():
+                pass               # waits for the rest of its group
+            case Grouped.Complete(group):
+                for member in group.lines:
+                    handle_grouped(member, group.source, group.unix_time)
+    # A fed line can give up an open group: take the records every time.
+    while (record := assembler.take_discard()) is not None:
+        log(record.cause, record.code, len(record))
+```
+
+A group comes back whole with its last line, as a `TagBlockGroup`:
+`lines` are its lines as the parser yielded them, and `source`,
+`unix_time`, `fields` and `checksums_ok` read across all of them, the
+last `s:` and `c:` winning. The lines of a group arrive in order; a
+line that is not the next one raises `EnvelopeGroupError` and the open
+group is given up. Every group that is given up is a `DiscardedGroup`
+from `take_discard()`, with its `cause` (`"replaced"`, `"timed_out"`,
+`"evicted"` or `"out_of_order"`) and the `lines` it held. NMEA 0183
+rules that no line of a group is used unless the whole group is; the
+lines are handed back all the same, and following the rule means
+dropping them. The records wait in a queue with no limit, so take
+them after every `feed` and every `tick`.
+
+The assembler holds 16 open groups and takes 16 lines in one group
+unless `max_open_groups` and `max_lines` say otherwise. It reads no
+clock: with `timeout_ms` set, `assembler.tick(now_ms)` discards the
+open groups that waited longer than that for their next line. A group
+is known by its group code alone, so one assembler takes the lines of
+one sender. The answers, the groups and the records compare and hash
+by what they hold, and none of them has a dataclass mirror: convert the
+lines of a group one by one. `grouping()` on a `TagBlocks` or a `TagBlock` reads a `g:`
+field without an assembler, as a `Grouping` with `line`, `total` and
+`code`.
 
 ---
 

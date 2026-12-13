@@ -560,6 +560,12 @@ class:
 | `timestamp: FieldState<Timestamp>` | `timestamp: FieldState[Timestamp]`, `Timestamp.Second` / `Timestamp.PositioningStatus` |
 | `extent: Type24BExtent` | `extent: Type24BExtent`, `Type24BExtent.Dimensions` / `Type24BExtent.MothershipMmsi` |
 
+`marlin.envelope.Grouped`, what `TagBlockGroupAssembler.feed` answers,
+has the same shape (`Grouped.NotGrouped()`, `Grouped.Held()`,
+`Grouped.Complete(group)`) though it stands in no field. It and the
+other classes of the assembler (`Grouping`, `TagBlockGroup`,
+`DiscardedGroup`) are working objects with no dataclass mirror.
+
 Getters return `FieldState[T]` only. Constructors and `St0601` setters
 accept `FieldState[T] | T | None`, coercing a bare value to `Value` and
 `None` to `NotAvailable()`; the stubs type the two sides asymmetrically.

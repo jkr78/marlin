@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from types import TracebackType
 from typing import Literal, Union, final
 
-from typing_extensions import TypeAlias
+from typing_extensions import Self, TypeAlias, disjoint_base
 
 from .. import MarlinError
 
@@ -22,6 +22,44 @@ class EnvelopeError(MarlinError):
         "malformed_tag_block",
         "buffer_overflow",
     ]
+
+class EnvelopeGroupError(MarlinError):
+    """A line cannot join the TAG block group its `g:` field claims. Raised
+    by `TagBlockGroupAssembler.feed`, and by `grouping()` on a `TagBlock`
+    or a `TagBlocks`. It is no `EnvelopeError`: no parser raises it.
+
+    `variant` says why: `"invalid_grouping"` (the `g:` field is not three
+    whole numbers below 2**32 joined by hyphens, with the line number from
+    1 to the total), `"line_out_of_order"` (the line is not the one its
+    group expects next, or it is not a first line and no group is open on
+    its group code) or `"too_many_lines"` (a first line gives a total above
+    the assembler's `max_lines`).
+
+    `total` and `max_lines` are the total the line gave and the limit for
+    `"too_many_lines"`, and `None` for the other two."""
+
+    variant: Literal["invalid_grouping", "line_out_of_order", "too_many_lines"]
+    total: int | None
+    max_lines: int | None
+
+@final
+class Grouping:
+    """The value of a `g:` field: where a line stands in its TAG block
+    group. `line` is the number of the line within the group, counted from
+    1, `total` is how many lines the group has, and `code` is the group
+    code, which tells the group from the others of its sender. The code is
+    read as a number: `05649` is 5649. `grouping()` on a `TagBlock` or a
+    `TagBlocks` returns one. Two are equal when the three numbers are."""
+
+    @property
+    def line(self) -> int: ...
+    @property
+    def total(self) -> int: ...
+    @property
+    def code(self) -> int: ...
+    def __repr__(self) -> str: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
 
 @final
 class TagBlock:
@@ -44,6 +82,10 @@ class TagBlock:
     def unix_time(self) -> int | None: ...
     @property
     def fields(self) -> tuple[tuple[bytes, bytes], ...]: ...
+    def grouping(self) -> Grouping | None:
+        """Where the line stands in its TAG block group: the last `g:`
+        field of the TAG block. `None` without a `g:` field. Raises
+        `EnvelopeGroupError` when the last `g:` field does not read."""
     def __repr__(self) -> str: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -79,6 +121,11 @@ class TagBlocks:
     def fields(self) -> tuple[tuple[builtins.bytes, builtins.bytes], ...]: ...
     @property
     def checksums_ok(self) -> bool: ...
+    def grouping(self) -> Grouping | None:
+        """Where the line stands in its TAG block group: the last `g:`
+        field of the TAG block run. `None` if no TAG block of it has one.
+        Raises `EnvelopeGroupError` when the last `g:` field does not
+        read."""
     def __repr__(self) -> str: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -177,13 +224,183 @@ class StreamingParser:
 
 def parse(data: bytes) -> RawSentence: ...
 def parse_line(data: bytes) -> Line: ...
+@final
+class TagBlockGroup:
+    """A complete TAG block group: its lines, in the order sent, and what
+    their TAG blocks say when read as one sequence.
+
+    `lines` is a tuple of the lines as the parser yielded them, and
+    `len(group)` is how many there are. `code` is the group code.
+    `source`, `unix_time`, `fields` and `checksums_ok` read every TAG block
+    of every line in the order sent, the last `s:` and the last `c:`
+    winning: a sender gives them once for the group, so a sentence of it
+    whose own TAG block has `g:` alone reads them here. Two groups are
+    equal when they have the same group code and the same lines, as
+    sent."""
+
+    def __len__(self) -> int: ...
+    @property
+    def code(self) -> int: ...
+    @property
+    def lines(self) -> tuple[Line, ...]: ...
+    @property
+    def source(self) -> bytes | None: ...
+    @property
+    def unix_time(self) -> int | None: ...
+    @property
+    def fields(self) -> tuple[tuple[bytes, bytes], ...]: ...
+    @property
+    def checksums_ok(self) -> bool: ...
+    def __repr__(self) -> str: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class DiscardedGroup:
+    """A discard record: the report of one open group, a TAG block group
+    whose lines had not all arrived, that a `TagBlockGroupAssembler` gave
+    up.
+
+    `cause` says why: `"replaced"` (a new first line arrived on its group
+    code), `"timed_out"` (it waited longer than the age limit for its next
+    line), `"evicted"` (it was the oldest when a new group opened with
+    every slot full) or `"out_of_order"` (a line arrived on its group code
+    with a line number or a total it did not expect). `code` is its group
+    code. `lines` is a tuple of the lines it held, in the order sent, and
+    `len(record)` is how many; a line that was out of order is not among
+    them. NMEA 0183 rules that no line of a group is used unless the whole
+    group is: the lines are handed back all the same, and a caller that
+    follows the rule drops them. Two records are equal when they have the
+    same cause, the same group code and the same lines, as sent."""
+
+    def __len__(self) -> int: ...
+    @property
+    def cause(self) -> Literal["replaced", "timed_out", "evicted", "out_of_order"]: ...
+    @property
+    def code(self) -> int: ...
+    @property
+    def lines(self) -> tuple[Line, ...]: ...
+    def __repr__(self) -> str: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+# No `@final`: the three variant classes derive from it. `@disjoint_base`
+# is what stubtest requires of a PyO3 base.
+@disjoint_base
+class Grouped:
+    """What a `TagBlockGroupAssembler` answers for a fed line.
+
+    Not instantiable; one of the three variant classes. Read an answer
+    with `isinstance`, `match` on the variant class, or `kind`.
+    """
+
+    @property
+    def kind(self) -> Literal["not_grouped", "held", "complete"]: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+    @final
+    class NotGrouped(Grouped):
+        """The line has no `g:` field and belongs to no TAG block group."""
+
+        __match_args__ = ()
+        def __new__(cls) -> Self: ...
+        @property
+        def kind(self) -> Literal["not_grouped"]: ...
+
+    @final
+    class Held(Grouped):
+        """The line is held in an open group that waits for more lines."""
+
+        __match_args__ = ()
+        def __new__(cls) -> Self: ...
+        @property
+        def kind(self) -> Literal["held"]: ...
+
+    @final
+    class Complete(Grouped):
+        """The line was the last of its TAG block group; `group` is the
+        complete `TagBlockGroup`."""
+
+        __match_args__ = ("group",)
+        def __new__(cls, group: TagBlockGroup) -> Self: ...
+        @property
+        def group(self) -> TagBlockGroup: ...
+        @property
+        def kind(self) -> Literal["complete"]: ...
+
+@final
+class TagBlockGroupAssembler:
+    """Assembler of TAG block groups: the lines that NMEA 0183 4.10 links
+    with a `g:` field.
+
+    Feed it every line a parser yields, in the order sent. The lines of a
+    group arrive in order: the line numbered 1 opens the group and each
+    later line is the next number with the same total. After every `feed`
+    and every `tick`, call `take_discard()` until it returns `None`: the
+    records hold the lines of the groups that were given up and wait in a
+    queue with no limit.
+
+    `max_open_groups` is how many groups may be open before the oldest is
+    evicted, and `max_lines` how many lines one group may have; 0 is taken
+    as 1 for either. `timeout_ms` is the age limit in milliseconds past
+    which `tick` discards an open group that waits for its next line;
+    `None`, the default, means no group times out. A group is known by its
+    group code alone, so one assembler takes the lines of one sender."""
+
+    def __new__(
+        cls,
+        max_open_groups: int = ...,
+        max_lines: int = ...,
+        timeout_ms: int | None = ...,
+    ) -> TagBlockGroupAssembler: ...
+    @property
+    def max_open_groups(self) -> int: ...
+    @property
+    def max_lines(self) -> int: ...
+    @property
+    def timeout_ms(self) -> int | None: ...
+    @timeout_ms.setter
+    def timeout_ms(self, timeout_ms: int | None) -> None: ...
+    @property
+    def open_groups(self) -> int: ...
+    @property
+    def held_lines(self) -> int: ...
+    def feed(self, line: Line) -> Grouped:
+        """Feed one line, as a parser yielded it, and return the answer for
+        it: `Grouped.NotGrouped()` for a line with no `g:` field,
+        `Grouped.Held()` for a line of a TAG block group that waits for
+        more, `Grouped.Complete(group)` for the last line of a group. A
+        `TagBlocks` is taken as a lone TAG block run: feed the sentence,
+        never its `tag_blocks`.
+
+        Raises `EnvelopeGroupError` for a line that claims a TAG block
+        group and cannot join it, `TypeError` for anything that is not a
+        line, and `ValueError` for an empty `TagBlocks`, which is the TAG
+        block run of a sentence that had none and no line."""
+    def tick(self, now_ms: int) -> None:
+        """Advance the clock to `now_ms`, in milliseconds of a clock the
+        caller chooses, and discard every open group that waited longer
+        than `timeout_ms` for its next line. A group opened before the
+        first tick has no stamp and does not time out until a line joins
+        it after a tick."""
+    def take_discard(self) -> DiscardedGroup | None:
+        """The oldest discard record not yet taken, or `None` when there is
+        none."""
 
 __all__ = [
     "EnvelopeError",
+    "EnvelopeGroupError",
     "Line",
     "RawSentence",
     "TagBlock",
     "TagBlocks",
+    "Grouping",
+    "TagBlockGroup",
+    "DiscardedGroup",
+    "Grouped",
+    "TagBlockGroupAssembler",
     "OneShotParser",
     "StreamingParser",
     "parse",
