@@ -7,8 +7,11 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 - Locates NMEA 0183 sentence boundaries in a byte feed
 - Verifies the XOR checksum (bytes between `$`/`!` and `*`)
 - Splits the payload into fields (empty fields preserved as empty slices)
-- Recognizes NMEA 4.10 TAG block prefixes (`\...*hh\`): the content,
-  whether its checksum matched, and the `s:` and `c:` fields on request
+- Recognizes NMEA 4.10 TAG blocks (`\...*hh\`): every TAG block
+  before a sentence, with its content, whether its checksum matched,
+  and the `s:` and `c:` fields on request
+- Yields TAG blocks that have no sentence after them, through
+  `next_line` and `parse_line`
 - Exposes a unified [`SentenceSource`] trait with two implementations:
   - [`OneShot`] — one frame at a time, each holding one sentence (for
     single-sentence UDP datagrams)

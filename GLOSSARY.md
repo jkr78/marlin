@@ -13,14 +13,31 @@ The 6-bit ASCII packing of an AIS payload inside a sentence.
 _Avoid_: sixbit, 6-bit encoding
 
 **Sentence**:
-One NMEA 0183 line, from `$` or `!` to the checksum.
-_Avoid_: line, record, packet
+One NMEA 0183 sentence, from `$` or `!` to the checksum.
+_Avoid_: line (a **line** may hold no sentence), record, packet
 
 **TAG block**:
 The NMEA 4.10 metadata prefix carried before a sentence, between
 backslashes and with its own checksum. A sentence may have several, and
 a TAG block may stand with no sentence after it.
 _Avoid_: tag prefix, header, TAG header
+
+**TAG block run**:
+The TAG blocks that stand one after another with nothing between them,
+before a sentence or with none after them. A sentence has at most one.
+_Avoid_: TAG block line (NMEA's "line" is also a tagged sentence), tag
+run (in prose), TAG block group (a group is what `g:` links)
+
+**Lone TAG block run**:
+A **TAG block run** with no sentence after it: a line end or the end of
+the frame follows its last backslash.
+_Avoid_: TAG block line, TAG-only line, standalone TAG block
+
+**Line**:
+What NMEA 0183 4.10 calls a line: a **sentence** with its **TAG block
+run** if it has one, or a **lone TAG block run**.
+_Avoid_: record, TAG block line, line for a sentence with no run meant
+(say **sentence**)
 
 **Talker**:
 The two-letter source identifier that opens a standard sentence; a

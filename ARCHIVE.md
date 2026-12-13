@@ -3,6 +3,33 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Expose TAG block runs and lines in the Python bindings **DONE 2026-12-13**
+  `marlin.envelope.RawSentence` had four `tag_block*` properties that
+  read the last TAG block before the sentence, and no parser yielded a
+  lone TAG block run. Landed: `RawSentence.tag_blocks`, a `TagBlocks`
+  sequence of `TagBlock`, replaces the four (breaking, in 0.4.0, where
+  three of them were new); `next_line()`, `lines()` and `parse_line()`
+  yield `RawSentence | TagBlocks`, and iterating a parser still yields
+  sentences only. `as_dict()` lists one dict for each TAG block, and
+  the dataclass mirror holds the run as a tuple of `TagBlock` mirrors:
+  `TagBlocks` has no mirror of its own, so the mirror has none of what
+  it reads for the whole run (`bytes`, `source`, `unix_time`, `fields`,
+  `checksums_ok`).
+- [x] Support TAG blocks alone and several TAG blocks per sentence **DONE 2026-12-13**
+  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
+  TAG blocks with no sentence, which a group (`g:`) may include. The
+  envelope carried the last TAG block of a sentence and skipped the
+  others, and a lone TAG block run was skipped and its content lost.
+  Landed: `RawSentence::tag_blocks` holds the whole TAG block run as a
+  `TagBlocks`, each TAG block with its own checksum status, and replaces
+  `tag_block` (breaking, in 0.4.0). A lone run is a `Line`, yielded by
+  `next_line` on the three sources and by `parse_line`; `next_sentence`,
+  `parse` and the typed parsers yield sentences only, as they did.
+  `Streaming::clear()` counts a run that waits at the end of the buffer
+  whole, where it counted its last TAG block. Not landed: linking the
+  lines of a group, which is the card for TAG block groups, and the
+  Python surface, which has a card of its own. No capture has two TAG
+  blocks before one sentence.
 - [x] Split a buffer into its KLV packets **DONE 2026-12-13**
   `decode` takes exactly one packet (ADR-0017), and the crate has no
   function that cuts a buffer holding several: a PES payload under

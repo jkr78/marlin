@@ -7,6 +7,21 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Give OneShot and Streaming an inherent feed and next_sentence
+  On `OneShot` and `Streaming`, `feed` and `next_sentence` exist only as
+  `SentenceSource` trait methods, while `next_line` is inherent: a
+  caller that pulls lines imports the trait for `feed` alone. `Parser`
+  has all three as inherent methods. Add the two to each source, the
+  trait methods calling them. Additive. [envelope][draft]
+- [ ] Assemble TAG block groups in the envelope
+  NMEA 0183 4.10 links lines into a group with `g:` (line number, total,
+  group code). A parameter such as `s:` or `c:` is sent once for the
+  group, and an error in one member voids all of them (7.5). The
+  envelope yields each line as sent and links none: the second sentence
+  of a group arrives with no source and no time, and the caller
+  assembles the group. Needs a design of its own (open groups, a limit,
+  a discard rule), as AIS reassembly has. `next_line` yields the lone
+  TAG block runs a group may hold. [envelope][draft]
 - [ ] Type KlvError.variant as a Literal in the Python stub
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.
@@ -115,17 +130,6 @@ commit that closes them.
   compact before the overflow path, and queue the error only when
   unconsumed bytes go. No test feeds an overflow with consumed bytes in
   the buffer: write them with the fix. [envelope][ready]
-- [ ] Support TAG blocks alone and several TAG blocks per sentence
-  NMEA 0183 4.10 (7.4.3) allows several TAG blocks before one sentence, and
-  TAG blocks with no sentence, which a group (`g:`) may include. The
-  envelope carries the last TAG block of a sentence (on a relayed sentence
-  the relay's own) and skips the others. IEC 61162-450 ed. 1.1 is of two
-  minds: 7.2.3.1 and Annex B take the last value of a one-value code across
-  all TAG blocks, the note to 7.2.3.2 uses only the last TAG block; read
-  edition 3.0 before deciding. A TAG block with no sentence is skipped and
-  its content lost (`parse` answers `MissingStartDelimiter`). Needs an API
-  decision, since `RawSentence::tag_block` holds one TAG block; a new field
-  there is additive. No capture has either form. [envelope][draft]
 - [ ] Build the lib crates for a target without std in CI
   Four of the five lib crates declare `#![no_std]` and do not build without
   std (`thumbv7em-none-eabihf`, 2026-12-10; `marlin-field` builds). Two

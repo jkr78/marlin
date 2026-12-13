@@ -40,15 +40,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `KlvError.variant` `"trailing_bytes"` and `"item_overrun"`: the input
   holds bytes after the end the outer length declares, or an item runs
   past that end; see Changed.
-- `marlin.envelope.RawSentence` has three read-only properties for the
-  TAG block, each `None` without one: `tag_block_checksum_ok` (whether
-  the TAG block's own checksum matched; a mismatch never rejects the
-  sentence), `tag_block_source` (the `s:` field as sent) and
-  `tag_block_unix_time` (the `c:` field as sent, in seconds or
+- `marlin.envelope.TagBlocks` and `TagBlock`: a TAG block run and one
+  TAG block of it. A `TagBlocks` holds its `TagBlock` objects in the
+  order sent, with `len()`, an integer index, iteration, `reversed()`
+  and `in`, and is what `RawSentence.tag_blocks` holds; see Changed. It
+  takes no slice: `tuple(run)` gives a tuple. A `TagBlock` has
+  `content`, `checksum_ok` (whether the TAG block's own checksum
+  matched; a mismatch never rejects the sentence), `source` (the `s:`
+  field as sent), `unix_time` (the `c:` field as sent, in seconds or
   milliseconds as the sender wrote it; `None` when it is not a whole
-  number below 2**64). When the TAG block gives `s:` or `c:` more than
-  once, the last one is read. `as_dict()` carries the same three keys.
-  `tag_block` is unchanged.
+  number below 2**64) and `fields` (every `(code, value)` pair). A
+  `TagBlocks` has `source`, `unix_time` and `fields` for the whole run,
+  `checksums_ok` (whether every checksum matched) and `bytes` (the run
+  as sent). When `s:` or `c:` is given more than once, in one TAG block
+  or in several, the last one is read: on a sentence a relay re-tagged,
+  `source` is the relay's and the receiver's is `tag_blocks[0].source`.
+  `marlin.dataclasses.TagBlock` is the dataclass mirror of a `TagBlock`.
+  A `TagBlocks` has none: `to_dataclass` turns it into a tuple of
+  `TagBlock` mirrors, which holds none of what a `TagBlocks` reads for
+  the whole run.
+- `next_line()` and `lines(strict=False)` on
+  `marlin.envelope.OneShotParser` and `StreamingParser`, and
+  `marlin.envelope.parse_line()`: a line is a `RawSentence`, or a
+  `TagBlocks` for a lone TAG block run, TAG blocks with no sentence
+  after them, which a feed sends as a line of a `g:` group or to carry
+  a time for the sentence on the next line. `for sentence in parser`,
+  `iter()` and `next_sentence()` still yield sentences only, and
+  `parse()` still raises for a lone run; its content was lost to them.
+  A lone run is not attached to the sentence after it, and a group is
+  not assembled. `lines()` has lenient and strict iteration, as `iter()`
+  does. `marlin.envelope.Line` is the type alias for a line:
+  `RawSentence` or `TagBlocks`.
 - `marlin.ais.AisMessage.repeat_indicator`: the repeat indicator of the
   message, 0 to 3, for every message type including `Other`. The
   constructor takes it as an optional fourth argument, 0 by default.
@@ -59,8 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   byte, for a caller that feeds one datagram at a time, and returns
   the number of unconsumed bytes it dropped.
 - A one-shot parser accepts a sentence that several TAG blocks precede.
-  `marlin.envelope.parse()` and `OneShotParser` return it with
-  `tag_block` the last of them, as `StreamingParser` does, and
+  `marlin.envelope.parse()` and `OneShotParser` return it with all of
+  them in `tag_blocks`, as `StreamingParser` does, and
   `Nmea0183Parser.one_shot()` and `AisParser.one_shot()` decode it. They
   raised `EnvelopeError`; `AisParser` raised `AisError` with it as the
   cause.
@@ -95,6 +117,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- `marlin.envelope.RawSentence.tag_blocks`, a `TagBlocks`, replaces
+  `RawSentence.tag_block`. It holds every TAG block that stood directly
+  before the sentence, where `tag_block` was the content of the last,
+  and is empty for a sentence that had none. The bytes `tag_block` held
+  are `tag_blocks[-1].content`. `as_dict()` has `"tag_blocks"`, a list
+  of one dict for each TAG block (`content`, `checksum_ok`, `source`,
+  `unix_time`, `fields`), where it had `"tag_block"`. The dataclass
+  mirror has `tag_blocks`, a tuple of `marlin.dataclasses.TagBlock`.
+  Two sentences are equal when their TAG blocks were sent as the same
+  bytes; they compared the content of the last TAG block.
 - `ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
   `StaticDataB24B` is `FieldState[ShipType]`; it was `FieldState[int]`.
   Read the code with `ship_type.value.code`. The constructors take
@@ -195,10 +227,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - `AisParser` raises `AisError` for a payload of 6 or 7 bits whose
   message type has no binding class. It yielded an `Other`. A payload
   that short has no repeat indicator.
-- The `marlin.dataclasses.RawSentence` mirror has three new required
-  fields after `tag_block`: `tag_block_checksum_ok`, `tag_block_source`
-  and `tag_block_unix_time`. Code that builds the mirror itself passes
-  them; `to_dataclass` fills them.
+- The `marlin.dataclasses.RawSentence` mirror has the required field
+  `tag_blocks` where it had `tag_block`. Code that builds the mirror
+  itself passes a tuple of `marlin.dataclasses.TagBlock`; `to_dataclass`
+  fills it.
 - `speed_over_ground_kn` and `course_over_ground_deg` replace
   `speed_over_ground` and `course_over_ground` on `PositionReportA`,
   `PositionReportB`, `ExtendedPositionReportB` and

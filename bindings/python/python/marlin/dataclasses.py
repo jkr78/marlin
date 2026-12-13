@@ -3,9 +3,9 @@
 Useful for pattern matching and any tooling that consumes plain Python
 dataclasses (msgspec, pydantic-via-validators, attrs adapters). For
 JSON, pair `dataclasses.asdict()` with a `default=` handler — several
-mirrors carry `bytes` fields (`RawSentence.fields`, `Psxn.token`,
-`PrdidRaw.fields`, `Other.raw_payload`) which `json.dumps` cannot
-encode natively:
+mirrors carry `bytes` fields (`RawSentence.fields`, `TagBlock.content`,
+`Psxn.token`, `PrdidRaw.fields`, `Other.raw_payload`) which `json.dumps`
+cannot encode natively:
 
     json.dumps(
         dataclasses.asdict(to_dataclass(msg)),
@@ -24,14 +24,27 @@ A dataclass mirror has the same qualified name and the same field names
 as its binding class; `to_dataclass` relies on both to convert without a
 per-class function. A variant class of a sum type (`RateOfTurn.DegPerMin`)
 is mirrored by a dataclass nested under a namespace class of the sum
-type's name. To add a message, write its dataclass here and export it.
+type's name. One binding class has no dataclass mirror of its own:
+`marlin.envelope.TagBlocks`, a sequence, becomes a tuple of `TagBlock`
+dataclass mirrors. To add a message, write its dataclass here and export it.
 `tests/unit/test_dataclass_agreement.py` checks the pairing.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields, is_dataclass
-from typing import Generic, Literal, Optional, SupportsInt, Tuple, TypeVar, Union, get_args
+from typing import (
+    Generic,
+    Iterable,
+    Literal,
+    Optional,
+    SupportsInt,
+    Tuple,
+    TypeGuard,
+    TypeVar,
+    Union,
+    get_args,
+)
 
 _T = TypeVar("_T")
 
@@ -210,20 +223,33 @@ class Type24BExtent:
 
 
 @dataclass(frozen=True)
+class TagBlock:
+    """Dataclass mirror of marlin.envelope.TagBlock."""
+
+    content: bytes
+    checksum_ok: bool
+    source: Optional[bytes]
+    unix_time: Optional[int]
+    fields: Tuple[Tuple[bytes, bytes], ...]
+
+
+@dataclass(frozen=True)
 class RawSentence:
     """Dataclass mirror of marlin.envelope.RawSentence.
 
     `fields` uses Tuple to preserve frozen-ness (lists are mutable).
+    `tag_blocks` is the TAG block run as a tuple of `TagBlock` dataclass
+    mirrors, in the order sent: a `marlin.envelope.TagBlocks` has no
+    dataclass mirror of its own, so what it reads for the whole TAG block
+    run (`source`, `unix_time`, `checksums_ok`) is read from it before
+    the conversion.
     """
 
     start_delimiter: bytes
     talker: Optional[bytes]
     sentence_type: str
     fields: Tuple[bytes, ...]
-    tag_block: Optional[bytes]
-    tag_block_checksum_ok: Optional[bool]
-    tag_block_source: Optional[bytes]
-    tag_block_unix_time: Optional[int]
+    tag_blocks: Tuple[TagBlock, ...]
     checksum_ok: bool
     raw: bytes
 
@@ -658,7 +684,9 @@ def to_dataclass(msg: object) -> object:
 
     Accepts any of:
 
-    - Envelope: ``marlin.envelope.RawSentence``
+    - Envelope: ``marlin.envelope.RawSentence``, a ``TagBlock``, or a
+      ``TagBlocks``, which becomes a tuple of ``TagBlock`` dataclass
+      mirrors
     - NMEA: ``Gga``, ``Gll``, ``Hdg``, ``Hdt``, ``Rmc``, ``Tll``, ``Ttm``,
       ``Vtg``, ``Psxn``, ``Prdid``, ``Unknown``
     - AIS: ``AisMessage`` (the wrapper) or any body variant directly
@@ -669,6 +697,8 @@ def to_dataclass(msg: object) -> object:
     Raises ``TypeError`` for anything else, enum members and a ``ShipType``
     included.
     """
+    if _is_tag_block_run(msg):
+        return _convert(msg)
     mirror = _mirror_of(msg)
     if mirror is None:
         raise TypeError(
@@ -705,6 +735,17 @@ def _mirror_of(value: object) -> Optional[type]:
     return None
 
 
+def _is_tag_block_run(value: object) -> TypeGuard[Iterable[object]]:
+    """Whether `value` is a `marlin.envelope.TagBlocks`, the one binding
+    class that is a sequence: it becomes a tuple of `TagBlock` dataclass
+    mirrors."""
+    binding_class = type(value)
+    return (
+        binding_class.__module__ == "marlin.envelope"
+        and binding_class.__qualname__ == "TagBlocks"
+    )
+
+
 def _resolve(path: list[str]) -> object:
     """Walk `path` from this module's globals through class attributes."""
     head, *rest = path
@@ -719,11 +760,14 @@ def _resolve(path: list[str]) -> object:
 def _convert(value: object) -> object:
     """Convert one value, descending into nested binding classes.
 
-    A binding class becomes its dataclass mirror, field by field. Any other
+    A binding class becomes its dataclass mirror, field by field. A TAG
+    block run becomes a tuple of `TagBlock` dataclass mirrors. Any other
     value from a binding module is an enum or a `ShipType` and becomes its
     integer: the member's value, or the Table 51 code. Everything
     else (``None``, numbers, ``str``, ``bytes``, tuples of those) passes through.
     """
+    if _is_tag_block_run(value):
+        return tuple(_convert(tag_block) for tag_block in value)
     mirror = _mirror_of(value)
     if mirror is not None:
         return mirror(
@@ -771,6 +815,7 @@ __all__ = [
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",
+    "TagBlock",
     "Timestamp",
     "Tll",
     "Ttm",

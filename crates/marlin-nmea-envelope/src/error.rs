@@ -17,8 +17,9 @@ pub enum EnvelopeError {
     /// `OneShot` and `parse` yield it for a frame that does not open with
     /// `$`, `!` or a TAG block, junk before a whole sentence included.
     /// `parse` also returns it for input with no sentence in it: blank,
-    /// or holding only well-formed TAG blocks. `Streaming` never yields
-    /// it: bytes before a start byte are skipped without an error.
+    /// or holding only well-formed TAG blocks. `parse_line` returns it
+    /// for blank input. `Streaming` never yields it: bytes before a start
+    /// byte are skipped without an error.
     #[error("sentence did not begin with '$' or '!'")]
     MissingStartDelimiter,
 
@@ -92,7 +93,11 @@ pub enum EnvelopeError {
     /// `OneShot` and `parse` yield it for a TAG block that the frame ends
     /// inside, and for one followed by something other than a sentence or
     /// another TAG block. A frame of well-formed TAG blocks and nothing
-    /// else is valid: `OneShot` yields `None` for it.
+    /// else is valid: `OneShot::next_sentence` yields `None` for it, and
+    /// `OneShot::next_line` and `parse_line` yield the TAG blocks.
+    ///
+    /// `TagBlocks::parse` returns it for bytes that are not a TAG block
+    /// run: a malformed TAG block, or anything else among the TAG blocks.
     ///
     /// Note: a TAG block checksum *mismatch* does **not**
     /// produce this error — the sentence checksum is authoritative, and the

@@ -12,6 +12,13 @@
 //!   small enough that the bytes before the clear can overflow it;
 //! - a stream that fits the buffer yields the same results, and leaves
 //!   the same bytes unconsumed, whether it is fed whole or in two parts;
+//! - `next_sentence` yields what `next_line` yields, less the lone TAG
+//!   block runs, and leaves the same bytes unconsumed;
+//! - a TAG block run a parser yields reads back from its own bytes, and
+//!   a lone one is never empty;
+//! - [`parse_line`] answers as [`parse`] does, except for a lone TAG
+//!   block run, which it returns, and [`OneShot`] yields the line it
+//!   returns;
 //! - [`OneShot`] answers for a frame as [`parse`] does, and yields nothing
 //!   exactly when the frame holds no sentence and no fault: it is blank,
 //!   or it holds only well-formed TAG blocks;
@@ -28,7 +35,8 @@
 
 use libfuzzer_sys::fuzz_target;
 use marlin_nmea_envelope::{
-    parse, EnvelopeError, OneShot, SentenceSource, Streaming, DEFAULT_MAX_BUFFER_SIZE,
+    parse, parse_line, EnvelopeError, Line, OneShot, SentenceSource, Streaming, TagBlocks,
+    DEFAULT_MAX_BUFFER_SIZE,
 };
 
 /// Maximum buffer size for the `clear` comparison: small, so that the
@@ -96,6 +104,51 @@ fuzz_target!(|data: &[u8]| {
         );
     }
 
+    // Pulled as lines, a stream yields the same sentences and errors,
+    // with the lone TAG block runs between them.
+    let mut by_sentence = Streaming::new();
+    by_sentence.feed(data);
+    let sentences = results(&mut by_sentence);
+    let mut by_line = Streaming::new();
+    by_line.feed(data);
+    let mut sentences_of_lines = Vec::new();
+    while let Some(answer) = by_line.next_line() {
+        match answer {
+            Ok(Line::TagBlocks(run)) => {
+                assert!(!run.is_empty(), "a lone TAG block run is empty");
+                check_run(run);
+            }
+            Ok(Line::Sentence(sentence)) => {
+                check_run(sentence.tag_blocks);
+                sentences_of_lines.push(format!("{:?}", Ok::<_, EnvelopeError>(sentence)));
+            }
+            Ok(_) => unreachable!("a line is a sentence or a lone TAG block run"),
+            Err(error) => sentences_of_lines.push(format!("{:?}", Err::<(), _>(error))),
+        }
+    }
+    assert_eq!(
+        sentences_of_lines, sentences,
+        "next_sentence differs from next_line without the lone TAG block runs"
+    );
+    assert_eq!(
+        by_line.clear(),
+        by_sentence.clear(),
+        "the unconsumed bytes depend on which pull was used"
+    );
+
+    // `parse_line` answers as `parse` does, except for a lone TAG block
+    // run, which is valid and holds no sentence for `parse` to return.
+    match parse_line(data) {
+        Ok(Line::Sentence(sentence)) => assert_eq!(Ok(sentence), parse(data)),
+        Ok(Line::TagBlocks(run)) => {
+            assert!(!run.is_empty(), "a lone TAG block run is empty");
+            check_run(run);
+            assert_eq!(parse(data), Err(EnvelopeError::MissingStartDelimiter));
+        }
+        Ok(_) => unreachable!("a line is a sentence or a lone TAG block run"),
+        Err(error) => assert_eq!(Err(error), parse(data)),
+    }
+
     // A frame with no sentence and no fault: blank, or TAG blocks alone.
     // `parse` says so with `MissingStartDelimiter`, which it also gives
     // for junk; junk does not open with a backslash.
@@ -125,6 +178,26 @@ fuzz_target!(|data: &[u8]| {
     assert!(
         one_shot.next_sentence().is_none(),
         "a frame was answered twice"
+    );
+
+    // As a line, the frame gets the answer `parse_line` gives, and none
+    // when it is blank.
+    let mut one_shot_line = OneShot::new();
+    one_shot_line.feed(data);
+    match one_shot_line.next_line() {
+        Some(answer) => assert_eq!(
+            answer,
+            parse_line(data),
+            "one-shot answers differently from parse_line"
+        ),
+        None => assert!(
+            frame.is_empty(),
+            "one-shot yielded no line for a frame that is not blank"
+        ),
+    }
+    assert!(
+        one_shot_line.next_line().is_none(),
+        "a frame was answered twice as a line"
     );
 
     // Feeds made before a pull are one frame.
@@ -180,11 +253,40 @@ fn drain(parser: &mut Streaming) {
         // The TAG block readers parse on request, so they are called
         // here to put them under the same contract.
         if let Ok(sentence) = result {
-            if let Some(tag_block) = sentence.tag_block {
-                let _ = tag_block.source();
-                let _ = tag_block.unix_time();
-                let _ = tag_block.fields().count();
-            }
+            check_run(sentence.tag_blocks);
         }
+    }
+}
+
+/// A TAG block run a parser yielded reads back from its own bytes, and
+/// walks the same from either end. The readers parse on request, so they
+/// are called here to put them under the no-panic contract.
+fn check_run(run: TagBlocks<'_>) {
+    assert_eq!(
+        TagBlocks::parse(run.as_bytes()),
+        Ok(run),
+        "a TAG block run does not read back from its own bytes"
+    );
+    let mut backward: Vec<_> = run.iter().rev().collect();
+    backward.reverse();
+    assert_eq!(
+        backward,
+        run.iter().collect::<Vec<_>>(),
+        "a TAG block run walks differently from its two ends"
+    );
+    assert_eq!(run.len(), backward.len());
+    assert_eq!(run.first(), backward.first().copied());
+    assert_eq!(run.last(), backward.last().copied());
+    assert_eq!(
+        run.checksums_ok(),
+        backward.iter().all(|tag_block| tag_block.checksum_ok)
+    );
+    let _ = run.source();
+    let _ = run.unix_time();
+    let _ = run.fields().count();
+    for tag_block in run.iter() {
+        let _ = tag_block.source();
+        let _ = tag_block.unix_time();
+        let _ = tag_block.fields().count();
     }
 }

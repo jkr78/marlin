@@ -370,6 +370,16 @@ def test_streaming_parser_returns_none_when_empty() -> None:
     assert p.next_message() is None
 
 
+def test_decode_takes_a_sentence_that_has_tag_blocks() -> None:
+    raw = parse(
+        _tag_block(b"c:1577836800") + _tag_block(b"s:relay") + GGA_SENTENCE
+    )
+    assert len(raw.tag_blocks) == 2
+
+    assert isinstance(decode(raw), Gga)
+    assert isinstance(decode_gga(raw), Gga)
+
+
 def test_decode_raw_sentence_gga() -> None:
     raw = parse(GGA_SENTENCE)
     msg = decode(raw)

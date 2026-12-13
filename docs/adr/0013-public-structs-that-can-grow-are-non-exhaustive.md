@@ -26,9 +26,8 @@ Removing the attribute later breaks no caller; adding it is a breaking
 release. A struct marked without need costs nothing to correct.
 
 A marked struct has a constructor only when a public function takes it
-as input: `St0601::new` for `encode`, `RawSentence::new` and
-`TagBlock::new` for the decoders, `AivdmHeader::new` for
-`AisReassembler::feed_fragment`. Each takes what has no default, and the
+as input: `St0601::new` for `encode`, `RawSentence::new` for the
+decoders, `AivdmHeader::new` for `AisReassembler::feed_fragment`. Each takes what has no default, and the
 caller assigns the other public fields. `PsxnLayout` has `Default` and
 `FromStr` for the same purpose. A struct that is only returned has no
 constructor: no caller builds one, a constructor would be a second place

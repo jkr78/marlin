@@ -54,21 +54,21 @@
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-ais` alone can name them: the sentence sources and
 //! the [`SentenceSource`] trait they are driven through, [`RawSentence`]
-//! with its [`TagBlock`], and [`EnvelopeError`], which
+//! with its [`TagBlocks`], and [`EnvelopeError`], which
 //! [`AisError::Envelope`] carries.
 //!
 //! ```
 //! use marlin_ais::{
-//!     AisError, AisFragmentParser, EnvelopeError, OneShot, SentenceSource, TagBlock,
+//!     AisError, AisFragmentParser, EnvelopeError, OneShot, SentenceSource, TagBlocks,
 //! };
 //!
 //! // A source is fed and pulled through `SentenceSource`; the sentence
-//! // it yields has the TAG block that preceded it.
+//! // it yields has the TAG blocks that preceded it.
 //! let mut source = OneShot::new();
 //! source.feed(b"\\s:r003669959,c:1577836800*70\\!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23");
 //! let sentence = source.next_sentence().unwrap().unwrap();
-//! let tag_block: TagBlock<'_> = sentence.tag_block.unwrap();
-//! assert_eq!(tag_block.unix_time(), Some(1_577_836_800));
+//! let tag_blocks: TagBlocks<'_> = sentence.tag_blocks;
+//! assert_eq!(tag_blocks.unix_time(), Some(1_577_836_800));
 //!
 //! // A frame cut before its checksum reaches the caller as an envelope
 //! // error.
@@ -147,7 +147,9 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 // the sentence sources `AisFragmentParser` wraps (`Parser` for a source
 // mode chosen at runtime) and the trait they are driven through,
 // `RawSentence` for the single-fragment `decode` entry point with the
-// type of its `tag_block`, and the error `AisError::Envelope` carries.
+// types of its `tag_blocks`, `Line` for the `next_line` of the sources,
+// and the error `AisError::Envelope` carries.
 pub use marlin_nmea_envelope::{
-    EnvelopeError, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+    EnvelopeError, Line, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+    TagBlocks,
 };
