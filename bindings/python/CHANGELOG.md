@@ -223,10 +223,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Changed
 
-- An unsupported variant raises `RuntimeError`; it raised `ValueError`.
-  It is a bug in the bindings, never a bad value from the caller, so
-  `except ValueError` around parsing no longer hides it. No released
-  pair of crates and bindings can raise it.
+- An unsupported variant raises `RuntimeError`. It raised `ValueError`,
+  and in two places it was read as something else: a `Prdid` whose
+  `PrdidRaw` body has no fields, and `AisVersion.FUTURE`. It is a bug in
+  the bindings, never a bad value from the caller, so `except
+  ValueError` around parsing no longer hides it. No released pair of
+  crates and bindings can raise it.
 - `PsxnLayout.from_str` raises `ValueError` with the message "PSXN
   layout string has more than 6 data fields" for a string that names
   more than six of the PSXN `dataN` wire fields, where the message said

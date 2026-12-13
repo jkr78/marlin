@@ -409,19 +409,17 @@ pub enum PyAisVersion {
     Future = 3,
 }
 
-impl From<RustAisVersion> for PyAisVersion {
-    // The Rust enum is `#[non_exhaustive]`, so the wildcard is required;
-    // a future edition code is what `Future` means. Silences
-    // `match_same_arms` for the `Future => Future` + `_ => Future` pair.
-    #[allow(clippy::match_same_arms)]
-    fn from(v: RustAisVersion) -> Self {
-        match v {
+impl TryFrom<RustAisVersion> for PyAisVersion {
+    type Error = PyErr;
+
+    fn try_from(v: RustAisVersion) -> PyResult<Self> {
+        Ok(match v {
             RustAisVersion::Itu1371v1 => Self::Itu1371v1,
             RustAisVersion::Itu1371v3 => Self::Itu1371v3,
             RustAisVersion::Itu1371v5 => Self::Itu1371v5,
             RustAisVersion::Future => Self::Future,
-            _ => Self::Future,
-        }
+            other => return Err(unsupported_variant("AisVersion", &other)),
+        })
     }
 }
 
@@ -1477,7 +1475,7 @@ impl TryFrom<RustStaticAndVoyageA> for PyStaticAndVoyageA {
     fn try_from(d: RustStaticAndVoyageA) -> PyResult<Self> {
         Ok(Self {
             mmsi: d.mmsi,
-            ais_version: d.ais_version.into(),
+            ais_version: d.ais_version.try_into()?,
             imo_number: d.imo_number,
             call_sign: d.call_sign,
             vessel_name: d.vessel_name,
@@ -2420,7 +2418,7 @@ impl PyAisMessage {
     /// Convert an owned Rust `AisMessage` into the Python wrapper.
     /// Called by `PyAisParser::next_message`.
     pub(crate) fn from_rust(py: Python<'_>, msg: marlin_ais::AisMessage) -> PyResult<Self> {
-        let type_tag = Self::tag_for(&msg.body).to_string();
+        let type_tag = Self::tag_for(&msg.body)?.to_string();
         let body = message_body_to_py(py, msg.body)?;
         Ok(Self {
             is_own_ship: msg.is_own_ship,
@@ -2430,11 +2428,11 @@ impl PyAisMessage {
         })
     }
 
-    // `AisMessageBody` is `#[non_exhaustive]`, so the trailing wildcard
-    // arm is required even though every current variant is covered.
-    #[allow(clippy::wildcard_enum_match_arm)] // non_exhaustive upstream enum requires the catch-all
-    fn tag_for(body: &AisMessageBody) -> &'static str {
-        match body {
+    /// The `type_tag` of a message body. `AisMessageBody` is
+    /// `#[non_exhaustive]`: an unsupported variant is the `RuntimeError`
+    /// of `unsupported_variant`, never a tag of its own.
+    fn tag_for(body: &AisMessageBody) -> PyResult<&'static str> {
+        Ok(match body {
             AisMessageBody::Type1(_) => "type1",
             AisMessageBody::Type2(_) => "type2",
             AisMessageBody::Type3(_) => "type3",
@@ -2446,8 +2444,8 @@ impl PyAisMessage {
             AisMessageBody::Type24A(_) => "type24a",
             AisMessageBody::Type24B(_) => "type24b",
             AisMessageBody::Other { .. } => "other",
-            _ => "unknown",
-        }
+            other => return Err(unsupported_variant("AisMessageBody", other)),
+        })
     }
 }
 

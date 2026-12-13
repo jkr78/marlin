@@ -1315,24 +1315,6 @@ pub enum PyPsxnSlot {
     Ignored = 5,
 }
 
-impl From<RustPsxnSlot> for PyPsxnSlot {
-    // Wildcard collapses future `#[non_exhaustive]` variants onto
-    // `Ignored`; silence `match_same_arms` for the `Ignored => Ignored` +
-    // `_ => Ignored` pair.
-    #[allow(clippy::match_same_arms)]
-    fn from(v: RustPsxnSlot) -> Self {
-        match v {
-            RustPsxnSlot::Roll => Self::Roll,
-            RustPsxnSlot::Pitch => Self::Pitch,
-            RustPsxnSlot::Heave => Self::Heave,
-            RustPsxnSlot::RollSineEncoded => Self::RollSineEncoded,
-            RustPsxnSlot::PitchSineEncoded => Self::PitchSineEncoded,
-            RustPsxnSlot::Ignored => Self::Ignored,
-            _ => Self::Ignored,
-        }
-    }
-}
-
 impl From<PyPsxnSlot> for RustPsxnSlot {
     fn from(v: PyPsxnSlot) -> Self {
         match v {
@@ -1364,20 +1346,6 @@ pub enum PyPrdidDialect {
     PitchRollHeading = 1,
     #[pyo3(name = "ROLL_PITCH_HEADING")]
     RollPitchHeading = 2,
-}
-
-impl From<RustPrdidDialect> for PyPrdidDialect {
-    // Wildcard collapses future `#[non_exhaustive]` variants onto
-    // `Unknown`; silence `match_same_arms` for the pair.
-    #[allow(clippy::match_same_arms)]
-    fn from(v: RustPrdidDialect) -> Self {
-        match v {
-            RustPrdidDialect::Unknown => Self::Unknown,
-            RustPrdidDialect::PitchRollHeading => Self::PitchRollHeading,
-            RustPrdidDialect::RollPitchHeading => Self::RollPitchHeading,
-            _ => Self::Unknown,
-        }
-    }
 }
 
 impl From<PyPrdidDialect> for RustPrdidDialect {
@@ -1432,8 +1400,10 @@ impl PyPsxnLayout {
                 RustPsxnSlot::Heave => 'h',
                 RustPsxnSlot::RollSineEncoded => 's',
                 RustPsxnSlot::PitchSineEncoded => 'q',
-                // Ignored + any future non-exhaustive variants map to 'x'
-                _ => 'x',
+                RustPsxnSlot::Ignored => 'x',
+                // An unsupported variant: `?` is no layout character, so
+                // the repr never shows it as a member.
+                _ => '?',
             };
             layout_str.push(ch);
         }
@@ -1480,13 +1450,9 @@ impl PyDecodeOptions {
             inner: self.inner.psxn_layout,
         }
         .__repr__();
-        let dialect = match self.inner.prdid_dialect {
-            RustPrdidDialect::PitchRollHeading => "PitchRollHeading",
-            RustPrdidDialect::RollPitchHeading => "RollPitchHeading",
-            // Unknown + any future variants: render as "Unknown"
-            _ => "Unknown",
-        };
-        format!("DecodeOptions(psxn_layout={layout_repr}, prdid_dialect={dialect})")
+        // The Rust variant's own name, so no variant is shown as another.
+        let dialect = self.inner.prdid_dialect;
+        format!("DecodeOptions(psxn_layout={layout_repr}, prdid_dialect={dialect:?})")
     }
 }
 
@@ -1797,18 +1763,17 @@ impl PyPrdid {
     }
 }
 
-impl From<PrdidData> for PyPrdid {
-    fn from(d: PrdidData) -> Self {
+impl TryFrom<PrdidData> for PyPrdid {
+    type Error = PyErr;
+
+    fn try_from(d: PrdidData) -> PyResult<Self> {
         let variant = match d {
             PrdidData::PitchRollHeading(inner) => PrdidVariant::PitchRollHeading(inner.into()),
             PrdidData::RollPitchHeading(inner) => PrdidVariant::RollPitchHeading(inner.into()),
             PrdidData::Raw { fields } => PrdidVariant::Raw(PyPrdidRaw { fields }),
-            // `#[non_exhaustive]` wildcard: collapse any future variant
-            // onto an empty-field Raw so older Python bindings don't
-            // panic on newer Rust wire types.
-            _ => PrdidVariant::Raw(PyPrdidRaw { fields: Vec::new() }),
+            other => return Err(unsupported_variant("PrdidData", &other)),
         };
-        Self { variant }
+        Ok(Self { variant })
     }
 }
 
@@ -1957,7 +1922,7 @@ impl OwnedMessage {
             Self::Ttm(d) => Py::new(py, PyTtm::try_from(d)?)?.into_any(),
             Self::Tll(d) => Py::new(py, PyTll::try_from(d)?)?.into_any(),
             Self::Psxn(d) => Py::new(py, PyPsxn::from(d))?.into_any(),
-            Self::Prdid(d) => Py::new(py, PyPrdid::from(d))?.into_any(),
+            Self::Prdid(d) => Py::new(py, PyPrdid::try_from(d)?)?.into_any(),
             Self::Unknown {
                 talker,
                 sentence_type,
@@ -2157,9 +2122,8 @@ fn py_decode_psxn(raw: &PyRawSentence, layout: &PyPsxnLayout) -> PyResult<PyPsxn
 #[pyo3(name = "decode_prdid")]
 fn py_decode_prdid(raw: &PyRawSentence, dialect: PyPrdidDialect) -> PyResult<PyPrdid> {
     let rust_raw = raw.to_rust();
-    rust_decode_prdid(&rust_raw, dialect.into())
-        .map(PyPrdid::from)
-        .map_err(decode_err)
+    let data = rust_decode_prdid(&rust_raw, dialect.into()).map_err(decode_err)?;
+    PyPrdid::try_from(data)
 }
 
 // ---------- Registration ----------
