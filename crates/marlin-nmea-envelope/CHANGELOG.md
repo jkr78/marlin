@@ -129,6 +129,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `#[non_exhaustive]` from the start. It is only returned, so it has no
   constructor.
 
+### Changed
+
+- `EnvelopeError::MalformedTagBlock` displays as "TAG block is
+  malformed, unclosed, or has junk next to it", where it said "TAG block
+  prefix is malformed".
+
 ### Fixed
 
 - A stream that started inside a TAG block yielded nothing and no error
@@ -145,9 +151,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   buffer overflowed.
 - In `OneShot`, a frame with no whole sentence no longer costs the frame
   after it. A truncated sentence was joined to the next frame and both
-  were lost to one error; a TAG block that never closed stopped every
-  later frame until one carried a `\`; a frame of a terminator alone
-  cost the next one as `MissingStartDelimiter`; and a frame that held
+  were lost to one error; an unclosed TAG block stopped every later
+  frame until one carried a `\`; a frame of a terminator alone cost
+  the next one as `MissingStartDelimiter`; and a frame that held
   one TAG block and no sentence passed it on to the next frame, whose
   sentence was yielded with it or lost to `MalformedTagBlock`. A blank
   frame and a frame of one well-formed TAG block yield `None` as before,

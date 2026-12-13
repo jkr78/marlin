@@ -39,8 +39,8 @@ use crate::{tag_block::split_run, EnvelopeError, Line, RawSentence, TagBlocks};
 /// returned [`RawSentence::raw`] is the exact byte range that was consumed.
 ///
 /// Per ADR-0006, a TAG block with a mismatched checksum is **not**
-/// rejected. Only a structurally malformed TAG block (unterminated,
-/// missing `*`, or a checksum that is not two hex digits) produces
+/// rejected. Only a malformed TAG block (no `*`, or a checksum that is
+/// not two hex digits) or an unclosed one produces
 /// [`EnvelopeError::MalformedTagBlock`], wherever it stands in the run.
 pub(crate) fn parse_line(input: &[u8]) -> Result<Line<'_>, EnvelopeError> {
     let (tag_blocks, remainder) = split_run(input)?;

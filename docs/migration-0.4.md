@@ -189,7 +189,7 @@ the errors as `AisError::Envelope` and `Nmea0183Error::Envelope`.
 | -------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------- |
 | Truncated sentence                                 | `None`; the next frame is lost to `ChecksumMismatch`                                 | `MissingChecksumDelimiter`; the next frame is kept |
 | Ends in the checksum digits                        | `None`; the next frame is lost to `InvalidChecksumDigits`                            | `InvalidChecksumDigits`; the next frame is kept    |
-| TAG block that never closes                        | `None`, and for every later frame until one has a `\`                                | `MalformedTagBlock`; the next frame is kept        |
+| Unclosed TAG block                                 | `None`, and for every later frame until one has a `\`                                | `MalformedTagBlock`; the next frame is kept        |
 | Malformed TAG block and nothing else               | `None`; the next frame is lost to `MalformedTagBlock`                                | `MalformedTagBlock`; the next frame is kept        |
 | A terminator alone                                 | `None`; the next frame is lost to `MissingStartDelimiter`                            | `None`; the next frame is kept                     |
 | One well-formed TAG block and no sentence          | `None`; the next frame's sentence is yielded with it, or lost to `MalformedTagBlock` | `None`; the next frame is kept                     |

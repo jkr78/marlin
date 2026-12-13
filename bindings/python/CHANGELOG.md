@@ -289,6 +289,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - A `KlvError` with `variant` `"bad_key"` has the message "key is not
   the UAS Datalink Local Set key", where it said "local-set key is not
   the UAS Datalink LS UL". What raises it is unchanged.
+- An `EnvelopeError` with `variant` `"malformed_tag_block"` has the
+  message "TAG block is malformed, unclosed, or has junk next to it",
+  where it said "TAG block prefix is malformed".
 
 ## [0.3.0] - 2026-10-09
 
