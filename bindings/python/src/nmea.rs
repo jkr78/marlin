@@ -1294,39 +1294,7 @@ impl PyUnknown {
     }
 }
 
-// ---------- PsxnSlot / PrdidDialect enums ----------
-
-/// Meaning of one of the six `dataN` wire fields in a PSXN sentence
-/// (binding class for `PsxnSlot`).
-#[pyclass(name = "PsxnSlot", frozen, eq, eq_int, hash, module = "marlin.nmea")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PyPsxnSlot {
-    #[pyo3(name = "ROLL")]
-    Roll = 0,
-    #[pyo3(name = "PITCH")]
-    Pitch = 1,
-    #[pyo3(name = "HEAVE")]
-    Heave = 2,
-    #[pyo3(name = "ROLL_SINE_ENCODED")]
-    RollSineEncoded = 3,
-    #[pyo3(name = "PITCH_SINE_ENCODED")]
-    PitchSineEncoded = 4,
-    #[pyo3(name = "IGNORED")]
-    Ignored = 5,
-}
-
-impl From<PyPsxnSlot> for RustPsxnSlot {
-    fn from(v: PyPsxnSlot) -> Self {
-        match v {
-            PyPsxnSlot::Roll => Self::Roll,
-            PyPsxnSlot::Pitch => Self::Pitch,
-            PyPsxnSlot::Heave => Self::Heave,
-            PyPsxnSlot::RollSineEncoded => Self::RollSineEncoded,
-            PyPsxnSlot::PitchSineEncoded => Self::PitchSineEncoded,
-            PyPsxnSlot::Ignored => Self::Ignored,
-        }
-    }
-}
+// ---------- PrdidDialect enum ----------
 
 /// Runtime selector for PRDID field ordering (binding class for
 /// `PrdidDialect`).
@@ -2134,7 +2102,6 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyVtgMode>()?;
     m.add_class::<PyDataStatus>()?;
     m.add_class::<PyRmcNavStatus>()?;
-    m.add_class::<PyPsxnSlot>()?;
     m.add_class::<PyPrdidDialect>()?;
     m.add_class::<PyUtcTime>()?;
     m.add_class::<PyUtcDate>()?;

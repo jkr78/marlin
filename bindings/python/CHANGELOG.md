@@ -220,6 +220,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `-0.5` decode to a pitch of 30, where they gave 0.5236. A sine-encoded
   roll beside a direct pitch (`ps1`) changes too: the cosine was taken
   of the pitch as radians, and the pitch is degrees there.
+- `marlin.nmea.PsxnSlot` is removed. No function took one or returned
+  one: a `PsxnLayout` is built with `PsxnLayout.from_str`, whose letters
+  name the same six meanings of a data field. An import of the name
+  raises `ImportError`, and `marlin.nmea.PsxnSlot` raises
+  `AttributeError`.
 
 ### Changed
 

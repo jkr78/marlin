@@ -69,18 +69,6 @@ class RmcNavStatus:
     def __hash__(self) -> int: ...
 
 @final
-class PsxnSlot:
-    ROLL: PsxnSlot
-    PITCH: PsxnSlot
-    HEAVE: PsxnSlot
-    ROLL_SINE_ENCODED: PsxnSlot
-    PITCH_SINE_ENCODED: PsxnSlot
-    IGNORED: PsxnSlot
-    def __int__(self) -> int: ...
-    def __eq__(self, other: object, /) -> bool: ...
-    def __hash__(self) -> int: ...
-
-@final
 class PrdidDialect:
     UNKNOWN: PrdidDialect
     PITCH_ROLL_HEADING: PrdidDialect
@@ -532,7 +520,6 @@ __all__ = [
     "PrdidRollPitchHeading",
     "Psxn",
     "PsxnLayout",
-    "PsxnSlot",
     "Rmc",
     "RmcNavStatus",
     "TargetStatus",
