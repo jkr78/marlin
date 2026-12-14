@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle American or British spelling in identifiers **DONE 2026-12-14**
+  marlin-ais had `draught_m` next to `NavStatus::ConstrainedByDraft`.
+  `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`
+  were American while their docs said "kilometres" and "manoeuvre".
+  Landed for 0.4.0 (ADR-0020), and not as one spelling: the standards
+  do not share a dialect, so a name and the prose around it take the
+  spelling of their own. marlin-ais is British, as ITU-R M.1371 is:
+  `ManoeuvreIndicator`, `special_manoeuvre`,
+  `NavStatus::RestrictedManoeuvrability` and
+  `NavStatus::ConstrainedByDraught`, in Rust and in Python, with no
+  alias for an old name and a search alias on each. marlin-nmea-0183,
+  marlin-nmea-envelope and marlin-klv are American, so `Kilometers` and
+  `frame_center_*` stay; "armor" stays as a glossary term. Everything
+  else is British with "-ise". The prose was swept, and
+  `just spell-check` runs typos once for each dialect in `just ci` and
+  in CI.
+  Not done: British typos does not flag "meters" in a British file,
+  which stays a review matter. The text of edition 6 was not read; the
+  rule gives status 3 the same name whichever way it spells the word.
 - [x] Give OneShot and Streaming an inherent feed and next_sentence **DONE 2026-12-14**
   On `OneShot` and `Streaming`, `feed` and `next_sentence` exist only as
   `SentenceSource` trait methods, while `next_line` is inherent: a
