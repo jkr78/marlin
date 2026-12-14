@@ -40,6 +40,10 @@
           "value": 1
         }
       },
+      "label": {
+        "__class__": "NotAvailable",
+        "kind": "not_available"
+      },
       "latitude_deg": {
         "__class__": "Value",
         "kind": "value",

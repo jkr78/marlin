@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `marlin.ais.TransmitPower` (`HIGH = 0`, `LOW = 1`) and the plain
+  attribute `transmit_power` on `PositionReportA` and
+  `PositionReportB`: the transmit power bit that edition 6 of ITU-R
+  M.1371 takes from the spare bits of Types 1 to 3 and of Type 18. The
+  keyword defaults to `TransmitPower.HIGH`. A station built to an
+  earlier edition sends zero there and reads as `HIGH`, whatever its
+  power.
+- `marlin.ais.VdesCapabilities` (`AIS_ONLY`, `ASM`, `ASM_VDE_TER`,
+  `ASM_VDE_TER_VDE_SAT`, ints 0 to 3) and the plain attribute
+  `StaticDataB24B.vdes_capabilities`: which parts of the VHF data
+  exchange system a station declares it supports, in the last two bits
+  of Type 24 Part B, which were spare before edition 6. The keyword
+  defaults to `VdesCapabilities.AIS_ONLY`.
+- `AidToNavigationReport.label` (`FieldState[str]`): the text a Type 21
+  report asks to be shown in place of the name. Edition 6 makes a name
+  extension that starts with `@@@` a label; the attribute holds what
+  follows the `@@@` and is `FieldState.NotAvailable()` otherwise, which
+  is also the keyword's default.
 - `marlin.ais.ShipType`, `ShipCategory`, `HazardCategory` and
   `ShipSubtype`: the ship type of ITU-R M.1371-6 Table 51.
   `ShipType(code)` takes a code from 1 to 99 and raises `ValueError` for
@@ -169,6 +187,40 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   raises `ImportError`, an attribute `AttributeError`, the keyword
   `TypeError`. The ints are unchanged. `dataclasses.asdict()` on a
   `PositionReportA` mirror has the key `special_manoeuvre`.
+- `marlin.ais.EpfdType` is read against edition 6 of ITU-R M.1371, for
+  every station. Codes 9, 12, 13 and 14 decode to
+  `FieldState.Value(...)` of the new members `BDS`, `INTEGRATED_PNT`,
+  `INERTIAL_NAVIGATION` and `TERRESTRIAL_RADIO_NAVIGATION`; they were
+  `FieldState.Invalid(code)`, as codes 10 and 11 still are.
+  `EpfdType.COMBINED_GNSS` replaces `COMBINED_GPS_GLONASS` (3) and
+  `EpfdType.LORAN` replaces `LORAN_C` (4); the old names raise
+  `AttributeError`. The ints are unchanged. A dataclass mirror has
+  `{"kind": "value", "value": 9}` for code 9 where it had
+  `{"kind": "invalid", "code": 9}`.
+- Navigational status 11 and 12 decode to `FieldState.Value(...)` of
+  the new members `NavStatus.TOWING_ASTERN` and
+  `NavStatus.PUSHING_AHEAD_OR_TOWING_ALONGSIDE`; they were
+  `FieldState.Invalid(code)`, as the reserved codes 9, 10 and 13 still
+  are. `NavStatus.UNDERWAY` replaces `UNDERWAY_USING_ENGINE` (0), which
+  raises `AttributeError`.
+- `AtonType.RACON_OR_MATON` replaces `RACON` (2) and
+  `AtonType.FIXED_STRUCTURE` replaces `FIXED_STRUCTURE_OFFSHORE` (3);
+  the old names raise `AttributeError`. The ints are unchanged.
+- `AidToNavigationReport.name` is the 20-character name alone when the
+  name extension starts with `@@@`, which is then the new `label`; the
+  extension was joined to the name, `@@@` included. Before any other
+  extension is appended, the `@` padding of a name shorter than 20
+  characters is dropped: `NORTH CARDINAL` with the extension `LB1` is
+  `NORTH CARDINALLB1`, where it was `NORTH CARDINAL@@@@@@LB1`.
+- Two of the three new keywords stand inside a signature, where the
+  Rust fields stand, so positional arguments after them move by one:
+  `transmit_power` stands before `raim` in `PositionReportA` and
+  before `class_b_cs_flag` in `PositionReportB`, its place on the
+  wire, and `label` after `name` in `AidToNavigationReport`.
+  `vdes_capabilities` is the last keyword of `StaticDataB24B`. A
+  positional call past that point raises `TypeError`; a call by
+  keyword is unchanged. The dataclass mirrors gain the fields in the
+  same places.
 - `marlin.ais.StaticAndVoyageA()` defaults `ais_version` to
   `AisVersion.ITU1371V1`, the wire code 0, as the other plain keywords
   default to theirs. It defaulted to code 3. A call that passes

@@ -26,7 +26,9 @@ use marlin_ais::{
     ShipCategory as RustShipCategory, ShipSubtype as RustShipSubtype, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
-    TurnDirection as RustTurnDirection, Type24BExtent as RustType24BExtent, DEFAULT_MAX_PARTIALS,
+    TransmitPower as RustTransmitPower, TurnDirection as RustTurnDirection,
+    Type24BExtent as RustType24BExtent, VdesCapabilities as RustVdesCapabilities,
+    DEFAULT_MAX_PARTIALS,
 };
 use marlin_nmea_envelope::Parser;
 
@@ -40,16 +42,17 @@ use crate::field::{
 // ---------- NavStatus ----------
 
 /// Navigation status of a Class A position report (binding class for
-/// `NavStatus`). The int values are the 4-bit wire codes 0 to 8 and 14.
+/// `NavStatus`). The int values are the 4-bit wire codes 0 to 8, 11, 12
+/// and 14.
 ///
 /// Code 15 (not defined) decodes to `FieldState.NotAvailable()` and the
-/// reserved codes 9 to 13 to `FieldState.Invalid(code)` on the message,
-/// so neither is a member here.
+/// reserved codes 9, 10 and 13 to `FieldState.Invalid(code)` on the
+/// message, so neither is a member here.
 #[pyclass(name = "NavStatus", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyNavStatus {
-    #[pyo3(name = "UNDERWAY_USING_ENGINE")]
-    UnderwayUsingEngine = 0,
+    #[pyo3(name = "UNDERWAY")]
+    Underway = 0,
     #[pyo3(name = "AT_ANCHOR")]
     AtAnchor = 1,
     #[pyo3(name = "NOT_UNDER_COMMAND")]
@@ -66,6 +69,10 @@ pub enum PyNavStatus {
     EngagedInFishing = 7,
     #[pyo3(name = "UNDERWAY_SAILING")]
     UnderwaySailing = 8,
+    #[pyo3(name = "TOWING_ASTERN")]
+    TowingAstern = 11,
+    #[pyo3(name = "PUSHING_AHEAD_OR_TOWING_ALONGSIDE")]
+    PushingAheadOrTowingAlongside = 12,
     #[pyo3(name = "AIS_SART_ACTIVE")]
     AisSartActive = 14,
 }
@@ -75,7 +82,7 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
 
     fn try_from(v: RustNavStatus) -> PyResult<Self> {
         Ok(match v {
-            RustNavStatus::Underway => Self::UnderwayUsingEngine,
+            RustNavStatus::Underway => Self::Underway,
             RustNavStatus::AtAnchor => Self::AtAnchor,
             RustNavStatus::NotUnderCommand => Self::NotUnderCommand,
             RustNavStatus::RestrictedManoeuvrability => Self::RestrictedManoeuvrability,
@@ -84,6 +91,8 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
             RustNavStatus::Aground => Self::Aground,
             RustNavStatus::EngagedInFishing => Self::EngagedInFishing,
             RustNavStatus::UnderwaySailing => Self::UnderwaySailing,
+            RustNavStatus::TowingAstern => Self::TowingAstern,
+            RustNavStatus::PushingAheadOrTowingAlongside => Self::PushingAheadOrTowingAlongside,
             RustNavStatus::AisSartActive => Self::AisSartActive,
             other => return Err(unsupported_variant("NavStatus", &other)),
         })
@@ -199,7 +208,7 @@ impl From<RustPositioningStatus> for PyPositioningStatus {
 // ---------- AltitudeSensor ----------
 
 /// Source of a SAR aircraft's reported altitude (binding class for
-/// `AltitudeSensor`, ITU-R M.1371-5 Table 59 bit 134). The int values
+/// `AltitudeSensor`, ITU-R M.1371-6 Table 57 bit 134). The int values
 /// are the wire codes: `GNSS = 0`, `BAROMETRIC = 1`.
 #[pyclass(
     name = "AltitudeSensor",
@@ -226,10 +235,82 @@ impl From<RustAltitudeSensor> for PyAltitudeSensor {
     }
 }
 
+// ---------- TransmitPower ----------
+
+/// Transmit power of a station (binding class for `TransmitPower`): one
+/// bit of Types 1 to 3 and of Type 18, which edition 6 of ITU-R M.1371
+/// took from the spare bits. The int values are the wire codes:
+/// `HIGH = 0`, `LOW = 1`. A station built to an earlier edition sends
+/// 0 and reads as `HIGH`, whatever its power.
+#[pyclass(
+    name = "TransmitPower",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyTransmitPower {
+    #[pyo3(name = "HIGH")]
+    High = 0,
+    #[pyo3(name = "LOW")]
+    Low = 1,
+}
+
+impl From<RustTransmitPower> for PyTransmitPower {
+    fn from(v: RustTransmitPower) -> Self {
+        match v {
+            RustTransmitPower::High => Self::High,
+            RustTransmitPower::Low => Self::Low,
+        }
+    }
+}
+
+// ---------- VdesCapabilities ----------
+
+/// Which parts of the VHF data exchange system (VDES, ITU-R M.2092) a
+/// station declares it supports beyond AIS (binding class for
+/// `VdesCapabilities`): the last two bits of Type 24 Part B, which
+/// edition 6 of ITU-R M.1371 took from the spare bits. The int values
+/// are the wire codes 0 to 3, each adding one part to the code before
+/// it. A station built to an earlier edition sends 0 and reads as
+/// `AIS_ONLY`.
+#[pyclass(
+    name = "VdesCapabilities",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyVdesCapabilities {
+    #[pyo3(name = "AIS_ONLY")]
+    AisOnly = 0,
+    #[pyo3(name = "ASM")]
+    Asm = 1,
+    #[pyo3(name = "ASM_VDE_TER")]
+    AsmVdeTer = 2,
+    #[pyo3(name = "ASM_VDE_TER_VDE_SAT")]
+    AsmVdeTerVdeSat = 3,
+}
+
+impl From<RustVdesCapabilities> for PyVdesCapabilities {
+    fn from(v: RustVdesCapabilities) -> Self {
+        match v {
+            RustVdesCapabilities::AisOnly => Self::AisOnly,
+            RustVdesCapabilities::Asm => Self::Asm,
+            RustVdesCapabilities::AsmVdeTer => Self::AsmVdeTer,
+            RustVdesCapabilities::AsmVdeTerVdeSat => Self::AsmVdeTerVdeSat,
+        }
+    }
+}
+
 // ---------- AtonType ----------
 
 /// Type of aid to navigation (binding class for `AtonType`, ITU-R
-/// M.1371-5 Table 74). The int values are the 5-bit wire codes 0 to 31;
+/// M.1371-6 Table 72). The int values are the 5-bit wire codes 0 to 31;
 /// codes 5 to 19 are fixed AtoN, 20 to 31 floating AtoN, 0 to 4 neither.
 #[pyclass(name = "AtonType", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -238,10 +319,10 @@ pub enum PyAtonType {
     NotSpecified = 0,
     #[pyo3(name = "REFERENCE_POINT")]
     ReferencePoint = 1,
-    #[pyo3(name = "RACON")]
-    Racon = 2,
-    #[pyo3(name = "FIXED_STRUCTURE_OFFSHORE")]
-    FixedStructureOffshore = 3,
+    #[pyo3(name = "RACON_OR_MATON")]
+    RaconOrMaton = 2,
+    #[pyo3(name = "FIXED_STRUCTURE")]
+    FixedStructure = 3,
     #[pyo3(name = "EMERGENCY_WRECK_MARKING_BUOY")]
     EmergencyWreckMarkingBuoy = 4,
     #[pyo3(name = "LIGHT_WITHOUT_SECTORS")]
@@ -305,8 +386,8 @@ impl From<RustAtonType> for PyAtonType {
         match v {
             RustAtonType::NotSpecified => Self::NotSpecified,
             RustAtonType::ReferencePoint => Self::ReferencePoint,
-            RustAtonType::RaconOrMaton => Self::Racon,
-            RustAtonType::FixedStructure => Self::FixedStructureOffshore,
+            RustAtonType::RaconOrMaton => Self::RaconOrMaton,
+            RustAtonType::FixedStructure => Self::FixedStructure,
             RustAtonType::EmergencyWreckMarkingBuoy => Self::EmergencyWreckMarkingBuoy,
             RustAtonType::LightWithoutSectors => Self::LightWithoutSectors,
             RustAtonType::LightWithSectors => Self::LightWithSectors,
@@ -344,11 +425,12 @@ impl From<RustAtonType> for PyAtonType {
 // ---------- EpfdType ----------
 
 /// Electronic Position-Fixing Device type (binding class for `EpfdType`).
-/// The int values are the 4-bit wire codes 1 to 8 and 15.
+/// The int values are the 4-bit wire codes 1 to 9 and 12 to 15, read
+/// against edition 6 of ITU-R M.1371 for every station.
 ///
-/// Code 0 (undefined) decodes to `FieldState.NotAvailable()` and the
-/// reserved codes 9 to 14 to `FieldState.Invalid(code)` on the message,
-/// so neither is a member here.
+/// Code 0 decodes to `FieldState.NotAvailable()` and the reserved codes
+/// 10 and 11 to `FieldState.Invalid(code)` on the message, so neither
+/// is a member here.
 #[pyclass(name = "EpfdType", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyEpfdType {
@@ -356,10 +438,10 @@ pub enum PyEpfdType {
     Gps = 1,
     #[pyo3(name = "GLONASS")]
     Glonass = 2,
-    #[pyo3(name = "COMBINED_GPS_GLONASS")]
-    CombinedGpsGlonass = 3,
-    #[pyo3(name = "LORAN_C")]
-    LoranC = 4,
+    #[pyo3(name = "COMBINED_GNSS")]
+    CombinedGnss = 3,
+    #[pyo3(name = "LORAN")]
+    Loran = 4,
     #[pyo3(name = "CHAYKA")]
     Chayka = 5,
     #[pyo3(name = "INTEGRATED_NAVIGATION")]
@@ -368,6 +450,14 @@ pub enum PyEpfdType {
     Surveyed = 7,
     #[pyo3(name = "GALILEO")]
     Galileo = 8,
+    #[pyo3(name = "BDS")]
+    Bds = 9,
+    #[pyo3(name = "INTEGRATED_PNT")]
+    IntegratedPnt = 12,
+    #[pyo3(name = "INERTIAL_NAVIGATION")]
+    InertialNavigation = 13,
+    #[pyo3(name = "TERRESTRIAL_RADIO_NAVIGATION")]
+    TerrestrialRadioNavigation = 14,
     #[pyo3(name = "INTERNAL_GNSS")]
     InternalGnss = 15,
 }
@@ -379,12 +469,16 @@ impl TryFrom<RustEpfdType> for PyEpfdType {
         Ok(match v {
             RustEpfdType::Gps => Self::Gps,
             RustEpfdType::Glonass => Self::Glonass,
-            RustEpfdType::CombinedGnss => Self::CombinedGpsGlonass,
-            RustEpfdType::Loran => Self::LoranC,
+            RustEpfdType::CombinedGnss => Self::CombinedGnss,
+            RustEpfdType::Loran => Self::Loran,
             RustEpfdType::Chayka => Self::Chayka,
             RustEpfdType::IntegratedNavigation => Self::IntegratedNavigation,
             RustEpfdType::Surveyed => Self::Surveyed,
             RustEpfdType::Galileo => Self::Galileo,
+            RustEpfdType::Bds => Self::Bds,
+            RustEpfdType::IntegratedPnt => Self::IntegratedPnt,
+            RustEpfdType::InertialNavigation => Self::InertialNavigation,
+            RustEpfdType::TerrestrialRadioNavigation => Self::TerrestrialRadioNavigation,
             RustEpfdType::InternalGnss => Self::InternalGnss,
             other => return Err(unsupported_variant("EpfdType", &other)),
         })
@@ -1198,9 +1292,10 @@ impl From<RustType24BExtent> for PyType24BExtent {
 /// distinction is preserved as `AisMessage.type_tag`, not here.
 ///
 /// Every attribute the wire can leave without a value is a
-/// `marlin.field.FieldState`; the one-bit flags, `mmsi` and
-/// `radio_status` are plain. `rate_of_turn` and `timestamp` carry the
-/// sum types `RateOfTurn` and `Timestamp`. The constructor accepts
+/// `marlin.field.FieldState`; the one-bit flags, `mmsi`,
+/// `transmit_power` and `radio_status` are plain. `rate_of_turn` and
+/// `timestamp` carry the sum types `RateOfTurn` and `Timestamp`. The
+/// constructor accepts
 /// `FieldState[T] | T | None` per field-state attribute, coerces a bare
 /// value to `FieldState.Value` and `None` to `FieldState.NotAvailable()`,
 /// and defaults every such keyword to `FieldState.NotAvailable()`.
@@ -1220,6 +1315,8 @@ pub struct PyPositionReportA {
     true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     special_manoeuvre: FieldState<PyManoeuvreIndicator>,
+    #[pyo3(get)]
+    transmit_power: PyTransmitPower,
     #[pyo3(get)]
     raim: bool,
     #[pyo3(get)]
@@ -1242,6 +1339,7 @@ impl PyPositionReportA {
         true_heading_deg = None,
         timestamp = None,
         special_manoeuvre = None,
+        transmit_power = PyTransmitPower::High,
         raim = false,
         radio_status = 0,
     ))]
@@ -1257,6 +1355,7 @@ impl PyPositionReportA {
         true_heading_deg: Option<&Bound<'_, PyAny>>,
         timestamp: Option<&Bound<'_, PyAny>>,
         special_manoeuvre: Option<&Bound<'_, PyAny>>,
+        transmit_power: PyTransmitPower,
         raim: bool,
         radio_status: u32,
     ) -> PyResult<Self> {
@@ -1272,6 +1371,7 @@ impl PyPositionReportA {
             true_heading_deg: field_arg(true_heading_deg)?,
             timestamp: field_arg(timestamp)?,
             special_manoeuvre: field_arg(special_manoeuvre)?,
+            transmit_power,
             raim,
             radio_status,
         })
@@ -1341,6 +1441,7 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
             true_heading_deg: d.true_heading_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
             special_manoeuvre: enum_state(d.special_manoeuvre)?,
+            transmit_power: d.transmit_power.into(),
             raim: d.raim,
             radio_status: d.radio_status,
         })
@@ -1646,8 +1747,9 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
 /// Class B CS position report payload (Type 18).
 ///
 /// The position, speed, course, heading and timestamp attributes are
-/// `marlin.field.FieldState`s as on `PositionReportA`; the Class B
-/// capability flags are plain. The constructor accepts
+/// `marlin.field.FieldState`s as on `PositionReportA`;
+/// `transmit_power` and the Class B capability flags are plain. The
+/// constructor accepts
 /// `FieldState[T] | T | None` per field-state attribute and defaults
 /// every such keyword to `FieldState.NotAvailable()`.
 // The five `class_b_*_flag` bits are ITU-R M.1371 wire-format flags;
@@ -1666,6 +1768,8 @@ pub struct PyPositionReportB {
     course_over_ground_deg: FieldState<f32>,
     true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
+    #[pyo3(get)]
+    transmit_power: PyTransmitPower,
     #[pyo3(get)]
     class_b_cs_flag: bool,
     #[pyo3(get)]
@@ -1697,6 +1801,7 @@ impl PyPositionReportB {
         course_over_ground_deg = None,
         true_heading_deg = None,
         timestamp = None,
+        transmit_power = PyTransmitPower::High,
         class_b_cs_flag = false,
         class_b_display_flag = false,
         class_b_dsc_flag = false,
@@ -1715,6 +1820,7 @@ impl PyPositionReportB {
         course_over_ground_deg: Option<&Bound<'_, PyAny>>,
         true_heading_deg: Option<&Bound<'_, PyAny>>,
         timestamp: Option<&Bound<'_, PyAny>>,
+        transmit_power: PyTransmitPower,
         class_b_cs_flag: bool,
         class_b_display_flag: bool,
         class_b_dsc_flag: bool,
@@ -1733,6 +1839,7 @@ impl PyPositionReportB {
             course_over_ground_deg: field_arg(course_over_ground_deg)?,
             true_heading_deg: field_arg(true_heading_deg)?,
             timestamp: field_arg(timestamp)?,
+            transmit_power,
             class_b_cs_flag,
             class_b_display_flag,
             class_b_dsc_flag,
@@ -1791,6 +1898,7 @@ impl From<RustPositionReportB> for PyPositionReportB {
             course_over_ground_deg: d.course_over_ground_deg,
             true_heading_deg: d.true_heading_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
+            transmit_power: d.transmit_power.into(),
             class_b_cs_flag: d.class_b_cs_flag,
             class_b_display_flag: d.class_b_display_flag,
             class_b_dsc_flag: d.class_b_dsc_flag,
@@ -1978,8 +2086,11 @@ impl TryFrom<RustExtendedPositionReportB> for PyExtendedPositionReportB {
 /// Aid-to-navigation report payload (Type 21).
 ///
 /// `name` is the 20-character name joined with the optional extension
-/// (up to 14 more characters) and trimmed of trailing `@` / spaces; an
-/// `@` inside the name is kept; all padding is `FieldState.NotAvailable()`.
+/// (up to 14 more characters) and trimmed of trailing `@` / spaces; the
+/// `@` padding of a shorter name is dropped before the name extension
+/// is appended; all padding is `FieldState.NotAvailable()`. A name
+/// extension that starts with `@@@` is the `label`, the text to show in
+/// place of the name, and `name` is then the 20-character name alone.
 /// `dimensions` carries a field state per member and is all not
 /// available for virtual AtoN and reference points; `aton_status` is
 /// the plain 8-bit field. The constructor accepts
@@ -1997,6 +2108,7 @@ pub struct PyAidToNavigationReport {
     #[pyo3(get)]
     aton_type: PyAtonType,
     name: FieldState<String>,
+    label: FieldState<String>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
@@ -2025,6 +2137,7 @@ impl PyAidToNavigationReport {
         mmsi = 0,
         aton_type = PyAtonType::NotSpecified,
         name = None,
+        label = None,
         position_accuracy = false,
         longitude_deg = None,
         latitude_deg = None,
@@ -2041,6 +2154,7 @@ impl PyAidToNavigationReport {
         mmsi: u32,
         aton_type: PyAtonType,
         name: Option<&Bound<'_, PyAny>>,
+        label: Option<&Bound<'_, PyAny>>,
         position_accuracy: bool,
         longitude_deg: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
@@ -2057,6 +2171,7 @@ impl PyAidToNavigationReport {
             mmsi,
             aton_type,
             name: field_arg(name)?,
+            label: field_arg(label)?,
             position_accuracy,
             longitude_deg: field_arg(longitude_deg)?,
             latitude_deg: field_arg(latitude_deg)?,
@@ -2074,6 +2189,10 @@ impl PyAidToNavigationReport {
     #[getter]
     fn name(&self, py: Python<'_>) -> PyResult<PyFieldState> {
         to_py(py, self.name.clone())
+    }
+    #[getter]
+    fn label(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.label.clone())
     }
     #[getter]
     fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -2112,6 +2231,7 @@ impl TryFrom<RustAidToNavigationReport> for PyAidToNavigationReport {
             mmsi: d.mmsi,
             aton_type: d.aton_type.into(),
             name: d.name,
+            label: d.label,
             position_accuracy: d.position_accuracy,
             longitude_deg: d.longitude_deg,
             latitude_deg: d.latitude_deg,
@@ -2186,7 +2306,8 @@ impl From<RustStaticDataB24A> for PyStaticDataB24A {
 /// constructor accepts `FieldState[T] | T | None` per field-state
 /// attribute and defaults every such keyword to
 /// `FieldState.NotAvailable()`; `extent` defaults to dimensions with
-/// every member not available.
+/// every member not available. `vdes_capabilities` is plain and
+/// defaults to `VdesCapabilities.AIS_ONLY`, the wire code 0.
 #[pyclass(name = "StaticDataB24B", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub struct PyStaticDataB24B {
@@ -2198,6 +2319,8 @@ pub struct PyStaticDataB24B {
     #[pyo3(get)]
     extent: PyType24BExtent,
     epfd: FieldState<PyEpfdType>,
+    #[pyo3(get)]
+    vdes_capabilities: PyVdesCapabilities,
 }
 
 #[pymethods]
@@ -2210,6 +2333,7 @@ impl PyStaticDataB24B {
         call_sign = None,
         extent = None,
         epfd = None,
+        vdes_capabilities = PyVdesCapabilities::AisOnly,
     ))]
     fn new(
         mmsi: u32,
@@ -2218,6 +2342,7 @@ impl PyStaticDataB24B {
         call_sign: Option<&Bound<'_, PyAny>>,
         extent: Option<PyType24BExtent>,
         epfd: Option<&Bound<'_, PyAny>>,
+        vdes_capabilities: PyVdesCapabilities,
     ) -> PyResult<Self> {
         Ok(Self {
             mmsi,
@@ -2228,6 +2353,7 @@ impl PyStaticDataB24B {
                 dimensions: PyDimensions::all_not_available(),
             }),
             epfd: field_arg(epfd)?,
+            vdes_capabilities,
         })
     }
 
@@ -2269,6 +2395,7 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
             call_sign: d.call_sign,
             extent: d.extent.into(),
             epfd: enum_state(d.epfd)?,
+            vdes_capabilities: d.vdes_capabilities.into(),
         })
     }
 }
@@ -2780,6 +2907,8 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyTurnDirection>()?;
     m.add_class::<PyPositioningStatus>()?;
     m.add_class::<PyAltitudeSensor>()?;
+    m.add_class::<PyTransmitPower>()?;
+    m.add_class::<PyVdesCapabilities>()?;
     m.add_class::<PyAtonType>()?;
     m.add_class::<PyEpfdType>()?;
     m.add_class::<PyAisVersion>()?;

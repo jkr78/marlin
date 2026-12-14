@@ -36,8 +36,10 @@ from marlin.ais import (
     StaticDataB24A,
     StaticDataB24B,
     Timestamp,
+    TransmitPower,
     TurnDirection,
     Type24BExtent,
+    VdesCapabilities,
 )
 from marlin.dataclasses import AisMessage as AisMessageMirror
 from marlin.dataclasses import to_dataclass
@@ -46,6 +48,7 @@ from marlin.field import FieldState
 
 from .ais_vectors import (
     AIVDM_TYPE1,
+    AIVDM_TYPE1_EDITION_6,
     AIVDM_TYPE1_INVALID_AND_OVER_RANGE,
     AIVDM_TYPE1_REPEAT_INDICATOR_2,
     AIVDM_TYPE1_ROT_MINUS_127,
@@ -53,9 +56,12 @@ from .ais_vectors import (
     AIVDM_TYPE5_FRAG1,
     AIVDM_TYPE5_FRAG2,
     AIVDM_TYPE9_GPSD_T9_2,
+    AIVDM_TYPE18_LOW_POWER,
     AIVDM_TYPE21_GPSD_T21_1_FRAG1,
     AIVDM_TYPE21_GPSD_T21_1_FRAG2,
+    AIVDM_TYPE21_LABEL,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
+    AIVDM_TYPE24B_EDITION_6,
     AIVDM_TYPE24B_SHIP_TYPE_100,
     aivdm,
     tag_block,
@@ -66,9 +72,9 @@ from .ais_vectors import (
 
 def test_nav_status_values() -> None:
     # Every member is pinned to its wire code. Code 15 (not defined) is the
-    # not-available field state and 9..=13 are the invalid field state on
-    # the message, so the members jump from 8 to 14.
-    assert int(NavStatus.UNDERWAY_USING_ENGINE) == 0
+    # not-available field state and 9, 10 and 13 are the invalid field
+    # state on the message, so no member has those codes.
+    assert int(NavStatus.UNDERWAY) == 0
     assert int(NavStatus.AT_ANCHOR) == 1
     assert int(NavStatus.NOT_UNDER_COMMAND) == 2
     assert int(NavStatus.RESTRICTED_MANOEUVRABILITY) == 3
@@ -77,8 +83,12 @@ def test_nav_status_values() -> None:
     assert int(NavStatus.AGROUND) == 6
     assert int(NavStatus.ENGAGED_IN_FISHING) == 7
     assert int(NavStatus.UNDERWAY_SAILING) == 8
+    assert int(NavStatus.TOWING_ASTERN) == 11
+    assert int(NavStatus.PUSHING_AHEAD_OR_TOWING_ALONGSIDE) == 12
     assert int(NavStatus.AIS_SART_ACTIVE) == 14
     assert not hasattr(NavStatus, "NOT_DEFINED")
+    # Code 0 was UNDERWAY_USING_ENGINE while edition 5 gave it so.
+    assert not hasattr(NavStatus, "UNDERWAY_USING_ENGINE")
 
 
 def test_manoeuvre_indicator_values() -> None:
@@ -103,15 +113,38 @@ def test_positioning_status_values_are_the_timestamp_wire_codes() -> None:
 
 
 def test_altitude_sensor_values() -> None:
-    # Wire codes of the one-bit Table 59 altitude-sensor field.
+    # Wire codes of the one-bit Table 57 altitude-sensor field.
     assert int(AltitudeSensor.GNSS) == 0
     assert int(AltitudeSensor.BAROMETRIC) == 1
     assert AltitudeSensor.GNSS != AltitudeSensor.BAROMETRIC
 
 
+def test_transmit_power_values() -> None:
+    # Wire codes of the one-bit field edition 6 took from the spare bits
+    # of Types 1 to 3 and 18.
+    assert int(TransmitPower.HIGH) == 0
+    assert int(TransmitPower.LOW) == 1
+    assert TransmitPower.HIGH != TransmitPower.LOW
+
+
+def test_vdes_capabilities_values() -> None:
+    # Wire codes of the two-bit field edition 6 took from the spare bits
+    # of Type 24 Part B: all four named.
+    assert int(VdesCapabilities.AIS_ONLY) == 0
+    assert int(VdesCapabilities.ASM) == 1
+    assert int(VdesCapabilities.ASM_VDE_TER) == 2
+    assert int(VdesCapabilities.ASM_VDE_TER_VDE_SAT) == 3
+
+
 def test_aton_type_values() -> None:
-    # Wire codes of the 5-bit Table 74 field: 0..=31, all 32 named.
+    # Wire codes of the 5-bit Table 72 field: 0 to 31, all 32 named.
     assert int(AtonType.NOT_SPECIFIED) == 0
+    assert int(AtonType.RACON_OR_MATON) == 2
+    assert int(AtonType.FIXED_STRUCTURE) == 3
+    # The two were RACON and FIXED_STRUCTURE_OFFSHORE while edition 5
+    # gave them so.
+    assert not hasattr(AtonType, "RACON")
+    assert not hasattr(AtonType, "FIXED_STRUCTURE_OFFSHORE")
     assert int(AtonType.LIGHT_WITHOUT_SECTORS) == 5
     assert int(AtonType.BEACON_SPECIAL_MARK) == 19
     assert int(AtonType.CARDINAL_MARK_NORTH) == 20
@@ -131,6 +164,8 @@ def test_ais_enums_are_hashable() -> None:
         TurnDirection.LEFT,
         PositioningStatus.DEAD_RECKONING,
         AltitudeSensor.BAROMETRIC,
+        TransmitPower.LOW,
+        VdesCapabilities.ASM,
         AtonType.LIGHT_VESSEL,
         EpfdType.GALILEO,
         AisVersion.ITU1371V5,
@@ -138,24 +173,32 @@ def test_ais_enums_are_hashable() -> None:
         HazardCategory.X,
         ShipSubtype.FERRY,
     }
-    assert len(members) == 11
+    assert len(members) == 13
     assert NavStatus.MOORED in members
     assert hash(NavStatus.MOORED) == hash(NavStatus.MOORED)
 
 
 def test_epfd_type_values() -> None:
-    # Code 0 (undefined) is not available and 9..=14 are invalid on the
-    # message, so the members jump from 8 to 15.
+    # Code 0 is not available and 10 and 11 are invalid on the message,
+    # so no member has those codes.
     assert int(EpfdType.GPS) == 1
     assert int(EpfdType.GLONASS) == 2
-    assert int(EpfdType.COMBINED_GPS_GLONASS) == 3
-    assert int(EpfdType.LORAN_C) == 4
+    assert int(EpfdType.COMBINED_GNSS) == 3
+    assert int(EpfdType.LORAN) == 4
     assert int(EpfdType.CHAYKA) == 5
     assert int(EpfdType.INTEGRATED_NAVIGATION) == 6
     assert int(EpfdType.SURVEYED) == 7
     assert int(EpfdType.GALILEO) == 8
+    assert int(EpfdType.BDS) == 9
+    assert int(EpfdType.INTEGRATED_PNT) == 12
+    assert int(EpfdType.INERTIAL_NAVIGATION) == 13
+    assert int(EpfdType.TERRESTRIAL_RADIO_NAVIGATION) == 14
     assert int(EpfdType.INTERNAL_GNSS) == 15
     assert not hasattr(EpfdType, "UNDEFINED")
+    # Codes 3 and 4 were COMBINED_GPS_GLONASS and LORAN_C while edition 5
+    # gave them so.
+    assert not hasattr(EpfdType, "COMBINED_GPS_GLONASS")
+    assert not hasattr(EpfdType, "LORAN_C")
 
 
 def test_ais_version_values() -> None:
@@ -348,7 +391,7 @@ def test_type24b_extent_base_is_not_instantiable() -> None:
 def test_position_report_a_shape() -> None:
     p = PositionReportA(
         mmsi=123456789,
-        navigation_status=NavStatus.UNDERWAY_USING_ENGINE,
+        navigation_status=NavStatus.UNDERWAY,
         latitude_deg=48.5,
         longitude_deg=11.5,
         speed_over_ground_kn=12.4,
@@ -356,7 +399,7 @@ def test_position_report_a_shape() -> None:
         timestamp=Timestamp.Second(7),
     )
     assert p.mmsi == 123456789
-    assert p.navigation_status == FieldState.Value(NavStatus.UNDERWAY_USING_ENGINE)
+    assert p.navigation_status == FieldState.Value(NavStatus.UNDERWAY)
     assert p.latitude_deg.value == pytest.approx(48.5)
     assert p.longitude_deg.value == pytest.approx(11.5)
     assert p.speed_over_ground_kn.value == pytest.approx(12.4)
@@ -366,10 +409,12 @@ def test_position_report_a_shape() -> None:
     assert p.rate_of_turn == FieldState.NotAvailable()
     assert p.course_over_ground_deg == FieldState.NotAvailable()
     assert p.special_manoeuvre == FieldState.NotAvailable()
+    assert p.transmit_power == TransmitPower.HIGH
     assert p.position_accuracy is False
     assert p.raim is False
     assert p.radio_status == 0
     assert not hasattr(p, "turn_direction")
+    assert PositionReportA(transmit_power=TransmitPower.LOW).transmit_power == TransmitPower.LOW
 
 
 def test_position_report_a_all_defaults() -> None:
@@ -701,6 +746,8 @@ def test_position_report_b_shape() -> None:
     assert p.class_b_dsc_flag is False
     assert p.class_b_band_flag is False
     assert p.radio_status == 0
+    assert p.transmit_power == TransmitPower.HIGH
+    assert PositionReportB(transmit_power=TransmitPower.LOW).transmit_power == TransmitPower.LOW
 
 
 def test_extended_position_report_b_shape() -> None:
@@ -738,6 +785,8 @@ def test_aid_to_navigation_report_shape() -> None:
     assert p.mmsi == 992471234
     assert p.aton_type == AtonType.PORT_HAND_MARK
     assert p.name == FieldState.Value("RED BUOY 7")
+    assert p.label == FieldState.NotAvailable()
+    assert AidToNavigationReport(label="LB1").label == FieldState.Value("LB1")
     assert p.latitude_deg.value == pytest.approx(-4.8)
     assert p.longitude_deg.value == pytest.approx(11.0)
     assert p.dimensions.to_bow_m == FieldState.Value(3)
@@ -762,6 +811,7 @@ def test_aid_to_navigation_report_all_defaults() -> None:
     assert p.mmsi == 0
     assert p.aton_type == AtonType.NOT_SPECIFIED
     assert p.name == FieldState.NotAvailable()
+    assert p.label == FieldState.NotAvailable()
     assert p.dimensions == Dimensions()
     assert p.epfd == FieldState.NotAvailable()
     assert p.timestamp == FieldState.NotAvailable()
@@ -791,6 +841,11 @@ def test_static_data_b24b_shape() -> None:
     assert isinstance(s.extent, Type24BExtent.Dimensions)
     assert s.extent.dimensions.to_bow_m == FieldState.Value(12)
     assert s.epfd == FieldState.Value(EpfdType.GALILEO)
+    assert s.vdes_capabilities == VdesCapabilities.AIS_ONLY
+    assert (
+        StaticDataB24B(vdes_capabilities=VdesCapabilities.ASM_VDE_TER).vdes_capabilities
+        == VdesCapabilities.ASM_VDE_TER
+    )
     assert not hasattr(s, "dimensions")
     assert not hasattr(s, "mothership_mmsi")
 
@@ -968,7 +1023,7 @@ def test_ais_streaming_single_fragment() -> None:
 
 
 def test_ais_classic_type1_decodes_field_states() -> None:
-    # The classic Annex 5 fixture: ROT -128 and heading 511 are not
+    # The sample Type 1 sentence: ROT -128 and heading 511 are not
     # available, the timestamp is second 40, the manoeuvre code 0 is not
     # available, navigation status 0 is a value.
     p = AisParser.streaming()
@@ -979,7 +1034,7 @@ def test_ais_classic_type1_decodes_field_states() -> None:
     assert body.true_heading_deg == FieldState.NotAvailable()
     assert body.timestamp == FieldState.Value(Timestamp.Second(40))
     assert body.special_manoeuvre == FieldState.NotAvailable()
-    assert body.navigation_status == FieldState.Value(NavStatus.UNDERWAY_USING_ENGINE)
+    assert body.navigation_status == FieldState.Value(NavStatus.UNDERWAY)
     assert body.speed_over_ground_kn == FieldState.Value(0.0)
     assert body.latitude_deg.value == pytest.approx(51.229637, abs=1e-6)
 
@@ -1036,6 +1091,63 @@ def test_position_report_a_invalid_and_over_range_states() -> None:
     assert body.special_manoeuvre == FieldState.Invalid(3)
     assert body.speed_over_ground_kn.value is None
     assert body.speed_over_ground_kn.value_or_bound == pytest.approx(102.2)
+
+
+def test_position_report_a_edition_6_codes() -> None:
+    # Navigational status 11 is a value, where it was invalid, and the
+    # bit after the two spare bits is the transmit power.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE1_EDITION_6)
+    body = list(p)[0].body
+    assert isinstance(body, PositionReportA)
+    assert body.mmsi == 123456789
+    assert body.navigation_status == FieldState.Value(NavStatus.TOWING_ASTERN)
+    assert body.transmit_power == TransmitPower.LOW
+    assert body.raim is False
+
+
+def test_position_report_a_before_edition_6_reads_high_power() -> None:
+    # A station built to an earlier edition sends zero in the spare bits.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE1)
+    body = list(p)[0].body
+    assert isinstance(body, PositionReportA)
+    assert body.transmit_power == TransmitPower.HIGH
+
+
+def test_position_report_b_low_transmit_power() -> None:
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE18_LOW_POWER)
+    body = list(p)[0].body
+    assert isinstance(body, PositionReportB)
+    assert body.mmsi == 123456789
+    assert body.transmit_power == TransmitPower.LOW
+    assert body.class_b_cs_flag is False
+
+
+def test_static_data_b24b_edition_6_codes() -> None:
+    # EPFD 9 is BDS, where it was invalid, and the last two bits are the
+    # VDES capabilities.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE24B_EDITION_6)
+    body = list(p)[0].body
+    assert isinstance(body, StaticDataB24B)
+    assert body.mmsi == 123456789
+    assert body.epfd == FieldState.Value(EpfdType.BDS)
+    assert body.vdes_capabilities == VdesCapabilities.ASM_VDE_TER_VDE_SAT
+
+
+def test_aid_to_navigation_report_label() -> None:
+    # An extension that starts with @@@ is the label, and the name is the
+    # 20-character name alone.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE21_LABEL)
+    body = list(p)[0].body
+    assert isinstance(body, AidToNavigationReport)
+    assert body.mmsi == 992471234
+    assert body.aton_type == AtonType.RACON_OR_MATON
+    assert body.name == FieldState.Value("NORTH CARDINAL")
+    assert body.label == FieldState.Value("LB1")
 
 
 def test_static_and_voyage_a_gpsd_vector() -> None:

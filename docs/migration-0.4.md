@@ -1048,6 +1048,29 @@ Code that builds a `StaticAndVoyageA` without the keyword and reads the
 version back, or compares its dataclass mirror, sees 0 where it saw 3;
 pass `ais_version=AisVersion.ITU1371V6` to keep the old code.
 
+`marlin.ais` reads edition 6 of ITU-R M.1371 as the Rust crate does,
+with the same results; the four sections from
+[EPFD codes 9 and 12 to 14 are values](#epfd-codes-9-and-12-to-14-are-values)
+on give the tables. The member names are the Rust names in upper case:
+`EpfdType.BDS`, `INTEGRATED_PNT`, `INERTIAL_NAVIGATION`,
+`TERRESTRIAL_RADIO_NAVIGATION`, `COMBINED_GNSS` and `LORAN`;
+`NavStatus.UNDERWAY`, `TOWING_ASTERN` and
+`PUSHING_AHEAD_OR_TOWING_ALONGSIDE`; `AtonType.RACON_OR_MATON` and
+`FIXED_STRUCTURE`. An old name raises `AttributeError`, and the ints
+are unchanged. A code that was `FieldState.Invalid(code)` and is now a
+value has `{"kind": "value", "value": code}` in
+`dataclasses.asdict()`, where it had `{"kind": "invalid", "code": code}`.
+
+`PositionReportA` and `PositionReportB` gain `transmit_power` (a
+`TransmitPower`, default `HIGH`), `StaticDataB24B` gains
+`vdes_capabilities` (a `VdesCapabilities`, default `AIS_ONLY`) and
+`AidToNavigationReport` gains `label` (a `FieldState[str]`, default
+not available). The first two classes and the last take the new
+keyword inside the signature, where the Rust field stands, so a
+positional argument after it moves by one: `transmit_power` stands
+before `raim` and before `class_b_cs_flag`, and `label` after `name`.
+Pass those arguments by keyword.
+
 Four names of `marlin.ais` are spelled as ITU-R M.1371 spells them, as
 in Rust: `ManoeuvreIndicator` for `ManeuverIndicator`,
 `special_manoeuvre` for `special_maneuver` (the keyword and the

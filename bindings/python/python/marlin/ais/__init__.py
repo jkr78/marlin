@@ -18,7 +18,9 @@ NavStatus = _core.ais.NavStatus
 PositioningStatus = _core.ais.PositioningStatus
 ShipCategory = _core.ais.ShipCategory
 ShipSubtype = _core.ais.ShipSubtype
+TransmitPower = _core.ais.TransmitPower
 TurnDirection = _core.ais.TurnDirection
+VdesCapabilities = _core.ais.VdesCapabilities
 
 # Value types
 Dimensions = _core.ais.Dimensions
@@ -100,6 +102,8 @@ __all__ = [
     "StaticDataB24A",
     "StaticDataB24B",
     "Timestamp",
+    "TransmitPower",
     "TurnDirection",
     "Type24BExtent",
+    "VdesCapabilities",
 ]

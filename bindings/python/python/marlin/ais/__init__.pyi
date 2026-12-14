@@ -23,13 +23,14 @@ class ReassemblyError(AisError): ...
 
 @final
 class NavStatus:
-    """Navigation status, int values the 4-bit wire codes 0 to 8 and 14.
+    """Navigation status, int values the 4-bit wire codes 0 to 8, 11, 12
+    and 14.
 
     Code 15 (not defined) is `FieldState.NotAvailable()` and the reserved
-    codes 9 to 13 are `FieldState.Invalid(code)` on the message.
+    codes 9, 10 and 13 are `FieldState.Invalid(code)` on the message.
     """
 
-    UNDERWAY_USING_ENGINE: NavStatus
+    UNDERWAY: NavStatus
     AT_ANCHOR: NavStatus
     NOT_UNDER_COMMAND: NavStatus
     RESTRICTED_MANOEUVRABILITY: NavStatus
@@ -38,6 +39,8 @@ class NavStatus:
     AGROUND: NavStatus
     ENGAGED_IN_FISHING: NavStatus
     UNDERWAY_SAILING: NavStatus
+    TOWING_ASTERN: NavStatus
+    PUSHING_AHEAD_OR_TOWING_ALONGSIDE: NavStatus
     AIS_SART_ACTIVE: NavStatus
     def __int__(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
@@ -99,15 +102,44 @@ class AltitudeSensor:
     def __hash__(self) -> int: ...
 
 @final
+class TransmitPower:
+    """Transmit power of a station (Types 1 to 3 and 18). Int values are
+    the wire codes: HIGH = 0, LOW = 1. Edition 6 of ITU-R M.1371 took the
+    bit from the spare bits, so a station built to an earlier edition
+    reads as HIGH whatever its power."""
+
+    HIGH: TransmitPower
+    LOW: TransmitPower
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class VdesCapabilities:
+    """Which parts of the VHF data exchange system (VDES, ITU-R M.2092)
+    a station declares it supports beyond AIS (Type 24 Part B). Int
+    values are the wire codes 0 to 3, each adding one part to the code
+    before it. Edition 6 of ITU-R M.1371 took the bits from the spare
+    bits, so a station built to an earlier edition reads as AIS_ONLY."""
+
+    AIS_ONLY: VdesCapabilities
+    ASM: VdesCapabilities
+    ASM_VDE_TER: VdesCapabilities
+    ASM_VDE_TER_VDE_SAT: VdesCapabilities
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class AtonType:
-    """Type of aid to navigation (Type 21, ITU-R M.1371-5 Table 74).
+    """Type of aid to navigation (Type 21, ITU-R M.1371-6 Table 72).
     Int values are the 5-bit wire codes 0 to 31; codes 5 to 19 are fixed
     AtoN, 20 to 31 floating AtoN, 0 to 4 neither."""
 
     NOT_SPECIFIED: AtonType
     REFERENCE_POINT: AtonType
-    RACON: AtonType
-    FIXED_STRUCTURE_OFFSHORE: AtonType
+    RACON_OR_MATON: AtonType
+    FIXED_STRUCTURE: AtonType
     EMERGENCY_WRECK_MARKING_BUOY: AtonType
     LIGHT_WITHOUT_SECTORS: AtonType
     LIGHT_WITH_SECTORS: AtonType
@@ -143,20 +175,25 @@ class AtonType:
 @final
 class EpfdType:
     """Electronic position-fixing device type, int values the 4-bit wire
-    codes 1 to 8 and 15.
+    codes 1 to 9 and 12 to 15, read against edition 6 of ITU-R M.1371
+    for every station.
 
-    Code 0 (undefined) is `FieldState.NotAvailable()` and the reserved
-    codes 9 to 14 are `FieldState.Invalid(code)` on the message.
+    Code 0 is `FieldState.NotAvailable()` and the reserved codes 10 and
+    11 are `FieldState.Invalid(code)` on the message.
     """
 
     GPS: EpfdType
     GLONASS: EpfdType
-    COMBINED_GPS_GLONASS: EpfdType
-    LORAN_C: EpfdType
+    COMBINED_GNSS: EpfdType
+    LORAN: EpfdType
     CHAYKA: EpfdType
     INTEGRATED_NAVIGATION: EpfdType
     SURVEYED: EpfdType
     GALILEO: EpfdType
+    BDS: EpfdType
+    INTEGRATED_PNT: EpfdType
+    INERTIAL_NAVIGATION: EpfdType
+    TERRESTRIAL_RADIO_NAVIGATION: EpfdType
     INTERNAL_GNSS: EpfdType
     def __int__(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
@@ -454,8 +491,8 @@ class PositionReportA:
     Field-state attributes: `navigation_status`, `rate_of_turn`,
     `speed_over_ground_kn` (`FieldState.AtLeast(102.2)` on the over-range
     code), `longitude_deg`, `latitude_deg`, `course_over_ground_deg`,
-    `true_heading_deg`, `timestamp`, `special_manoeuvre`. The flags, `mmsi`
-    and `radio_status` are plain.
+    `true_heading_deg`, `timestamp`, `special_manoeuvre`. The flags, `mmsi`,
+    `transmit_power` and `radio_status` are plain.
     """
 
     def __new__(
@@ -471,6 +508,7 @@ class PositionReportA:
         true_heading_deg: FieldState[int] | int | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
         special_manoeuvre: FieldState[ManoeuvreIndicator] | ManoeuvreIndicator | None = ...,
+        transmit_power: TransmitPower = ...,
         raim: bool = ...,
         radio_status: int = ...,
     ) -> PositionReportA: ...
@@ -496,6 +534,8 @@ class PositionReportA:
     def timestamp(self) -> FieldState[Timestamp]: ...
     @property
     def special_manoeuvre(self) -> FieldState[ManoeuvreIndicator]: ...
+    @property
+    def transmit_power(self) -> TransmitPower: ...
     @property
     def raim(self) -> bool: ...
     @property
@@ -611,7 +651,8 @@ class SarAircraftPositionReport:
 class PositionReportB:
     """Class B CS position report (Type 18). The position, speed, course,
     heading and timestamp attributes are field states as on
-    `PositionReportA`; the Class B capability flags are plain."""
+    `PositionReportA`; `transmit_power` and the Class B capability flags
+    are plain."""
 
     def __new__(
         cls,
@@ -623,6 +664,7 @@ class PositionReportB:
         course_over_ground_deg: FieldState[float] | float | None = ...,
         true_heading_deg: FieldState[int] | int | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
+        transmit_power: TransmitPower = ...,
         class_b_cs_flag: bool = ...,
         class_b_display_flag: bool = ...,
         class_b_dsc_flag: bool = ...,
@@ -648,6 +690,8 @@ class PositionReportB:
     def true_heading_deg(self) -> FieldState[int]: ...
     @property
     def timestamp(self) -> FieldState[Timestamp]: ...
+    @property
+    def transmit_power(self) -> TransmitPower: ...
     @property
     def class_b_cs_flag(self) -> bool: ...
     @property
@@ -725,10 +769,14 @@ class AidToNavigationReport:
     """Type 21 aid-to-navigation report.
 
     `name` joins the 20-character name with the optional extension (up to
-    14 more characters) and trims trailing `@` / spaces; an `@` inside the
-    name is kept; all padding is `FieldState.NotAvailable()`. `dimensions`
-    carries a field state per member and is all not available for virtual
-    AtoN and reference points. `aton_status` is the plain 8-bit field.
+    14 more characters) and trims trailing `@` / spaces; the `@` padding
+    of a shorter name is dropped before the name extension is appended;
+    all padding is `FieldState.NotAvailable()`. A name extension that
+    starts with `@@@` is the `label`, the text to show in place of the
+    name, and `name` is then the 20-character name alone. `dimensions`
+    carries a field state per member and is all not available for
+    virtual AtoN and reference points. `aton_status` is the plain 8-bit
+    field.
     """
 
     def __new__(
@@ -736,6 +784,7 @@ class AidToNavigationReport:
         mmsi: int = ...,
         aton_type: AtonType = ...,
         name: FieldState[str] | str | None = ...,
+        label: FieldState[str] | str | None = ...,
         position_accuracy: bool = ...,
         longitude_deg: FieldState[float] | float | None = ...,
         latitude_deg: FieldState[float] | float | None = ...,
@@ -754,6 +803,8 @@ class AidToNavigationReport:
     def aton_type(self) -> AtonType: ...
     @property
     def name(self) -> FieldState[str]: ...
+    @property
+    def label(self) -> FieldState[str]: ...
     @property
     def position_accuracy(self) -> bool: ...
     @property
@@ -794,7 +845,7 @@ class StaticDataB24B:
     """Class B static data Part B (Type 24 Part B). `extent` is a
     `Type24BExtent`: dimensions for every ordinary MMSI, the mother ship's
     MMSI for an auxiliary craft; it defaults to dimensions with every
-    member not available."""
+    member not available. `vdes_capabilities` is plain."""
 
     def __new__(
         cls,
@@ -804,6 +855,7 @@ class StaticDataB24B:
         call_sign: FieldState[str] | str | None = ...,
         extent: Type24BExtent | None = ...,
         epfd: FieldState[EpfdType] | EpfdType | None = ...,
+        vdes_capabilities: VdesCapabilities = ...,
     ) -> StaticDataB24B: ...
     @property
     def mmsi(self) -> int: ...
@@ -817,6 +869,8 @@ class StaticDataB24B:
     def extent(self) -> Type24BExtent: ...
     @property
     def epfd(self) -> FieldState[EpfdType]: ...
+    @property
+    def vdes_capabilities(self) -> VdesCapabilities: ...
 
 @final
 class Other:
@@ -941,6 +995,8 @@ __all__ = [
     "StaticDataB24A",
     "StaticDataB24B",
     "Timestamp",
+    "TransmitPower",
     "TurnDirection",
     "Type24BExtent",
+    "VdesCapabilities",
 ]
