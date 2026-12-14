@@ -449,7 +449,7 @@ integer as the raw code (latitude and longitude in 1/10 000 minute).
 code never appears outside the invalid state, and the wire codes are
 not public: the state a field is in is on the field.
 
-Enum fields follow the same rule: `NavStatus`, `ManeuverIndicator` and
+Enum fields follow the same rule: `NavStatus`, `ManoeuvreIndicator` and
 `EpfdType` lost their not-available and reserved members, which are
 the `NotAvailable` and invalid states on the field. Strings are
 `FieldState<String>`, `NotAvailable` when all padding.

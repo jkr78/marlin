@@ -40,6 +40,8 @@ the codes above its table are invalid; see
 [`ship_type` is a `ShipType`](#ship_type-is-a-shiptype).
 Code 3 of the AIS version indicator is named for edition 6; see
 [`AisVersion::Future` is `Itu1371v6`](#aisversionfuture-is-itu1371v6).
+Four AIS names change their spelling to that of ITU-R M.1371; see
+[AIS names are spelled as ITU-R M.1371 spells them](#ais-names-are-spelled-as-itu-r-m1371-spells-them).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -617,6 +619,28 @@ matches!(report.ais_version, AisVersion::Itu1371v6)
 What decodes to the variant is unchanged: code 3, from every station,
 whatever its age. The field has no further code, so a station built to
 an edition after the sixth declares itself with this one.
+
+## AIS names are spelled as ITU-R M.1371 spells them
+
+marlin-ais had `draught_m` next to `NavStatus::ConstrainedByDraft`, and
+`special_maneuver` for the field ITU-R M.1371 calls the special
+manoeuvre indicator. Each crate now takes the spelling of its standard
+(ADR-0020), which renames four names in marlin-ais:
+
+| 0.3 | 0.4 |
+|---|---|
+| `ManeuverIndicator` | `ManoeuvreIndicator` |
+| `PositionReportA::special_maneuver` | `PositionReportA::special_manoeuvre` |
+| `NavStatus::RestrictedManeuverability` | `NavStatus::RestrictedManoeuvrability` |
+| `NavStatus::ConstrainedByDraft` | `NavStatus::ConstrainedByDraught` |
+
+The old names are gone; there is no deprecated alias. What decodes to
+each is unchanged, and a search of the docs for the old spelling finds
+the new name.
+
+`draught_m` keeps its name. So do `DistanceUnits::Kilometers` in
+marlin-nmea-0183 and the `frame_center_*` fields of marlin-klv, which
+are spelled as NMEA 0183 and MISB ST 0601 spell them.
 
 ## A repeated KLV tag is invalid
 

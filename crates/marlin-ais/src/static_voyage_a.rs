@@ -119,6 +119,7 @@ pub struct StaticAndVoyageA {
     /// Maximum present static draught in metres (1/10 m resolution).
     /// Not available on `0`; `AtLeast(25.5)` on the over-range code
     /// `255`.
+    #[doc(alias("draft", "draft_m"))]
     pub draught_m: FieldState<f32>,
     /// Destination (up to 20 characters). Not available on all-padding.
     /// On a payload shorter than 422 bits the field holds the whole

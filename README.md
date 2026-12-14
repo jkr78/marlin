@@ -69,7 +69,7 @@ so you can route it to your own decoder.
 Typed decoders for these ITU-R M.1371 message types:
 
 - **Type 1, 2, 3** — Class A position reports (lat/lon, COG, SOG,
-  heading, navigation status, maneuver indicator, ROT)
+  heading, navigation status, manoeuvre indicator, ROT)
 - **Type 5** — Class A static and voyage data (name, IMO, callsign,
   ship type, dimensions, ETA, draught, destination)
 - **Type 9** — SAR aircraft position report (altitude, SOG in whole
