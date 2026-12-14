@@ -75,7 +75,7 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
 
     fn try_from(v: RustNavStatus) -> PyResult<Self> {
         Ok(match v {
-            RustNavStatus::UnderwayUsingEngine => Self::UnderwayUsingEngine,
+            RustNavStatus::Underway => Self::UnderwayUsingEngine,
             RustNavStatus::AtAnchor => Self::AtAnchor,
             RustNavStatus::NotUnderCommand => Self::NotUnderCommand,
             RustNavStatus::RestrictedManoeuvrability => Self::RestrictedManoeuvrability,

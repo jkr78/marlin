@@ -22,7 +22,7 @@
 //!
 //! | Field | Not available | Over-range | Invalid (raw code kept) |
 //! | --- | --- | --- | --- |
-//! | Navigation status | `15` | | `9..=13` |
+//! | Navigation status | `15` | | `9`, `10`, `13` |
 //! | Rate of turn | `-128` | | |
 //! | Speed over ground | `1023` | `1022` → `AtLeast(102.2)` | |
 //! | Longitude | `181°` | | any other code beyond ±180° |
@@ -57,7 +57,7 @@ pub struct PositionReportA {
     /// Maritime Mobile Service Identity of the reporting vessel.
     pub mmsi: u32,
     /// Navigation status. Code 15 (not defined) is not available; the
-    /// reserved codes 9..=13 are invalid with the raw code.
+    /// reserved codes 9, 10 and 13 are invalid with the raw code.
     pub navigation_status: FieldState<NavStatus>,
     /// Rate of turn: a measured rate in degrees per minute, or the
     /// "turning faster than 5° per 30 s, no turn indicator" status
@@ -127,14 +127,17 @@ pub enum TurnDirection {
 /// Navigation status field — 4 bits.
 ///
 /// Code 15 (not defined) is the not-available field state and the
-/// reserved codes 9..=13 are the invalid field state with the raw
-/// code; neither is a variant. `#[non_exhaustive]` because a future
-/// edition may assign one of the reserved codes.
+/// reserved codes 9, 10 and 13 are the invalid field state with the
+/// raw code; neither is a variant. Codes 11 and 12 are values: the
+/// recommendation marks them "regional use" and states their meaning.
+/// `#[non_exhaustive]` because a future edition may assign one of the
+/// reserved codes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NavStatus {
-    /// 0 — under way using engine.
-    UnderwayUsingEngine,
+    /// 0 — under way. Edition 5 gave it as under way using engine.
+    #[doc(alias = "UnderwayUsingEngine")]
+    Underway,
     /// 1 — at anchor.
     AtAnchor,
     /// 2 — not under command.
@@ -151,18 +154,24 @@ pub enum NavStatus {
     Aground,
     /// 7 — engaged in fishing.
     EngagedInFishing,
-    /// 8 — under way sailing.
+    /// 8 — under way under sailing only.
     UnderwaySailing,
-    /// 14 — AIS-SART (search-and-rescue transmitter) is active.
+    /// 11 — power-driven vessel towing astern (regional use).
+    TowingAstern,
+    /// 12 — power-driven vessel pushing ahead or towing alongside
+    /// (regional use).
+    PushingAheadOrTowingAlongside,
+    /// 14 — an active AIS-SART (search-and-rescue transmitter),
+    /// MOB-AIS or EPIRB-AIS.
     AisSartActive,
 }
 
 impl NavStatus {
     /// The variant for a defined 4-bit code; `None` for the
-    /// not-available code 15 and the reserved codes 9..=13.
+    /// not-available code 15 and the reserved codes 9, 10 and 13.
     pub(crate) fn from_code(code: u8) -> Option<Self> {
         match code {
-            0 => Some(Self::UnderwayUsingEngine),
+            0 => Some(Self::Underway),
             1 => Some(Self::AtAnchor),
             2 => Some(Self::NotUnderCommand),
             3 => Some(Self::RestrictedManoeuvrability),
@@ -171,6 +180,8 @@ impl NavStatus {
             6 => Some(Self::Aground),
             7 => Some(Self::EngagedInFishing),
             8 => Some(Self::UnderwaySailing),
+            11 => Some(Self::TowingAstern),
+            12 => Some(Self::PushingAheadOrTowingAlongside),
             14 => Some(Self::AisSartActive),
             _ => None,
         }
@@ -180,7 +191,7 @@ impl NavStatus {
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
-            Self::UnderwayUsingEngine => 0,
+            Self::Underway => 0,
             Self::AtAnchor => 1,
             Self::NotUnderCommand => 2,
             Self::RestrictedManoeuvrability => 3,
@@ -189,6 +200,8 @@ impl NavStatus {
             Self::Aground => 6,
             Self::EngagedInFishing => 7,
             Self::UnderwaySailing => 8,
+            Self::TowingAstern => 11,
+            Self::PushingAheadOrTowingAlongside => 12,
             Self::AisSartActive => 14,
         }
     }
@@ -444,7 +457,7 @@ mod tests {
         assert_eq!(pra.mmsi, 244_708_736);
         assert_eq!(
             pra.navigation_status,
-            FieldState::Value(NavStatus::UnderwayUsingEngine)
+            FieldState::Value(NavStatus::Underway)
         );
         assert_eq!(pra.speed_over_ground_kn, FieldState::Value(0.0));
         assert_eq!(pra.true_heading_deg, FieldState::NotAvailable);
@@ -685,7 +698,7 @@ mod tests {
     #[test]
     fn navigation_status_defined_codes_are_values() {
         for (code, expected) in [
-            (0u8, NavStatus::UnderwayUsingEngine),
+            (0u8, NavStatus::Underway),
             (1, NavStatus::AtAnchor),
             (2, NavStatus::NotUnderCommand),
             (3, NavStatus::RestrictedManoeuvrability),
@@ -694,6 +707,8 @@ mod tests {
             (6, NavStatus::Aground),
             (7, NavStatus::EngagedInFishing),
             (8, NavStatus::UnderwaySailing),
+            (11, NavStatus::TowingAstern),
+            (12, NavStatus::PushingAheadOrTowingAlongside),
             (14, NavStatus::AisSartActive),
         ] {
             let pra = decode(&Fields {
@@ -711,7 +726,7 @@ mod tests {
 
     #[test]
     fn navigation_status_reserved_codes_are_invalid_with_the_raw_code() {
-        for code in 9u8..=13 {
+        for code in [9u8, 10, 13] {
             let pra = decode(&Fields {
                 nav: code,
                 ..Fields::default()

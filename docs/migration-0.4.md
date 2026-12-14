@@ -45,6 +45,9 @@ Four AIS names change their spelling to that of ITU-R M.1371; see
 marlin-ais reads every field against edition 6 of ITU-R M.1371, which
 turns four EPFD codes into values and renames two; see
 [EPFD codes 9 and 12 to 14 are values](#epfd-codes-9-and-12-to-14-are-values).
+Navigational status 11 and 12 become values, which a wildcard arm takes
+without a compile error; see
+[Navigational status 11 and 12 are values](#navigational-status-11-and-12-are-values).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -674,6 +677,46 @@ Code 6 is the integrated navigation system, which edition 6 abbreviates
 INS, and stays `IntegratedNavigation`; the inertial navigation system
 is the new code 13. Code 7 stays `Surveyed`; edition 6 words it
 "manually inputted = surveyed or charted position".
+
+## Navigational status 11 and 12 are values
+
+Through 0.3 the navigational status codes 9 to 13 were all the invalid
+state. The recommendation reserves only 9, 10 and 13. Codes 11 and 12
+have a meaning, marked "regional use", in edition 5 and in edition 6:
+
+| Code | 0.3 | 0.4 |
+|---|---|---|
+| 0 | `NavStatus::UnderwayUsingEngine` | `NavStatus::Underway` |
+| 9, 10, 13 | invalid | invalid |
+| 11 | `Invalid(Undefined(RawCode(11)))` | `Value(NavStatus::TowingAstern)` |
+| 12 | `Invalid(Undefined(RawCode(12)))` | `Value(NavStatus::PushingAheadOrTowingAlongside)` |
+
+Code 0 is renamed because edition 6 gives it as "under way" where
+edition 5 gave "under way using engine". `UnderwayUsingEngine` is gone,
+with no deprecated alias, so that one fails to compile.
+
+The other two do not. `NavStatus` is `#[non_exhaustive]`, so a match on
+it has a wildcard arm, and a caller that recovered the two codes from
+the invalid state has arms that no longer match anything:
+
+```rust
+// 0.3: reached for a ship towing astern
+FieldState::Invalid(Invalid::Undefined(RawCode(11))) => Status::TowingAstern,
+// 0.4: never reached; the ship falls to the wildcard arm
+_ => Status::Unknown,
+```
+
+Match the variants instead:
+
+```rust
+FieldState::Value(NavStatus::TowingAstern) => Status::TowingAstern,
+FieldState::Value(NavStatus::PushingAheadOrTowingAlongside) => Status::PushingAhead,
+```
+
+Edition 5 said what codes 9 and 10 were reserved for (a future status
+for high speed craft and for wing-in-ground craft). Edition 6 reserves
+both for future use and says no more, so a caller that publishes them
+under those names publishes a meaning the recommendation withdrew.
 
 ## A repeated KLV tag is invalid
 

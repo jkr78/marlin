@@ -90,6 +90,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   both; the old names are removed. This is the `epfd` field of
   `StaticAndVoyageA`, `ExtendedPositionReportB`,
   `AidToNavigationReport` and `StaticDataB24B`.
+- Navigational status 11 and 12 are values:
+  `NavStatus::TowingAstern` and
+  `NavStatus::PushingAheadOrTowingAlongside`. They were
+  `Invalid(Undefined(RawCode(code)))`, as the reserved codes 9, 10 and
+  13 still are; ITU-R M.1371 marks the two "regional use" and states
+  their meaning, in edition 5 as in edition 6. A match on `NavStatus`
+  with a wildcard arm now takes them there.
+  `NavStatus::Underway` replaces `UnderwayUsingEngine` (code 0), which
+  is removed: edition 6 gives the code as under way.
 - `AisError::ReassemblyDiscarded(DiscardedPartial)` replaces
   `AisError::ReassemblyTimeout`, which is removed. One is queued for
   every discarded partial, from `AisReassembler::take_pending_error` and
