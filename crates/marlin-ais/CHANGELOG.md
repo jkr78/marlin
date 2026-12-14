@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   24 ship subtypes (an ice breaker, a cruise ship, a container ship)
   where the code states one, and `code()` the Table 51 code.
   `ShipType::from_code` builds one from a code (ADR-0015).
+- `TransmitPower` (`High`, `Low`; re-exported from the crate root) and
+  the field `transmit_power` on `PositionReportA` and
+  `PositionReportB`: the transmit power bit that edition 6 of ITU-R
+  M.1371 takes from the spare bits of Types 1 to 3 and of Type 18. A
+  station built to an earlier edition sends zero there and reads as
+  `High`, whatever its power.
 - `AidToNavigationReport::label` (`FieldState<String>`): the text a
   Type 21 report asks to be shown in place of the name. Edition 6 of
   ITU-R M.1371 makes a name extension that starts with `@@@` a label;

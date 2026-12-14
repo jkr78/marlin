@@ -40,10 +40,10 @@
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    coded, sentinel, timestamp, COURSE_OVER_GROUND, LATITUDE, LONGITUDE, SPEED_OVER_GROUND,
-    TRUE_HEADING,
+    coded, read_transmit_power, sentinel, timestamp, COURSE_OVER_GROUND, LATITUDE, LONGITUDE,
+    SPEED_OVER_GROUND, TRUE_HEADING,
 };
-use crate::{AisError, BitReader, Timestamp};
+use crate::{AisError, BitReader, Timestamp, TransmitPower};
 
 /// Decoded Class A position report (AIS Type 1, 2, or 3).
 ///
@@ -90,6 +90,9 @@ pub struct PositionReportA {
     /// reserved code 3 is invalid.
     #[doc(alias("maneuver", "special_maneuver"))]
     pub special_manoeuvre: FieldState<ManoeuvreIndicator>,
+    /// Transmit power (bit 147). A station built before edition 6
+    /// sends a spare bit here, which reads as `High`.
+    pub transmit_power: TransmitPower,
     /// RAIM (Receiver Autonomous Integrity Monitoring) flag.
     pub raim: bool,
     /// Radio status field — synchronisation and communication state,
@@ -295,7 +298,8 @@ pub fn decode_position_report_a(
         sentinel::MANOEUVRE_NOT_AVAILABLE,
         ManoeuvreIndicator::from_code,
     );
-    let _ = r.u(3); // spare
+    let _ = r.u(2); // spare
+    let transmit_power = read_transmit_power(&mut r);
     let raim = r.b();
     // radio_status: 19 bits.
     let radio_status = (r.u(19) & 0x7_FFFF) as u32;
@@ -312,6 +316,7 @@ pub fn decode_position_report_a(
         true_heading_deg,
         timestamp,
         special_manoeuvre,
+        transmit_power,
         raim,
         radio_status,
     })
@@ -361,8 +366,8 @@ mod tests {
     use crate::testing::{armor_encode, undefined, BitWriter};
     use crate::PositioningStatus;
 
-    /// Every Table 46 field a test may want to vary. The spare bits are
-    /// zero.
+    /// Every Table 46 field a test may want to vary, and the two spare
+    /// bits.
     struct Fields {
         msg_type: u8,
         mmsi: u32,
@@ -376,6 +381,8 @@ mod tests {
         heading: u16,
         timestamp: u8,
         manoeuvre: u8,
+        spare: u8,
+        low_power: bool,
         raim: bool,
         radio: u32,
     }
@@ -395,6 +402,8 @@ mod tests {
                 heading: 0,
                 timestamp: 0,
                 manoeuvre: 0,
+                spare: 0,
+                low_power: false,
                 raim: false,
                 radio: 0,
             }
@@ -417,7 +426,8 @@ mod tests {
         w.u(9, u64::from(f.heading));
         w.u(6, u64::from(f.timestamp));
         w.u(2, u64::from(f.manoeuvre));
-        w.u(3, 0); // spare
+        w.u(2, u64::from(f.spare));
+        w.b(f.low_power);
         w.b(f.raim);
         w.u(19, u64::from(f.radio));
         w.finish()
@@ -742,6 +752,29 @@ mod tests {
             ..Fields::default()
         });
         assert_eq!(pra.navigation_status, FieldState::NotAvailable);
+    }
+
+    #[test]
+    fn transmit_power_is_the_bit_after_the_two_spare_bits() {
+        for msg_type in [1u8, 2, 3] {
+            let low = decode(&Fields {
+                msg_type,
+                low_power: true,
+                ..Fields::default()
+            });
+            assert_eq!(low.transmit_power, TransmitPower::Low, "type {msg_type}");
+            assert!(!low.raim, "type {msg_type}");
+
+            // The spare bits and RAIM are its neighbours on the wire.
+            let high = decode(&Fields {
+                msg_type,
+                spare: 0b11,
+                raim: true,
+                ..Fields::default()
+            });
+            assert_eq!(high.transmit_power, TransmitPower::High, "type {msg_type}");
+            assert!(high.raim, "type {msg_type}");
+        }
     }
 
     #[test]

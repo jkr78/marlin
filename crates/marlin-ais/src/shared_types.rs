@@ -198,6 +198,21 @@ impl PositioningStatus {
     }
 }
 
+/// Transmit power of a station: one bit of Types 1 to 3 and of
+/// Type 18 (ITU-R M.1371-6 Tables 46 and 68). Exhaustive: a one-bit
+/// field cannot grow.
+///
+/// Edition 6 took the bit from the spare bits, which a station built
+/// to an earlier edition sends as zero. Such a station reads as
+/// [`High`](Self::High) whatever its power.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransmitPower {
+    /// 0 — high power, the default.
+    High,
+    /// 1 — low power.
+    Low,
+}
+
 /// Extent of a station from its position-reference point, as emitted
 /// in Type 5 (Class A static), Type 19 (Class B extended position
 /// report), Type 21 (aid-to-navigation report) and Type 24 Part B
@@ -394,6 +409,15 @@ pub(crate) fn timestamp(raw: u64) -> FieldState<Timestamp> {
 /// Decode the 4-bit EPFD field at the reader's current position.
 pub(crate) fn read_epfd(r: &mut BitReader<'_>) -> FieldState<EpfdType> {
     coded(r.u(4), sentinel::EPFD_NOT_AVAILABLE, EpfdType::from_code)
+}
+
+/// Read the transmit power bit at the reader's current position.
+pub(crate) fn read_transmit_power(r: &mut BitReader<'_>) -> TransmitPower {
+    if r.b() {
+        TransmitPower::Low
+    } else {
+        TransmitPower::High
+    }
 }
 
 /// Read the 30-bit dimension block (A 9, B 9, C 6, D 6 bits) at the

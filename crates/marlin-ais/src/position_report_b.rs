@@ -10,9 +10,10 @@
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    timestamp, COURSE_OVER_GROUND, LATITUDE, LONGITUDE, SPEED_OVER_GROUND, TRUE_HEADING,
+    read_transmit_power, timestamp, COURSE_OVER_GROUND, LATITUDE, LONGITUDE, SPEED_OVER_GROUND,
+    TRUE_HEADING,
 };
-use crate::{AisError, BitReader, Timestamp};
+use crate::{AisError, BitReader, Timestamp, TransmitPower};
 
 /// Minimum valid payload size for Type 18 (ITU-R M.1371-6
 /// §A7-3.16, Table 68).
@@ -50,6 +51,9 @@ pub struct PositionReportB {
     /// Second of the UTC minute of the position fix, or a
     /// positioning-system status (codes 61..=63). Not available on `60`.
     pub timestamp: FieldState<Timestamp>,
+    /// Transmit power (bit 139). A station built before edition 6
+    /// sends a spare bit here, which reads as `High`.
+    pub transmit_power: TransmitPower,
     /// Class B carrier-sense flag: `false` = Class B SOTDMA,
     /// `true` = Class B Carrier Sense.
     pub class_b_cs_flag: bool,
@@ -96,7 +100,8 @@ pub fn decode_position_report_b(
     let course_over_ground_deg = COURSE_OVER_GROUND.read(r.u(12));
     let true_heading_deg = TRUE_HEADING.read(r.u(9));
     let timestamp = timestamp(r.u(6));
-    let _ = r.u(2); // regional reserved
+    let transmit_power = read_transmit_power(&mut r);
+    let _ = r.b(); // spare
     let class_b_cs_flag = r.b();
     let class_b_display_flag = r.b();
     let class_b_dsc_flag = r.b();
@@ -115,6 +120,7 @@ pub fn decode_position_report_b(
         course_over_ground_deg,
         true_heading_deg,
         timestamp,
+        transmit_power,
         class_b_cs_flag,
         class_b_display_flag,
         class_b_dsc_flag,
@@ -144,8 +150,9 @@ mod tests {
     use crate::testing::{undefined, BitWriter};
     use crate::PositioningStatus;
 
-    /// Every Table 68 field a test may want to vary. The reserved bits
-    /// are zero; `flags` is cs, display, dsc, band, msg22, assigned, raim.
+    /// Every Table 68 field a test may want to vary, and the spare bit
+    /// after the transmit power. The 8 spare bits are zero; `flags`
+    /// is cs, display, dsc, band, msg22, assigned, raim.
     struct Fields {
         mmsi: u32,
         sog: u16,
@@ -155,6 +162,8 @@ mod tests {
         cog: u16,
         heading: u16,
         timestamp: u8,
+        low_power: bool,
+        spare: bool,
         flags: [bool; 7],
         radio: u32,
     }
@@ -170,6 +179,8 @@ mod tests {
                 cog: 0,
                 heading: 0,
                 timestamp: 0,
+                low_power: false,
+                spare: false,
                 flags: [false; 7],
                 radio: 0,
             }
@@ -190,7 +201,8 @@ mod tests {
         w.u(12, u64::from(f.cog));
         w.u(9, u64::from(f.heading));
         w.u(6, u64::from(f.timestamp));
-        w.u(2, 0); // regional reserved
+        w.b(f.low_power);
+        w.b(f.spare);
         for flag in f.flags {
             w.b(flag);
         }
@@ -214,6 +226,8 @@ mod tests {
             cog: 900,           // COG = 90.0°
             heading: 90,        // heading 90°
             timestamp: 30,
+            low_power: false,
+            spare: false,
             flags: [true, true, false, true, false, false, true],
             radio: 0xA_BCDE,
         });
@@ -225,6 +239,7 @@ mod tests {
         assert!((msg.course_over_ground_deg.value().unwrap() - 90.0).abs() < 1e-4);
         assert_eq!(msg.true_heading_deg, FieldState::Value(90));
         assert_eq!(msg.timestamp, FieldState::Value(Timestamp::Second(30)));
+        assert_eq!(msg.transmit_power, TransmitPower::High);
         assert!(msg.class_b_cs_flag);
         assert!(msg.class_b_display_flag);
         assert!(!msg.class_b_dsc_flag);
@@ -233,6 +248,25 @@ mod tests {
         assert!(!msg.assigned_flag);
         assert!(msg.raim);
         assert_eq!(msg.radio_status, 0xA_BCDE);
+    }
+
+    #[test]
+    fn transmit_power_is_the_bit_before_the_spare_bit() {
+        let low = decode(&Fields {
+            low_power: true,
+            ..Fields::default()
+        });
+        assert_eq!(low.transmit_power, TransmitPower::Low);
+        assert!(!low.class_b_cs_flag);
+
+        // The spare bit and the carrier-sense flag follow it on the wire.
+        let high = decode(&Fields {
+            spare: true,
+            flags: [true, false, false, false, false, false, false],
+            ..Fields::default()
+        });
+        assert_eq!(high.transmit_power, TransmitPower::High);
+        assert!(high.class_b_cs_flag);
     }
 
     #[test]

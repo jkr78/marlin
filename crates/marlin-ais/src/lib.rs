@@ -136,7 +136,7 @@ pub use sar_aircraft_position_report::{
     SAR_AIRCRAFT_POSITION_REPORT_BITS,
 };
 pub use shared_types::{
-    is_auxiliary_craft_mmsi, Dimensions, EpfdType, PositioningStatus, Timestamp,
+    is_auxiliary_craft_mmsi, Dimensions, EpfdType, PositioningStatus, Timestamp, TransmitPower,
 };
 pub use ship_type::{HazardCategory, ShipCategory, ShipSubtype, ShipType};
 pub use static_data_b::{
