@@ -520,7 +520,8 @@ Coverage:
 - typed AIS bodies: `PositionReportA`, `StaticAndVoyageA`,
   `SarAircraftPositionReport`, `PositionReportB`,
   `ExtendedPositionReportB`, `AidToNavigationReport`, `StaticDataB24A`,
-  `StaticDataB24B`, `Other`
+  `StaticDataB24B`, `BaseStationReport`, `LongRangePositionReport`,
+  `Other`
 - AIS wrapper: `AisMessage`
 - field states: `Value`, `AtLeast`, `NotAvailable`, `SenderError` and
   `Invalid`, generic frozen dataclasses with a `kind` literal, nested in

@@ -23,10 +23,11 @@ use alloc::vec::Vec;
 use marlin_nmea_envelope::RawSentence;
 
 use crate::{
-    armor, decode_aid_to_navigation_report, decode_extended_position_report_b,
-    decode_position_report_a, decode_position_report_b, decode_sar_aircraft_position_report,
-    decode_static_and_voyage_a, decode_static_data_b, parse_aivdm_wrapper, AidToNavigationReport,
-    AisError, BitReader, ExtendedPositionReportB, PositionReportA, PositionReportB,
+    armor, decode_aid_to_navigation_report, decode_base_station_report,
+    decode_extended_position_report_b, decode_long_range_position_report, decode_position_report_a,
+    decode_position_report_b, decode_sar_aircraft_position_report, decode_static_and_voyage_a,
+    decode_static_data_b, parse_aivdm_wrapper, AidToNavigationReport, AisError, BaseStationReport,
+    BitReader, ExtendedPositionReportB, LongRangePositionReport, PositionReportA, PositionReportB,
     SarAircraftPositionReport, StaticAndVoyageA, StaticDataB, StaticDataB24A, StaticDataB24B,
 };
 
@@ -64,10 +65,10 @@ pub struct AisMessage {
 
 /// The decoded AIS payload, dispatched on the 6-bit `msg_type` field.
 ///
-/// `#[non_exhaustive]` so additional message types (Type 4, Type 27,
-/// ...) can be added as typed variants in minor versions
-/// without a breaking change. Types this crate does not yet decode
-/// are surfaced as [`Self::Other`] with the raw bit buffer preserved.
+/// `#[non_exhaustive]` so additional message types can
+/// be added as typed variants in minor versions without a breaking
+/// change. Types this crate does not yet decode are surfaced as
+/// [`Self::Other`] with the raw bit buffer preserved.
 ///
 /// The decoded types are listed on each variant below and in the crate
 /// README's message-type table.
@@ -80,6 +81,8 @@ pub enum AisMessageBody {
     Type2(PositionReportA),
     /// Type 3 — Class A special position report (interrogation response).
     Type3(PositionReportA),
+    /// Type 4 — base station report.
+    Type4(BaseStationReport),
     /// Type 5 — Class A static and voyage data.
     Type5(StaticAndVoyageA),
     /// Type 9 — standard SAR aircraft position report.
@@ -89,6 +92,9 @@ pub enum AisMessageBody {
     /// Type 19 — Class B extended position report (Type 18 plus the
     /// Class A static tail: vessel name, ship type, dimensions, EPFD).
     Type19(ExtendedPositionReportB),
+    /// Type 11 — UTC/date response of a mobile station, with the Type 4
+    /// layout.
+    Type11(BaseStationReport),
     /// Type 21 — aid-to-navigation report (variable length: 272 bits
     /// plus an optional name extension).
     Type21(AidToNavigationReport),
@@ -97,6 +103,8 @@ pub enum AisMessageBody {
     /// Type 24 Part B — Class B static, ship type + call sign + extent
     /// (dimensions or mother-ship MMSI) + EPFD type.
     Type24B(StaticDataB24B),
+    /// Type 27 — long-range AIS broadcast (satellite) position report.
+    Type27(LongRangePositionReport),
     /// Any message type this crate does not yet decode. The raw bit
     /// buffer is preserved so callers can plug in their own decoder or
     /// log the payload for later inspection.
@@ -150,6 +158,8 @@ pub fn decode_message(
         1 => AisMessageBody::Type1(decode_position_report_a(bits, total_bits)?),
         2 => AisMessageBody::Type2(decode_position_report_a(bits, total_bits)?),
         3 => AisMessageBody::Type3(decode_position_report_a(bits, total_bits)?),
+        4 => AisMessageBody::Type4(decode_base_station_report(bits, total_bits)?),
+        11 => AisMessageBody::Type11(decode_base_station_report(bits, total_bits)?),
         5 => AisMessageBody::Type5(decode_static_and_voyage_a(bits, total_bits)?),
         9 => AisMessageBody::Type9(decode_sar_aircraft_position_report(bits, total_bits)?),
         18 => AisMessageBody::Type18(decode_position_report_b(bits, total_bits)?),
@@ -160,6 +170,7 @@ pub fn decode_message(
             StaticDataB::PartB(b) => AisMessageBody::Type24B(b),
             StaticDataB::Reserved { .. } => other_payload(msg_type, bits, total_bits),
         },
+        27 => AisMessageBody::Type27(decode_long_range_position_report(bits, total_bits)?),
         _ => other_payload(msg_type, bits, total_bits),
     };
 
@@ -435,6 +446,30 @@ mod tests {
         match decode_message(&bits, total, false).unwrap().body {
             AisMessageBody::Type9(sar) => assert_eq!(sar.mmsi, 111_000_009),
             other => panic!("expected Type9, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn routes_type_27_to_type27_variant() {
+        let mut w = BitWriter::new();
+        w.u(6, 27);
+        w.u(2, 0);
+        w.u(30, 111_000_027);
+        w.u(58, 0);
+        let (bits, total) = w.finish();
+        assert_eq!(total, 96);
+        match decode_message(&bits, total, false).unwrap().body {
+            AisMessageBody::Type27(lr) => assert_eq!(lr.mmsi, 111_000_027),
+            other => panic!("expected Type27, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn type_27_short_payload_is_rejected() {
+        let (bits, _) = build_unknown(27);
+        match decode_message(&bits, 95, false) {
+            Err(AisError::PayloadTooShort) => {}
+            other => panic!("expected PayloadTooShort, got {other:?}"),
         }
     }
 
@@ -758,6 +793,77 @@ mod tests {
         match decode(&raw) {
             Err(AisError::MalformedWrapper) => {}
             other => panic!("expected MalformedWrapper, got {other:?}"),
+        }
+    }
+
+    /// The payload decodes in libais 0.17 to mmsi 577305000, accuracy 1,
+    /// raim 0, nav status 5, x -6.6667, y 5.0, sog 12, cog 223, gnss 0
+    /// (wire bit 1).
+    #[test]
+    fn decode_runs_full_pipeline_on_type27_fixture() {
+        let bytes = build_aivdm(1, 1, None, Some(b'A'), b"K8VSqb9OhH0GL6=v", 0);
+        let raw = parse_raw(&bytes);
+        match decode(&raw).unwrap().body {
+            AisMessageBody::Type27(lr) => {
+                assert_eq!(lr.mmsi, 577_305_000);
+                assert!(lr.position_accuracy);
+                assert!(!lr.raim);
+                assert_eq!(
+                    lr.navigation_status,
+                    marlin_field::FieldState::Value(crate::NavStatus::Moored)
+                );
+                assert!((lr.longitude_deg.value().unwrap() + 6.666_666_666_666_667).abs() < 1e-9);
+                assert!((lr.latitude_deg.value().unwrap() - 5.0).abs() < 1e-9);
+                assert_eq!(lr.speed_over_ground_kn.value(), Some(12));
+                assert_eq!(lr.course_over_ground.value(), Some(223));
+                assert!(!lr.gnss_position_current);
+            }
+            other => panic!("expected Type27, got {other:?}"),
+        }
+    }
+
+    /// libais 0.17 decodes the Type 4 payload to mmsi 2576189, 2020-06-01
+    /// 00:00:00, accuracy 0, x 10.487328, y 59.422543, fix type 15,
+    /// raim 1. The Type 11 payload is the same bits with the message
+    /// type changed.
+    #[test]
+    fn decode_runs_full_pipeline_on_type4_and_type11_fixtures() {
+        for (payload, expect_type_4) in [
+            (b"402M??AvAPP000h0MJR07Ug02H0I" as &[u8], true),
+            (b";02M??AvAPP000h0MJR07Ug02H0I", false),
+        ] {
+            let bytes = build_aivdm(1, 1, None, Some(b'A'), payload, 0);
+            let raw = parse_raw(&bytes);
+            let report = match (decode(&raw).unwrap().body, expect_type_4) {
+                (AisMessageBody::Type4(report), true) | (AisMessageBody::Type11(report), false) => {
+                    report
+                }
+                (other, _) => panic!("unexpected body {other:?}"),
+            };
+            assert_eq!(report.mmsi, 2_576_189);
+            assert_eq!(report.year, marlin_field::FieldState::Value(2020));
+            assert_eq!(report.month, marlin_field::FieldState::Value(6));
+            assert_eq!(report.day, marlin_field::FieldState::Value(1));
+            assert_eq!(report.hour, marlin_field::FieldState::Value(0));
+            assert_eq!(report.minute, marlin_field::FieldState::Value(0));
+            assert_eq!(report.second, marlin_field::FieldState::Value(0));
+            assert!(!report.position_accuracy);
+            assert!((report.longitude_deg.value().unwrap() - 10.487_328_333).abs() < 1e-6);
+            assert!((report.latitude_deg.value().unwrap() - 59.422_543_333).abs() < 1e-6);
+            assert_eq!(
+                report.epfd,
+                marlin_field::FieldState::Value(crate::EpfdType::InternalGnss)
+            );
+            assert!(report.raim);
+        }
+    }
+
+    #[test]
+    fn type_4_short_payload_is_rejected() {
+        let (bits, _) = build_unknown(4);
+        match decode_message(&bits, 167, false) {
+            Err(AisError::PayloadTooShort) => {}
+            other => panic!("expected PayloadTooShort, got {other:?}"),
         }
     }
 
