@@ -361,7 +361,8 @@ mod tests {
     use super::*;
     use crate::shared_types::sentinel;
     use crate::testing::{
-        build_aivdm, dimensions_not_available, text, undefined, write_ais_str, BitWriter,
+        armor_encode, build_aivdm, dimensions_not_available, text, undefined, write_ais_str,
+        BitWriter,
     };
     use crate::{AisFragmentParser, AisMessageBody, PositioningStatus, Streaming};
 
@@ -617,6 +618,25 @@ mod tests {
             assert_eq!(msg.name, expected_name, "name, extension {case:?}");
             assert_eq!(msg.label, expected_label, "label, extension {case:?}");
         }
+    }
+
+    /// Pins the armored form of a Type 21 payload whose extension is a
+    /// label, so the Python unit test
+    /// `test_aid_to_navigation_report_label` (bindings) can decode the
+    /// same bits without a Python-side bit packer.
+    #[test]
+    fn label_payload_armors_to_known_string() {
+        let (bits, total) = build_type21(&Fields {
+            mmsi: 992_471_234,
+            aton_type: 2,
+            name: b"NORTH CARDINAL",
+            extension: b"@@@LB1",
+            tail_spare_bits: alignment_spare(6),
+            ..Fields::default()
+        });
+        let armored = b"E>jO`hQ77a:4@1Pa24W0V00000000000000000000000000030d@";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
     }
 
     #[test]

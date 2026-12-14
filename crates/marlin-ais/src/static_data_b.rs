@@ -529,6 +529,22 @@ mod tests {
         assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
     }
 
+    /// Pins the armored form of a Part B payload with EPFD 9 (BDS) and
+    /// VDES capabilities 3, so the Python unit test
+    /// `test_static_data_b24b_edition_6_codes` (bindings) can decode the
+    /// same bits without a Python-side bit packer.
+    #[test]
+    fn part_b_edition_6_payload_armors_to_known_string() {
+        let (bits, total) = build_part_b(&Fields {
+            epfd: 9,
+            vdes: 3,
+            ..Fields::default()
+        });
+        let armored = b"H1mg=5DUF>4ijkl3Chhi003h:53W";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
+    }
+
     #[test]
     fn dispatcher_routes_part_a() {
         let (bits, total) = build_part_a(999, b"TESTNAME");

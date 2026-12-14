@@ -754,6 +754,29 @@ mod tests {
         assert_eq!(pra.navigation_status, FieldState::NotAvailable);
     }
 
+    /// Pins the armored form of a Type 1 payload with navigational
+    /// status 11 and low transmit power, so the Python unit test
+    /// `test_position_report_a_edition_6_codes` (bindings) can decode
+    /// the same bits without a Python-side bit packer.
+    #[test]
+    fn edition_6_payload_armors_to_known_string() {
+        let (bits, total) = build_pra(&Fields {
+            mmsi: 123_456_789,
+            nav: 11,
+            low_power: true,
+            ..Fields::default()
+        });
+        let pra = decode_position_report_a(&bits, total).unwrap();
+        assert_eq!(
+            pra.navigation_status,
+            FieldState::Value(NavStatus::TowingAstern)
+        );
+        assert_eq!(pra.transmit_power, TransmitPower::Low);
+        let armored = b"11mg=5K000000000000000004000";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
+    }
+
     #[test]
     fn transmit_power_is_the_bit_after_the_two_spare_bits() {
         for msg_type in [1u8, 2, 3] {

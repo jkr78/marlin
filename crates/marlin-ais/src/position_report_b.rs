@@ -147,7 +147,7 @@ pub fn decode_position_report_b(
 mod tests {
     use super::*;
     use crate::shared_types::sentinel;
-    use crate::testing::{undefined, BitWriter};
+    use crate::testing::{armor_encode, undefined, BitWriter};
     use crate::PositioningStatus;
 
     /// Every Table 68 field a test may want to vary, and the spare bit
@@ -248,6 +248,22 @@ mod tests {
         assert!(!msg.assigned_flag);
         assert!(msg.raim);
         assert_eq!(msg.radio_status, 0xA_BCDE);
+    }
+
+    /// Pins the armored form of a Type 18 payload with low transmit
+    /// power, so the Python unit test
+    /// `test_position_report_b_low_transmit_power` (bindings) can decode
+    /// the same bits without a Python-side bit packer.
+    #[test]
+    fn low_power_payload_armors_to_known_string() {
+        let (bits, total) = build_prb(&Fields {
+            mmsi: 123_456_789,
+            low_power: true,
+            ..Fields::default()
+        });
+        let armored = b"B1mg=5@0000000000000000@0000";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
     }
 
     #[test]
