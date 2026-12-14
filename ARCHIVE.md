@@ -3,6 +3,21 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide how unix_time reads a c: with a decimal fraction **CANCELLED 2026-12-14** already decided; reopen when a consumer wants the fraction from `unix_time` itself
+  `TagBlock::unix_time`, and the same reader on `TagBlocks` and
+  `TagBlockGroup`, take one or more ASCII digits, so `c:1767225590.123`
+  reads as `None`. nexus reads such a fraction with a reader of its
+  own, for feeds that libais is said to document; no such feed was
+  checked here. Decide whether the readers take a fraction and what
+  they return then: the unit is already the sender's, seconds or
+  milliseconds. It changes what a reader returns, so it wants a
+  changelog entry and the Python mirror. [envelope][draft]
+  Not a decision left open: the changelog of `marlin-nmea-envelope` for
+  0.4.0 records that `unix_time()` is `None` unless the value is whole
+  digits, and that a `c:` with a decimal fraction is read through
+  `fields()`. The card was written on 2026-12-14 before that entry was
+  read. A caller that wants the fraction, as nexus does, reads the
+  field itself.
 - [x] Carry TAG blocks through the AIS typed parser **DONE 2026-12-14**
   `AisFragmentParser::next_message` yields an `AisMessage` and no TAG
   block, from a grouped feed or any other, so a caller that wants `s:`

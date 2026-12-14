@@ -7,15 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Decide how unix_time reads a c: with a decimal fraction
-  `TagBlock::unix_time`, and the same reader on `TagBlocks` and
-  `TagBlockGroup`, take one or more ASCII digits, so `c:1767225590.123`
-  reads as `None`. nexus reads such a fraction with a reader of its
-  own, for feeds that libais is said to document; no such feed was
-  checked here. Decide whether the readers take a fraction and what
-  they return then: the unit is already the sender's, seconds or
-  milliseconds. It changes what a reader returns, so it wants a
-  changelog entry and the Python mirror. [envelope][draft]
 - [ ] Split the Type 24 Part B vendor ID into its three parts
   `StaticDataB24B::vendor_id` reads all 42 bits as seven 6-bit
   characters. ITU-R M.1371 defines the first 18 bits as three
