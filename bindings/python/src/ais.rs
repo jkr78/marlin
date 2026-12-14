@@ -417,7 +417,7 @@ impl TryFrom<RustAisVersion> for PyAisVersion {
             RustAisVersion::Itu1371v1 => Self::Itu1371v1,
             RustAisVersion::Itu1371v3 => Self::Itu1371v3,
             RustAisVersion::Itu1371v5 => Self::Itu1371v5,
-            RustAisVersion::Future => Self::Future,
+            RustAisVersion::Itu1371v6 => Self::Future,
             other => return Err(unsupported_variant("AisVersion", &other)),
         })
     }

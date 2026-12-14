@@ -67,6 +67,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   values. Codes 1 to 99 stay values, the ones the table reserves
   included: 87 is a tanker with no hazard category and no ship subtype
   stated.
+- `AisVersion::Itu1371v6` replaces `AisVersion::Future`, which is
+  removed. It is code 3 of the Type 5 AIS version indicator, which
+  ITU-R M.1371-6 Table 50 gives as compliant with edition 6 or later,
+  where edition 5 gave a future edition. What decodes to it is
+  unchanged.
 - `AisError::ReassemblyDiscarded(DiscardedPartial)` replaces
   `AisError::ReassemblyTimeout`, which is removed. One is queued for
   every discarded partial, from `AisReassembler::take_pending_error` and

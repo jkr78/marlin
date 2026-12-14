@@ -36,6 +36,8 @@ The PSXN angles are degrees under every layout; see
 The AIS ship type is a type of its own, read against ITU-R M.1371-6, and
 the codes above its table are invalid; see
 [`ship_type` is a `ShipType`](#ship_type-is-a-shiptype).
+Code 3 of the AIS version indicator is named for edition 6; see
+[`AisVersion::Future` is `Itu1371v6`](#aisversionfuture-is-itu1371v6).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -567,6 +569,26 @@ let code: Option<u8> = match report.ship_type {
     _ => None,
 };
 ```
+
+## `AisVersion::Future` is `Itu1371v6`
+
+`StaticAndVoyageA::ais_version` is the AIS version indicator of Type 5,
+a 2-bit field. Edition 5 gave its code 3 as a future edition, and
+ITU-R M.1371-6 Table 50 gives it as a station compliant with edition 6
+or later. The variant is renamed to match, and `AisVersion::Future` is
+removed:
+
+```rust
+// 0.3
+matches!(report.ais_version, AisVersion::Future)
+
+// 0.4
+matches!(report.ais_version, AisVersion::Itu1371v6)
+```
+
+What decodes to the variant is unchanged: code 3, from every station,
+whatever its age. The field has no further code, so a station built to
+an edition after the sixth declares itself with this one.
 
 ## A repeated KLV tag is invalid
 
