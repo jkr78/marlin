@@ -31,6 +31,31 @@ undefined is `Invalid` with the raw code. `value()` reads a field as an
 only for framing, the wrapper, the armor, a payload below the type's
 floor or reassembly.
 
+Each typed message type has a layout of `floor..=ceiling` bits. By
+default a payload below the floor fails, and a payload above the ceiling
+decodes with its trailing bits ignored. `AisDecodeOptions` can pad a
+payload that is a few bits short with zeros (`ShortPayload::Pad`) or fail
+a long one (`LongPayload::Reject`). A payload that fails names its
+message type and both lengths in
+`AisError::PayloadBelowFloor { msg_type, floor_bits, total_bits }` or
+`AisError::PayloadAboveCeiling { msg_type, ceiling_bits, total_bits }`.
+`AisMessage::corrections` reports each change the decoder made to the
+payload length, under every policy:
+
+```rust
+use marlin_ais::{AisCorrection, AisDecodeOptions, AisFragmentParser, OneShot, ShortPayload};
+
+let options = AisDecodeOptions::default()
+    .with_short_payload(ShortPayload::Pad { max_bits: 6 });
+let mut parser = AisFragmentParser::with_options(OneShot::new(), options);
+parser.feed(b"!AIVDM,1,1,,A,B3u?640000CVgO8l;8Md6GqUoP0,0*06");
+let msg = parser.next_message().unwrap().unwrap();
+assert_eq!(
+    msg.corrections,
+    [AisCorrection::PaddedShort { floor_bits: 168, total_bits: 162 }],
+);
+```
+
 `AisFragmentParser` takes bytes and yields `AisMessage` values. It
 reassembles multi-sentence messages keyed on `(channel,
 sequential_id)`, evicts the oldest partial once 16 are open, and can

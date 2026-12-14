@@ -174,6 +174,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `decode_long_range_position_report`, read as ITU-R M.1371-6 Table 83
   lays it out. The floor `LONG_RANGE_POSITION_REPORT_BITS` is 96. Type 27
   used to surface as `AisMessageBody::Other`.
+- A payload length policy (ADR-0035). `AisDecodeOptions` carries a
+  `ShortPayload` policy (`Reject`, the default, or `Pad { max_bits }`)
+  and a `LongPayload` policy (`Accept`, the default, or `Reject`), and
+  every typed message type applies it against its layout of
+  `floor..=ceiling` bits. `decode_message_with`, `decode_with`,
+  `AisFragmentParser::with_options`, `AisFragmentParser::options` and
+  `AisFragmentParser::set_options` take or return the options;
+  `decode_message`, `decode` and every other constructor use the
+  default, which decodes as before.
+- `AisMessage::corrections`: each `AisCorrection` the decoder made so
+  that the payload fits its layout, under every policy.
+  `PaddedShort { floor_bits, total_bits }` reports a zero-padded short
+  payload and `IgnoredTrailing { ceiling_bits, total_bits }` a long one
+  whose trailing bits were ignored. A long payload accepted under the
+  default options now reports `IgnoredTrailing`; it used to give no
+  signal.
+- `AisError::PayloadAboveCeiling { msg_type, ceiling_bits, total_bits }`:
+  a payload above its type's ceiling under `LongPayload::Reject`. Its
+  message reads "Type 27 payload has 168 bits, above the 96-bit
+  ceiling".
+- `AisError::PayloadBelowFloor { msg_type, floor_bits, total_bits }`: a
+  payload below its type's floor that the length policy does not pad. Its
+  message reads "Type 18 payload has 162 bits, below the 168-bit floor",
+  so a caller can log or count the failure without a second parse.
 
 ### Fixed
 
@@ -379,6 +403,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   message changes: a body decoder asks for no character past
   `total_bits`, and one given a buffer shorter than `total_bits`
   decodes what it did.
+- `decode_message`, `decode`, their `_with` forms and
+  `AisFragmentParser` fail a payload below its type's floor with
+  `AisError::PayloadBelowFloor`, where they used to return
+  `PayloadTooShort`. Code that matches `PayloadTooShort` to find a short
+  message must match `PayloadBelowFloor` too. `PayloadTooShort` is left
+  for a payload with no message type to name: fewer than the 6 bits of
+  the type, a fill-bits count larger than the payload, or a body
+  decoder called directly, which keeps its behaviour.
 
 ## [0.3.0] - 2026-10-09
 
