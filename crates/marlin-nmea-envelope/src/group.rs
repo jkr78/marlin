@@ -773,7 +773,7 @@ mod tests {
     #[test]
     fn a_group_may_open_with_a_lone_tag_block_run() {
         // The shape of NMEA 0183 4.10 (7.11): the first line carries the
-        // parameters of the group and no sentence.
+        // TAG block fields of the group and no sentence.
         let first = closed_tag_block(b"g:1-3-1234,s:r3669961,c:1120959341");
         let second = tagged(b"g:2-3-1234", b"AIVDM,1,1,,A,x,0");
         let third = tagged(b"g:3-3-1234", b"AIVSI,r3669961,1,013536.96,1,-98,14");
