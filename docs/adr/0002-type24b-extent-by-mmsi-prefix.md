@@ -10,8 +10,9 @@ repair them without re-packing the bits.
 The rule comes from the NavCen MMSI-format convention as gpsd implements it;
 ITU-R M.1371-6 Table 77 does not state it, nor did edition 5. If a real
 transmitter ever contradicts the convention, nothing is lost: both arms keep
-the 30 bits re-packable
-(`MothershipMmsi(u32)` holds them verbatim; `Dimensions` maps only 0 to `None`),
+the 30 bits re-packable (`MothershipMmsi(u32)` holds them verbatim; each member
+of `Dimensions` reads every code as one state: 0 as not available, the top code
+as an over-range bound, any other as a value),
 and the sentence can be re-read at bit level with `parse_aivdm_wrapper`,
 `armor::decode` and `BitReader`, the crate's documented escape hatch. A Type 24
 Part B payload never reaches `AisMessageBody::Other`; only reserved part codes 2
