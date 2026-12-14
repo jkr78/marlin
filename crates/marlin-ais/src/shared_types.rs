@@ -39,7 +39,7 @@ pub(crate) mod sentinel {
     pub const NAV_STATUS_NOT_AVAILABLE: u8 = 15;
     /// Special manoeuvre indicator "not available".
     pub const MANOEUVRE_NOT_AVAILABLE: u8 = 0;
-    /// EPFD type "undefined".
+    /// EPFD type "not available" ("undefined" before edition 6).
     pub const EPFD_NOT_AVAILABLE: u8 = 0;
     /// Ship type "not available".
     pub const SHIP_TYPE_NOT_AVAILABLE: u8 = 0;
@@ -227,10 +227,12 @@ pub struct Dimensions {
 /// Electronic Position-Fixing Device type — 4-bit field in Types 5, 19,
 /// 21 and 24 Part B.
 ///
-/// Code 0 (undefined) is the not-available field state and codes
-/// 9..=14 are the invalid field state with the raw code; neither is a
-/// variant. `#[non_exhaustive]` because a future edition may assign
-/// one of the reserved codes.
+/// Read against edition 6 for every station (ITU-R M.1371-6 Table 50
+/// gives the codes). Code 0 is the not-available field state and the
+/// reserved codes 10 and 11 are the invalid field state with the raw
+/// code; neither is a variant. `#[non_exhaustive]` because a future
+/// edition may assign one of the reserved codes, as edition 6 assigned
+/// 9 and 12 to 14.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EpfdType {
@@ -238,19 +240,32 @@ pub enum EpfdType {
     Gps,
     /// 2 — GLONASS.
     Glonass,
-    /// 3 — Combined GPS/GLONASS.
-    CombinedGpsGlonass,
-    /// 4 — Loran-C.
-    LoranC,
+    /// 3 — combined GNSS. Edition 5 gave it as combined GPS/GLONASS.
+    #[doc(alias = "CombinedGpsGlonass")]
+    CombinedGnss,
+    /// 4 — Loran. Edition 5 gave it as Loran-C.
+    #[doc(alias = "LoranC")]
+    Loran,
     /// 5 — Chayka.
     Chayka,
-    /// 6 — Integrated navigation system.
+    /// 6 — integrated navigation system, which edition 6 abbreviates
+    /// INS. Code 13 is the inertial navigation system.
     IntegratedNavigation,
-    /// 7 — Surveyed position.
+    /// 7 — manually inputted: a surveyed or charted position.
     Surveyed,
     /// 8 — Galileo.
     Galileo,
-    /// 15 — Internal GNSS.
+    /// 9 — BDS, the BeiDou navigation satellite system.
+    #[doc(alias = "BeiDou")]
+    Bds,
+    /// 12 — integrated PNT (positioning, navigation and timing) system.
+    IntegratedPnt,
+    /// 13 — inertial navigation system. Code 6 is the integrated
+    /// navigation system.
+    InertialNavigation,
+    /// 14 — terrestrial radio navigation system.
+    TerrestrialRadioNavigation,
+    /// 15 — internal GNSS.
     InternalGnss,
 }
 
@@ -261,28 +276,36 @@ impl EpfdType {
         match self {
             Self::Gps => 1,
             Self::Glonass => 2,
-            Self::CombinedGpsGlonass => 3,
-            Self::LoranC => 4,
+            Self::CombinedGnss => 3,
+            Self::Loran => 4,
             Self::Chayka => 5,
             Self::IntegratedNavigation => 6,
             Self::Surveyed => 7,
             Self::Galileo => 8,
+            Self::Bds => 9,
+            Self::IntegratedPnt => 12,
+            Self::InertialNavigation => 13,
+            Self::TerrestrialRadioNavigation => 14,
             Self::InternalGnss => 15,
         }
     }
 
     /// The variant for a defined 4-bit code; `None` for the
-    /// not-available code 0 and the reserved codes 9..=14.
+    /// not-available code 0 and the reserved codes 10 and 11.
     pub(crate) fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::Gps),
             2 => Some(Self::Glonass),
-            3 => Some(Self::CombinedGpsGlonass),
-            4 => Some(Self::LoranC),
+            3 => Some(Self::CombinedGnss),
+            4 => Some(Self::Loran),
             5 => Some(Self::Chayka),
             6 => Some(Self::IntegratedNavigation),
             7 => Some(Self::Surveyed),
             8 => Some(Self::Galileo),
+            9 => Some(Self::Bds),
+            12 => Some(Self::IntegratedPnt),
+            13 => Some(Self::InertialNavigation),
+            14 => Some(Self::TerrestrialRadioNavigation),
             15 => Some(Self::InternalGnss),
             _ => None,
         }
@@ -472,13 +495,23 @@ mod tests {
 
     #[test]
     fn epfd_code_round_trips_every_defined_variant() {
-        for code in [1u8, 2, 3, 4, 5, 6, 7, 8, 15] {
+        for code in [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15] {
             assert_eq!(EpfdType::from_code(code).unwrap().code(), code);
         }
-        assert_eq!(EpfdType::from_code(0), None);
-        for code in 9u8..=14 {
+        for code in [0u8, 10, 11] {
             assert_eq!(EpfdType::from_code(code), None, "code {code}");
         }
+    }
+
+    #[test]
+    fn epfd_codes_that_edition_6_assigned_name_their_system() {
+        assert_eq!(EpfdType::from_code(9), Some(EpfdType::Bds));
+        assert_eq!(EpfdType::from_code(12), Some(EpfdType::IntegratedPnt));
+        assert_eq!(EpfdType::from_code(13), Some(EpfdType::InertialNavigation));
+        assert_eq!(
+            EpfdType::from_code(14),
+            Some(EpfdType::TerrestrialRadioNavigation)
+        );
     }
 
     #[test]

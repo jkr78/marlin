@@ -42,6 +42,9 @@ Code 3 of the AIS version indicator is named for edition 6; see
 [`AisVersion::Future` is `Itu1371v6`](#aisversionfuture-is-itu1371v6).
 Four AIS names change their spelling to that of ITU-R M.1371; see
 [AIS names are spelled as ITU-R M.1371 spells them](#ais-names-are-spelled-as-itu-r-m1371-spells-them).
+marlin-ais reads every field against edition 6 of ITU-R M.1371, which
+turns four EPFD codes into values and renames two; see
+[EPFD codes 9 and 12 to 14 are values](#epfd-codes-9-and-12-to-14-are-values).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -641,6 +644,36 @@ the new name.
 `draught_m` keeps its name. So do `DistanceUnits::Kilometers` in
 marlin-nmea-0183 and the `frame_center_*` fields of marlin-klv, which
 are spelled as NMEA 0183 and MISB ST 0601 spell them.
+
+## EPFD codes 9 and 12 to 14 are values
+
+Edition 6 of ITU-R M.1371 (02/2026) replaces edition 5, and from 0.4
+marlin-ais reads every field against it, whatever edition the station
+that sent the message was built to (ADR-0021). For the type of the
+electronic position-fixing device that assigns four codes edition 5
+left unused and widens two:
+
+| Code | 0.3 | 0.4 |
+|---|---|---|
+| 3 | `EpfdType::CombinedGpsGlonass` | `EpfdType::CombinedGnss` |
+| 4 | `EpfdType::LoranC` | `EpfdType::Loran` |
+| 9 | `Invalid(Undefined(RawCode(9)))` | `Value(EpfdType::Bds)` |
+| 10, 11 | invalid | invalid |
+| 12 | `Invalid(Undefined(RawCode(12)))` | `Value(EpfdType::IntegratedPnt)` |
+| 13 | `Invalid(Undefined(RawCode(13)))` | `Value(EpfdType::InertialNavigation)` |
+| 14 | `Invalid(Undefined(RawCode(14)))` | `Value(EpfdType::TerrestrialRadioNavigation)` |
+
+The two old names are gone, with no deprecated alias. `EpfdType` is
+`#[non_exhaustive]`, so a match on it already has a wildcard arm, and
+that arm now takes the four new variants: a station with a BeiDou
+receiver, which reached the arm for the invalid state, reaches the
+arm for a value. A caller that read a raw code 9, 12, 13 or 14 out of
+the invalid state reads `epfd.value().map(EpfdType::code)` instead.
+
+Code 6 is the integrated navigation system, which edition 6 abbreviates
+INS, and stays `IntegratedNavigation`; the inertial navigation system
+is the new code 13. Code 7 stays `Surveyed`; edition 6 words it
+"manually inputted = surveyed or charted position".
 
 ## A repeated KLV tag is invalid
 

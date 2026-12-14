@@ -80,6 +80,16 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   replaces `ConstrainedByDraft`. The old names are removed. A search
   of the docs for an old name, or for "maneuver" or "draft", finds the
   new one and `draught_m`. What decodes to them is unchanged.
+- The EPFD type is read against edition 6 of ITU-R M.1371, for every
+  station. Codes 9, 12, 13 and 14 are values: `EpfdType::Bds`,
+  `IntegratedPnt`, `InertialNavigation` and
+  `TerrestrialRadioNavigation`. They were
+  `Invalid(Undefined(RawCode(code)))`; codes 10 and 11 still are.
+  `EpfdType::CombinedGnss` replaces `CombinedGpsGlonass` (code 3) and
+  `EpfdType::Loran` replaces `LoranC` (code 4), as edition 6 widens
+  both; the old names are removed. This is the `epfd` field of
+  `StaticAndVoyageA`, `ExtendedPositionReportB`,
+  `AidToNavigationReport` and `StaticDataB24B`.
 - `AisError::ReassemblyDiscarded(DiscardedPartial)` replaces
   `AisError::ReassemblyTimeout`, which is removed. One is queued for
   every discarded partial, from `AisReassembler::take_pending_error` and

@@ -230,7 +230,7 @@ pub struct AidToNavigationReport {
     /// A = B = C = D = 0); 511 m / 63 m are the over-range bounds.
     pub dimensions: Dimensions,
     /// Electronic position-fixing device type. Not available on `0`;
-    /// invalid with the raw code on the reserved codes `9..=14`.
+    /// invalid with the raw code on the reserved codes `10` and `11`.
     pub epfd: FieldState<EpfdType>,
     /// Second of the UTC minute of the position fix, or a
     /// positioning-system status (codes 61..=63). Not available on `60`.
@@ -633,8 +633,12 @@ mod tests {
         for (raw, expected) in [
             (0, FieldState::NotAvailable),
             (1, FieldState::Value(EpfdType::Gps)),
-            (9, FieldState::Invalid(undefined(9))),
-            (14, FieldState::Invalid(undefined(14))),
+            (9, FieldState::Value(EpfdType::Bds)),
+            (10, FieldState::Invalid(undefined(10))),
+            (11, FieldState::Invalid(undefined(11))),
+            (12, FieldState::Value(EpfdType::IntegratedPnt)),
+            (13, FieldState::Value(EpfdType::InertialNavigation)),
+            (14, FieldState::Value(EpfdType::TerrestrialRadioNavigation)),
             (15, FieldState::Value(EpfdType::InternalGnss)),
         ] {
             let (bits, total) = build_type21(&Fields {

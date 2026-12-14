@@ -379,8 +379,8 @@ impl TryFrom<RustEpfdType> for PyEpfdType {
         Ok(match v {
             RustEpfdType::Gps => Self::Gps,
             RustEpfdType::Glonass => Self::Glonass,
-            RustEpfdType::CombinedGpsGlonass => Self::CombinedGpsGlonass,
-            RustEpfdType::LoranC => Self::LoranC,
+            RustEpfdType::CombinedGnss => Self::CombinedGpsGlonass,
+            RustEpfdType::Loran => Self::LoranC,
             RustEpfdType::Chayka => Self::Chayka,
             RustEpfdType::IntegratedNavigation => Self::IntegratedNavigation,
             RustEpfdType::Surveyed => Self::Surveyed,
