@@ -224,6 +224,10 @@ impl fmt::Display for DiscardCause {
 /// feed that merges receivers and keeps each message's fragments
 /// together is as safe as one receiver; split any other by receiver
 /// first, one reassembler each.
+///
+/// The `s:` field of a fragment's TAG blocks is not part of the key:
+/// the later fragments of a message in a TAG block group usually carry
+/// none.
 #[derive(Debug)]
 pub struct AisReassembler {
     partials: Vec<PartialMessage>,
