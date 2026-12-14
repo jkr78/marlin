@@ -3,6 +3,14 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Carry TAG blocks through Nmea0183Parser **CANCELLED 2026-12-14** no consumer reads a TAG block there; reopen when one asks
+  `Nmea0183Parser::next_message` yields a `Nmea0183Message` and no TAG
+  block. Decided with the card of the AIS typed parser on 2026-12-14
+  and not done: a sentence needs no reassembly, so a caller pulls lines
+  from a source, feeds a `TagBlockGroupAssembler` and calls
+  `decode_with` with the sentence's `tag_blocks` in hand, in about ten
+  lines. The crate docs gain that loop as an example when the AIS pull
+  lands. [nmea-0183]
 - [x] Move marlin-ais from ITU-R M.1371-5 to edition 6 **DONE 2026-12-14**
   The crate decodes and cites edition 5; edition 6 (02/2026) replaces
   it. Known differences in fields the crate decodes: EPFD 9 is BDS and
