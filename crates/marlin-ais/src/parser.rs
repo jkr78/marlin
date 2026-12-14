@@ -66,9 +66,10 @@ use crate::{
 /// [`TagBlockGroupAssembler`] for the TAG block groups of the feed. A
 /// parser is driven by one of the two pulls.
 ///
-/// One parser takes the lines of one sender, for the reason
-/// [`AisReassembler`] and [`TagBlockGroupAssembler`] each give: a
-/// receiver counts its own sequential ids and its own group codes.
+/// One parser takes the lines of one receiver, and on the tagged pull
+/// those of one sender, for the reason [`AisReassembler`] and
+/// [`TagBlockGroupAssembler`] each give: a receiver counts its own
+/// sequential ids, and a sender its own group codes.
 #[derive(Debug)]
 pub struct AisFragmentParser<P> {
     inner: P,
