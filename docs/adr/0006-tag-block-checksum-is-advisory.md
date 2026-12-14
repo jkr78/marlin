@@ -34,8 +34,13 @@ blocks of its lines, and their `checksums_ok` (ADR-0022). Its
 status on with a decoded message; only `Nmea0183Message::Unknown`
 carries the `RawSentence`, and with it the TAG blocks.
 
-The decision stands until `Parser` has a checksum policy that gives
-every caller the choice; this ADR is revisited then.
+The decision was revisited when the sources gained a checksum policy
+(ADR-0023), and it stands. That policy governs the checksum of the
+sentence alone: a source rejects no sentence over the checksum of a
+TAG block, whatever its policy. The status above already gives every
+caller of the envelope the choice, and a policy that rejected by
+default would lose the positions this ADR keeps. A caller of the two
+typed pulls that do not pass the status on still has none there.
 
 Until 0.4.0 the mismatch was reported only as the `tracing` event, and
 with the feature off the checksum was not computed at all; a caller
