@@ -3,6 +3,24 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Add a checksum policy to the envelope sources **DONE 2026-12-14**
+  A source required `*hh` on every sentence, and a device that sends
+  none could not be read. Landed for 0.4.0 (ADR-0023):
+  `ChecksumPolicy { Required, Optional }`, `Required` by default, set
+  with `with_checksum_policy` on `OneShot`, `Streaming` and `Parser`.
+  `Optional` yields a sentence with no checksum, `checksum_ok = false`,
+  which ends at a line end, or in one-shot at the end of the frame. A
+  mismatch and malformed digits stay errors, and `*00` is a checksum
+  like any other. `parse`, `parse_line`, the typed crates and KLV take
+  no policy. The Python parsers take `checksum=`, with
+  `marlin.envelope.ChecksumPolicy`. A TAG block group gives back a
+  sentence that has no checksum. The `envelope` fuzz target runs both
+  values. The TAG block checksum stays advisory (ADR-0006).
+  Not landed, and not planned: a value that accepts a checksum that
+  mismatches, which a capture of a device that sends a wrong or a
+  constant checksum would reopen; a policy argument on `parse`; a
+  getter for the policy. No TCMS capture was at hand: the design rests
+  on what other parsers and devices are known to do. [envelope]
 - [x] Decide whether a second `s:` in one TAG block is rejected **CANCELLED 2026-12-14** it stays read, the last one winning; reopen when a consumer needs NMEA 0183 4.10 (7.9.6) held
   NMEA 0183 4.10 (7.9.6) allows one `s:` in a TAG block, and the
   envelope reads a second one: `TagBlock::source` gives the last, by
