@@ -70,6 +70,12 @@ pub enum Nmea0183Error {
 /// it is a [`SentenceSource`] like [`crate::OneShot`] and
 /// [`crate::Streaming`], and the whole API of this type is available
 /// on it.
+///
+/// A typed message comes with no TAG block; only
+/// [`Nmea0183Message::Unknown`] carries the [`RawSentence`], and with
+/// it the TAG blocks. The crate docs show the loop that gives a
+/// sentence its TAG blocks and those of its TAG block group: see
+/// [TAG block groups](crate#tag-block-groups).
 #[derive(Debug)]
 pub struct Nmea0183Parser<P> {
     inner: P,

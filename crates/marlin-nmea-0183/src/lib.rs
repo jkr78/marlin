@@ -99,6 +99,76 @@
 //! ));
 //! ```
 //!
+//! # TAG block groups
+//!
+//! [`Nmea0183Parser`] pulls sentences and yields a typed message with
+//! no TAG block; only [`Nmea0183Message::Unknown`] carries the
+//! [`RawSentence`], and with it the TAG blocks. A caller that wants the
+//! TAG blocks of a sentence, or those of its TAG block group on a feed
+//! that links lines with `g:`, pulls lines from a source, feeds a
+//! [`TagBlockGroupAssembler`] and decodes each sentence itself. A
+//! sentence needs no reassembly, so the loop is short:
+//!
+//! ```
+//! use marlin_nmea_0183::{
+//!     decode_with, DecodeOptions, Grouped, Line, Nmea0183Message, Streaming,
+//!     TagBlockGroupAssembler,
+//! };
+//!
+//! let options = DecodeOptions::default();
+//! let mut source = Streaming::new();
+//! let mut assembler = TagBlockGroupAssembler::new();
+//! // A group: `s:` and `c:` on a line of their own, then the sentence.
+//! source.feed(b"\\g:1-2-7,s:r1,c:1577836800*3B\\\r\n");
+//! source.feed(b"\\g:2-2-7*6A\\$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n");
+//! // A sentence in no group, with a TAG block of its own.
+//! source.feed(b"\\s:r003669959,c:1577836800*70\\$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n");
+//!
+//! // The talker of each fix, with the source that its TAG blocks give.
+//! let mut fixes = Vec::new();
+//! while let Some(line) = source.next_line() {
+//!     let Ok(line) = line else { continue };
+//!     match assembler.feed(&line) {
+//!         // No `g:` field: a sentence reads its own TAG blocks.
+//!         Ok(Grouped::NotGrouped) => {
+//!             if let Line::Sentence(sentence) = &line {
+//!                 if let Ok(Nmea0183Message::Gga(gga)) = decode_with(sentence, &options) {
+//!                     fixes.push((gga.talker, sentence.tag_blocks.source().map(<[u8]>::to_vec)));
+//!                 }
+//!             }
+//!         }
+//!         // Held until the rest of its group arrives.
+//!         Ok(Grouped::Held) => {}
+//!         // Every sentence of the group reads the TAG blocks of the
+//!         // whole group.
+//!         Ok(Grouped::Complete(group)) => {
+//!             for member in group.lines() {
+//!                 let Line::Sentence(sentence) = member else { continue };
+//!                 if let Ok(Nmea0183Message::Gga(gga)) = decode_with(&sentence, &options) {
+//!                     fixes.push((gga.talker, group.source().map(<[u8]>::to_vec)));
+//!                 }
+//!             }
+//!         }
+//!         // The line claims a group it cannot join.
+//!         Err(_) => {}
+//!     }
+//!     // A fed line can discard an open group, and the discard record
+//!     // holds the lines of that group. Drain after every feed.
+//!     while assembler.take_discard().is_some() {}
+//! }
+//!
+//! assert_eq!(
+//!     fixes,
+//!     [
+//!         (Some(*b"GP"), Some(b"r1".to_vec())),
+//!         (Some(*b"GP"), Some(b"r003669959".to_vec())),
+//!     ]
+//! );
+//! ```
+//!
+//! The rustdoc of [`TagBlockGroupAssembler`] has the rules of a group,
+//! its errors and its discard records.
+//!
 //! # Extension
 //!
 //! Each sentence type has a **public** per-sentence decoder
