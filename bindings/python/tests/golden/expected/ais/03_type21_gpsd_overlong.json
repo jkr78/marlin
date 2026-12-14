@@ -69,6 +69,13 @@
       },
       "virtual_aton": false
     },
+    "corrections": [
+      {
+        "__class__": "AisCorrection.IgnoredTrailing",
+        "ceiling_bits": 360,
+        "total_bits": 368
+      }
+    ],
     "is_own_ship": false,
     "repeat_indicator": 0,
     "type_tag": "type21"

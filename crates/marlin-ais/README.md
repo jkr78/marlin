@@ -8,11 +8,13 @@ Sans-I/O typed decoders for AIS (AIVDM/AIVDO) messages. Built on top of
 | Type | Struct | Fields |
 | --- | --- | --- |
 | 1, 2, 3 | `PositionReportA` | Class A position report: navigation status, rate of turn, SOG, position, COG, true heading, maneuver indicator |
+| 4, 11 | `BaseStationReport` | Base station report and UTC/date response: UTC date and time, position, EPFD, RAIM |
 | 5 | `StaticAndVoyageA` | Class A static and voyage data: IMO number, call sign, name, ship type, dimensions, EPFD, ETA, draught, destination |
 | 9 | `SarAircraftPositionReport` | SAR aircraft position report: altitude, SOG in whole knots, position, COG, altitude sensor |
 | 18 | `PositionReportB` | Class B position report: SOG, position, COG, true heading, Class B capability flags |
 | 19 | `ExtendedPositionReportB` | Class B extended position report: the Type 18 position fields plus name, ship type, dimensions, EPFD |
 | 21 | `AidToNavigationReport` | Aid-to-navigation report: AtoN type, name with its optional extension, position, dimensions, EPFD, off-position and virtual flags |
+| 27 | `LongRangePositionReport` | Long-range (satellite) position report: navigation status, position in 1/10 minute, SOG and COG in whole units, GNSS-current flag |
 | 24 Part A | `StaticDataB24A` | Class B static data: vessel name |
 | 24 Part B | `StaticDataB24B` | Class B static data: ship type, vendor ID, call sign, EPFD, and dimensions or the mother-ship MMSI of an auxiliary craft |
 
@@ -28,6 +30,31 @@ undefined is `Invalid` with the raw code. `value()` reads a field as an
 `Option<T>`. A field's value never fails the message; a decode fails
 only for framing, the wrapper, the armor, a payload below the type's
 floor or reassembly.
+
+Each typed message type has a layout of `floor..=ceiling` bits. By
+default a payload below the floor fails, and a payload above the ceiling
+decodes with its trailing bits ignored. `AisDecodeOptions` can pad a
+payload that is a few bits short with zeros (`ShortPayload::Pad`) or fail
+a long one (`LongPayload::Reject`). A payload that fails names its
+message type and both lengths in
+`AisError::PayloadBelowFloor { msg_type, floor_bits, total_bits }` or
+`AisError::PayloadAboveCeiling { msg_type, ceiling_bits, total_bits }`.
+`AisMessage::corrections` reports each change the decoder made to the
+payload length, under every policy:
+
+```rust
+use marlin_ais::{AisCorrection, AisDecodeOptions, AisFragmentParser, OneShot, ShortPayload};
+
+let options = AisDecodeOptions::default()
+    .with_short_payload(ShortPayload::Pad { max_bits: 6 });
+let mut parser = AisFragmentParser::with_options(OneShot::new(), options);
+parser.feed(b"!AIVDM,1,1,,A,B3u?640000CVgO8l;8Md6GqUoP0,0*06");
+let msg = parser.next_message().unwrap().unwrap();
+assert_eq!(
+    msg.corrections,
+    [AisCorrection::PaddedShort { floor_bits: 168, total_bits: 162 }],
+);
+```
 
 `AisFragmentParser` takes bytes and yields `AisMessage` values. It
 reassembles multi-sentence messages keyed on `(channel,

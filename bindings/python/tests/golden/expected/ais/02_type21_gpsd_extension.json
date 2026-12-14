@@ -69,6 +69,7 @@
       },
       "virtual_aton": false
     },
+    "corrections": [],
     "is_own_ship": false,
     "repeat_indicator": 0,
     "type_tag": "type21"

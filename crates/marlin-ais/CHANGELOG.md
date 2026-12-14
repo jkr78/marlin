@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `fragments` the partial held, and its `channel` and `sequential_id`.
   With the records, every fragment fed to `AisReassembler` is accounted
   for: fragments fed = completed + errored + discarded + held
-  (ADR-0011).
+  (ADR-0020).
 - `AisReassembler::held_fragments()`: the fragments in the partials
   currently held, the last term of that count.
 - `AisMessage::repeat_indicator` (`u8`): the repeat indicator
@@ -55,6 +55,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ship, no sequential id, no channel, no fill bits. A header with a
   fragment count above 1 needs `sequential_id` assigned, or the
   reassembler answers `AisError::MalformedWrapper`.
+- Types 4 (base station report) and 11 (UTC/date response) decode to
+  `BaseStationReport` through the new `AisMessageBody::Type4` and
+  `AisMessageBody::Type11` variants. The floor
+  `BASE_STATION_REPORT_BITS` is 168. Both types used to surface as
+  `AisMessageBody::Other`.
+- Type 27 (long-range AIS broadcast) decodes to `LongRangePositionReport`
+  through the new `AisMessageBody::Type27` variant. The floor
+  `LONG_RANGE_POSITION_REPORT_BITS` is 96. Type 27 used to surface as
+  `AisMessageBody::Other`.
 
 ### Changed (BREAKING)
 
@@ -122,6 +131,60 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   unchanged. Build an `AivdmHeader` with `AivdmHeader::new`; the others
   are what the reassembler and the decoder return. `Dimensions` and
   `Eta` are unchanged.
+- `AisReassembler::feed_fragment_tagged`: reassembly keyed on the TAG
+  block group. A fragment with a valid `g:part-total-id` parameter joins
+  the group `(source, id)`, with the source from the `s` parameter, so
+  two stations that reuse one sequential id and channel on a merged feed
+  decode separately. Group fragments may arrive out of order. Without a
+  `g` parameter, or when its part and total differ from the AIVDM header,
+  the fragment keeps the `(channel, sequential_id)` key and the strict
+  ordering. Group partials share the slot limit and the timeout.
+- `AisMessage::tag_block` and `ReassembledPayload::tag_block`: the TAG
+  block of the first sentence of the message, as an `OwnedTagBlock`.
+  `AisFragmentParser` and `decode` fill it.
+- Re-exports of `marlin_nmea_envelope::{OwnedTagBlock, TagBlock,
+  TagGroup}`.
+- A payload length policy (ADR-0020). `AisDecodeOptions` carries a
+  `ShortPayload` policy (`Reject`, the default, or `Pad { max_bits }`)
+  and a `LongPayload` policy (`Accept`, the default, or `Reject`), and
+  every typed message type applies it against its layout of
+  `floor..=ceiling` bits. `decode_message_with`, `decode_with`,
+  `AisFragmentParser::with_options`, `AisFragmentParser::options` and
+  `AisFragmentParser::set_options` take or return the options;
+  `decode_message`, `decode` and every other constructor use the
+  default, which decodes as before.
+- `AisMessage::corrections`: each `AisCorrection` the decoder made so
+  that the payload fits its layout, under every policy.
+  `PaddedShort { floor_bits, total_bits }` reports a zero-padded short
+  payload and `IgnoredTrailing { ceiling_bits, total_bits }` a long one
+  whose trailing bits were ignored. A long payload accepted under the
+  default options now reports `IgnoredTrailing`; it used to give no
+  signal.
+- `AisError::PayloadAboveCeiling { msg_type, ceiling_bits, total_bits }`:
+  a payload above its type's ceiling under `LongPayload::Reject`. Its
+  message reads "Type 27 payload has 168 bits, above the 96-bit
+  ceiling".
+- `AisError::PayloadBelowFloor { msg_type, floor_bits, total_bits }`: a
+  payload below its type's floor that the length policy does not pad. Its
+  message reads "Type 18 payload has 162 bits, below the 168-bit floor",
+  so a caller can log or count the failure without a second parse.
+
+### Changed (BREAKING)
+
+- `AisMessage` and `ReassembledPayload` have a new public field,
+  `tag_block`. Code that builds either struct with a struct literal, or
+  that destructures one without `..`, must add the field.
+- `AisMessage` has a new public field, `corrections`. Code that builds
+  it with a struct literal, or that destructures it without `..`, must
+  add the field.
+- `decode_message`, `decode`, their `_with` forms and
+  `AisFragmentParser` fail a payload below its type's floor with
+  `AisError::PayloadBelowFloor`, where they used to return
+  `PayloadTooShort`. Code that matches `PayloadTooShort` to find a short
+  message must match `PayloadBelowFloor` too. `PayloadTooShort` is left
+  for a payload with no message type to name: fewer than the 6 bits of
+  the type, a fill-bits count larger than the payload, or a per-type
+  `decode_*` function called directly, which keeps its behavior.
 
 ## [0.3.0] - 2026-10-09
 
