@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Split the Type 24 Part B vendor ID into its three parts
+  `StaticDataB24B::vendor_id` reads all 42 bits as seven 6-bit
+  characters. ITU-R M.1371 defines the first 18 bits as three
+  characters, the manufacturer's ID, then a 4-bit unit model code and
+  a 20-bit unit serial number, so the last four characters of the
+  string are not text. The doc comment says so and leaves the split to
+  the caller. Decide the shape, what the all-zero field reads as, and
+  whether `vendor_id` stays beside the parts. Breaking, and the Python
+  bindings mirror it. [ais][draft]
 - [ ] Decide how the typed parsers carry TAG block group parameters
   `AisFragmentParser` and `Nmea0183Parser` pull sentences, never lines,
   so they see no lone TAG block run and cannot use
@@ -58,16 +67,6 @@ commit that closes them.
   runtime, or hold the two equal by a test. May not need doing where a
   stub is short on purpose; the four error classes need a docstring
   either way. [py][draft]
-- [ ] Move marlin-ais from ITU-R M.1371-5 to edition 6
-  The crate decodes and cites edition 5; edition 6 (02/2026) replaces
-  it. Known differences in fields the crate decodes: EPFD 9 is BDS and
-  12 to 14 are assigned (the invalid state today); the table and annex
-  numbers of every citation have moved. The ship type and the AIS
-  version indicator moved on their own. First step: read each decoded
-  message (Types 1 to 3, 5, 9, 18, 19, 21, 24) against edition 6 and
-  list what differs. A code that turns from invalid to a value changes
-  behaviour, so this wants a breaking minor: 0.4.0 if ready before
-  release prep, else the next. [marlin-ais][draft]
 - [ ] Make the Python repr labels match the field names
   A binding class's `__repr__` labels its values with names that match
   neither the fields nor each other: `lat`, `lon` and `sog` in the AIS
@@ -220,11 +219,15 @@ commit that closes them.
 - [ ] Decode radar sentences OSD, RSD, TTD, TLB in marlin-nmea-0183
   OSD would let an ARPA consumer take own-ship data from the radar instead of
   configuration. Follow-up to the HDG/TTM/TLL decoders.
-- [ ] Track ITU-R M.1371-6 changes: Message 28, Message 9 rename, Table 72
-  M.1371-6 (02/2026) adds the single-slot AtoN report (Message 28), renames
-  Message 9 to "Standard aircraft station in the maritime mobile service position
-  report", and renumbers the AtoN type table to Table 72 (code 2 "RACON or
-  MatoN"). The crate targets M.1371-5; revisit when a consumer needs -6 semantics.
+- [ ] Decode AIS Type 28, the single-slot AtoN report
+  Edition 6 of ITU-R M.1371 adds Message 28 (§A7-3.26, Tables 84 and
+  85): 168 bits with the position of an AtoN, a station type, a 7-bit
+  AtoN type (Table 72 extended by Table 85), an IALA MRN, a dimensions
+  type with two dimensions, an on-station status and an authentication
+  flag. It lands in `Other` today. The tables disagree with themselves
+  in places (the dimensions type a note cites, two codes for
+  on-station), so read them against the PDF before naming anything.
+  Nothing asks for it yet. [ais][draft]
 - [ ] Run every fuzz target in the CI fuzz-smoke job
   `.github/workflows/ci.yml` runs only `just fuzz envelope 30`, one of eight
   targets; the justfile says `fuzz-smoke-all` is roughly what CI does, which
