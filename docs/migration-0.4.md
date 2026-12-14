@@ -448,8 +448,9 @@ header.channel = Some(b'A');
 `RawSentence::new` leaves `tag_blocks` empty and `checksum_ok` at
 `true`; `run` above is what `TagBlocks::as_bytes` gave for the sentence
 that was copied. `AivdmHeader::new` leaves the fields as `!AIVDM,n,m,,,payload,0`
-gives them; with a fragment count above 1 it needs `sequential_id`
-assigned, or the reassembler answers `AisError::MalformedWrapper`. None
+gives them, with no TAG block before it; with a fragment count above 1
+it needs `sequential_id` assigned, or the reassembler answers
+`AisError::MalformedWrapper`. None
 of the constructors checks its arguments, as the literal did not.
 `PsxnLayout` is parsed from its text form or starts from
 `PsxnLayout::default()`.

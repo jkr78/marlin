@@ -408,14 +408,17 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 
 - `aivdm` — `parse_aivdm_wrapper` reads the wrapper fields into
   `AivdmHeader`: fragment count and number, sequential id, channel,
-  armored payload, fill bits, and `is_own_ship` (`!AIVDO`).
+  armored payload, fill bits, `is_own_ship` (`!AIVDO`), and the TAG
+  block run that stood before the sentence.
 - `armor` — the 6-bit ASCII armor codec (IEC 61162-1). `decode` turns
   payload characters into a packed bit buffer plus a bit count with the
   fill bits removed.
 - `bit_reader` — `BitReader` reads unsigned, two's-complement signed,
   boolean, and 6-bit-ASCII string fields (ITU-R M.1371-6 §A7-3,
   Table 45). A read past the end returns zeros and never panics.
-- `reassembly` — `AisReassembler` joins multi-sentence payloads.
+- `reassembly` — `AisReassembler` joins multi-sentence payloads and
+  keeps the TAG block run of each fragment with its message:
+  `ReassembledPayload::tag_blocks()` reads them as one run.
 - `message` — `AisMessage { is_own_ship, repeat_indicator, body }`, the
   `AisMessageBody` enum, and the dispatcher: `decode_message` for a bit
   buffer, `decode` for a single-fragment `RawSentence`.

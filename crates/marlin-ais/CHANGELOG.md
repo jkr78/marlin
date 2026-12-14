@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `AivdmHeader::tag_blocks`: the TAG block run that stood before the
+  sentence, which `parse_aivdm_wrapper` fills in and `AivdmHeader::new`
+  leaves empty. `AisReassembler::feed_fragment` keeps the run of each
+  fragment with its message, and `ReassembledPayload::tag_blocks()`
+  reads the TAG blocks of every fragment as one run, in the order fed:
+  `unix_time()` is the `c:` of the last fragment that gave one, and
+  `source()` reads an `s:` that only the first fragment carried. A
+  caller that drives the reassembler itself no longer has to keep the
+  TAG block of the completing sentence beside it. A discarded partial
+  takes its TAG blocks with it. Two headers, or two payloads, that
+  differ only in their TAG blocks no longer compare equal. What
+  `AisFragmentParser::next_message` yields is unchanged.
 - `ShipType`, `ShipCategory`, `HazardCategory` and `ShipSubtype`
   (re-exported from the crate root): the ship type of ITU-R M.1371-6
   Table 51. `ShipType::category()` gives one of 27 ship categories
@@ -72,9 +84,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `AivdmHeader::new(fragment_count, fragment_number, payload)` builds
   a header without a sentence, to feed `AisReassembler::feed_fragment`.
   The other fields start as `!AIVDM,n,m,,,payload,0` gives them: not own
-  ship, no sequential id, no channel, no fill bits. A header with a
-  fragment count above 1 needs `sequential_id` assigned, or the
-  reassembler answers `AisError::MalformedWrapper`.
+  ship, no sequential id, no channel, no fill bits, no TAG block. A
+  header with a fragment count above 1 needs `sequential_id` assigned,
+  or the reassembler answers `AisError::MalformedWrapper`.
 
 ### Changed (BREAKING)
 
