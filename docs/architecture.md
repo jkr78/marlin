@@ -255,6 +255,8 @@ bytes → OneShot | Streaming → Line → RawSentence, or a lone TAG block run
   methods; its `SentenceSource` impl calls the first two and its
   `LineSource` impl the third, for code that is generic over the
   source.
+- `source` — the two traits, `SentenceSource` and `LineSource`, that
+  code generic over the source bounds on.
 - `parser` — the one parser core both sources call for a line.
 - `checksum_policy` — `ChecksumPolicy`, what a source demands of a
   sentence's checksum: `Required`, the default, or `Optional`, which
