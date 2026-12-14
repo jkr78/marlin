@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ChecksumPolicy`, the checksum policy of a source, set with
+  `with_checksum_policy` on `OneShot`, `Streaming` and `Parser`. A
+  source built with `ChecksumPolicy::Optional` yields a sentence that
+  has no checksum, which was `MissingChecksumDelimiter`: its
+  `RawSentence::checksum_ok` is `false`, and its `raw` ends at its last
+  byte. Such a sentence ends at a line end, and in one-shot at the end
+  of the frame too. In streaming it is yielded when the line end
+  arrives, and a `$`, `!` or `\` that arrives first is still
+  `MissingChecksumDelimiter`. A checksum that is there must match
+  under either policy, `*00` as any other, and a `*` must be followed
+  by two hex digits. `ChecksumPolicy::Required` is the default and
+  answers as every source did; `parse` and `parse_line` take no policy
+  and require the checksum. A `TagBlockGroup` gives back a sentence
+  that was fed to its assembler with no checksum (ADR-0023).
 - `LineSource`, a trait with the one method `next_line`, implemented by
   `OneShot`, `Streaming` and `Parser`: what code that is generic over
   the source bounds on to pull lines, the lone TAG block runs among

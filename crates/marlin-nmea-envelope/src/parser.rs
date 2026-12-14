@@ -22,7 +22,31 @@ use nom::{
     IResult, Parser,
 };
 
-use crate::{tag_block::split_run, EnvelopeError, Line, RawSentence, TagBlocks};
+use crate::{tag_block::split_run, ChecksumPolicy, EnvelopeError, Line, RawSentence, TagBlocks};
+
+/// What [`line_after_run`] makes of a sentence that has no `*`.
+#[derive(Debug, Clone, Copy)]
+enum NoChecksum {
+    /// A fault, [`EnvelopeError::MissingChecksumDelimiter`]: the
+    /// checksum is required.
+    Fault,
+    /// The sentence, which ends at the first line end of the input or
+    /// with the input.
+    FirstLine,
+    /// The sentence, when it is all of the input: bytes that a source
+    /// yielded once end where it ended them, so they hold no line end.
+    /// With a line end in the input, a fault as under `Fault`.
+    WholeInput,
+}
+
+impl From<ChecksumPolicy> for NoChecksum {
+    fn from(policy: ChecksumPolicy) -> Self {
+        match policy {
+            ChecksumPolicy::Required => Self::Fault,
+            ChecksumPolicy::Optional => Self::FirstLine,
+        }
+    }
+}
 
 /// Parse one line: a sentence with its TAG block run, or a lone TAG block
 /// run.
@@ -31,7 +55,9 @@ use crate::{tag_block::split_run, EnvelopeError, Line, RawSentence, TagBlocks};
 ///
 /// - begin with a backslash, `$` or `!`;
 /// - after any TAG blocks, hold nothing, or a sentence: `$` or `!`, then
-///   `*` followed by two ASCII hex digits;
+///   `*` followed by two ASCII hex digits. Under
+///   [`ChecksumPolicy::Optional`] a sentence may have no `*`, and then
+///   ends at the first line end of the input, or with the input;
 /// - have any terminator (`\r\n`, `\n`, `\r`) already stripped by the
 ///   caller.
 ///
@@ -42,25 +68,33 @@ use crate::{tag_block::split_run, EnvelopeError, Line, RawSentence, TagBlocks};
 /// rejected. Only a malformed TAG block (no `*`, or a checksum that is
 /// not two hex digits) or an unclosed one produces
 /// [`EnvelopeError::MalformedTagBlock`], wherever it stands in the run.
-pub(crate) fn parse_line(input: &[u8]) -> Result<Line<'_>, EnvelopeError> {
+pub(crate) fn parse_line(input: &[u8], policy: ChecksumPolicy) -> Result<Line<'_>, EnvelopeError> {
     let (tag_blocks, remainder) = split_run(input)?;
     trace_checksum_mismatches(tag_blocks);
-    line_after_run(tag_blocks, remainder)
+    line_after_run(tag_blocks, remainder, policy.into())
 }
 
 /// Parse one line as [`parse_line`] does, with no report of a TAG block
 /// checksum that mismatched: for bytes that were parsed once already.
+///
+/// The bytes are a line as a source yielded it, under either checksum
+/// policy, so a sentence with no `*` and no line end in it is read as
+/// one with no checksum. A line end with no `*` after it is in no line
+/// that a source yields, and is the fault it was.
 pub(crate) fn read_line(input: &[u8]) -> Result<Line<'_>, EnvelopeError> {
     let (tag_blocks, remainder) = split_run(input)?;
-    line_after_run(tag_blocks, remainder)
+    line_after_run(tag_blocks, remainder, NoChecksum::WholeInput)
 }
 
 /// Parse one complete framed sentence, as [`parse_line`] does.
 ///
 /// A lone TAG block run is valid and holds no sentence, so it is
 /// [`EnvelopeError::MissingStartDelimiter`] here.
-pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
-    match parse_line(input)? {
+pub(crate) fn parse_sentence(
+    input: &[u8],
+    policy: ChecksumPolicy,
+) -> Result<RawSentence<'_>, EnvelopeError> {
+    match parse_line(input, policy)? {
         Line::Sentence(sentence) => Ok(sentence),
         Line::TagBlocks(_) => Err(EnvelopeError::MissingStartDelimiter),
     }
@@ -81,6 +115,7 @@ pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
 fn line_after_run<'a>(
     tag_blocks: TagBlocks<'a>,
     remainder: &'a [u8],
+    no_checksum: NoChecksum,
 ) -> Result<Line<'a>, EnvelopeError> {
     if remainder.is_empty() && !tag_blocks.is_empty() {
         return Ok(Line::TagBlocks(tag_blocks));
@@ -96,19 +131,36 @@ fn line_after_run<'a>(
         }
     })?;
 
-    let (after_body, body) =
-        body_up_to_star(after_start).map_err(|_| EnvelopeError::MissingChecksumDelimiter)?;
-
-    // `body_up_to_star` already confirmed the next byte is `*`, so any
-    // failure here is a hex-digit problem (wrong characters or too few).
-    let (_rest, hex) =
-        star_then_hex(after_body).map_err(|_| EnvelopeError::InvalidChecksumDigits)?;
-
-    let expected = decode_hex_byte(hex);
-    let found = body.iter().fold(0u8, |acc, &b| acc ^ b);
-    if expected != found {
-        return Err(EnvelopeError::ChecksumMismatch { expected, found });
+    // The body of a sentence with no checksum, where that is no fault.
+    // A `*` in it makes it a sentence with a checksum, read as any other.
+    let first_line = first_line(after_start);
+    let unchecked_body = match no_checksum {
+        NoChecksum::Fault => None,
+        NoChecksum::FirstLine => Some(first_line),
+        NoChecksum::WholeInput => (first_line.len() == after_start.len()).then_some(first_line),
     }
+    .filter(|body| !body.contains(&b'*'));
+
+    // `checksum_len` counts the `*` and the two hex digits, when the
+    // sentence has them.
+    let (body, checksum_len) = if let Some(body) = unchecked_body {
+        (body, 0usize)
+    } else {
+        let (after_body, body) =
+            body_up_to_star(after_start).map_err(|_| EnvelopeError::MissingChecksumDelimiter)?;
+
+        // `body_up_to_star` already confirmed the next byte is `*`, so any
+        // failure here is a hex-digit problem (wrong characters or too few).
+        let (_rest, hex) =
+            star_then_hex(after_body).map_err(|_| EnvelopeError::InvalidChecksumDigits)?;
+
+        let expected = decode_hex_byte(hex);
+        let found = body.iter().fold(0u8, |acc, &b| acc ^ b);
+        if expected != found {
+            return Err(EnvelopeError::ChecksumMismatch { expected, found });
+        }
+        (body, 3usize)
+    };
 
     let BodyParts {
         talker,
@@ -116,9 +168,10 @@ fn line_after_run<'a>(
         fields,
     } = split_body(body, start_delimiter)?;
 
-    // raw = from the start delimiter through the last hex digit, within
-    // `remainder` (i.e. excluding the TAG block run).
-    let raw_len = body.len().saturating_add(4);
+    // raw = from the start delimiter through the last hex digit, or
+    // through the body when there is no checksum, within `remainder`
+    // (i.e. excluding the TAG block run).
+    let raw_len = body.len().saturating_add(1).saturating_add(checksum_len);
     let raw = remainder.get(..raw_len).unwrap_or(remainder);
 
     Ok(Line::Sentence(RawSentence {
@@ -128,8 +181,17 @@ fn line_after_run<'a>(
         talker,
         sentence_type,
         fields,
-        checksum_ok: true,
+        checksum_ok: unchecked_body.is_none(),
     }))
+}
+
+/// `input` up to its first CR or LF, or all of it when it has none.
+fn first_line(input: &[u8]) -> &[u8] {
+    let end = input
+        .iter()
+        .position(|&b| matches!(b, b'\r' | b'\n'))
+        .unwrap_or(input.len());
+    input.get(..end).unwrap_or(input)
 }
 
 /// Report each TAG block of the run whose checksum mismatched. Per

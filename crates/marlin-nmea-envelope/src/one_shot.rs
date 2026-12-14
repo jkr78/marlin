@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::{parser, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
+use crate::{parser, ChecksumPolicy, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
 
 /// One-sentence-per-frame NMEA envelope parser.
 ///
@@ -28,6 +28,13 @@ use crate::{parser, EnvelopeError, Line, LineSource, RawSentence, SentenceSource
 ///   [`MissingChecksumDelimiter`](EnvelopeError::MissingChecksumDelimiter)
 ///   for a truncated sentence.
 ///
+/// That is the default checksum policy. With
+/// [`ChecksumPolicy::Optional`], set by
+/// [`with_checksum_policy`](Self::with_checksum_policy), a frame may
+/// hold a sentence with no checksum, and the answer is then not the one
+/// [`parse`](crate::parse) gives. [`ChecksumPolicy::Optional`] says
+/// where such a sentence ends.
+///
 /// [`feed`](Self::feed) may be called several times before the pull; the
 /// feeds are joined into one frame, which accommodates a frame that
 /// arrives across more than one read. Pull once the frame is whole: a
@@ -43,6 +50,7 @@ pub struct OneShot {
     /// borrows from `buf`, so the frame is released by the next `feed`,
     /// which clears the buffer before appending.
     yielded: bool,
+    checksum_policy: ChecksumPolicy,
 }
 
 impl OneShot {
@@ -60,7 +68,16 @@ impl OneShot {
         Self {
             buf: Vec::with_capacity(cap),
             yielded: false,
+            checksum_policy: ChecksumPolicy::default(),
         }
+    }
+
+    /// Set the checksum policy, which is [`ChecksumPolicy::Required`]
+    /// unless set here. It holds for every frame after.
+    #[must_use]
+    pub fn with_checksum_policy(mut self, policy: ChecksumPolicy) -> Self {
+        self.checksum_policy = policy;
+        self
     }
 
     /// Push the bytes of a frame, or of a part of one.
@@ -86,7 +103,7 @@ impl OneShot {
     /// - `Some(Err(e))`: the frame holds anything else that is not
     ///   listed under `None`, a sentence whose checksum does not match
     ///   included; the error is the one [`parse`](crate::parse) gives
-    ///   for the same bytes.
+    ///   for the same bytes, under the default checksum policy.
     /// - `None`: nothing was fed since the last answer, or the frame is
     ///   blank or holds only well-formed TAG blocks, a lone TAG block
     ///   run that [`next_line`](Self::next_line) yields.
@@ -120,7 +137,10 @@ impl OneShot {
         // Stripped a second time: a borrow of `frame` that reached the
         // return would also cover the `clear` above.
         self.yielded = true;
-        Some(parser::parse_sentence(parser::strip_terminator(&self.buf)))
+        Some(parser::parse_sentence(
+            parser::strip_terminator(&self.buf),
+            self.checksum_policy,
+        ))
     }
 
     /// Pull the line the frame holds: its sentence, as
@@ -147,7 +167,10 @@ impl OneShot {
         }
 
         self.yielded = true;
-        Some(parser::parse_line(parser::strip_terminator(&self.buf)))
+        Some(parser::parse_line(
+            parser::strip_terminator(&self.buf),
+            self.checksum_policy,
+        ))
     }
 }
 
@@ -198,7 +221,7 @@ mod tests {
         closed_tag_block_with_bad_checksum, concat, contents, unclosed_tag_block,
         MALFORMED_TAG_BLOCKS,
     };
-    use crate::Streaming;
+    use crate::{ChecksumPolicy, Streaming};
 
     /// Feeds a whole tagged frame and asserts that it parses with its own
     /// TAG block: nothing of the frame before it is left in the parser.
@@ -946,6 +969,209 @@ mod tests {
                 Some(Ok(Line::Sentence(s))) if s.sentence_type == "GGA"
             ));
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Checksum policy
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_yields_a_sentence_that_has_none() {
+        let mut parser = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(b"$GPGGA,1,2,3");
+
+        let s = parser.next_sentence().unwrap().unwrap();
+
+        assert!(!s.checksum_ok);
+        assert_eq!(s.raw, b"$GPGGA,1,2,3");
+        assert_eq!(s.start_delimiter, b'$');
+        assert_eq!(s.talker, Some(*b"GP"));
+        assert_eq!(s.sentence_type, "GGA");
+        assert_eq!(s.fields, [b"1".as_slice(), b"2", b"3"]);
+        assert!(s.tag_blocks.is_empty());
+    }
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_yields_a_sentence_that_has_no_field_and_none() {
+        let mut parser = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(b"$GPGGA\r\n");
+
+        let s = parser.next_sentence().unwrap().unwrap();
+
+        assert!(!s.checksum_ok);
+        assert_eq!(s.raw, b"$GPGGA");
+        assert_eq!(s.sentence_type, "GGA");
+        assert_eq!(s.fields, Vec::<&[u8]>::new());
+    }
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_checks_the_one_a_sentence_has() {
+        let matching = build_sentence(b"GPGGA,1,2,3");
+        let mismatching = build_with_wrong_checksum(b"GPGGA,1,2,3");
+
+        let mut parser = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(&matching);
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert!(s.checksum_ok);
+        assert_eq!(s.raw, matching.as_slice());
+
+        parser.feed(&mismatching);
+        assert!(matches!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::ChecksumMismatch { .. }))
+        ));
+    }
+
+    #[test]
+    fn one_shot_reads_a_checksum_of_00_as_any_other_under_both_policies() {
+        // The checksum of `IIHDT,48,T` is 00; that of `GPGGA,1,2,3` is
+        // not.
+        let computed_to_00 = build_sentence(b"IIHDT,48,T");
+        assert!(computed_to_00.ends_with(b"*00"));
+        for policy in [ChecksumPolicy::Required, ChecksumPolicy::Optional] {
+            let mut parser = OneShot::new().with_checksum_policy(policy);
+
+            parser.feed(&computed_to_00);
+            let s = parser.next_sentence().unwrap().unwrap();
+            assert!(s.checksum_ok, "{policy:?}");
+
+            parser.feed(b"$GPGGA,1,2,3*00");
+            assert!(
+                matches!(
+                    parser.next_sentence(),
+                    Some(Err(EnvelopeError::ChecksumMismatch { expected: 0x00, .. }))
+                ),
+                "{policy:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn one_shot_rejects_malformed_checksum_digits_under_both_policies() {
+        for policy in [ChecksumPolicy::Required, ChecksumPolicy::Optional] {
+            for frame in [
+                b"$GPGGA,1,2,3*".as_slice(),
+                b"$GPGGA,1,2,3*4",
+                b"$GPGGA,1,2,3*G1",
+                b"$GPGGA,1,2,3*4\r\n",
+            ] {
+                let mut parser = OneShot::new().with_checksum_policy(policy);
+                parser.feed(frame);
+                assert!(
+                    matches!(
+                        parser.next_sentence(),
+                        Some(Err(EnvelopeError::InvalidChecksumDigits))
+                    ),
+                    "{policy:?}, frame {:?}",
+                    core::str::from_utf8(frame)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_carries_the_tag_block_run() {
+        let frame = concat(&[
+            &closed_tag_block(b"s:r1"),
+            &closed_tag_block(b"c:1577836800"),
+            b"$GPGGA,1,2,3\r\n",
+        ]);
+        let mut parser = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(&frame);
+
+        let s = parser.next_sentence().unwrap().unwrap();
+
+        assert!(!s.checksum_ok);
+        assert_eq!(s.raw, b"$GPGGA,1,2,3");
+        assert_eq!(
+            contents(s.tag_blocks),
+            [b"s:r1".as_slice(), b"c:1577836800"]
+        );
+    }
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_keeps_the_tag_block_checksum_advisory() {
+        let frame = concat(&[
+            &closed_tag_block_with_bad_checksum(b"s:r1"),
+            b"$GPGGA,1,2,3",
+        ]);
+        let mut parser = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(&frame);
+
+        let s = parser.next_sentence().unwrap().unwrap();
+
+        assert!(!s.checksum_ok);
+        assert!(!s.tag_blocks.checksums_ok());
+        assert_eq!(s.tag_blocks.source(), Some(b"r1".as_slice()));
+    }
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_takes_the_first_line_of_a_frame_of_two() {
+        // The second line has a checksum. The first has none, and ends
+        // at its line end: the `*` of the second is not its own.
+        let frame = concat(&[b"$GPGGA,1\r\n", &build_sentence(b"GPGLL,2")]);
+
+        let mut optional = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        optional.feed(&frame);
+        let s = optional.next_sentence().unwrap().unwrap();
+        assert_eq!(s.raw, b"$GPGGA,1");
+        assert_eq!(s.fields, [b"1".as_slice()]);
+        assert!(!s.checksum_ok);
+        // A pull ends the frame: the second line is not answered for.
+        assert!(optional.next_sentence().is_none());
+
+        // With the checksum required, the body runs on to that `*`.
+        let mut required = OneShot::new();
+        required.feed(&frame);
+        assert!(matches!(
+            required.next_sentence(),
+            Some(Err(EnvelopeError::ChecksumMismatch { .. }))
+        ));
+    }
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_reports_a_sentence_with_no_talker() {
+        let mut parser = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(b"$\r\n");
+
+        assert!(matches!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::TalkerTooShort))
+        ));
+    }
+
+    #[test]
+    fn one_shot_next_line_follows_the_checksum_policy() {
+        let frame = b"$GPGGA,1,2,3";
+
+        let mut required = OneShot::new();
+        required.feed(frame);
+        assert!(matches!(
+            required.next_line(),
+            Some(Err(EnvelopeError::MissingChecksumDelimiter))
+        ));
+
+        let mut optional = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        optional.feed(frame);
+        assert!(matches!(
+            optional.next_line(),
+            Some(Ok(Line::Sentence(s))) if !s.checksum_ok && s.sentence_type == "GGA"
+        ));
+    }
+
+    #[test]
+    fn one_shot_with_an_optional_checksum_leaves_a_lone_tag_block_run_as_it_is() {
+        let frame = closed_tag_block(b"c:1577836800");
+        let mut parser = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+
+        parser.feed(&frame);
+        assert!(parser.next_sentence().is_none());
+
+        parser.feed(&frame);
+        assert!(matches!(
+            parser.next_line(),
+            Some(Ok(Line::TagBlocks(run))) if run.as_bytes() == frame.as_slice()
+        ));
     }
 
     #[test]

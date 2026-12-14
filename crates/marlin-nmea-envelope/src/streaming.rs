@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use crate::{parser, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
+use crate::{parser, ChecksumPolicy, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
 
 /// Default maximum buffer size (64 KiB).
 pub const DEFAULT_MAX_BUFFER_SIZE: usize = 64 * 1024;
@@ -41,6 +41,12 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// byte, so a truncated sentence costs only itself. A TAG block that closes
 /// with something other than a sentence, a line end or another TAG block
 /// after it yields [`EnvelopeError::MalformedTagBlock`] too.
+///
+/// That is the default checksum policy. With
+/// [`ChecksumPolicy::Optional`], set by
+/// [`with_checksum_policy`](Self::with_checksum_policy), a line end
+/// before the sentence's `*` is no fault: [`ChecksumPolicy::Optional`]
+/// says what is yielded then.
 ///
 /// A stream that starts inside a TAG block therefore yields one
 /// [`EnvelopeError::MalformedTagBlock`] for it, and scanning resumes
@@ -112,6 +118,7 @@ pub struct Streaming {
     /// next `next_sentence` consumes it and yields
     /// [`EnvelopeError::BufferOverflow`] before resuming normal scanning.
     pending_overflow: bool,
+    checksum_policy: ChecksumPolicy,
 }
 
 impl Streaming {
@@ -136,7 +143,16 @@ impl Streaming {
             cursor: 0,
             max_size,
             pending_overflow: false,
+            checksum_policy: ChecksumPolicy::default(),
         }
+    }
+
+    /// Set the checksum policy, which is [`ChecksumPolicy::Required`]
+    /// unless set here. It holds for every sentence after.
+    #[must_use]
+    pub fn with_checksum_policy(mut self, policy: ChecksumPolicy) -> Self {
+        self.checksum_policy = policy;
+        self
     }
 
     /// Append bytes to the buffer, for the next pull to scan.
@@ -204,7 +220,7 @@ impl Streaming {
                 Ok(Found::LoneRun(span)) => trace_skipped_run(span.len()),
                 Ok(Found::Sentence(span)) => {
                     let slice = self.buf.get(span).unwrap_or(&[]);
-                    return Some(parser::parse_sentence(slice));
+                    return Some(parser::parse_sentence(slice, self.checksum_policy));
                 }
             }
         }
@@ -227,6 +243,10 @@ impl Streaming {
     /// A count of zero does not show the datagram was whole: an attempt
     /// that a line end cut was already yielded as an error, and one that
     /// lost its start to a buffer overflow is not counted.
+    /// Under [`ChecksumPolicy::Optional`] a last sentence with no
+    /// checksum and no line end after it is an unfinished attempt too,
+    /// discarded and counted here. A caller whose datagrams end without
+    /// a line end feeds one before the pull to have that sentence.
     ///
     /// Called before every sentence is pulled, `clear` discards the
     /// sentences not yet pulled too, and counts their bytes.
@@ -266,7 +286,7 @@ impl Streaming {
             Err(error) => return Some(Err(error)),
         };
         let slice = self.buf.get(found.span().clone()).unwrap_or(&[]);
-        Some(parser::parse_line(slice))
+        Some(parser::parse_line(slice, self.checksum_policy))
     }
 
     /// Step past the next line or the next fault in the buffer, and say
@@ -279,7 +299,7 @@ impl Streaming {
             return Some(Err(EnvelopeError::BufferOverflow));
         }
 
-        match scan(&self.buf, self.cursor) {
+        match scan(&self.buf, self.cursor, self.checksum_policy) {
             ScanResult::NoneYet => {
                 #[cfg(feature = "tracing")]
                 {
@@ -358,7 +378,8 @@ impl LineSource for Streaming {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Found {
     /// A sentence, from the first backslash of its TAG block run if it
-    /// has one to its last checksum digit.
+    /// has one to its last checksum digit, or to the last byte before
+    /// its line end when it has no checksum.
     Sentence(Range<usize>),
     /// A lone TAG block run: well-formed TAG blocks one after another,
     /// with a line end after the last, which NMEA 0183 allows.
@@ -401,6 +422,8 @@ enum ScanResult {
 /// Whether `byte` ends an unfinished attempt. NMEA 0183 reserves all five,
 /// so a conforming sentence or TAG block holds none of them: a line end
 /// means the rest never arrived, and `$`, `!` or `\` opens the next attempt.
+/// One line end is no such sign: the one after a sentence with no `*`,
+/// where the checksum is optional.
 fn ends_attempt(byte: u8) -> bool {
     matches!(byte, b'\r' | b'\n' | b'$' | b'!' | b'\\')
 }
@@ -415,7 +438,7 @@ fn find_stop(buf: &[u8], from: usize, wanted: u8) -> Option<usize> {
     Some(from.saturating_add(offset))
 }
 
-fn scan(buf: &[u8], from: usize) -> ScanResult {
+fn scan(buf: &[u8], from: usize, policy: ChecksumPolicy) -> ScanResult {
     let tail = buf.get(from..).unwrap_or(&[]);
     let Some(offset) = tail.iter().position(|&b| matches!(b, b'\\' | b'$' | b'!')) else {
         return ScanResult::NoneYet;
@@ -478,6 +501,21 @@ fn scan(buf: &[u8], from: usize) -> ScanResult {
         return ScanResult::NeedMore { start };
     };
     if buf.get(body_stop) != Some(&b'*') {
+        // A line end before any `*` ends a sentence with no checksum,
+        // which is a sentence where the checksum is optional. A start
+        // byte there means this sentence never finished, under either
+        // policy.
+        let at_line_end = matches!(buf.get(body_stop), Some(&b'\r' | &b'\n'));
+        let ends_at_a_line_end = match policy {
+            ChecksumPolicy::Required => false,
+            ChecksumPolicy::Optional => true,
+        };
+        if at_line_end && ends_at_a_line_end {
+            return ScanResult::Line {
+                found: Found::Sentence(start..body_stop),
+                consume_end: past_line_end(buf, body_stop),
+            };
+        }
         return abandoned(body_stop, EnvelopeError::MissingChecksumDelimiter);
     }
     let star = body_stop;
@@ -749,6 +787,243 @@ mod tests {
         }
         let s = parser.next_sentence().unwrap().unwrap();
         assert_eq!(s.sentence_type, "HDT");
+    }
+
+    // -----------------------------------------------------------------
+    // Checksum policy
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn streaming_with_an_optional_checksum_yields_a_sentence_that_has_none_at_its_line_end() {
+        let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+
+        // No line end yet: more of the sentence may follow.
+        parser.feed(b"$GPGGA,1,2");
+        assert!(parser.next_sentence().is_none());
+
+        parser.feed(b",3\r\n");
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert!(!s.checksum_ok);
+        assert_eq!(s.raw, b"$GPGGA,1,2,3");
+        assert_eq!(s.talker, Some(*b"GP"));
+        assert_eq!(s.sentence_type, "GGA");
+        assert_eq!(s.fields, [b"1".as_slice(), b"2", b"3"]);
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_ends_a_sentence_at_a_cr_or_an_lf_alone() {
+        for line_end in [b"\r\n".as_slice(), b"\n", b"\r"] {
+            let stream = concat(&[b"$GPGGA,1", line_end, b"$GPGLL,2", line_end]);
+            let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+            parser.feed(&stream);
+
+            let first = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(first.raw, b"$GPGGA,1", "line end {line_end:?}");
+            let second = parser.next_sentence().unwrap().unwrap();
+            assert_eq!(second.raw, b"$GPGLL,2", "line end {line_end:?}");
+            assert!(parser.next_sentence().is_none());
+        }
+    }
+
+    #[test]
+    fn streaming_reports_a_start_byte_before_any_star_under_both_policies() {
+        // No line end stands between the two: the second began before
+        // the first ended, so the first is unfinished whatever the policy.
+        for policy in [ChecksumPolicy::Required, ChecksumPolicy::Optional] {
+            for start_of_next in [
+                build_sentence(b"GPGLL,2"),
+                build_with_delim_and_term(b'!', b"AIVDM,2", b""),
+                build_with_tag(b"s:r1", b"GPGLL,2"),
+            ] {
+                let stream = concat(&[b"$GPGGA,1", &start_of_next, b"\r\n"]);
+                let mut parser = Streaming::new().with_checksum_policy(policy);
+                parser.feed(&stream);
+
+                assert!(
+                    matches!(
+                        parser.next_sentence(),
+                        Some(Err(EnvelopeError::MissingChecksumDelimiter))
+                    ),
+                    "{policy:?}"
+                );
+                // The scan resumed at the start byte.
+                let next = parser.next_sentence().unwrap().unwrap();
+                assert_eq!(next.fields, [b"2".as_slice()], "{policy:?}");
+                assert!(next.checksum_ok);
+            }
+        }
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_loses_a_sentence_with_none_and_no_line_end() {
+        let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(b"$GPGGA,1$GPGLL,2\r\n");
+
+        assert!(matches!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::MissingChecksumDelimiter))
+        ));
+        let s = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(s.raw, b"$GPGLL,2");
+        assert!(!s.checksum_ok);
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_reads_each_sentence_by_what_it_has() {
+        let with_checksum = build_sentence(b"GPGGA,1");
+        let mismatching = build_with_wrong_checksum(b"GPGSA,4");
+        let stream = concat(&[
+            &with_checksum,
+            b"\r\n$GPGLL,2\r\n",
+            &mismatching,
+            b"\r\n$GPRMC,3*4\r\n",
+            &with_checksum,
+        ]);
+        let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(&stream);
+
+        let first = parser.next_sentence().unwrap().unwrap();
+        assert!(first.checksum_ok);
+        assert_eq!(first.raw, with_checksum.as_slice());
+
+        let second = parser.next_sentence().unwrap().unwrap();
+        assert!(!second.checksum_ok);
+        assert_eq!(second.raw, b"$GPGLL,2");
+
+        assert!(matches!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::ChecksumMismatch { .. }))
+        ));
+        assert!(matches!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::InvalidChecksumDigits))
+        ));
+
+        // One with a checksum is whole at its second digit, with no
+        // line end after it.
+        let last = parser.next_sentence().unwrap().unwrap();
+        assert!(last.checksum_ok);
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_carries_the_tag_block_run() {
+        let stream = concat(&[
+            &closed_tag_block(b"s:r1"),
+            &closed_tag_block(b"c:1577836800"),
+            b"$GPGGA,1,2,3\r\n",
+        ]);
+        let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(&stream);
+
+        let s = parser.next_sentence().unwrap().unwrap();
+
+        assert!(!s.checksum_ok);
+        assert_eq!(s.raw, b"$GPGGA,1,2,3");
+        assert_eq!(
+            contents(s.tag_blocks),
+            [b"s:r1".as_slice(), b"c:1577836800"]
+        );
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_keeps_the_tag_block_checksum_advisory() {
+        let stream = concat(&[
+            &closed_tag_block_with_bad_checksum(b"s:r1"),
+            b"$GPGGA,1,2,3\r\n",
+        ]);
+        let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(&stream);
+
+        let s = parser.next_sentence().unwrap().unwrap();
+
+        assert!(!s.checksum_ok);
+        assert!(!s.tag_blocks.checksums_ok());
+        assert_eq!(s.tag_blocks.source(), Some(b"r1".as_slice()));
+    }
+
+    #[test]
+    fn streaming_next_line_follows_the_checksum_policy() {
+        let stream = concat(&[&closed_tag_block(b"c:1577836800"), b"\r\n$GPGGA,1\r\n"]);
+
+        let mut required = Streaming::new();
+        required.feed(&stream);
+        assert!(matches!(required.next_line(), Some(Ok(Line::TagBlocks(_)))));
+        assert!(matches!(
+            required.next_line(),
+            Some(Err(EnvelopeError::MissingChecksumDelimiter))
+        ));
+
+        let mut optional = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        optional.feed(&stream);
+        assert!(matches!(optional.next_line(), Some(Ok(Line::TagBlocks(_)))));
+        assert!(matches!(
+            optional.next_line(),
+            Some(Ok(Line::Sentence(s))) if !s.checksum_ok && s.raw == b"$GPGGA,1"
+        ));
+        assert!(optional.next_line().is_none());
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_waits_for_a_line_end_within_the_buffer_limit() {
+        let mut parser =
+            Streaming::with_capacity(16).with_checksum_policy(ChecksumPolicy::Optional);
+
+        // A sentence with no checksum and no line end yet.
+        parser.feed(b"$GPGGA,1,2,3");
+        assert!(parser.next_sentence().is_none());
+
+        // It never ends, and the buffer limit holds.
+        parser.feed(b",4,5,6,7,8,9");
+        assert!(matches!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::BufferOverflow))
+        ));
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_holds_a_last_sentence_with_no_line_end_for_clear() {
+        // A datagram whose last sentence has no checksum and no line end
+        // after it: the sentence is unfinished, and `clear` counts it.
+        let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(b"$GPGGA,1\r\n$GPGLL,2");
+
+        assert_eq!(parser.next_sentence().unwrap().unwrap().raw, b"$GPGGA,1");
+        assert!(parser.next_sentence().is_none());
+        assert_eq!(parser.clear(), b"$GPGLL,2".len());
+    }
+
+    #[test]
+    fn streaming_counts_the_line_end_after_a_sentence_by_the_checksum_policy() {
+        // With the checksum required, the line end that cut the sentence
+        // short ends the attempt and is scanned on the next pull. With it
+        // optional, the line end is the end of the sentence and goes
+        // with it.
+        let mut required = Streaming::new();
+        required.feed(b"$GPGGA,1\r\n");
+        assert!(matches!(
+            required.next_sentence(),
+            Some(Err(EnvelopeError::MissingChecksumDelimiter))
+        ));
+        assert_eq!(required.clear(), b"\r\n".len());
+
+        let mut optional = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        optional.feed(b"$GPGGA,1\r\n");
+        assert!(matches!(optional.next_sentence(), Some(Ok(_))));
+        assert_eq!(optional.clear(), 0);
+    }
+
+    #[test]
+    fn streaming_with_an_optional_checksum_reports_a_sentence_with_no_talker() {
+        let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        parser.feed(b"$\r\n$GPGGA,1\r\n");
+
+        assert!(matches!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::TalkerTooShort))
+        ));
+        assert_eq!(parser.next_sentence().unwrap().unwrap().raw, b"$GPGGA,1");
     }
 
     // -----------------------------------------------------------------

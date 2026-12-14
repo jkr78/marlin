@@ -32,6 +32,11 @@ pub enum EnvelopeError {
     /// `\`; this variant means one of them arrived before the `*`, as
     /// after a truncated sentence. `OneShot` and `parse` yield it for a
     /// frame that ends before the `*`.
+    ///
+    /// A source whose checksum policy is
+    /// [`ChecksumPolicy::Optional`](crate::ChecksumPolicy::Optional)
+    /// yields a sentence with no `*` as a sentence, and gives this
+    /// variant in the one case that value's doc names.
     #[error("sentence is missing the '*' checksum delimiter")]
     MissingChecksumDelimiter,
 

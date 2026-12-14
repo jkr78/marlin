@@ -242,7 +242,10 @@ impl TagBlockGroupAssembler {
     /// A sentence is held as the bytes it was sent as: its TAG block
     /// run and its [`raw`](crate::RawSentence::raw). One built by hand
     /// is read back from those, so its other parts must agree with
-    /// them, as [`RawSentence::new`](crate::RawSentence::new) asks.
+    /// them, as [`RawSentence::new`](crate::RawSentence::new) asks. A
+    /// `raw` with no `*` and no line end in it is read back as a
+    /// sentence with no checksum, whatever `checksum_ok` it was built
+    /// with.
     ///
     /// Returns:
     /// - `Ok(Grouped::NotGrouped)`: the line has no `g:` field. Nothing
@@ -687,7 +690,7 @@ mod tests {
             build_sentence, build_with_delim_and_term, build_with_tag as tagged, closed_tag_block,
             closed_tag_block_with_bad_checksum, concat,
         },
-        EnvelopeGroupError, Line, RawSentence, Streaming, TagBlocks,
+        ChecksumPolicy, EnvelopeGroupError, Line, OneShot, RawSentence, Streaming, TagBlocks,
     };
 
     /// The line that `bytes` hold.
@@ -947,6 +950,46 @@ mod tests {
     // -----------------------------------------------------------------
     // Reading a group
     // -----------------------------------------------------------------
+
+    #[test]
+    fn a_group_gives_back_a_sentence_that_was_yielded_with_no_checksum() {
+        // The second line of the group has no checksum: a source whose
+        // checksum policy is `Optional` yields it.
+        let first = tagged(b"g:1-2-7,s:r1", b"GPGGA,1");
+        let second = concat(&[&closed_tag_block(b"g:2-2-7"), b"$GPGLL,2"]);
+        let mut source = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+        let mut assembler = TagBlockGroupAssembler::new();
+
+        source.feed(&first);
+        let held = assembler.feed(&source.next_line().unwrap().unwrap());
+        assert_eq!(held, Ok(Grouped::Held));
+        source.feed(&second);
+        let group = complete(assembler.feed(&source.next_line().unwrap().unwrap()));
+
+        let lines: Vec<Line<'_>> = group.lines().collect();
+        assert_eq!(lines.len(), 2);
+        let Some(Line::Sentence(last)) = lines.last() else {
+            panic!("the second line is not a sentence: {lines:?}");
+        };
+        assert_eq!(last.raw, b"$GPGLL,2");
+        assert!(!last.checksum_ok);
+        assert_eq!(last.tag_blocks.as_bytes(), closed_tag_block(b"g:2-2-7"));
+    }
+
+    #[test]
+    fn a_group_gives_back_a_sentence_with_a_line_end_in_its_body_whole() {
+        // Non-conforming, and `parse_line` accepts it: the frame marks
+        // where the sentence ends, and its `*` stands after the line end.
+        let first = tagged(b"g:1-2-7", b"GPGGA,1\r\n,2");
+        let second = tagged(b"g:2-2-7", b"GPGLL,3");
+        let mut assembler = TagBlockGroupAssembler::new();
+
+        assert_eq!(feed(&mut assembler, &first), Ok(Grouped::Held));
+        let group = complete(feed(&mut assembler, &second));
+
+        let lines: Vec<Line<'_>> = group.lines().collect();
+        assert_eq!(lines, [line(&first), line(&second)]);
+    }
 
     #[test]
     fn a_group_reads_its_fields_across_its_lines_in_the_order_sent() {
@@ -1656,6 +1699,53 @@ mod tests {
         let mut assembler = TagBlockGroupAssembler::new();
 
         let group = complete(assembler.feed(&Line::Sentence(unparsable)));
+
+        assert_eq!(group.len(), 1);
+        assert_eq!(group.lines().count(), 0);
+    }
+
+    #[test]
+    fn a_sentence_built_by_hand_with_no_checksum_reads_back_as_one_with_none() {
+        // The assembler has no checksum policy. A `raw` with no `*` is a
+        // sentence with no checksum, whatever `checksum_ok` says.
+        let run = closed_tag_block(b"g:1-1-7");
+        let mut built = RawSentence::new(
+            b"$GPGGA,1",
+            b'$',
+            Some(*b"GP"),
+            "GGA",
+            Vec::from([b"1".as_slice()]),
+        );
+        built.tag_blocks = TagBlocks::parse(&run).unwrap();
+        assert!(built.checksum_ok);
+        let mut assembler = TagBlockGroupAssembler::new();
+
+        let group = complete(assembler.feed(&Line::Sentence(built)));
+
+        let lines: Vec<Line<'_>> = group.lines().collect();
+        let [Line::Sentence(read_back)] = lines.as_slice() else {
+            panic!("not one sentence: {lines:?}");
+        };
+        assert_eq!(read_back.raw, b"$GPGGA,1");
+        assert!(!read_back.checksum_ok);
+    }
+
+    #[test]
+    fn a_sentence_built_by_hand_with_a_line_end_and_no_checksum_does_not_read_back() {
+        // No source yields a sentence with no checksum that runs past a
+        // line end, so these bytes are not one.
+        let run = closed_tag_block(b"g:1-1-7");
+        let mut two_lines = RawSentence::new(
+            b"$GPGGA,1\r\n$GPGLL,2",
+            b'$',
+            Some(*b"GP"),
+            "GGA",
+            Vec::from([b"1".as_slice()]),
+        );
+        two_lines.tag_blocks = TagBlocks::parse(&run).unwrap();
+        let mut assembler = TagBlockGroupAssembler::new();
+
+        let group = complete(assembler.feed(&Line::Sentence(two_lines)));
 
         assert_eq!(group.len(), 1);
         assert_eq!(group.lines().count(), 0);
