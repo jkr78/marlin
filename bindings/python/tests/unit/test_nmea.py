@@ -365,6 +365,17 @@ def test_streaming_parser_strict_iteration_raises() -> None:
     assert ei.value.variant == "checksum_mismatch"
 
 
+def test_streaming_parser_lenient_iteration_skips_a_marlin_error() -> None:
+    p = Nmea0183Parser.streaming()
+    p.feed(b"$GPGGA,badchecksum*FF\r\n")
+    p.feed(GGA_SENTENCE)
+
+    messages = list(p)
+
+    assert len(messages) == 1
+    assert isinstance(messages[0], Gga)
+
+
 def test_streaming_parser_returns_none_when_empty() -> None:
     p = Nmea0183Parser.streaming()
     assert p.next_message() is None

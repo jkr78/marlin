@@ -35,7 +35,7 @@ use marlin_nmea_envelope::{
 };
 
 use crate::envelope::{pull_next, PyTagBlocks, DEFAULT_MAX_SIZE};
-use crate::errors::{ais_err, MarlinError};
+use crate::errors::ais_err;
 use crate::field::{
     enum_state, field_arg, name_and_document_variants, repr_state, to_py, unsupported_variant,
     PyFieldState,
@@ -3071,23 +3071,9 @@ impl PyAisIterator {
     }
 
     fn __next__(&mut self, py: Python<'_>) -> PyResult<PyAisMessage> {
-        loop {
-            let result = {
-                let mut borrow = self.parser.borrow_mut(py);
-                borrow.next_message(py)
-            };
-            match result {
-                Ok(Some(m)) => return Ok(m),
-                Ok(None) => return Err(pyo3::exceptions::PyStopIteration::new_err(())),
-                Err(e) => {
-                    if self.strict || !e.is_instance_of::<MarlinError>(py) {
-                        return Err(e);
-                    }
-                    // Lenient: skip the `MarlinError`, loop for the next
-                    // message.
-                }
-            }
-        }
+        pull_next(py, self.strict, || {
+            self.parser.borrow_mut(py).next_message(py)
+        })
     }
 }
 
