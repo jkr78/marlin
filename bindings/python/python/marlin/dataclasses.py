@@ -223,6 +223,27 @@ class Type24BExtent:
         mmsi: int
 
 
+# ---------- AIS decode corrections ----------
+
+
+class AisCorrection:
+    """Namespace of the mirrors of marlin.ais.AisCorrection's variant classes."""
+
+    @dataclass(frozen=True, slots=True)
+    class PaddedShort:
+        """Dataclass mirror of marlin.ais.AisCorrection.PaddedShort."""
+
+        floor_bits: int
+        total_bits: int
+
+    @dataclass(frozen=True, slots=True)
+    class IgnoredTrailing:
+        """Dataclass mirror of marlin.ais.AisCorrection.IgnoredTrailing."""
+
+        ceiling_bits: int
+        total_bits: int
+
+
 # ---------- envelope dataclass mirror ----------
 
 
@@ -704,12 +725,19 @@ AisMessageBody = Union[
 
 @dataclass(frozen=True)
 class AisMessage:
-    """Dataclass mirror of marlin.ais.AisMessage."""
+    """Dataclass mirror of marlin.ais.AisMessage.
+
+    The TAG block fields and `corrections` are last and have defaults, so
+    a positional construction written before they existed keeps working.
+    """
 
     is_own_ship: bool
     type_tag: str
     body: AisMessageBody
     repeat_indicator: int = 0
+    corrections: Tuple[
+        Union[AisCorrection.PaddedShort, AisCorrection.IgnoredTrailing], ...
+    ] = ()
 
 
 # ---------- type aliases ----------
@@ -809,8 +837,9 @@ def _convert(value: object) -> object:
     A binding class becomes its dataclass mirror, field by field. A TAG
     block run becomes a tuple of `TagBlock` dataclass mirrors. Any other
     value from a binding module is an enum or a `ShipType` and becomes its
-    integer: the member's value, or the Table 51 code. Everything
-    else (``None``, numbers, ``str``, ``bytes``, tuples of those) passes through.
+    integer: the member's value, or the Table 51 code. A tuple is
+    converted item by item. Everything else (``None``, numbers, ``str``,
+    ``bytes``) passes through.
     """
     if _is_tag_block_run(value):
         return tuple(_convert(tag_block) for tag_block in value)
@@ -826,11 +855,14 @@ def _convert(value: object) -> object:
                 " and does not convert to an int"
             )
         return int(value)
+    if isinstance(value, tuple):
+        return tuple(_convert(item) for item in value)
     return value
 
 
 __all__ = [
     "AidToNavigationReport",
+    "AisCorrection",
     "AisMessage",
     "AisMessageBody",
     "AtLeast",

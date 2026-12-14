@@ -126,6 +126,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   more well-formed TAG blocks and no sentence, where it raised
   `EnvelopeError` (`variant` `"malformed_tag_block"`). The one-shot
   `Nmea0183Parser` and `AisParser` follow.
+- A payload length policy for `AisParser` (ADR-0020).
+  `AisParser.one_shot(..., options=None)` and
+  `AisParser.streaming(..., options=None)` take an `AisDecodeOptions`,
+  and `AisParser.options` returns it. `AisDecodeOptions(short_payload=...,
+  long_payload=...)` takes keywords only, and `with_short_payload` and
+  `with_long_payload` return a changed copy. `ShortPayload` is a sum type
+  with the variant classes `ShortPayload.Reject()` (the default) and
+  `ShortPayload.Pad(max_bits)`; `LongPayload` is an int-backed enum,
+  `ACCEPT` (the default) or `REJECT`. The default decodes as before.
+- `AisMessage.corrections`: a tuple of `AisCorrection` values,
+  `AisCorrection.PaddedShort(floor_bits, total_bits)` and
+  `AisCorrection.IgnoredTrailing(ceiling_bits, total_bits)`, empty when
+  the payload decoded as received. A long payload accepted under the
+  default options now reports `IgnoredTrailing`. `AisMessage(...,
+  corrections=())` takes it as an optional fifth argument. `repr()` of a
+  message shows it only when it is not empty.
+- Dataclass mirrors `marlin.dataclasses.AisCorrection.PaddedShort` and
+  `AisCorrection.IgnoredTrailing`, and the field `AisMessage.corrections`
+  (default `()`) on the mirror of `AisMessage`. `to_dataclass` converts
+  the items of a tuple.
+- `marlin.ais.AisError` and its subclass `ReassemblyError` carry
+  `variant`, a stable snake-case name for every AIS error variant (as
+  `KlvError.variant` does), and `msg_type`, `total_bits`, `floor_bits`
+  and `ceiling_bits`. A payload below its type's floor raises `variant`
+  `"payload_below_floor"` with `msg_type`, `total_bits` and `floor_bits`
+  set; a payload above its ceiling under `LongPayload.REJECT` raises
+  `"payload_above_ceiling"` with `msg_type`, `total_bits` and
+  `ceiling_bits` set. An attribute that does not apply is `None`.
+
 - `marlin.ais.BaseStationReport` and its `marlin.dataclasses` mirror: the
   decoded Type 4 (base station report) and Type 11 (UTC/date response)
   payload. `AisMessage.type_tag` is `"type4"` or `"type11"`; both types
@@ -347,6 +376,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - An `EnvelopeError` with `variant` `"malformed_tag_block"` has the
   message "TAG block is malformed, unclosed, or has junk next to it",
   where it said "TAG block prefix is malformed".
+
+### Changed
+
+- The `AisError` message for a payload below its type's floor names the
+  type and both lengths ("Type 18 payload has 162 bits, below the 168-bit
+  floor"), where it was "payload too short for the chosen decoder". Code
+  that matches the message text must read `AisError.variant` instead.
 
 ## [0.3.0] - 2026-10-09
 

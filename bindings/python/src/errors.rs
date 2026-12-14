@@ -38,8 +38,18 @@ create_exception!(
     MarlinError,
     "A typed NMEA 0183 decode failed: the sentence has fewer fields than its decoder's floor. The one reason a typed decode fails; a field's value never does, it decodes to a FieldState."
 );
-create_exception!(_core, AisError, MarlinError);
-create_exception!(_core, ReassemblyError, AisError);
+create_exception!(
+    _core,
+    AisError,
+    MarlinError,
+    "An AIS decode failed for a structural reason: the envelope, the AIVDM wrapper, the armor, a payload length outside its type's layout, or reassembly. `variant` names the reason. A payload-length failure also carries `msg_type`, `total_bits` and `floor_bits` (\"payload_below_floor\") or `ceiling_bits` (\"payload_above_ceiling\"); an attribute that does not apply is None."
+);
+create_exception!(
+    _core,
+    ReassemblyError,
+    AisError,
+    "Multi-sentence reassembly failed: a fragment out of order (`variant` \"reassembly_out_of_order\") or a partial message that timed out (`variant` \"reassembly_timeout\")."
+);
 create_exception!(
     _core,
     KlvError,
@@ -137,14 +147,18 @@ pub(crate) fn decode_err(err: RustNmea0183DecodeError) -> PyErr {
 
 /// Convert a marlin-ais `AisError` into the appropriate Py exception.
 /// Reassembly-related variants map to `ReassemblyError`; the other known
-/// variants to `AisError`. Envelope-wrapped failures preserve `__cause__`.
+/// variants to `AisError`. Every one carries the `variant`, `msg_type`,
+/// `total_bits`, `floor_bits` and `ceiling_bits` attributes, `None` where
+/// they do not apply. Envelope-wrapped failures preserve `__cause__`.
 pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
     use marlin_ais::AisError::{
         Envelope, InvalidArmorChar, InvalidFillBits, MalformedWrapper, NotAnAisSentence,
-        PayloadTooLong, PayloadTooShort, ReassemblyDiscarded, ReassemblyOutOfOrder,
+        PayloadAboveCeiling, PayloadBelowFloor, PayloadTooLong, PayloadTooShort,
+        ReassemblyDiscarded, ReassemblyOutOfOrder,
     };
+    let details = AisErrorDetails::of(&err);
     let msg = err.to_string();
-    match err {
+    let pyerr = match err {
         ReassemblyDiscarded(_) | ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
         Envelope(inner) => {
             // An unsupported envelope variant is raised as it is. As the
@@ -158,9 +172,83 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
             let _ = pyerr.value(py).setattr("__cause__", cause.value(py));
             pyerr
         }
-        NotAnAisSentence | MalformedWrapper | InvalidArmorChar(_) | InvalidFillBits(_)
-        | PayloadTooShort | PayloadTooLong => AisError::new_err(msg),
-        other => unsupported_variant("AisError", &other),
+        NotAnAisSentence
+        | MalformedWrapper
+        | InvalidArmorChar(_)
+        | InvalidFillBits(_)
+        | PayloadTooShort
+        | PayloadTooLong
+        | PayloadBelowFloor { .. }
+        | PayloadAboveCeiling { .. } => AisError::new_err(msg),
+        other => return unsupported_variant("AisError", &other),
+    };
+    // Same setattr-infallibility rationale as envelope_err above.
+    let value = pyerr.value(py);
+    let _ = value.setattr("variant", details.variant);
+    let _ = value.setattr("msg_type", details.msg_type);
+    let _ = value.setattr("total_bits", details.total_bits);
+    let _ = value.setattr("floor_bits", details.floor_bits);
+    let _ = value.setattr("ceiling_bits", details.ceiling_bits);
+    pyerr
+}
+
+/// The attributes of a Python `AisError`: a stable snake-case tag for the
+/// variant, and the payload-length fields of the variants that have them.
+#[derive(Default)]
+struct AisErrorDetails {
+    variant: &'static str,
+    msg_type: Option<u8>,
+    total_bits: Option<u16>,
+    floor_bits: Option<u16>,
+    ceiling_bits: Option<u16>,
+}
+
+impl AisErrorDetails {
+    /// A variant with no payload-length fields. `AisError` is
+    /// `#[non_exhaustive]`; a variant these bindings do not know is
+    /// `"other"`, as in `klv_err`.
+    fn tag(variant: &'static str) -> Self {
+        Self {
+            variant,
+            ..Self::default()
+        }
+    }
+
+    fn of(err: &RustAisError) -> Self {
+        match *err {
+            RustAisError::PayloadBelowFloor {
+                msg_type,
+                floor_bits,
+                total_bits,
+            } => Self {
+                variant: "payload_below_floor",
+                msg_type: Some(msg_type),
+                total_bits: Some(total_bits),
+                floor_bits: Some(floor_bits),
+                ceiling_bits: None,
+            },
+            RustAisError::PayloadAboveCeiling {
+                msg_type,
+                ceiling_bits,
+                total_bits,
+            } => Self {
+                variant: "payload_above_ceiling",
+                msg_type: Some(msg_type),
+                total_bits: Some(total_bits),
+                floor_bits: None,
+                ceiling_bits: Some(ceiling_bits),
+            },
+            RustAisError::Envelope(_) => Self::tag("envelope"),
+            RustAisError::NotAnAisSentence => Self::tag("not_an_ais_sentence"),
+            RustAisError::MalformedWrapper => Self::tag("malformed_wrapper"),
+            RustAisError::InvalidArmorChar(_) => Self::tag("invalid_armor_char"),
+            RustAisError::InvalidFillBits(_) => Self::tag("invalid_fill_bits"),
+            RustAisError::PayloadTooShort => Self::tag("payload_too_short"),
+            RustAisError::PayloadTooLong => Self::tag("payload_too_long"),
+            RustAisError::ReassemblyOutOfOrder => Self::tag("reassembly_out_of_order"),
+            RustAisError::ReassemblyDiscarded(_) => Self::tag("reassembly_discarded"),
+            _ => Self::tag("other"),
+        }
     }
 }
 

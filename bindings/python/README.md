@@ -107,6 +107,15 @@ multi-sentence messages on its own, so when a feed interleaves the
 fragments of two receivers the parser can complete a message from
 fragments of both.
 
+A payload below its type's floor raises `AisError` by default, with
+`variant` `"payload_below_floor"` and the numbers in `msg_type`,
+`total_bits` and `floor_bits`. Pass
+`options=AisDecodeOptions(short_payload=ShortPayload.Pad(6))` to decode a
+payload that lost its last armor character, or
+`AisDecodeOptions(long_payload=LongPayload.REJECT)` to fail a payload above
+its type's ceiling. `msg.corrections` reports each change the decoder made
+to the payload length. See [`GUIDE.md`](./GUIDE.md).
+
 ## Quickstart: KLV
 
 ```python
@@ -197,7 +206,10 @@ from `marlin`):
   `grouping()`; no parser raises it
 - `DecodeError` — a typed NMEA sentence with fewer fields than its
   decoder's floor; a bad field is a field state, never an error
-- `AisError` — AIS armor or bit-level decode failure
+- `AisError` — AIS armor or bit-level decode failure; `variant` names the
+  reason, and a payload outside its type's layout also carries `msg_type`,
+  `total_bits` and `floor_bits` or `ceiling_bits` (`None` where they do not
+  apply)
 - `ReassemblyError` — a fragment out of order, or a partial the
   reassembler discarded (replaced, timed out, evicted, or broken by a
   fragment out of order); the message names the cause and how many

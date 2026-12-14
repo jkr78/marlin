@@ -309,6 +309,61 @@ In this mode the binding makes zero `time.monotonic_ns()` calls, which
 is why a test that patches `time` still gets reproducible
 fragment-timeout behavior.
 
+#### Payload length policy
+
+Each AIS message type has a layout of a floor and a ceiling in bits. By
+default a payload below the floor raises `AisError`, and a payload above
+the ceiling decodes with its trailing bits ignored. Pass an
+`AisDecodeOptions` to change either policy:
+
+- `ShortPayload.Pad(max_bits)` appends zero bits to a payload that is at
+  most `max_bits` short of its floor, and decodes it. Use `6` for a
+  sentence that lost its last armor character.
+- `LongPayload.REJECT` raises `AisError` for a payload above its ceiling.
+
+`msg.corrections` is a tuple of the `AisCorrection` values the decoder
+made, under every policy. It is empty when the payload decoded as
+received:
+
+```python
+from marlin.ais import AisCorrection, AisDecodeOptions, AisParser, ShortPayload
+
+options = AisDecodeOptions(short_payload=ShortPayload.Pad(6))
+parser = AisParser.streaming(options=options)
+...
+for correction in msg.corrections:
+    match correction:
+        case AisCorrection.PaddedShort(floor_bits, total_bits):
+            print(f"padded {floor_bits - total_bits} bits")
+        case AisCorrection.IgnoredTrailing(ceiling_bits, total_bits):
+            print(f"ignored {total_bits - ceiling_bits} trailing bits")
+```
+
+A payload that the policy fails raises `AisError` with the numbers as
+attributes, so a handler can log or count the failure without a second
+parse. `variant` names the reason for every `AisError`:
+
+- `"payload_below_floor"` sets `msg_type`, `total_bits` and `floor_bits`.
+- `"payload_above_ceiling"` sets `msg_type`, `total_bits` and
+  `ceiling_bits`.
+- Every other variant (`"invalid_armor_char"`, `"payload_too_short"`,
+  `"reassembly_timeout"` and the rest, listed on `AisError`) sets all four
+  to `None`.
+
+Every `AisError`, `ReassemblyError` included, has all five attributes:
+
+```python
+from marlin.ais import AisError
+
+try:
+    msg = parser.next_message()
+except AisError as err:
+    if err.variant == "payload_below_floor":
+        # "Type 18 payload has 162 bits, below the 168-bit floor"
+        log.warning("short type %s: %s of %s bits",
+                    err.msg_type, err.total_bits, err.floor_bits)
+```
+
 ### Both at once
 
 If your stream mixes NMEA position updates with AIVDM reports, common on

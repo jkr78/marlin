@@ -33,6 +33,15 @@ RateOfTurn = _core.ais.RateOfTurn
 Timestamp = _core.ais.Timestamp
 Type24BExtent = _core.ais.Type24BExtent
 
+# Decode options: the payload length policy of `AisParser`. `ShortPayload`
+# is a sum type (`ShortPayload.Reject` / `ShortPayload.Pad`), `LongPayload`
+# an int-backed enum. `AisCorrection` (`AisCorrection.PaddedShort` /
+# `AisCorrection.IgnoredTrailing`) is what `AisMessage.corrections` holds.
+AisCorrection = _core.ais.AisCorrection
+AisDecodeOptions = _core.ais.AisDecodeOptions
+LongPayload = _core.ais.LongPayload
+ShortPayload = _core.ais.ShortPayload
+
 # Power-user primitive
 BitReader = _core.ais.BitReader
 
@@ -74,6 +83,8 @@ AisParser = _core.ais.AisParser
 
 __all__ = [
     "AidToNavigationReport",
+    "AisCorrection",
+    "AisDecodeOptions",
     "AisError",
     "AisMessage",
     "AisMessageBody",
@@ -89,6 +100,7 @@ __all__ = [
     "Eta",
     "ExtendedPositionReportB",
     "HazardCategory",
+    "LongPayload",
     "LongRangePositionReport",
     "ManeuverIndicator",
     "NavStatus",
@@ -102,6 +114,7 @@ __all__ = [
     "ShipCategory",
     "ShipSubtype",
     "ShipType",
+    "ShortPayload",
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",
