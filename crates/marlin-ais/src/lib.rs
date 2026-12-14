@@ -30,7 +30,8 @@
 //! - **Multi-sentence reassembly** — [`AisReassembler`] joins
 //!   fragments keyed on `(channel, sequential_id)`;
 //!   [`AisFragmentParser`] runs the whole pipeline from bytes to
-//!   [`AisMessage`].
+//!   [`AisMessage`], or to a [`TaggedAisMessage`]: the message with
+//!   the TAG blocks of the lines that carried it.
 //!
 //! # Layered architecture
 //!
@@ -123,7 +124,7 @@ pub use extended_position_report_b::{
     decode_extended_position_report_b, ExtendedPositionReportB, EXTENDED_POSITION_REPORT_B_BITS,
 };
 pub use message::{decode, decode_message, AisMessage, AisMessageBody};
-pub use parser::AisFragmentParser;
+pub use parser::{AisFragmentParser, TaggedAisMessage};
 pub use position_report_a::{
     decode_position_report_a, ManoeuvreIndicator, NavStatus, PositionReportA, RateOfTurn,
     TurnDirection, POSITION_REPORT_A_BITS,

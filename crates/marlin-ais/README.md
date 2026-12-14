@@ -80,6 +80,34 @@ let reassembler = AisReassembler::with_timeout_ms(16, 30_000);
 let mut parser = AisFragmentParser::with_reassembler(source, reassembler);
 ```
 
+A feed that puts an NMEA 4.10 TAG block before its sentences says
+there which receiver heard a message (`s:`) and when (`c:`).
+`next_tagged_message` takes the place of `next_message` and yields
+each message as a tagged message, with the TAG blocks of the lines
+that carried it:
+
+```rust
+use marlin_ais::{AisFragmentParser, Streaming};
+
+let mut parser = AisFragmentParser::new(Streaming::new());
+parser.feed(b"\\s:r003669959,c:1577836800*70\\!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23\r\n");
+
+while let Some(result) = parser.next_tagged_message() {
+    match result {
+        Ok(tagged) => {
+            let receiver = tagged.tag_blocks().source();     // Some(b"r003669959")
+            let heard_at = tagged.tag_blocks().unix_time();  // Some(1_577_836_800)
+            let message = tagged.message;
+        }
+        Err(err) => eprintln!("skipped: {err}"),
+    }
+}
+```
+
+A message of several sentences comes with the TAG blocks of all of
+them, read as one TAG block run; `TaggedAisMessage::tag_blocks` says
+how. Drive a parser with one of the two pulls, not both.
+
 ## What AIS is
 
 AIS (Automatic Identification System) is a maritime collision-

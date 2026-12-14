@@ -84,7 +84,7 @@ pub struct ReassembledPayload {
     /// The TAG block runs of the fragments, back to back. Each was the
     /// run of a [`TagBlocks`], which only the envelope's parser builds,
     /// so the bytes are a run themselves.
-    tag_blocks: Vec<u8>,
+    pub(crate) tag_blocks: Vec<u8>,
 }
 
 impl ReassembledPayload {

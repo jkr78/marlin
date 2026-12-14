@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `AisFragmentParser::next_tagged_message` and `TaggedAisMessage`
+  (re-exported from the crate root): a second pull that yields each
+  message as a tagged message, with the TAG blocks of the lines that
+  carried it. `TaggedAisMessage::message` is the `AisMessage` that
+  `next_message` yields for the same bytes, and `tag_blocks()` reads
+  the TAG block run of each of its fragments as one run, so `source()`
+  and `unix_time()` read an `s:` or a `c:` that any of them gave. The
+  errors are those of `next_message`, in the same order. The pull reads
+  lines, so it is there for a source that implements `LineSource`,
+  which `OneShot`, `Streaming` and `Parser` do; a lone TAG block run
+  yields nothing and joins no message. A parser is driven by one of the
+  two pulls: mixing them on one parser is not supported. `next_message`
+  is unchanged.
+- Code that is generic over a `LineSource`, or over any
+  `SentenceSource`, can call `AisFragmentParser::feed`. It was there
+  only for a source that yields `RawSentence`, and every such source
+  still has it.
 - `AivdmHeader::tag_blocks`: the TAG block run that stood before the
   sentence, which `parse_aivdm_wrapper` fills in and `AivdmHeader::new`
   leaves empty. `AisReassembler::feed_fragment` keeps the run of each

@@ -54,7 +54,7 @@ pub enum AisError {
 
     // -----------------------------------------------------------------
     // Multi-sentence reassembly — emitted by `AisReassembler` and
-    // surfaced through `AisFragmentParser::next_message`.
+    // surfaced through the two pulls of `AisFragmentParser`.
     // -----------------------------------------------------------------
     /// Multi-sentence reassembly received a fragment out of the
     /// expected order (e.g. fragment 3 before fragment 2), or a

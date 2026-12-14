@@ -22,8 +22,15 @@
 //!     match result { ... }
 //! }
 //! ```
+//!
+//! A second pull, `next_tagged_message`, takes the place of
+//! `next_message` in that loop for a caller that wants the TAG blocks
+//! of each message: it yields a [`TaggedAisMessage`]. It reads lines
+//! from a [`LineSource`], which the envelope's sources are.
 
-use marlin_nmea_envelope::{RawSentence, SentenceSource};
+use alloc::vec::Vec;
+
+use marlin_nmea_envelope::{Line, LineSource, RawSentence, SentenceSource, TagBlocks};
 
 use crate::{
     armor, decode_message, parse_aivdm_wrapper, AisError, AisMessage, AisReassembler,
@@ -46,6 +53,11 @@ use crate::{
 /// reassembled transparently. Each [`next_message`](Self::next_message)
 /// call either yields a complete [`AisMessage`], an error, or `None`
 /// (no complete message available yet).
+///
+/// [`next_tagged_message`](Self::next_tagged_message) is the pull for a
+/// caller that wants the TAG blocks of each message, its `s:` or its
+/// `c:`: it yields the message as a [`TaggedAisMessage`]. A parser is
+/// driven by one of the two pulls.
 #[derive(Debug)]
 pub struct AisFragmentParser<P> {
     inner: P,
@@ -90,9 +102,10 @@ impl<P> AisFragmentParser<P> {
 
     /// Advance the reassembler's clock to `now_ms`, discarding partials
     /// past the age limit. Each timeout surfaces as
-    /// `Err(AisError::ReassemblyDiscarded(_))` from the following
-    /// [`next_message`](Self::next_message) calls, and fragments pulled
-    /// after this call are stamped with `now_ms`.
+    /// `Err(AisError::ReassemblyDiscarded(_))` from the following calls
+    /// of [`next_message`](Self::next_message) or
+    /// [`next_tagged_message`](Self::next_tagged_message), and fragments
+    /// pulled after this call are stamped with `now_ms`.
     ///
     /// Only meaningful with an
     /// [`AisReassembler::with_timeout_ms`](crate::AisReassembler::with_timeout_ms)
@@ -113,15 +126,17 @@ impl<P> AisFragmentParser<P> {
     }
 }
 
-impl<P> AisFragmentParser<P>
-where
-    P: for<'a> SentenceSource<Item<'a> = RawSentence<'a>>,
-{
+impl<P: SentenceSource> AisFragmentParser<P> {
     /// Push raw bytes into the underlying envelope parser.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.inner.feed(bytes);
     }
+}
 
+impl<P> AisFragmentParser<P>
+where
+    P: for<'a> SentenceSource<Item<'a> = RawSentence<'a>>,
+{
     /// Pull the next complete AIS message.
     ///
     /// Returns:
@@ -149,6 +164,11 @@ where
     /// - `None` — nothing to yield until more bytes are fed or a
     ///   [`tick`](Self::tick) times a partial out; call
     ///   [`feed`](Self::feed).
+    ///
+    /// The message comes with no TAG block:
+    /// [`next_tagged_message`](Self::next_tagged_message) yields it
+    /// with those of its lines. Drive a parser with one of the two
+    /// pulls. Mixing them on one parser is not supported.
     pub fn next_message(&mut self) -> Option<Result<AisMessage, AisError>> {
         loop {
             // Discard records queued by the previous feed or by `tick`
@@ -162,17 +182,117 @@ where
                 Some(Err(e)) => return Some(Err(AisError::from(e))),
                 None => return None,
             };
-            let header = match parse_aivdm_wrapper(&raw) {
-                Ok(h) => h,
-                Err(e) => return Some(Err(e)),
-            };
-            match self.reassembler.feed_fragment(&header) {
+            match feed_sentence(&mut self.reassembler, &raw) {
                 Ok(Some(assembled)) => return Some(finish_assembled(&assembled)),
                 Ok(None) => {}
                 Err(e) => return Some(Err(e)),
             }
         }
     }
+}
+
+impl<P: LineSource> AisFragmentParser<P> {
+    /// Pull the next complete AIS message as a tagged message: with the
+    /// TAG blocks of the lines that carried it.
+    ///
+    /// The message is the one [`next_message`](Self::next_message)
+    /// yields for the same bytes, and the errors are its errors, in its
+    /// order. Beside it come the TAG block runs of its fragments: see
+    /// [`TaggedAisMessage::tag_blocks`].
+    ///
+    /// This pull reads lines, where
+    /// [`next_message`](Self::next_message) reads sentences. A lone TAG
+    /// block run is a line with no sentence: it yields nothing, and its
+    /// TAG blocks join no message. A `g:` field changes nothing: a line
+    /// of a TAG block group is taken as any other line.
+    ///
+    /// Drive a parser with one of the two pulls. Mixing them on one
+    /// parser is not supported.
+    pub fn next_tagged_message(&mut self) -> Option<Result<TaggedAisMessage, AisError>> {
+        loop {
+            // Queued discard records: see `next_message`.
+            if let Some(err) = self.reassembler.take_pending_error() {
+                return Some(Err(err));
+            }
+            let line = match self.inner.next_line()? {
+                Ok(line) => line,
+                Err(e) => return Some(Err(AisError::from(e))),
+            };
+            // A lone TAG block run holds no sentence to decode.
+            let Line::Sentence(raw) = line else {
+                continue;
+            };
+            match feed_sentence(&mut self.reassembler, &raw) {
+                Ok(Some(assembled)) => return Some(finish_tagged(assembled)),
+                Ok(None) => {}
+                Err(e) => return Some(Err(e)),
+            }
+        }
+    }
+}
+
+impl<P: Default> Default for AisFragmentParser<P> {
+    fn default() -> Self {
+        Self::new(P::default())
+    }
+}
+
+/// A tagged message: a decoded AIS message together with the TAG blocks
+/// of the lines that carried it.
+/// [`AisFragmentParser::next_tagged_message`] yields it.
+///
+/// ```
+/// use marlin_ais::{AisFragmentParser, AisMessageBody, OneShot, TaggedAisMessage};
+///
+/// let mut parser = AisFragmentParser::new(OneShot::new());
+/// parser.feed(b"\\s:r003669959,c:1577836800*70\\!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23");
+///
+/// let tagged: TaggedAisMessage = parser.next_tagged_message().unwrap().unwrap();
+/// assert!(matches!(tagged.message.body, AisMessageBody::Type1(_)));
+/// assert_eq!(tagged.tag_blocks().source(), Some(b"r003669959".as_slice()));
+/// assert_eq!(tagged.tag_blocks().unix_time(), Some(1_577_836_800));
+/// ```
+///
+/// Two tagged messages are equal when their messages are and their TAG
+/// blocks were sent as the same bytes, so one report heard by two
+/// receivers gives two tagged messages that differ.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct TaggedAisMessage {
+    /// The decoded message, as
+    /// [`AisFragmentParser::next_message`] yields it.
+    pub message: AisMessage,
+    /// The TAG block runs of the lines that carried the message, back
+    /// to back: what [`ReassembledPayload`] held.
+    tag_blocks: Vec<u8>,
+}
+
+impl TaggedAisMessage {
+    /// The TAG blocks of the lines that carried the message: the TAG
+    /// block run of each of its fragments, read as one run. Empty when
+    /// no fragment had a TAG block.
+    ///
+    /// The run and its readers are those of
+    /// [`ReassembledPayload::tag_blocks`], which says in what order the
+    /// TAG blocks stand and what `source()` and `unix_time()` read from
+    /// a message of several fragments.
+    #[must_use]
+    pub fn tag_blocks(&self) -> TagBlocks<'_> {
+        // The bytes are those `ReassembledPayload::tag_blocks` reads,
+        // and its parse cannot fail.
+        TagBlocks::parse(&self.tag_blocks).unwrap_or_default()
+    }
+}
+
+/// Feed the fragment that the sentence `raw` holds to `reassembler`.
+/// Both pulls call it; like [`finish_assembled`], it takes only concrete
+/// types.
+fn feed_sentence(
+    reassembler: &mut AisReassembler,
+    raw: &RawSentence<'_>,
+) -> Result<Option<ReassembledPayload>, AisError> {
+    let header = parse_aivdm_wrapper(raw)?;
+    reassembler.feed_fragment(&header)
 }
 
 /// Decode a reassembled armored payload into a typed [`AisMessage`].
@@ -186,10 +306,14 @@ fn finish_assembled(assembled: &ReassembledPayload) -> Result<AisMessage, AisErr
     decode_message(&bits, total_bits, assembled.is_own_ship)
 }
 
-impl<P: Default> Default for AisFragmentParser<P> {
-    fn default() -> Self {
-        Self::new(P::default())
-    }
+/// Decode a reassembled armored payload into a [`TaggedAisMessage`],
+/// which takes over its TAG blocks.
+fn finish_tagged(assembled: ReassembledPayload) -> Result<TaggedAisMessage, AisError> {
+    let message = finish_assembled(&assembled)?;
+    Ok(TaggedAisMessage {
+        message,
+        tag_blocks: assembled.tag_blocks,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +328,7 @@ impl<P: Default> Default for AisFragmentParser<P> {
     clippy::indexing_slicing
 )]
 mod tests {
-    use marlin_nmea_envelope::{EnvelopeError, OneShot, Streaming};
+    use marlin_nmea_envelope::{EnvelopeError, OneShot, Parser, Streaming};
 
     use super::*;
     use crate::{
@@ -590,6 +714,290 @@ mod tests {
         let mut p = AisFragmentParser::new(Streaming::new());
         p.feed(b"!AIVDM,1,1,,A,13aGmP0P"); // no `*hh` yet
         assert!(p.next_message().is_none());
+    }
+
+    // -----------------------------------------------------------------
+    // The tagged pull
+    // -----------------------------------------------------------------
+
+    const TYPE1: &[u8] = b"13aGmP0P00PD;88MD5MTDww@2<0L";
+
+    /// A frame: a TAG block for each of `contents`, then `sentence`.
+    fn tagged_frame(contents: &[&[u8]], sentence: &[u8]) -> Vec<u8> {
+        let mut frame = Vec::new();
+        for content in contents {
+            frame.extend_from_slice(&tag_block(content));
+        }
+        frame.extend_from_slice(sentence);
+        frame
+    }
+
+    /// The frames as one stream, a line end after each.
+    fn stream(frames: &[&[u8]]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for frame in frames {
+            bytes.extend_from_slice(frame);
+            bytes.extend_from_slice(b"\r\n");
+        }
+        bytes
+    }
+
+    /// Every result of the tagged pull for `frames`, fed one frame at a
+    /// time to a source that takes one line for each feed.
+    fn tagged_results_frame_by_frame<P: LineSource>(
+        inner: P,
+        frames: &[&[u8]],
+    ) -> Vec<Result<TaggedAisMessage, AisError>> {
+        let mut parser = AisFragmentParser::new(inner);
+        let mut results = Vec::new();
+        for frame in frames {
+            parser.feed(frame);
+            while let Some(result) = parser.next_tagged_message() {
+                results.push(result);
+            }
+        }
+        results
+    }
+
+    /// Every result of the tagged pull for `frames`, fed as one stream
+    /// to a source that scans for lines.
+    fn tagged_results_as_a_stream<P: LineSource>(
+        inner: P,
+        frames: &[&[u8]],
+    ) -> Vec<Result<TaggedAisMessage, AisError>> {
+        let mut parser = AisFragmentParser::new(inner);
+        parser.feed(&stream(frames));
+        let mut results = Vec::new();
+        while let Some(result) = parser.next_tagged_message() {
+            results.push(result);
+        }
+        results
+    }
+
+    /// The results of the tagged pull for `frames` from each source:
+    /// `OneShot`, `Streaming`, and `Parser` in both modes.
+    fn tagged_results_of_each_source(
+        frames: &[&[u8]],
+    ) -> [Vec<Result<TaggedAisMessage, AisError>>; 4] {
+        [
+            tagged_results_frame_by_frame(OneShot::new(), frames),
+            tagged_results_frame_by_frame(Parser::one_shot(), frames),
+            tagged_results_as_a_stream(Streaming::new(), frames),
+            tagged_results_as_a_stream(Parser::streaming(), frames),
+        ]
+    }
+
+    /// The results of the tagged pull for `frames` fed as one stream,
+    /// from `Streaming` and from `Parser` in that mode: every line is
+    /// buffered before the first pull.
+    fn tagged_results_as_streams_of_each_source(
+        frames: &[&[u8]],
+    ) -> [Vec<Result<TaggedAisMessage, AisError>>; 2] {
+        [
+            tagged_results_as_a_stream(Streaming::new(), frames),
+            tagged_results_as_a_stream(Parser::streaming(), frames),
+        ]
+    }
+
+    /// The content of each TAG block of a tagged message, in order.
+    fn tag_block_contents(tagged: &TaggedAisMessage) -> Vec<&[u8]> {
+        tagged.tag_blocks().iter().map(|t| t.content).collect()
+    }
+
+    #[test]
+    fn the_tagged_pull_yields_a_message_with_the_run_of_its_sentence() {
+        let sentence = build_aivdm(1, 1, None, Some(b'A'), TYPE1, 0);
+        let frame = tagged_frame(&[b"s:r1,c:1577836800"], &sentence);
+
+        let mut plain = AisFragmentParser::new(OneShot::new());
+        plain.feed(&frame);
+        let message = plain.next_message().unwrap().unwrap();
+
+        for results in tagged_results_of_each_source(&[&frame]) {
+            let [Ok(tagged)] = results.as_slice() else {
+                panic!("expected one message, got {results:?}");
+            };
+            assert_eq!(tagged.message, message);
+            assert_eq!(
+                tagged.tag_blocks().as_bytes(),
+                tag_block(b"s:r1,c:1577836800")
+            );
+            assert_eq!(tagged.tag_blocks().source(), Some(b"r1".as_slice()));
+            assert_eq!(tagged.tag_blocks().unix_time(), Some(1_577_836_800));
+        }
+    }
+
+    #[test]
+    fn the_tagged_pull_yields_an_untagged_message_with_an_empty_run() {
+        let frame = build_aivdm(1, 1, None, Some(b'A'), TYPE1, 0);
+
+        for results in tagged_results_of_each_source(&[&frame]) {
+            let [Ok(tagged)] = results.as_slice() else {
+                panic!("expected one message, got {results:?}");
+            };
+            assert!(matches!(tagged.message.body, AisMessageBody::Type1(_)));
+            assert!(tagged.tag_blocks().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_message_of_two_fragments_comes_with_the_tag_blocks_of_both() {
+        let first = tagged_frame(
+            &[b"c:100"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), TYPE5_FRAG_A, 0),
+        );
+        let second = tagged_frame(
+            &[b"c:200"],
+            &build_aivdm(2, 2, Some(3), Some(b'A'), TYPE5_FRAG_B, 2),
+        );
+
+        for results in tagged_results_of_each_source(&[&first, &second]) {
+            let [Ok(tagged)] = results.as_slice() else {
+                panic!("expected one message, got {results:?}");
+            };
+            assert!(matches!(tagged.message.body, AisMessageBody::Type5(_)));
+            assert_eq!(tag_block_contents(tagged), [b"c:100".as_slice(), b"c:200"]);
+            // The last `c:` is the completing fragment's.
+            assert_eq!(tagged.tag_blocks().unix_time(), Some(200));
+        }
+    }
+
+    #[test]
+    fn a_lone_tag_block_run_yields_nothing_and_joins_no_message() {
+        let lone = tag_block(b"c:5");
+        let sentence = build_aivdm(1, 1, None, Some(b'A'), TYPE1, 0);
+
+        for results in tagged_results_of_each_source(&[&lone, &sentence]) {
+            let [Ok(tagged)] = results.as_slice() else {
+                panic!("expected one message, got {results:?}");
+            };
+            assert!(tagged.tag_blocks().is_empty());
+        }
+    }
+
+    /// Frames that give an error of each layer and two messages: a
+    /// sentence that is not AIS, one with a wrong checksum, a wrapper
+    /// with too few fields, a payload too short to decode, a lone TAG
+    /// block run, a fragment out of order on an open partial, a
+    /// replacement, a message of two fragments and one of a single
+    /// fragment. No timeout and no eviction: those have tests of their
+    /// own.
+    fn frames_of_errors_and_messages() -> Vec<Vec<u8>> {
+        let not_ais = crate::testing::build_with_address(b"$", b"GPGGA", b"1,2,3");
+        let wrong_checksum = b"!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*FF".to_vec();
+        let short_wrapper = crate::testing::build_with_address(b"!", b"AIVDM", b"1,1");
+        alloc::vec![
+            not_ais,
+            wrong_checksum,
+            short_wrapper,
+            build_aivdm(1, 1, None, Some(b'A'), b"13", 0),
+            tag_block(b"c:5"),
+            build_aivdm(3, 1, Some(4), Some(b'A'), b"AA", 0),
+            build_aivdm(3, 3, Some(4), Some(b'A'), b"CC", 0),
+            build_aivdm(2, 1, Some(6), Some(b'A'), b"XX", 0),
+            tagged_frame(
+                &[b"c:100"],
+                &build_aivdm(2, 1, Some(6), Some(b'A'), TYPE5_FRAG_A, 0)
+            ),
+            build_aivdm(2, 2, Some(6), Some(b'A'), TYPE5_FRAG_B, 2),
+            tagged_frame(&[b"s:r1"], &build_aivdm(1, 1, None, Some(b'B'), TYPE1, 0)),
+        ]
+    }
+
+    #[test]
+    fn the_tagged_pull_answers_as_next_message_does_in_the_same_order() {
+        let frames = frames_of_errors_and_messages();
+        let frames: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+
+        let mut plain = AisFragmentParser::new(Streaming::new());
+        plain.feed(&stream(&frames));
+        let mut expected = Vec::new();
+        while let Some(result) = plain.next_message() {
+            expected.push(result);
+        }
+        // Four errors of a sentence, an error and a record for the
+        // fragment out of order, a record for the replacement, and two
+        // messages. The lone run yields nothing.
+        assert_eq!(expected.len(), 9);
+        assert_eq!(expected.iter().filter(|result| result.is_ok()).count(), 2);
+
+        for results in tagged_results_of_each_source(&frames) {
+            let messages: Vec<Result<AisMessage, AisError>> = results
+                .into_iter()
+                .map(|result| result.map(|tagged| tagged.message))
+                .collect();
+            assert_eq!(messages, expected);
+        }
+    }
+
+    #[test]
+    fn the_tagged_pull_yields_a_queued_record_before_the_message_of_the_next_line() {
+        // Fragment 3 of 3 breaks the partial that fragment 1 opened;
+        // the line after it completes a message at once.
+        let first = build_aivdm(3, 1, Some(4), Some(b'A'), b"AA", 0);
+        let skipping = build_aivdm(3, 3, Some(4), Some(b'A'), b"CC", 0);
+        let single = build_aivdm(1, 1, None, Some(b'A'), TYPE1, 0);
+
+        for results in tagged_results_as_streams_of_each_source(&[&first, &skipping, &single]) {
+            let [Err(AisError::ReassemblyOutOfOrder), Err(AisError::ReassemblyDiscarded(record)), Ok(_)] =
+                results.as_slice()
+            else {
+                panic!("expected an error, a record and a message, got {results:?}");
+            };
+            assert_eq!(record.cause, DiscardCause::OutOfOrder);
+        }
+    }
+
+    #[test]
+    fn the_tagged_pull_yields_the_record_of_a_timeout_before_the_next_message() {
+        let reassembler = AisReassembler::with_timeout_ms(4, 10);
+        let mut p = AisFragmentParser::with_reassembler(Streaming::new(), reassembler);
+
+        p.tick(0);
+        p.feed(&stream(&[&build_aivdm(
+            2,
+            1,
+            Some(1),
+            Some(b'A'),
+            b"aa",
+            0,
+        )]));
+        assert!(p.next_tagged_message().is_none());
+
+        p.tick(100);
+        p.feed(&stream(&[&build_aivdm(1, 1, None, Some(b'A'), TYPE1, 0)]));
+        match p.next_tagged_message() {
+            Some(Err(AisError::ReassemblyDiscarded(record))) => {
+                assert_eq!(record.cause, DiscardCause::TimedOut);
+            }
+            other => panic!("expected the record of the timeout, got {other:?}"),
+        }
+        assert!(matches!(p.next_tagged_message(), Some(Ok(_))));
+        assert!(p.next_tagged_message().is_none());
+    }
+
+    #[test]
+    fn a_discarded_partial_leaves_no_tag_block_to_the_message_after_it() {
+        // The partial with `s:old` is replaced; the message that
+        // completes on its key comes with its own TAG blocks alone.
+        let cut_short = tagged_frame(
+            &[b"s:old"],
+            &build_aivdm(2, 1, Some(6), Some(b'A'), b"XX", 0),
+        );
+        let first = tagged_frame(
+            &[b"s:new"],
+            &build_aivdm(2, 1, Some(6), Some(b'A'), TYPE5_FRAG_A, 0),
+        );
+        let second = build_aivdm(2, 2, Some(6), Some(b'A'), TYPE5_FRAG_B, 2);
+
+        for results in tagged_results_of_each_source(&[&cut_short, &first, &second]) {
+            let [Err(AisError::ReassemblyDiscarded(record)), Ok(tagged)] = results.as_slice()
+            else {
+                panic!("expected a record and a message, got {results:?}");
+            };
+            assert_eq!(record.cause, DiscardCause::Replaced);
+            assert_eq!(tag_block_contents(tagged), [b"s:new".as_slice()]);
+        }
     }
 
     // -----------------------------------------------------------------
