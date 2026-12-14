@@ -2,22 +2,23 @@
 
 use crate::EnvelopeError;
 
-/// Push-bytes-in, pull-sentences-out abstraction over an NMEA envelope parser.
+/// Push-bytes-in, pull-sentences-out abstraction over a sentence source.
 ///
 /// One trait covers both single-sentence (UDP-style) and streaming
-/// (TCP-style) parsers. The two implementations shipped with this crate,
+/// (TCP-style) sources. The two sources shipped with this crate,
 /// [`OneShot`](crate::OneShot) and [`Streaming`](crate::Streaming), differ
 /// in how they find where a sentence ends; both route through the same
-/// parser core.
+/// parser core. [`Parser`](crate::Parser), which holds either, implements
+/// the trait too.
 ///
 /// # Usage shape
 ///
 /// ```text
-/// parser.feed(&bytes);
-/// while let Some(result) = parser.next_sentence() {
+/// source.feed(&bytes);
+/// while let Some(result) = source.next_sentence() {
 ///     match result {
 ///         Ok(sentence) => { /* ... */ }
-///         Err(e) => { /* log and continue; parser has recovered */ }
+///         Err(e) => { /* log and continue; the source has recovered */ }
 ///     }
 /// }
 /// ```
@@ -26,11 +27,17 @@ use crate::EnvelopeError;
 /// construction-time decision, typically driven by the caller's transport
 /// (datagram vs. byte stream).
 ///
+/// A caller that holds a concrete source needs no import of this trait:
+/// [`OneShot`](crate::OneShot), [`Streaming`](crate::Streaming) and
+/// [`Parser`](crate::Parser) have `feed` and `next_sentence` as inherent
+/// methods, and their trait methods call those. The trait is what generic
+/// code bounds on.
+///
 /// # Why a GAT, and why not object-safe
 ///
 /// The associated type `Item<'a>` is a *generic associated type* (GAT). It
 /// allows `next_sentence` to return a [`RawSentence<'_>`](crate::RawSentence)
-/// that borrows from the parser's internal buffer, so the bytes of a
+/// that borrows from the source's internal buffer, so the bytes of a
 /// sentence are not copied out of it.
 ///
 /// The trade-off is that `SentenceSource` is **not** object-safe: the
@@ -54,43 +61,44 @@ use crate::EnvelopeError;
 /// - After `next_sentence` returns `None`, the implementation has nothing
 ///   to yield until the caller feeds more bytes.
 pub trait SentenceSource {
-    /// The item produced by [`next_sentence`](Self::next_sentence). For the
-    /// stock impls this is [`RawSentence<'a>`](crate::RawSentence); higher
-    /// crates wrap this trait with typed-message items.
+    /// The item produced by [`next_sentence`](Self::next_sentence). For
+    /// the two sources of this crate and for [`Parser`](crate::Parser)
+    /// it is [`RawSentence<'a>`](crate::RawSentence), and the typed
+    /// parsers of the higher crates wrap any source that yields it.
     type Item<'a>
     where
         Self: 'a;
 
-    /// Push raw bytes into the parser.
+    /// Push raw bytes into the source.
     ///
-    /// In `OneShot` mode the bytes join the frame that the next
-    /// `next_sentence` answers for; in `Streaming` mode they are appended
-    /// to an internal buffer and scanned lazily by `next_sentence`.
-    ///
-    /// This method performs no I/O and never panics. It may reallocate the
-    /// internal buffer if capacity is exceeded; in `Streaming` mode the
-    /// buffer has a configurable maximum size beyond which it will not grow
-    /// (see [`Streaming::with_capacity`](crate::Streaming::with_capacity)).
+    /// This method performs no I/O and never panics. What a source does
+    /// with the bytes is its own: see
+    /// [`OneShot::feed`](crate::OneShot::feed),
+    /// [`Streaming::feed`](crate::Streaming::feed) and
+    /// [`Parser::feed`](crate::Parser::feed).
     fn feed(&mut self, bytes: &[u8]);
 
-    /// Attempt to pull the next complete sentence out of the parser.
+    /// Attempt to pull the next complete sentence out of the source.
     ///
     /// Returns:
     ///
     /// - `Some(Ok(item))` — a well-formed sentence.
-    /// - `Some(Err(e))` — a malformed or unverifiable sentence; the parser
+    /// - `Some(Err(e))` — a malformed or unverifiable sentence; the source
     ///   has advanced past it and is ready to continue.
-    /// - `None` — nothing to yield until more bytes are fed. `Streaming`
-    ///   is waiting for the rest of a sentence; `OneShot` has answered for
-    ///   every frame it was fed.
+    /// - `None` — nothing to yield until more bytes are fed.
+    ///
+    /// When a source gives each answer is its own: see
+    /// [`OneShot::next_sentence`](crate::OneShot::next_sentence),
+    /// [`Streaming::next_sentence`](crate::Streaming::next_sentence) and
+    /// [`Parser::next_sentence`](crate::Parser::next_sentence).
     ///
     /// A lone TAG block run holds no sentence, so nothing is yielded for
     /// it here. The `next_line` of [`OneShot`](crate::OneShot),
     /// [`Streaming`](crate::Streaming) and [`Parser`](crate::Parser)
     /// yields it.
     ///
-    /// The returned item borrows from the parser's internal buffer, so
+    /// The returned item borrows from the source's internal buffer, so
     /// `next_sentence` takes `&mut self` and the item's lifetime is tied to
-    /// that borrow. Only one item can be held at a time per parser.
+    /// that borrow. Only one item can be held at a time per source.
     fn next_sentence(&mut self) -> Option<Result<Self::Item<'_>, EnvelopeError>>;
 }

@@ -9,8 +9,8 @@ use pyo3::IntoPyObjectExt;
 use marlin_nmea_envelope::{
     parse as rust_parse, parse_line as rust_parse_line, DiscardedGroup, EnvelopeError,
     EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line, OneShot, RawSentence,
-    SentenceSource, Streaming, TagBlock, TagBlockGroup, TagBlockGroupAssembler, TagBlocks,
-    DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
+    Streaming, TagBlock, TagBlockGroup, TagBlockGroupAssembler, TagBlocks, DEFAULT_MAX_GROUP_LINES,
+    DEFAULT_MAX_OPEN_GROUPS,
 };
 
 use crate::errors::{envelope_err, envelope_group_err, MarlinError};

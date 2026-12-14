@@ -239,8 +239,9 @@ bytes → OneShot | Streaming → Line → RawSentence, or a lone TAG block run
 
 - `one_shot`, `streaming` — the two sources. `OneShot` takes one frame
   for each pull; `Streaming` buffers a byte stream and scans it for
-  lines. Both yield sentences through `SentenceSource` and lines
-  through `next_line`.
+  lines. Each has `feed`, `next_sentence` and `next_line` as inherent
+  methods; its `SentenceSource` impl calls the first two, for code that
+  is generic over the source.
 - `parser` — the one parser core both sources call for a line.
 - `lib` — `Parser`, the enum of the two sources for a source mode
   chosen at runtime (ADR-0005), and the `parse` and `parse_line`

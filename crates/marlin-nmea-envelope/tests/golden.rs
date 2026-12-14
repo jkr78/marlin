@@ -11,7 +11,7 @@
     clippy::indexing_slicing
 )]
 
-use marlin_nmea_envelope::{OneShot, SentenceSource, Streaming};
+use marlin_nmea_envelope::{OneShot, Streaming};
 
 // ---------------------------------------------------------------------------
 // 01: Classic $GPGGA with CRLF terminator
