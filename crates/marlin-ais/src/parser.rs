@@ -536,6 +536,8 @@ fn finish_tagged(assembled: ReassembledPayload) -> Result<TaggedAisMessage, AisE
     clippy::indexing_slicing
 )]
 mod tests {
+    use alloc::vec::Vec;
+
     use marlin_nmea_envelope::{
         DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, OneShot, Parser,
         Streaming, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
@@ -546,7 +548,6 @@ mod tests {
         testing::{armor_encode, build_aivdm, tag_block, BitWriter},
         AisMessageBody, DiscardCause,
     };
-    use alloc::vec::Vec;
 
     // -----------------------------------------------------------------
     // Single-fragment happy path through OneShot
