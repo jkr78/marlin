@@ -63,21 +63,22 @@
 //!
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-nmea-0183` alone can name them: the sentence
-//! sources and the [`SentenceSource`] trait that generic code bounds on,
+//! sources and the [`SentenceSource`] and [`LineSource`] traits that
+//! generic code bounds on,
 //! [`RawSentence`] with its [`TagBlocks`], the [`Grouping`] and the
 //! [`EnvelopeGroupError`] of their `grouping`, and [`EnvelopeError`],
 //! which [`Nmea0183Error::Envelope`] carries.
 //!
 //! ```
 //! use marlin_nmea_0183::{
-//!     EnvelopeError, EnvelopeGroupError, Grouping, Nmea0183Error, Nmea0183Parser, OneShot,
-//!     SentenceSource, TagBlocks,
+//!     EnvelopeError, EnvelopeGroupError, Grouping, LineSource, Nmea0183Error, Nmea0183Parser,
+//!     OneShot, SentenceSource, TagBlocks,
 //! };
 //!
-//! // `SentenceSource` is imported above only to show the re-export: it
-//! // is the trait that generic code bounds on, and a concrete source is
-//! // fed and pulled with its own methods. The sentence a source yields
-//! // has the TAG blocks that preceded it.
+//! // `SentenceSource` and `LineSource` are imported above only to show
+//! // the re-exports: they are the traits that generic code bounds on,
+//! // and a concrete source is fed and pulled with its own methods. The
+//! // sentence a source yields has the TAG blocks that preceded it.
 //! let mut source = OneShot::new();
 //! source.feed(b"\\s:r003669959,c:1577836800*70\\$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47");
 //! let sentence = source.next_sentence().unwrap().unwrap();
@@ -153,7 +154,7 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
 // Re-export the envelope types a caller needs alongside this crate:
 // the sentence sources `Nmea0183Parser` wraps (`Parser` for a source
-// mode chosen at runtime) and the trait that generic code bounds on,
+// mode chosen at runtime) and the traits that generic code bounds on,
 // `RawSentence` for pattern-matching `Nmea0183Message::Unknown` with the
 // types of its `tag_blocks`, `Grouping` and `EnvelopeGroupError` for
 // their `grouping`, `Line` for the `next_line` of the sources, the
@@ -161,7 +162,7 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 // error `Nmea0183Error::Envelope` carries.
 pub use marlin_nmea_envelope::{
     DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line,
-    OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock, TagBlockGroup,
+    LineSource, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock, TagBlockGroup,
     TagBlockGroupAssembler, TagBlocks,
 };
 

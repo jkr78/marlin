@@ -303,7 +303,8 @@ TAG blocks with no sentence after them, a lone TAG block run, hold no
 sentence, so `next_sentence` and `parse` yield nothing for them, as
 before. `next_line` on `OneShot`, `Streaming` and `Parser`, and
 `parse_line`, yield a `Line`: `Line::Sentence` with the sentence, or
-`Line::TagBlocks` with a lone run. A loop that needs the `s:` or `c:`
+`Line::TagBlocks` with a lone run. Code that is generic over the source
+bounds on `LineSource` to pull them. A loop that needs the `s:` or `c:`
 that a feed sends on a line of its own, or the lines of a `g:` group,
 pulls lines. A source does not link them: a lone run is not attached
 to the sentence after it, and a group is not assembled by it.

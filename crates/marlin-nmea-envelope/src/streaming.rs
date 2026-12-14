@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use crate::{parser, EnvelopeError, Line, RawSentence, SentenceSource};
+use crate::{parser, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
 
 /// Default maximum buffer size (64 KiB).
 pub const DEFAULT_MAX_BUFFER_SIZE: usize = 64 * 1024;
@@ -345,6 +345,12 @@ impl SentenceSource for Streaming {
 
     fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
         Streaming::next_sentence(self)
+    }
+}
+
+impl LineSource for Streaming {
+    fn next_line(&mut self) -> Option<Result<Line<'_>, EnvelopeError>> {
+        Streaming::next_line(self)
     }
 }
 

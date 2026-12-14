@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name the types of `RawSentence::tag_blocks` and of the line that the
   `next_line` of a source yields, match the error
   `Nmea0183Error::Envelope` carries, and feed and pull a source.
+- `LineSource` is re-exported from the crate root, beside
+  `SentenceSource`: the trait that generic code bounds on to pull lines
+  from a source. See the `marlin-nmea-envelope` changelog.
 - `Grouping` and `EnvelopeGroupError` are re-exported from the crate
   root: what `grouping()` on `TagBlocks` and `TagBlock` returns for the
   `g:` field of a TAG block group. See the `marlin-nmea-envelope`
