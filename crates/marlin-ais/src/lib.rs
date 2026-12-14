@@ -31,7 +31,8 @@
 //!   fragments keyed on `(channel, sequential_id)`;
 //!   [`AisFragmentParser`] runs the whole pipeline from bytes to
 //!   [`AisMessage`], or to a [`TaggedAisMessage`]: the message with
-//!   the TAG blocks of the lines that carried it.
+//!   the TAG blocks of the lines that carried it, those of its whole
+//!   TAG block group when a feed groups its lines with `g:`.
 //!
 //! # Layered architecture
 //!

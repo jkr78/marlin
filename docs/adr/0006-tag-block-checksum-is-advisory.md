@@ -27,10 +27,12 @@ a caller that feeds it the lines, and keeps this decision for a group:
 the group is yielded, and `TagBlockGroup::checksums_ok` says whether
 every TAG block of every line matched, so a caller that drops a group
 for which it is `false` follows the group rule of section 7.5
-(ADR-0019). And the typed parsers of `marlin-ais` and
-`marlin-nmea-0183` do not pass the status on with a decoded message;
-only `Nmea0183Message::Unknown` carries the `RawSentence`, and with it
-the TAG blocks.
+(ADR-0019). `AisFragmentParser::next_tagged_message` in `marlin-ais`
+passes the status on the same way: a `TaggedAisMessage` gives the TAG
+blocks of its lines, and their `checksums_ok` (ADR-0022). Its
+`next_message` and the parser of `marlin-nmea-0183` do not pass the
+status on with a decoded message; only `Nmea0183Message::Unknown`
+carries the `RawSentence`, and with it the TAG blocks.
 
 The decision stands until `Parser` has a checksum policy that gives
 every caller the choice; this ADR is revisited then.

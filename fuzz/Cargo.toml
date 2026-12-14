@@ -51,6 +51,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "ais_tagged_parser"
+path = "fuzz_targets/ais_tagged_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "tag_block_groups"
 path = "fuzz_targets/tag_block_groups.rs"
 test = false

@@ -4,7 +4,9 @@
 ///
 /// Every variant is a message failure for a structural reason: the
 /// envelope, the AIVDM wrapper, the armor, a payload below the message
-/// type's floor, or multi-sentence reassembly. A field's value never
+/// type's floor, multi-sentence reassembly, or a TAG block group that
+/// [`next_tagged_message`](crate::AisFragmentParser::next_tagged_message)
+/// could not use whole. A field's value never
 /// fails the message: a sentinel, reserved or out-of-range code decodes
 /// to the field's [`FieldState`](crate::FieldState), and a field whose
 /// bits lie past the payload end is not available. Trailing bits past
@@ -71,6 +73,36 @@ pub enum AisError {
     /// surfaces on a later poll.
     #[error("multi-sentence reassembly discarded a partial ({0})")]
     ReassemblyDiscarded(crate::DiscardedPartial),
+
+    // -----------------------------------------------------------------
+    // TAG block groups — emitted by the `TagBlockGroupAssembler` of
+    // `AisFragmentParser` and surfaced through `next_tagged_message`
+    // alone.
+    // -----------------------------------------------------------------
+    /// A line cannot join the TAG block group its `g:` field claims:
+    /// the field does not read, the line is out of order, or it is a
+    /// first line whose total is above the limit. It speaks for that
+    /// line only, and the line is not decoded; an open group it
+    /// discards gets a [`GroupDiscarded`](Self::GroupDiscarded) of its
+    /// own.
+    #[error("TAG block group: {0}")]
+    Group(#[from] marlin_nmea_envelope::EnvelopeGroupError),
+
+    /// The parser discarded an open TAG block group before it
+    /// completed. The record names the cause and the group code and
+    /// holds the lines the group had, none of which is decoded. It
+    /// never speaks for the line being fed, so it is queued and
+    /// surfaces on a later poll.
+    ///
+    /// The record is boxed: it owns the lines, and unboxed it would
+    /// make the error 56 bytes where boxed it is 16.
+    #[error(
+        "TAG block group {} discarded ({}), lines held: {}",
+        .0.code(),
+        .0.cause(),
+        .0.len()
+    )]
+    GroupDiscarded(alloc::boxed::Box<marlin_nmea_envelope::DiscardedGroup>),
 }
 
 #[cfg(test)]
@@ -80,7 +112,11 @@ mod tests {
     #[test]
     fn size_stays_small() {
         // A discard record rides in every queued error; it must not
-        // grow the type every decode returns.
-        assert!(core::mem::size_of::<AisError>() <= 8);
+        // grow the type every decode returns. It was 8 bytes until
+        // the errors of a TAG block group joined it: the error of a
+        // line is 12 with the discriminant, and the record of a
+        // discarded group, which owns its lines, is boxed to stay a
+        // pointer.
+        assert!(core::mem::size_of::<AisError>() <= 16);
     }
 }

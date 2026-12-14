@@ -64,9 +64,10 @@ records own lines, so a caller drains it after every feed and every
 tick, and a feed discards at most one group. A feed that interleaves
 the groups of two senders on one group code yields replacements and
 lines out of order, and is split by sender first. Whether real feeds
-interleave so was not confirmed when this was decided. The typed
-parsers of `marlin-ais` and `marlin-nmea-0183` pull sentences, never
-lines, and do not use the assembler.
+interleave so was not confirmed when this was decided.
+`AisFragmentParser::next_tagged_message` in `marlin-ais` feeds an
+assembler of its own (ADR-0022). `next_message` there and the parser of
+`marlin-nmea-0183` pull sentences, never lines, and use none.
 
 ## Considered options
 

@@ -81,9 +81,8 @@ pub struct ReassembledPayload {
     pub fill_bits: u8,
     /// `is_own_ship` propagated from the first fragment.
     pub is_own_ship: bool,
-    /// The TAG block runs of the fragments, back to back. Each was the
-    /// run of a [`TagBlocks`], which only the envelope's parser builds,
-    /// so the bytes are a run themselves.
+    /// The TAG block runs of the fragments, back to back: what
+    /// [`read_held_runs`] reads.
     pub(crate) tag_blocks: Vec<u8>,
 }
 
@@ -102,10 +101,20 @@ impl ReassembledPayload {
     /// Two payloads that differ only in their TAG blocks are not equal.
     #[must_use]
     pub fn tag_blocks(&self) -> TagBlocks<'_> {
-        // Well-formed TAG blocks back to back are a run, and no TAG
-        // block holds a backslash, so the parse cannot fail.
-        TagBlocks::parse(&self.tag_blocks).unwrap_or_default()
+        read_held_runs(&self.tag_blocks)
     }
+}
+
+/// Read TAG block runs that were held back to back as one run.
+///
+/// Each was the run of a [`TagBlocks`], which only the envelope's
+/// parser builds. Well-formed TAG blocks back to back are a run, and no
+/// TAG block holds a backslash, so the parse cannot fail; a debug build
+/// asserts it, and the fuzz targets run with that assertion.
+pub(crate) fn read_held_runs(runs: &[u8]) -> TagBlocks<'_> {
+    let run = TagBlocks::parse(runs);
+    debug_assert!(run.is_ok(), "runs held back to back are a TAG block run");
+    run.unwrap_or_default()
 }
 
 /// A partial the reassembler discarded before it completed.

@@ -291,8 +291,9 @@ another line. The decision and the options turned down are
 - A discarded group is a queued `DiscardedGroup` with its cause and the
   lines it held, and every line fed is accounted for. The caller drains
   the queue after every feed and every tick.
-- The typed parsers of `marlin-nmea-0183` and `marlin-ais` pull
-  sentences and do not use the assembler.
+- `AisFragmentParser::next_tagged_message` in `marlin-ais` feeds an
+  assembler of its own (ADR-0022). `next_message` there and the parser
+  of `marlin-nmea-0183` pull sentences and use none.
 
 ## marlin-nmea-0183
 
@@ -425,7 +426,16 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 - `parser` — `AisFragmentParser<P>` runs the whole pipeline over any
   envelope `SentenceSource`. For a source mode chosen at runtime it
   wraps the envelope's `Parser` enum, which the crate re-exports; the
-  crate has no mode enum of its own (ADR-0005).
+  crate has no mode enum of its own (ADR-0005). It has two pulls, and a
+  parser is driven by one of them (ADR-0022). `next_message` reads
+  sentences and yields an `AisMessage`. `next_tagged_message` reads
+  lines from a `LineSource`, assembles the TAG block groups among them
+  with a `TagBlockGroupAssembler` of its own, and yields a
+  `TaggedAisMessage`: the message beside the TAG blocks of the lines
+  that carried it, those of its whole group when its line is in one.
+  It uses a group whole or not at all; the rustdoc of the pull has the
+  rule and the errors it adds, for a line its group cannot take and for
+  a group that is discarded.
 - `shared_types` — `Dimensions`, `EpfdType`, `Timestamp`,
   `PositioningStatus`, `TransmitPower`, `is_auxiliary_craft_mmsi`, and
   the crate-private code-space partitions the decoders share: a `Partition<T>` table per

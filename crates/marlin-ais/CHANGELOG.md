@@ -12,16 +12,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `AisFragmentParser::next_tagged_message` and `TaggedAisMessage`
   (re-exported from the crate root): a second pull that yields each
   message as a tagged message, with the TAG blocks of the lines that
-  carried it. `TaggedAisMessage::message` is the `AisMessage` that
-  `next_message` yields for the same bytes, and `tag_blocks()` reads
-  the TAG block run of each of its fragments as one run, so `source()`
-  and `unix_time()` read an `s:` or a `c:` that any of them gave. The
-  errors are those of `next_message`, in the same order. The pull reads
-  lines, so it is there for a source that implements `LineSource`,
-  which `OneShot`, `Streaming` and `Parser` do; a lone TAG block run
-  yields nothing and joins no message. A parser is driven by one of the
-  two pulls: mixing them on one parser is not supported. `next_message`
-  is unchanged.
+  carried it. `TaggedAisMessage::message` is the `AisMessage`, and
+  `tag_blocks()` reads the TAG blocks as one run, so `source()` and
+  `unix_time()` give the `s:` and the `c:` of a message. A parser is
+  driven by one of the two pulls: mixing them on one parser is not
+  supported. `next_message` is unchanged: it yields no TAG block and
+  ignores `g:`.
+  - The pull reads lines, so it is there for a source that implements
+    `LineSource`, which `OneShot`, `Streaming` and `Parser` do. A lone
+    TAG block run yields nothing.
+  - It assembles TAG block groups, the lines a `g:` field links. The
+    lines of a group are held until its last line arrives, and each
+    message of the group then comes with the TAG blocks of every line
+    of it: a feed that sends `s:` and `c:` on the first line of a group
+    alone gives them to a message whose later fragments carry `g:` and
+    nothing else. A message of a group therefore comes after a message
+    that arrived between the lines of that group.
+  - A group is used whole or not at all, as NMEA 0183 4.10 (7.7) rules.
+    The lines of a group that is discarded (by replacement, timeout,
+    eviction or a line out of order) are not decoded: one
+    `AisError::GroupDiscarded` carries the `DiscardedGroup` record with
+    the lines the group held. A line whose `g:` field cannot be used is
+    not decoded either and yields `AisError::Group` with the
+    `EnvelopeGroupError`. There is no switch: `next_message` decodes
+    every sentence as sent.
+  - On a feed with no `g:` field the messages and the errors are those
+    of `next_message`, in the same order.
+- `AisError::Group` and `AisError::GroupDiscarded`, which only
+  `next_tagged_message` yields. The record of a discarded group is
+  boxed, and `AisError` is 16 bytes where it was 8.
+- `AisFragmentParser::with_group_assembler(inner, reassembler,
+  group_assembler)` takes a configured `TagBlockGroupAssembler`, for
+  the limits and the age limit of the groups; `new` and
+  `with_reassembler` give a default one (`DEFAULT_MAX_OPEN_GROUPS`,
+  `DEFAULT_MAX_GROUP_LINES`, no age limit). `group_assembler()` borrows
+  it for its counts.
+  `tick` advances its clock with the reassembler's, so one call times
+  out a partial and an open group alike.
 - Code that is generic over a `LineSource`, or over any
   `SentenceSource`, can call `AisFragmentParser::feed`. It was there
   only for a source that yields `RawSentence`, and every such source
@@ -78,10 +105,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   changelog.
 - `TagBlockGroupAssembler`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`
   and `GroupDiscardCause` are re-exported from the crate root: the
-  assembler of TAG block groups and what it returns. The parser of this
-  crate pulls sentences and does not use it; a caller that wants the
-  groups pulls lines from a source and feeds them. See the
-  `marlin-nmea-envelope` changelog.
+  assembler of TAG block groups and what it returns.
+  `AisFragmentParser::next_tagged_message` feeds one of its own; a
+  caller that wants the groups themselves pulls lines from a source and
+  feeds an assembler. See the `marlin-nmea-envelope` changelog.
 - `DiscardedPartial` and `DiscardCause` (re-exported from the crate
   root): the record of a partial the reassembler discarded, with the
   `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), the

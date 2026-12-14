@@ -318,6 +318,41 @@ with the lines it held; drain it after every `feed` and every `tick`.
 Code that linked the lines by hand can read `g:` with
 `TagBlocks::grouping()` or hand the lines to the assembler.
 
+For AIS there is no loop to write. `AisFragmentParser` has a second
+pull, `next_tagged_message`, that reads lines, assembles the groups and
+yields each message as a `TaggedAisMessage`: the `AisMessage` and,
+through `tag_blocks()`, the TAG blocks of the lines that carried it,
+those of its whole group when a line is in one. Code that ran the
+envelope, `parse_aivdm_wrapper`, `AisReassembler` and `decode_message`
+by hand to keep the `c:` of a message can pull that instead:
+
+```rust
+// 0.3: the pipeline by hand, to keep the TAG block of the sentence
+// that completed a message
+while let Some(Ok(raw)) = source.next_sentence() {
+    let tag_block = raw.tag_block;
+    let header = parse_aivdm_wrapper(&raw)?;
+    if let Some(payload) = reassembler.feed_fragment(&header)? {
+        // armor::decode, decode_message, and `tag_block` beside them
+    }
+}
+
+// 0.4
+while let Some(result) = parser.next_tagged_message() {
+    let tagged = result?;
+    let time = tagged.tag_blocks().unix_time();
+    let message = tagged.message;
+}
+```
+
+Three things differ from that loop. The TAG blocks of every fragment
+are there, not those of the last alone. A message of a group comes out
+with the last line of its group. And the pull uses a group whole or
+not at all: a group that does not complete yields
+`AisError::GroupDiscarded` and none of its messages, where the loop
+above decoded each sentence as sent. `next_message` still does that,
+and still yields no TAG block.
+
 ## A `SentenceSource` import that is no longer used
 
 `OneShot` and `Streaming` now have `feed` and `next_sentence` as

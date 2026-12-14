@@ -106,7 +106,14 @@ while let Some(result) = parser.next_tagged_message() {
 
 A message of several sentences comes with the TAG blocks of all of
 them, read as one TAG block run; `TaggedAisMessage::tag_blocks` says
-how. Drive a parser with one of the two pulls, not both.
+how. Some feeds link lines into a TAG block group with a `g:` field and
+send `s:` and `c:` on one line of it: the pull assembles the groups, so
+a message comes with the TAG blocks of its whole group. It uses a group
+whole or not at all, as NMEA 0183 4.10 (7.7) rules: a group that does
+not complete yields `AisError::GroupDiscarded` with the lines it held,
+and none of its messages. `next_message` ignores `g:` and decodes every
+sentence.
+Drive a parser with one of the two pulls, not both.
 
 ## What AIS is
 

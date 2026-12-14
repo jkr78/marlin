@@ -262,8 +262,10 @@ payload or its armor are malformed, its layout differs from what the
 decoder expects, a mandatory field is absent, a KLV set repeats Tag 1 or
 Tag 2 or does not end with Tag 1, a KLV **packet** has an item that runs
 past the end its **outer length** declares or has bytes after that end, a
-fragment arrived out of order, a partial was discarded, or the streaming
-buffer overflowed. A field's value never causes one.
+**fragment** arrived **out of order**, a **partial** was discarded, a
+**line** cannot join its **TAG block group**, an **open group** was
+discarded, or the streaming buffer overflowed. A field's value never
+causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Fault**:
