@@ -48,6 +48,9 @@ turns four EPFD codes into values and renames two; see
 Navigational status 11 and 12 become values, which a wildcard arm takes
 without a compile error; see
 [Navigational status 11 and 12 are values](#navigational-status-11-and-12-are-values).
+A Type 21 name extension can be a label, and two AtoN types are
+renamed; see
+[An AtoN name extension can be a label](#an-aton-name-extension-can-be-a-label).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -717,6 +720,51 @@ Edition 5 said what codes 9 and 10 were reserved for (a future status
 for high speed craft and for wing-in-ground craft). Edition 6 reserves
 both for future use and says no more, so a caller that publishes them
 under those names publishes a meaning the recommendation withdrew.
+
+## An AtoN name extension can be a label
+
+A Type 21 report has a 20-character name and an optional extension of
+up to 14 characters. In edition 5 the extension only continued a name
+that needed more than 20. Edition 6 gives it two more uses: a
+designator added to the name ("LB1"), and, when it starts with `@@@`, a
+label to show in place of the name.
+
+`AidToNavigationReport::name` is still the name joined with its
+extension, and the new `label` holds a label:
+
+| Name field | Extension | `name` | `label` |
+|---|---|---|---|
+| `NORTH CARDINAL BUOY ` | `NO 7` | `NORTH CARDINAL BUOY NO 7` | not available |
+| `NORTH CARDINAL` | `LB1` | `NORTH CARDINALLB1` | not available |
+| `NORTH CARDINAL` | `@@@LB1` | `NORTH CARDINAL` | `LB1` |
+| none | `@@@LB1` | not available | `LB1` |
+
+Two results differ from 0.3. An extension that starts with `@@@` was
+joined to the name with its `@@@`, and now leaves the name alone. A
+name shorter than 20 characters is padded with `@` on the wire, and
+that padding stood between the name and a plain extension
+(`NORTH CARDINAL@@@@@@LB1`); it is now dropped. Nothing is put in its
+place, because the recommendation says the characters are added to the
+name and names no separator. A name that fills its 20 characters joins
+as it did.
+
+A display that follows edition 6 shows the label when there is one:
+
+```rust
+let shown: Option<&String> = report.label.as_ref().value().or(report.name.as_ref().value());
+```
+
+Two AtoN types are renamed, as edition 6 widens what they cover, with
+no deprecated alias:
+
+| Code | 0.3 | 0.4 |
+|---|---|---|
+| 2 | `AtonType::Racon` | `AtonType::RaconOrMaton` |
+| 3 | `AtonType::FixedStructureOffshore` | `AtonType::FixedStructure` |
+
+A MAtoN is a mobile AtoN, which edition 6 adds. `off_position` now has
+a meaning for a fixed AtoN too: its own GNSS position is outside the
+zone set at installation, which suggests a GNSS fault.
 
 ## A repeated KLV tag is invalid
 

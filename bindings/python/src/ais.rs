@@ -305,8 +305,8 @@ impl From<RustAtonType> for PyAtonType {
         match v {
             RustAtonType::NotSpecified => Self::NotSpecified,
             RustAtonType::ReferencePoint => Self::ReferencePoint,
-            RustAtonType::Racon => Self::Racon,
-            RustAtonType::FixedStructureOffshore => Self::FixedStructureOffshore,
+            RustAtonType::RaconOrMaton => Self::Racon,
+            RustAtonType::FixedStructure => Self::FixedStructureOffshore,
             RustAtonType::EmergencyWreckMarkingBuoy => Self::EmergencyWreckMarkingBuoy,
             RustAtonType::LightWithoutSectors => Self::LightWithoutSectors,
             RustAtonType::LightWithSectors => Self::LightWithSectors,
