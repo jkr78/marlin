@@ -34,7 +34,7 @@ use marlin_nmea_0183::{
 };
 use marlin_nmea_envelope::Parser;
 
-use crate::envelope::{pull_next, PyRawSentence, DEFAULT_MAX_SIZE};
+use crate::envelope::{pull_next, PyChecksumPolicy, PyRawSentence, DEFAULT_MAX_SIZE};
 use crate::errors::{decode_err, envelope_err};
 use crate::field::{enum_state, field_arg, repr_state, to_py, unsupported_variant, PyFieldState};
 
@@ -1767,9 +1767,11 @@ fn repr_talker(talker: Option<[u8; 2]>) -> String {
 
 // ---------- Nmea0183Parser ----------
 
-/// Typed NMEA 0183 parser that wraps an envelope parser and exposes
-/// [`Nmea0183Message`] variants. Construct via `streaming()` or
-/// `one_shot()` staticmethods; both accept optional `DecodeOptions`.
+/// Typed NMEA 0183 parser: wraps an envelope parser and yields typed
+/// messages. Built with `streaming()` or `one_shot()`; both take
+/// `DecodeOptions`, and the keyword argument `checksum`, the checksum
+/// policy of the parser, which is
+/// `marlin.envelope.ChecksumPolicy.REQUIRED` unless given.
 #[pyclass(name = "Nmea0183Parser", module = "marlin.nmea")]
 pub struct PyNmea0183Parser {
     inner: RustNmea0183<Parser>,
@@ -1778,20 +1780,32 @@ pub struct PyNmea0183Parser {
 #[pymethods]
 impl PyNmea0183Parser {
     #[staticmethod]
-    #[pyo3(signature = (options = None))]
-    fn one_shot(options: Option<PyDecodeOptions>) -> Self {
+    #[pyo3(signature = (options = None, *, checksum = PyChecksumPolicy::Required))]
+    fn one_shot(options: Option<PyDecodeOptions>, checksum: PyChecksumPolicy) -> Self {
         let opts = options.map(|o| o.inner).unwrap_or_default();
+        let source = Parser::one_shot().with_checksum_policy(checksum.into());
         Self {
-            inner: RustNmea0183::with_options(Parser::one_shot(), opts),
+            inner: RustNmea0183::with_options(source, opts),
         }
     }
 
     #[staticmethod]
-    #[pyo3(signature = (options = None, max_size = DEFAULT_MAX_SIZE))]
-    fn streaming(options: Option<PyDecodeOptions>, max_size: usize) -> Self {
+    #[pyo3(signature = (
+        options = None,
+        max_size = DEFAULT_MAX_SIZE,
+        *,
+        checksum = PyChecksumPolicy::Required,
+    ))]
+    fn streaming(
+        options: Option<PyDecodeOptions>,
+        max_size: usize,
+        checksum: PyChecksumPolicy,
+    ) -> Self {
         let opts = options.map(|o| o.inner).unwrap_or_default();
+        let source =
+            Parser::streaming_with_capacity(max_size).with_checksum_policy(checksum.into());
         Self {
-            inner: RustNmea0183::with_options(Parser::streaming_with_capacity(max_size), opts),
+            inner: RustNmea0183::with_options(source, opts),
         }
     }
 

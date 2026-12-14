@@ -247,6 +247,13 @@ a `MarlinError` and raises any other exception.
 `parser.iter(strict=True)` is strict iteration and raises the
 `MarlinError` too.
 
+A parser requires a checksum on every sentence: that is its default
+checksum policy. For a device that sends none, build the parser with
+`checksum=ChecksumPolicy.OPTIONAL` (`marlin.envelope.ChecksumPolicy`): a
+sentence with no checksum is then yielded, with `checksum_ok` `False`. A
+checksum that is there must match under either checksum policy. The
+guide says where such a sentence ends.
+
 A `RuntimeError` that names an unsupported variant reports a bug in the
 bindings, never bad input: the Rust crates produced a variant these
 bindings have no member for. It is not a `MarlinError`, so lenient

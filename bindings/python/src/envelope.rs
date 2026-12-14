@@ -7,16 +7,72 @@ use pyo3::wrap_pyfunction;
 use pyo3::IntoPyObjectExt;
 
 use marlin_nmea_envelope::{
-    parse as rust_parse, parse_line as rust_parse_line, DiscardedGroup, EnvelopeError,
-    EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line, OneShot, RawSentence,
-    Streaming, TagBlock, TagBlockGroup, TagBlockGroupAssembler, TagBlocks, DEFAULT_MAX_GROUP_LINES,
-    DEFAULT_MAX_OPEN_GROUPS,
+    parse as rust_parse, parse_line as rust_parse_line, ChecksumPolicy, DiscardedGroup,
+    EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line, OneShot,
+    RawSentence, Streaming, TagBlock, TagBlockGroup, TagBlockGroupAssembler, TagBlocks,
+    DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
 };
 
 use crate::errors::{envelope_err, envelope_group_err, MarlinError};
 use crate::field::{name_and_document_variants, unsupported_variant};
 
 pub(crate) const DEFAULT_MAX_SIZE: usize = 65_536;
+
+/// The checksum policy of a parser: what the parser demands of a
+/// sentence's checksum before it yields the sentence. Passed as the
+/// keyword argument `checksum` when a parser is built, and fixed for
+/// its life.
+///
+/// `REQUIRED`, the default: a sentence must have a checksum. One with
+/// none raises `EnvelopeError` with the variant
+/// `"missing_checksum_delimiter"`.
+///
+/// `OPTIONAL`: a sentence may have no checksum, as some devices send
+/// it. It is yielded with `checksum_ok` `False` and a `raw` that ends
+/// at its last byte. Such a sentence ends at a line end: a one-shot
+/// parser takes the first line of the frame, or all of a frame that
+/// has no line end, and a streaming parser yields the sentence when a
+/// CR or an LF arrives. In a stream, a `$`, `!` or backslash that
+/// arrives before the line end still raises
+/// `"missing_checksum_delimiter"`: a sentence with no checksum is not
+/// yielded when the next sentence follows it with no line end between
+/// them, or when the stream ends with no line end after it.
+///
+/// Under both, a checksum that is there must match
+/// (`"checksum_mismatch"`), `*00` as any other, and a `*` must be
+/// followed by two hex digits (`"invalid_checksum_digits"`). The
+/// checksum of a TAG block rejects nothing under either: see
+/// `TagBlock.checksum_ok`.
+///
+/// The variants named here are those of `EnvelopeError`. An `AisParser`
+/// raises an `AisError` whose cause is that `EnvelopeError`.
+///
+/// The policy says what a parser yields. Lenient and strict iteration
+/// say what happens to a failure, and are chosen apart from it.
+#[pyclass(
+    name = "ChecksumPolicy",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    module = "marlin.envelope"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyChecksumPolicy {
+    #[pyo3(name = "REQUIRED")]
+    Required = 0,
+    #[pyo3(name = "OPTIONAL")]
+    Optional = 1,
+}
+
+impl From<PyChecksumPolicy> for ChecksumPolicy {
+    fn from(policy: PyChecksumPolicy) -> Self {
+        match policy {
+            PyChecksumPolicy::Required => Self::Required,
+            PyChecksumPolicy::Optional => Self::Optional,
+        }
+    }
+}
 
 /// One NMEA 4.10 TAG block, as a TAG block run yields it.
 ///
@@ -394,6 +450,9 @@ impl PyRawSentence {
 /// One-shot envelope parser, for framed transports such as UDP datagrams.
 /// A frame is the bytes fed before a call to `next_sentence`, and holds
 /// one sentence.
+///
+/// `checksum` is the checksum policy: `ChecksumPolicy.REQUIRED` unless
+/// given.
 #[pyclass(name = "OneShotParser", module = "marlin.envelope")]
 pub struct PyOneShotParser {
     inner: OneShot,
@@ -402,9 +461,10 @@ pub struct PyOneShotParser {
 #[pymethods]
 impl PyOneShotParser {
     #[new]
-    fn new() -> Self {
+    #[pyo3(signature = (*, checksum = PyChecksumPolicy::Required))]
+    fn new(checksum: PyChecksumPolicy) -> Self {
         Self {
-            inner: OneShot::new(),
+            inner: OneShot::new().with_checksum_policy(checksum.into()),
         }
     }
 
@@ -490,6 +550,9 @@ impl PyOneShotParser {
 }
 
 /// Streaming envelope parser: designed for byte-stream transports.
+///
+/// `checksum` is the checksum policy: `ChecksumPolicy.REQUIRED` unless
+/// given.
 #[pyclass(name = "StreamingParser", module = "marlin.envelope")]
 pub struct PyStreamingParser {
     inner: Streaming,
@@ -498,10 +561,10 @@ pub struct PyStreamingParser {
 #[pymethods]
 impl PyStreamingParser {
     #[new]
-    #[pyo3(signature = (max_size = DEFAULT_MAX_SIZE))]
-    fn new(max_size: usize) -> Self {
+    #[pyo3(signature = (max_size = DEFAULT_MAX_SIZE, *, checksum = PyChecksumPolicy::Required))]
+    fn new(max_size: usize, checksum: PyChecksumPolicy) -> Self {
         Self {
-            inner: Streaming::with_capacity(max_size),
+            inner: Streaming::with_capacity(max_size).with_checksum_policy(checksum.into()),
         }
     }
 
@@ -1233,6 +1296,7 @@ impl PyTagBlockGroupAssembler {
 /// Register the envelope submodule on the `_core` module.
 pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(py, "envelope")?;
+    m.add_class::<PyChecksumPolicy>()?;
     m.add_class::<PyRawSentence>()?;
     m.add_class::<PyTagBlock>()?;
     m.add_class::<PyTagBlocks>()?;

@@ -6,6 +6,7 @@ from .. import _core
 
 EnvelopeError: type[Exception] = _core.EnvelopeError
 EnvelopeGroupError: type[Exception] = _core.EnvelopeGroupError
+ChecksumPolicy = _core.envelope.ChecksumPolicy
 RawSentence = _core.envelope.RawSentence
 TagBlock = _core.envelope.TagBlock
 TagBlocks = _core.envelope.TagBlocks
@@ -27,6 +28,7 @@ __all__ = [
     "EnvelopeError",
     "EnvelopeGroupError",
     "Line",
+    "ChecksumPolicy",
     "RawSentence",
     "TagBlock",
     "TagBlocks",
