@@ -5,7 +5,9 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 ## What this crate does
 
 - Locates NMEA 0183 sentence boundaries in a byte feed
-- Verifies the XOR checksum (bytes between `$`/`!` and `*`)
+- Verifies the XOR checksum (bytes between `$`/`!` and `*`), and for a
+  device that sends none, yields a sentence with no checksum when the
+  source is built with `ChecksumPolicy::Optional`
 - Splits the payload into fields (empty fields preserved as empty slices)
 - Recognizes NMEA 4.10 TAG blocks (`\...*hh\`): every TAG block
   before a sentence, with its content, whether its checksum matched,
@@ -59,6 +61,28 @@ while let Some(result) = parser.next_sentence() {
     // ...
 }
 ```
+
+### A device that sends no checksum
+
+A source requires a checksum on every sentence: that is its default
+checksum policy, `ChecksumPolicy::Required`. Built with
+`ChecksumPolicy::Optional`, it yields a sentence that has none, with
+`checksum_ok` false. A checksum that is there must match all the same.
+
+```rust
+use marlin_nmea_envelope::{ChecksumPolicy, Streaming};
+
+let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+parser.feed(b"$GPGGA,123519\r\n$GPGGA,123519*77\r\n");
+
+assert!(!parser.next_sentence().unwrap().unwrap().checksum_ok);
+assert!(parser.next_sentence().unwrap().unwrap().checksum_ok);
+```
+
+A sentence with no checksum ends at a line end, or in one-shot at the
+end of the frame; the docs of `ChecksumPolicy::Optional` say what
+follows from that. `OneShot` and `Parser` take the policy the same
+way; `parse` and `parse_line` take none.
 
 ### Source mode chosen at runtime (config-driven)
 
