@@ -639,6 +639,46 @@ class StaticDataB24B:
 
 
 @dataclass(frozen=True)
+class BaseStationReport:
+    """Dataclass mirror of marlin.ais.BaseStationReport (Types 4 and 11).
+
+    `epfd` carries the enum member's int value (the wire code).
+    """
+
+    mmsi: int
+    year: FieldState[int]
+    month: FieldState[int]
+    day: FieldState[int]
+    hour: FieldState[int]
+    minute: FieldState[int]
+    second: FieldState[int]
+    position_accuracy: bool
+    longitude_deg: FieldState[float]
+    latitude_deg: FieldState[float]
+    epfd: FieldState[int]
+    raim: bool
+    radio_status: int
+
+
+@dataclass(frozen=True)
+class LongRangePositionReport:
+    """Dataclass mirror of marlin.ais.LongRangePositionReport (Type 27).
+
+    `navigation_status` carries the enum member's int value (the wire code).
+    """
+
+    mmsi: int
+    position_accuracy: bool
+    raim: bool
+    navigation_status: FieldState[int]
+    longitude_deg: FieldState[float]
+    latitude_deg: FieldState[float]
+    speed_over_ground_kn: FieldState[int]
+    course_over_ground: FieldState[int]
+    gnss_position_current: bool
+
+
+@dataclass(frozen=True)
 class Other:
     """Dataclass mirror of marlin.ais.Other (catch-all for un-decoded msg_type)."""
 
@@ -656,6 +696,8 @@ AisMessageBody = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    BaseStationReport,
+    LongRangePositionReport,
     Other,
 ]
 
@@ -792,6 +834,7 @@ __all__ = [
     "AisMessage",
     "AisMessageBody",
     "AtLeast",
+    "BaseStationReport",
     "Dimensions",
     "Eta",
     "ExtendedPositionReportB",
@@ -801,6 +844,7 @@ __all__ = [
     "Hdg",
     "Hdt",
     "Invalid",
+    "LongRangePositionReport",
     "NmeaMessage",
     "NotAvailable",
     "Other",
