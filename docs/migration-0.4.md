@@ -846,6 +846,11 @@ from 0 to 99, and the invalid state with the code for one above:
 
 `marlin.ais.AisVersion.ITU1371V6` replaces `AisVersion.FUTURE`, as
 `Itu1371v6` replaces `Future` in Rust; its int is still 3.
+`StaticAndVoyageA()` now defaults `ais_version` to
+`AisVersion.ITU1371V1`, the wire code 0, where it defaulted to code 3.
+Code that builds a `StaticAndVoyageA` without the keyword and reads the
+version back, or compares its dataclass mirror, sees 0 where it saw 3;
+pass `ais_version=AisVersion.ITU1371V6` to keep the old code.
 
 `marlin.klv.decode` reads a repeated scaled tag or Tag 65 as Rust does: the
 property is

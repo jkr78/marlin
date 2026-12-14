@@ -641,7 +641,8 @@ def test_static_and_voyage_a_shape() -> None:
 
 def test_static_and_voyage_a_all_defaults() -> None:
     s = StaticAndVoyageA()
-    assert s.ais_version == AisVersion.ITU1371V6
+    # A plain keyword defaults to its wire code 0.
+    assert s.ais_version == AisVersion.ITU1371V1
     assert s.imo_number == FieldState.NotAvailable()
     assert s.vessel_name == FieldState.NotAvailable()
     assert s.ship_type == FieldState.NotAvailable()

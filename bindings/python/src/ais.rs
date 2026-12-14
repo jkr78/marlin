@@ -1358,7 +1358,8 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
 /// constructor accepts `FieldState[T] | T | None` per field-state
 /// attribute and defaults every such keyword to
 /// `FieldState.NotAvailable()`; `dimensions` and `eta` default to all
-/// members not available.
+/// members not available, and `ais_version` to `AisVersion.ITU1371V1`,
+/// the wire code 0.
 #[pyclass(name = "StaticAndVoyageA", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub struct PyStaticAndVoyageA {
@@ -1386,7 +1387,7 @@ impl PyStaticAndVoyageA {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         mmsi = 0,
-        ais_version = PyAisVersion::Itu1371v6,
+        ais_version = PyAisVersion::Itu1371v1,
         imo_number = None,
         call_sign = None,
         vessel_name = None,
