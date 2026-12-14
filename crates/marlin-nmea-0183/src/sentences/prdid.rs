@@ -243,7 +243,7 @@ mod tests {
     fn prdid_envelope_has_no_talker() {
         let bytes = build(b"PRDID,1.0,2.0,180.0");
         let raw = parse_raw(&bytes);
-        assert_eq!(raw.talker, None, "proprietary → no standardised talker");
+        assert_eq!(raw.talker, None, "proprietary → no standardized talker");
         assert_eq!(raw.sentence_type, "PRDID");
     }
 

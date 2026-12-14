@@ -72,6 +72,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   ITU-R M.1371-6 Table 50 gives as compliant with edition 6 or later,
   where edition 5 gave a future edition. What decodes to it is
   unchanged.
+- Four names take the spelling of ITU-R M.1371 (ADR-0020):
+  `ManoeuvreIndicator` replaces `ManeuverIndicator`,
+  `PositionReportA::special_manoeuvre` replaces `special_maneuver`,
+  `NavStatus::RestrictedManoeuvrability` replaces
+  `RestrictedManeuverability`, and `NavStatus::ConstrainedByDraught`
+  replaces `ConstrainedByDraft`. The old names are removed. A search
+  of the docs for an old name, or for "maneuver" or "draft", finds the
+  new one and `draught_m`. What decodes to them is unchanged.
 - `AisError::ReassemblyDiscarded(DiscardedPartial)` replaces
   `AisError::ReassemblyTimeout`, which is removed. One is queued for
   every discarded partial, from `AisReassembler::take_pending_error` and

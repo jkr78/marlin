@@ -144,7 +144,7 @@ class St0601:
     def sensor_longitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def sensor_true_altitude_m(self) -> FieldState[float]:
-        """Tag 15: sensor true altitude in metres MSL (-900 to 19000)."""
+        """Tag 15: sensor true altitude in meters MSL (-900 to 19000)."""
     @sensor_true_altitude_m.setter
     def sensor_true_altitude_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
@@ -178,12 +178,12 @@ class St0601:
     def sensor_relative_roll_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def slant_range_m(self) -> FieldState[float]:
-        """Tag 21: slant range in metres (0 to 5000000)."""
+        """Tag 21: slant range in meters (0 to 5000000)."""
     @slant_range_m.setter
     def slant_range_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def target_width_m(self) -> FieldState[float]:
-        """Tag 22: target width in metres (0 to 10000)."""
+        """Tag 22: target width in meters (0 to 10000)."""
     @target_width_m.setter
     def target_width_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
@@ -202,7 +202,7 @@ class St0601:
     def frame_center_longitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def frame_center_elevation_m(self) -> FieldState[float]:
-        """Tag 25: frame center elevation in metres MSL (-900 to 19000)."""
+        """Tag 25: frame center elevation in meters MSL (-900 to 19000)."""
     @frame_center_elevation_m.setter
     def frame_center_elevation_m(self, value: FieldState[float] | float | None) -> None: ...
     @property
@@ -221,7 +221,7 @@ class St0601:
     def target_location_longitude_deg(self, value: FieldState[float] | float | None) -> None: ...
     @property
     def target_location_elevation_m(self) -> FieldState[float]:
-        """Tag 42: target location elevation in metres MSL (-900 to 19000)."""
+        """Tag 42: target location elevation in meters MSL (-900 to 19000)."""
     @target_location_elevation_m.setter
     def target_location_elevation_m(self, value: FieldState[float] | float | None) -> None: ...
     # Tags the codec does not type, as (tag, bytes) in wire order, plus the

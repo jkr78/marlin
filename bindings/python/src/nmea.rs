@@ -1343,7 +1343,7 @@ pub struct PyPsxnLayout {
 
 #[pymethods]
 impl PyPsxnLayout {
-    /// Parse a legacy layout string. Raises `ValueError` on unrecognised
+    /// Parse a legacy layout string. Raises `ValueError` on unrecognized
     /// characters or a string that names more than six `dataN` wire fields.
     //
     // The `from_str` name follows the Rust `FromStr` impl for Python-side

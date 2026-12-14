@@ -471,7 +471,7 @@ class Prdid:
 class PositionReportA:
     """Dataclass mirror of marlin.ais.PositionReportA (Types 1/2/3).
 
-    `navigation_status` and `special_maneuver` carry the enum member's
+    `navigation_status` and `special_manoeuvre` carry the enum member's
     int value (the wire code). `rate_of_turn` and `timestamp` carry the
     `RateOfTurn` and `Timestamp` variant mirrors.
     """
@@ -486,7 +486,7 @@ class PositionReportA:
     course_over_ground_deg: FieldState[float]
     true_heading_deg: FieldState[int]
     timestamp: FieldState[Union[Timestamp.Second, Timestamp.PositioningStatus]]
-    special_maneuver: FieldState[int]
+    special_manoeuvre: FieldState[int]
     raim: bool
     radio_status: int
 

@@ -48,7 +48,7 @@ use crate::{AisError, BitReader, Timestamp};
 /// Decoded Class A position report (AIS Type 1, 2, or 3).
 ///
 /// All scalar quantities are in their natural human-readable units:
-/// degrees, knots, seconds, etc. Raw AIS encoding has been normalized
+/// degrees, knots, seconds, etc. Raw AIS encoding has been normalised
 /// and every field the wire can leave without a value is a
 /// [`FieldState`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,10 +88,11 @@ pub struct PositionReportA {
     pub timestamp: FieldState<Timestamp>,
     /// Special manoeuvre indicator. Code 0 is not available; the
     /// reserved code 3 is invalid.
-    pub special_maneuver: FieldState<ManeuverIndicator>,
+    #[doc(alias("maneuver", "special_maneuver"))]
+    pub special_manoeuvre: FieldState<ManoeuvreIndicator>,
     /// RAIM (Receiver Autonomous Integrity Monitoring) flag.
     pub raim: bool,
-    /// Radio status field — synchronization and communication state,
+    /// Radio status field — synchronisation and communication state,
     /// 19 bits. Layout depends on the underlying SOTDMA/ITDMA slot
     /// negotiation and is typically consumed by lower-layer tooling.
     pub radio_status: u32,
@@ -138,10 +139,12 @@ pub enum NavStatus {
     AtAnchor,
     /// 2 — not under command.
     NotUnderCommand,
-    /// 3 — restricted maneuverability.
-    RestrictedManeuverability,
-    /// 4 — constrained by her draft.
-    ConstrainedByDraft,
+    /// 3 — restricted manoeuvrability.
+    #[doc(alias("maneuver", "RestrictedManeuverability"))]
+    RestrictedManoeuvrability,
+    /// 4 — constrained by her draught.
+    #[doc(alias("draft", "ConstrainedByDraft"))]
+    ConstrainedByDraught,
     /// 5 — moored.
     Moored,
     /// 6 — aground.
@@ -162,8 +165,8 @@ impl NavStatus {
             0 => Some(Self::UnderwayUsingEngine),
             1 => Some(Self::AtAnchor),
             2 => Some(Self::NotUnderCommand),
-            3 => Some(Self::RestrictedManeuverability),
-            4 => Some(Self::ConstrainedByDraft),
+            3 => Some(Self::RestrictedManoeuvrability),
+            4 => Some(Self::ConstrainedByDraught),
             5 => Some(Self::Moored),
             6 => Some(Self::Aground),
             7 => Some(Self::EngagedInFishing),
@@ -180,8 +183,8 @@ impl NavStatus {
             Self::UnderwayUsingEngine => 0,
             Self::AtAnchor => 1,
             Self::NotUnderCommand => 2,
-            Self::RestrictedManeuverability => 3,
-            Self::ConstrainedByDraft => 4,
+            Self::RestrictedManoeuvrability => 3,
+            Self::ConstrainedByDraught => 4,
             Self::Moored => 5,
             Self::Aground => 6,
             Self::EngagedInFishing => 7,
@@ -198,14 +201,15 @@ impl NavStatus {
 /// because a future edition may assign code 3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum ManeuverIndicator {
+#[doc(alias("maneuver", "ManeuverIndicator"))]
+pub enum ManoeuvreIndicator {
     /// 1 — no special manoeuvre.
     NoSpecial,
     /// 2 — special manoeuvre (e.g. regional passing arrangement).
     Special,
 }
 
-impl ManeuverIndicator {
+impl ManoeuvreIndicator {
     /// The variant for a defined 2-bit code; `None` for the
     /// not-available code 0 and the reserved code 3.
     pub(crate) fn from_code(code: u8) -> Option<Self> {
@@ -273,10 +277,10 @@ pub fn decode_position_report_a(
     let course_over_ground_deg = COURSE_OVER_GROUND.read(r.u(12));
     let true_heading_deg = TRUE_HEADING.read(r.u(9));
     let timestamp = timestamp(r.u(6));
-    let special_maneuver = coded(
+    let special_manoeuvre = coded(
         r.u(2),
-        sentinel::MANEUVER_NOT_AVAILABLE,
-        ManeuverIndicator::from_code,
+        sentinel::MANOEUVRE_NOT_AVAILABLE,
+        ManoeuvreIndicator::from_code,
     );
     let _ = r.u(3); // spare
     let raim = r.b();
@@ -294,7 +298,7 @@ pub fn decode_position_report_a(
         course_over_ground_deg,
         true_heading_deg,
         timestamp,
-        special_maneuver,
+        special_manoeuvre,
         raim,
         radio_status,
     })
@@ -358,7 +362,7 @@ mod tests {
         cog: u16,
         heading: u16,
         timestamp: u8,
-        maneuver: u8,
+        manoeuvre: u8,
         raim: bool,
         radio: u32,
     }
@@ -377,7 +381,7 @@ mod tests {
                 cog: 0,
                 heading: 0,
                 timestamp: 0,
-                maneuver: 0,
+                manoeuvre: 0,
                 raim: false,
                 radio: 0,
             }
@@ -399,7 +403,7 @@ mod tests {
         w.u(12, u64::from(f.cog));
         w.u(9, u64::from(f.heading));
         w.u(6, u64::from(f.timestamp));
-        w.u(2, u64::from(f.maneuver));
+        w.u(2, u64::from(f.manoeuvre));
         w.u(3, 0); // spare
         w.b(f.raim);
         w.u(19, u64::from(f.radio));
@@ -463,7 +467,7 @@ mod tests {
             cog: sentinel::COG_NOT_AVAILABLE,
             heading: sentinel::HEADING_NOT_AVAILABLE,
             timestamp: sentinel::TIMESTAMP_NOT_AVAILABLE,
-            maneuver: sentinel::MANEUVER_NOT_AVAILABLE,
+            manoeuvre: sentinel::MANOEUVRE_NOT_AVAILABLE,
             ..Fields::default()
         });
 
@@ -477,7 +481,7 @@ mod tests {
         assert_eq!(pra.course_over_ground_deg, FieldState::NotAvailable);
         assert_eq!(pra.true_heading_deg, FieldState::NotAvailable);
         assert_eq!(pra.timestamp, FieldState::NotAvailable);
-        assert_eq!(pra.special_maneuver, FieldState::NotAvailable);
+        assert_eq!(pra.special_manoeuvre, FieldState::NotAvailable);
         assert!(!pra.raim);
         assert_eq!(pra.radio_status, 0);
     }
@@ -684,8 +688,8 @@ mod tests {
             (0u8, NavStatus::UnderwayUsingEngine),
             (1, NavStatus::AtAnchor),
             (2, NavStatus::NotUnderCommand),
-            (3, NavStatus::RestrictedManeuverability),
-            (4, NavStatus::ConstrainedByDraft),
+            (3, NavStatus::RestrictedManoeuvrability),
+            (4, NavStatus::ConstrainedByDraught),
             (5, NavStatus::Moored),
             (6, NavStatus::Aground),
             (7, NavStatus::EngagedInFishing),
@@ -726,21 +730,21 @@ mod tests {
     }
 
     #[test]
-    fn maneuver_indicator_rows() {
+    fn manoeuvre_indicator_rows() {
         for (code, expected) in [
             (0u8, FieldState::NotAvailable),
-            (1, FieldState::Value(ManeuverIndicator::NoSpecial)),
-            (2, FieldState::Value(ManeuverIndicator::Special)),
+            (1, FieldState::Value(ManoeuvreIndicator::NoSpecial)),
+            (2, FieldState::Value(ManoeuvreIndicator::Special)),
             (3, FieldState::Invalid(undefined(3))),
         ] {
             let pra = decode(&Fields {
-                maneuver: code,
+                manoeuvre: code,
                 ..Fields::default()
             });
-            assert_eq!(pra.special_maneuver, expected, "code {code}");
+            assert_eq!(pra.special_manoeuvre, expected, "code {code}");
         }
-        assert_eq!(ManeuverIndicator::NoSpecial.code(), 1);
-        assert_eq!(ManeuverIndicator::Special.code(), 2);
+        assert_eq!(ManoeuvreIndicator::NoSpecial.code(), 1);
+        assert_eq!(ManoeuvreIndicator::Special.code(), 2);
     }
 
     // -----------------------------------------------------------------
@@ -843,7 +847,7 @@ mod tests {
             cog: 3601,
             heading: 360,
             timestamp: sentinel::TIMESTAMP_MANUAL_INPUT,
-            maneuver: 3,
+            manoeuvre: 3,
             ..Fields::default()
         });
         let pra = decode_position_report_a(&bits, total).unwrap();
@@ -866,7 +870,7 @@ mod tests {
             pra.timestamp,
             FieldState::Value(Timestamp::PositioningStatus(PositioningStatus::ManualInput))
         );
-        assert_eq!(pra.special_maneuver, FieldState::Invalid(undefined(3)));
+        assert_eq!(pra.special_manoeuvre, FieldState::Invalid(undefined(3)));
         let (armored, fill) = armor_encode(&bits, total);
         assert_eq!(fill, 0);
         assert_eq!(crate::armor::decode(&armored, 0).unwrap(), (bits, total));

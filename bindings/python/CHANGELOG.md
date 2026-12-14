@@ -159,6 +159,16 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   gives as compliant with edition 6 or later, where edition 5 gave a
   future edition. Its int is still 3, and what decodes to it is
   unchanged.
+- Four names of `marlin.ais` take the spelling of ITU-R M.1371, as the
+  Rust names do: `ManoeuvreIndicator` replaces `ManeuverIndicator`,
+  `PositionReportA.special_manoeuvre` (the keyword, the property and
+  the field of the dataclass mirror) replaces `special_maneuver`,
+  `NavStatus.RESTRICTED_MANOEUVRABILITY` replaces
+  `RESTRICTED_MANEUVERABILITY`, and `NavStatus.CONSTRAINED_BY_DRAUGHT`
+  replaces `CONSTRAINED_BY_DRAFT`. The old names are removed: an import
+  raises `ImportError`, an attribute `AttributeError`, the keyword
+  `TypeError`. The ints are unchanged. `dataclasses.asdict()` on a
+  `PositionReportA` mirror has the key `special_manoeuvre`.
 - `marlin.ais.StaticAndVoyageA()` defaults `ais_version` to
   `AisVersion.ITU1371V1`, the wire code 0, as the other plain keywords
   default to theirs. It defaulted to code 3. A call that passes

@@ -39,10 +39,10 @@ pub struct GgaData {
     pub satellites_used: FieldState<u8>,
     /// Horizontal dilution of precision.
     pub hdop: FieldState<f32>,
-    /// Altitude above mean sea level, in metres.
+    /// Altitude above mean sea level, in meters.
     pub altitude_m: FieldState<f32>,
     /// Geoidal separation (difference between WGS-84 ellipsoid and MSL),
-    /// in metres.
+    /// in meters.
     pub geoid_separation_m: FieldState<f32>,
     /// Age of differential GPS corrections, in seconds.
     pub dgps_age_s: FieldState<f32>,

@@ -68,14 +68,6 @@ commit that closes them.
   list what differs. A code that turns from invalid to a value changes
   behaviour, so this wants a breaking minor: 0.4.0 if ready before
   release prep, else the next. [marlin-ais][draft]
-- [ ] Settle American or British spelling in identifiers
-  marlin-ais has `draught_m` next to `NavStatus::ConstrainedByDraft`.
-  `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`
-  are American while their docs say "kilometres" and "manoeuvre". Pick
-  one spelling for identifiers and rename the others. KLV's
-  `frame_center_*` follows MISB's own tag name and stays. Renaming a
-  field or a variant is breaking, so it belongs in a breaking minor.
-  [crates][draft]
 - [ ] Make the Python repr labels match the field names
   A binding class's `__repr__` labels its values with names that match
   neither the fields nor each other: `lat`, `lon` and `sog` in the AIS

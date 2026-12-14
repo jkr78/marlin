@@ -38,7 +38,7 @@ pub(crate) mod sentinel {
     /// Navigation status "not defined".
     pub const NAV_STATUS_NOT_AVAILABLE: u8 = 15;
     /// Special manoeuvre indicator "not available".
-    pub const MANEUVER_NOT_AVAILABLE: u8 = 0;
+    pub const MANOEUVRE_NOT_AVAILABLE: u8 = 0;
     /// EPFD type "undefined".
     pub const EPFD_NOT_AVAILABLE: u8 = 0;
     /// Ship type "not available".

@@ -74,7 +74,7 @@ pub struct PsxnData {
     pub roll_deg: FieldState<f32>,
     /// Pitch in degrees, under every layout.
     pub pitch_deg: FieldState<f32>,
-    /// Heave displacement in metres (positive = up by convention;
+    /// Heave displacement in meters (positive = up by convention;
     /// verify against your sensor ICD).
     pub heave_m: FieldState<f32>,
 }
@@ -93,7 +93,7 @@ pub enum PsxnSlot {
     /// The data field carries pitch directly. Same unit convention as
     /// [`Self::Roll`].
     Pitch,
-    /// The data field carries heave displacement in metres.
+    /// The data field carries heave displacement in meters.
     Heave,
     /// The data field carries the sine-encoded roll component
     /// `sin(roll) * cos(pitch)`.
@@ -168,7 +168,7 @@ impl Default for PsxnLayout {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ParsePsxnLayoutError {
-    /// Unrecognised character in the layout string. Valid characters
+    /// Unrecognized character in the layout string. Valid characters
     /// are `r`, `p`, `h`, `s`, `q`, `x`, `1` (case-insensitive).
     #[error("unknown PSXN layout character '{0}'")]
     UnknownChar(char),
@@ -182,7 +182,7 @@ impl FromStr for PsxnLayout {
 
     /// Parse a legacy layout string.
     ///
-    /// Recognised characters (case-insensitive):
+    /// Recognized characters (case-insensitive):
     ///
     /// | Char | Data field meaning |
     /// | --- | --- |
@@ -402,7 +402,7 @@ mod tests {
     fn psxn_envelope_has_no_talker() {
         let bytes = build(b"PSXN,10,tok,0.0,0.0,0.0,0,0,0");
         let raw = parse_raw(&bytes);
-        assert_eq!(raw.talker, None, "proprietary → no standardised talker");
+        assert_eq!(raw.talker, None, "proprietary → no standardized talker");
         assert_eq!(raw.sentence_type, "PSXN");
     }
 

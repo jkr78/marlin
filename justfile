@@ -70,7 +70,7 @@ doc-open:
 # here: `just msrv` (Rust 1.82) and the nightly fuzz smoke (`just fuzz
 # envelope 30`). The Python bindings have a workflow of their own;
 # `just py-ci` is its local gate.
-ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check commit-check
+ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check spell-check commit-check
 
 # Build with the minimum supported Rust version, as CI's msrv job does:
 # with the default features, then with every feature. The version is
@@ -103,6 +103,34 @@ todo-check:
 doc-width-check:
     python3 scripts/check_doc_width.py
 
+# The spell checker and the one version of it that CI installs. A newer
+# one brings a newer dictionary, so the version moves in a commit of its
+# own.
+typos_version := "1.53.0"
+
+# The paths that are written in American English, as NMEA 0183 and MISB
+# ST 0601 are (ADR-0020). Everything else is British.
+spell_american := "crates/marlin-nmea-envelope crates/marlin-nmea-0183 crates/marlin-klv bindings/python/src/envelope.rs bindings/python/src/nmea.rs bindings/python/src/klv.rs bindings/python/python/marlin/envelope bindings/python/python/marlin/nmea bindings/python/python/marlin/klv"
+
+# Spelling, one run for each dialect: British over everything but the
+# American paths, then American over those. `typos.toml` holds what both
+# runs exempt. British does not flag "meters", which is also a British
+# word. Needs typos-cli at `typos_version`; a run without it prints the
+# install command.
+spell-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    found=$(typos --version 2>/dev/null || true)
+    if [[ "$found" != "typos-cli {{typos_version}}" ]]; then
+        echo "spell-check needs typos-cli {{typos_version}}, found '${found:-none}': cargo install typos-cli --version {{typos_version}} --locked" >&2
+        exit 1
+    fi
+    american=({{spell_american}})
+    status=0
+    typos "${american[@]/#/--exclude=}" || status=$?
+    typos --locale en-us "${american[@]}" || status=$?
+    exit "$status"
+
 # Commit subjects on this branch: `[scope] lowercase subject`. Skipped when
 # `main` is not a local ref.
 commit-check:
@@ -130,7 +158,7 @@ fuzz-lint:
 
 # Bootstrap the libfuzzer working corpus from the persistent regression
 # seeds at fuzz/seeds/<target>/. Idempotent: cp -n preserves any better
-# minimizations libfuzzer may have produced since the seed was curated.
+# minimisations libfuzzer may have produced since the seed was curated.
 # Auto-invoked by `just fuzz`.
 fuzz-bootstrap target="envelope":
     @mkdir -p fuzz/corpus/{{target}}

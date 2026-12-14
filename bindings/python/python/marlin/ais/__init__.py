@@ -13,7 +13,7 @@ AltitudeSensor = _core.ais.AltitudeSensor
 AtonType = _core.ais.AtonType
 EpfdType = _core.ais.EpfdType
 HazardCategory = _core.ais.HazardCategory
-ManeuverIndicator = _core.ais.ManeuverIndicator
+ManoeuvreIndicator = _core.ais.ManoeuvreIndicator
 NavStatus = _core.ais.NavStatus
 PositioningStatus = _core.ais.PositioningStatus
 ShipCategory = _core.ais.ShipCategory
@@ -84,7 +84,7 @@ __all__ = [
     "Eta",
     "ExtendedPositionReportB",
     "HazardCategory",
-    "ManeuverIndicator",
+    "ManoeuvreIndicator",
     "NavStatus",
     "Other",
     "PositionReportA",

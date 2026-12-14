@@ -33,7 +33,7 @@ pub struct VtgData {
     pub course_magnetic_deg: FieldState<f32>,
     /// Speed over ground in knots.
     pub speed_kn: FieldState<f32>,
-    /// Speed over ground in kilometres per hour.
+    /// Speed over ground in kilometers per hour.
     pub speed_kmh: FieldState<f32>,
     /// Mode indicator (NMEA 2.3+). Not available if the sentence
     /// predates 2.3 (fewer than 9 fields) or if the field is present but

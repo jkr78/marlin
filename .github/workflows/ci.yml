@@ -62,6 +62,16 @@ jobs:
       - name: doc comment width
         run: just doc-width-check
 
+      - name: Install typos
+        # The version `just spell-check` asks for; the recipe fails on
+        # any other.
+        uses: taiki-e/install-action@v2
+        with:
+          tool: typos@1.53.0
+
+      - name: spelling
+        run: just spell-check
+
   msrv:
     name: MSRV (1.82)
     runs-on: ubuntu-latest

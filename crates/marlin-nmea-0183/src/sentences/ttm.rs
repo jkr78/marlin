@@ -45,7 +45,7 @@ impl AngleReference {
 pub enum DistanceUnits {
     /// `N` — nautical miles / knots.
     Nautical,
-    /// `K` — kilometres / km·h⁻¹.
+    /// `K` — kilometers / km·h⁻¹.
     Kilometers,
     /// `S` — statute miles / mph.
     Statute,

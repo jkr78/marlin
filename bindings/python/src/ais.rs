@@ -19,7 +19,7 @@ use marlin_ais::{
     AtonType as RustAtonType, BitReader as RustBitReader, Dimensions as RustDimensions,
     EpfdType as RustEpfdType, Eta as RustEta,
     ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
-    HazardCategory as RustHazardCategory, ManeuverIndicator as RustManeuverIndicator,
+    HazardCategory as RustHazardCategory, ManoeuvreIndicator as RustManoeuvreIndicator,
     NavStatus as RustNavStatus, PositionReportA as RustPositionReportA,
     PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
     RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
@@ -54,10 +54,10 @@ pub enum PyNavStatus {
     AtAnchor = 1,
     #[pyo3(name = "NOT_UNDER_COMMAND")]
     NotUnderCommand = 2,
-    #[pyo3(name = "RESTRICTED_MANEUVERABILITY")]
-    RestrictedManeuverability = 3,
-    #[pyo3(name = "CONSTRAINED_BY_DRAFT")]
-    ConstrainedByDraft = 4,
+    #[pyo3(name = "RESTRICTED_MANOEUVRABILITY")]
+    RestrictedManoeuvrability = 3,
+    #[pyo3(name = "CONSTRAINED_BY_DRAUGHT")]
+    ConstrainedByDraught = 4,
     #[pyo3(name = "MOORED")]
     Moored = 5,
     #[pyo3(name = "AGROUND")]
@@ -78,8 +78,8 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
             RustNavStatus::UnderwayUsingEngine => Self::UnderwayUsingEngine,
             RustNavStatus::AtAnchor => Self::AtAnchor,
             RustNavStatus::NotUnderCommand => Self::NotUnderCommand,
-            RustNavStatus::RestrictedManeuverability => Self::RestrictedManeuverability,
-            RustNavStatus::ConstrainedByDraft => Self::ConstrainedByDraft,
+            RustNavStatus::RestrictedManoeuvrability => Self::RestrictedManoeuvrability,
+            RustNavStatus::ConstrainedByDraught => Self::ConstrainedByDraught,
             RustNavStatus::Moored => Self::Moored,
             RustNavStatus::Aground => Self::Aground,
             RustNavStatus::EngagedInFishing => Self::EngagedInFishing,
@@ -90,17 +90,17 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
     }
 }
 
-// ---------- ManeuverIndicator ----------
+// ---------- ManoeuvreIndicator ----------
 
 /// Special manoeuvre indicator of a Class A position report (binding
-/// class for `ManeuverIndicator`). The int values are the 2-bit wire
+/// class for `ManoeuvreIndicator`). The int values are the 2-bit wire
 /// codes 1 and 2.
 ///
 /// Code 0 decodes to `FieldState.NotAvailable()` and the reserved code 3
 /// to `FieldState.Invalid(3)` on the message, so neither is a member
 /// here.
 #[pyclass(
-    name = "ManeuverIndicator",
+    name = "ManoeuvreIndicator",
     frozen,
     eq,
     eq_int,
@@ -108,21 +108,21 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
     module = "marlin.ais"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PyManeuverIndicator {
+pub enum PyManoeuvreIndicator {
     #[pyo3(name = "NO_SPECIAL")]
     NoSpecial = 1,
     #[pyo3(name = "SPECIAL")]
     Special = 2,
 }
 
-impl TryFrom<RustManeuverIndicator> for PyManeuverIndicator {
+impl TryFrom<RustManoeuvreIndicator> for PyManoeuvreIndicator {
     type Error = PyErr;
 
-    fn try_from(v: RustManeuverIndicator) -> PyResult<Self> {
+    fn try_from(v: RustManoeuvreIndicator) -> PyResult<Self> {
         Ok(match v {
-            RustManeuverIndicator::NoSpecial => Self::NoSpecial,
-            RustManeuverIndicator::Special => Self::Special,
-            other => return Err(unsupported_variant("ManeuverIndicator", &other)),
+            RustManoeuvreIndicator::NoSpecial => Self::NoSpecial,
+            RustManoeuvreIndicator::Special => Self::Special,
+            other => return Err(unsupported_variant("ManoeuvreIndicator", &other)),
         })
     }
 }
@@ -1219,7 +1219,7 @@ pub struct PyPositionReportA {
     course_over_ground_deg: FieldState<f32>,
     true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
-    special_maneuver: FieldState<PyManeuverIndicator>,
+    special_manoeuvre: FieldState<PyManoeuvreIndicator>,
     #[pyo3(get)]
     raim: bool,
     #[pyo3(get)]
@@ -1241,7 +1241,7 @@ impl PyPositionReportA {
         course_over_ground_deg = None,
         true_heading_deg = None,
         timestamp = None,
-        special_maneuver = None,
+        special_manoeuvre = None,
         raim = false,
         radio_status = 0,
     ))]
@@ -1256,7 +1256,7 @@ impl PyPositionReportA {
         course_over_ground_deg: Option<&Bound<'_, PyAny>>,
         true_heading_deg: Option<&Bound<'_, PyAny>>,
         timestamp: Option<&Bound<'_, PyAny>>,
-        special_maneuver: Option<&Bound<'_, PyAny>>,
+        special_manoeuvre: Option<&Bound<'_, PyAny>>,
         raim: bool,
         radio_status: u32,
     ) -> PyResult<Self> {
@@ -1271,7 +1271,7 @@ impl PyPositionReportA {
             course_over_ground_deg: field_arg(course_over_ground_deg)?,
             true_heading_deg: field_arg(true_heading_deg)?,
             timestamp: field_arg(timestamp)?,
-            special_maneuver: field_arg(special_maneuver)?,
+            special_manoeuvre: field_arg(special_manoeuvre)?,
             raim,
             radio_status,
         })
@@ -1310,8 +1310,8 @@ impl PyPositionReportA {
         to_py(py, self.timestamp.clone())
     }
     #[getter]
-    fn special_maneuver(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.special_maneuver)
+    fn special_manoeuvre(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.special_manoeuvre)
     }
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
@@ -1340,7 +1340,7 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
             course_over_ground_deg: d.course_over_ground_deg,
             true_heading_deg: d.true_heading_deg,
             timestamp: d.timestamp.map(PyTimestamp::from),
-            special_maneuver: enum_state(d.special_maneuver)?,
+            special_manoeuvre: enum_state(d.special_manoeuvre)?,
             raim: d.raim,
             radio_status: d.radio_status,
         })
@@ -2776,7 +2776,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     let m = PyModule::new(py, "ais")?;
     // Enums and value types:
     m.add_class::<PyNavStatus>()?;
-    m.add_class::<PyManeuverIndicator>()?;
+    m.add_class::<PyManoeuvreIndicator>()?;
     m.add_class::<PyTurnDirection>()?;
     m.add_class::<PyPositioningStatus>()?;
     m.add_class::<PyAltitudeSensor>()?;

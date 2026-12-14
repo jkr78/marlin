@@ -69,7 +69,7 @@ so you can route it to your own decoder.
 Typed decoders for these ITU-R M.1371 message types:
 
 - **Type 1, 2, 3** — Class A position reports (lat/lon, COG, SOG,
-  heading, navigation status, maneuver indicator, ROT)
+  heading, navigation status, manoeuvre indicator, ROT)
 - **Type 5** — Class A static and voyage data (name, IMO, callsign,
   ship type, dimensions, ETA, draught, destination)
 - **Type 9** — SAR aircraft position report (altitude, SOG in whole
@@ -127,7 +127,7 @@ range is an error, not pulled into range. Its only sibling dependency is
 `marlin-py` ships a Rust-backed Python interface to the four decoder
 crates, with `marlin.field.FieldState` carrying every decoded field,
 plus async iterator helpers and frozen dataclass mirrors for
-serialization. See [`bindings/python/`](./bindings/python) for install
+serialisation. See [`bindings/python/`](./bindings/python) for install
 steps, the usage guide ([`GUIDE.md`](./bindings/python/GUIDE.md)), and
 runnable examples.
 
