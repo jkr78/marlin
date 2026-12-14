@@ -16,12 +16,6 @@ commit that closes them.
   parser yields a message with the parameters of its group. The card on
   keying reassembly on the TAG block source bears on it: a group is
   what gives a later fragment its source. [ais][draft]
-- [ ] Give OneShot and Streaming an inherent feed and next_sentence
-  On `OneShot` and `Streaming`, `feed` and `next_sentence` exist only as
-  `SentenceSource` trait methods, while `next_line` is inherent: a
-  caller that pulls lines imports the trait for `feed` alone. `Parser`
-  has all three as inherent methods. Add the two to each source, the
-  trait methods calling them. Additive. [envelope][draft]
 - [ ] Type KlvError.variant as a Literal in the Python stub
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.

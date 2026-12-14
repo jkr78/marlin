@@ -3,6 +3,22 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give OneShot and Streaming an inherent feed and next_sentence **DONE 2026-12-14**
+  On `OneShot` and `Streaming`, `feed` and `next_sentence` exist only as
+  `SentenceSource` trait methods, while `next_line` is inherent: a
+  caller that pulls lines imports the trait for `feed` alone. `Parser`
+  has all three as inherent methods. Add the two to each source, the
+  trait methods calling them. Additive. [envelope][draft]
+  Landed for 0.4.0: both sources have the two as inherent methods that
+  hold the bodies, and each `SentenceSource` impl calls them, as
+  `Parser` does. The per-mode semantics are documented on each source
+  and the trait docs keep the contract every implementor holds. The
+  examples of the envelope crate drop the trait import; the two
+  typed-crate examples keep the name, to show the re-export. Not as
+  the card said: it is not purely additive for a caller, since a
+  `use` of the trait that only served those calls becomes an
+  `unused_imports` warning, which fails a build that denies warnings;
+  the migration guide has the fix. `next_line` stays off the trait.
 - [x] Name AIS version code 3 as edition 6 does **DONE 2026-12-14**
   `AisVersion::Future` and the Python `AisVersion.FUTURE` name code 3 of
   the Type 5 version indicator as edition 5 did, a future edition. ITU-R

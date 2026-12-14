@@ -22,6 +22,8 @@ and
 [`RawSentence::tag_blocks` replaces `tag_block`](#rawsentencetag_blocks-replaces-tag_block).
 A third is shared with the other crates: a `RawSentence` built as a
 struct literal.
+An import of `SentenceSource` can become unused; see
+[A `SentenceSource` import that is no longer used](#a-sentencesource-import-that-is-no-longer-used).
 `AisMessage` gains the repeat indicator and becomes `#[non_exhaustive]`;
 see
 [`AisMessage` carries the repeat indicator](#aismessage-carries-the-repeat-indicator).
@@ -300,6 +302,32 @@ across its lines. A group it gives up comes out of `take_discard()`
 with the lines it held; drain it after every `feed` and every `tick`.
 Code that linked the lines by hand can read `g:` with
 `TagBlocks::grouping()` or hand the lines to the assembler.
+
+## A `SentenceSource` import that is no longer used
+
+`OneShot` and `Streaming` now have `feed` and `next_sentence` as
+inherent methods, as `Parser` has. A call that reached the trait
+methods now reaches the inherent ones, which answer the same, so a
+`use` of `SentenceSource` that only served those calls on a concrete
+source is now an `unused_imports` warning, and a build that denies
+warnings fails on it. Remove the import:
+
+```rust
+// 0.3
+use marlin_nmea_envelope::{OneShot, SentenceSource};
+
+// 0.4
+use marlin_nmea_envelope::OneShot;
+```
+
+Keep it where the code is generic over the source, with a bound on
+`SentenceSource`. The trait is unchanged, and its methods answer as the
+inherent ones do.
+
+A trait of your own that gives `OneShot` or `Streaming` a method named
+`feed` or `next_sentence` is now shadowed by the inherent one, and such
+a call stops compiling where the signatures differ. Call your method in
+path form, `YourTrait::feed(&mut source, bytes)`.
 
 ## `AisMessage` carries the repeat indicator
 

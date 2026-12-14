@@ -11,7 +11,7 @@ use crate::{parser, EnvelopeError, Line, RawSentence, SentenceSource};
 /// expected to hold one NMEA 0183 sentence, with or without a terminator.
 ///
 /// A pull ends the frame (ADR-0012).
-/// [`next_sentence`](SentenceSource::next_sentence) answers for the bytes
+/// [`next_sentence`](Self::next_sentence) answers for the bytes
 /// fed since its last answer and releases them, so a frame never joins
 /// the next one:
 ///
@@ -63,8 +63,68 @@ impl OneShot {
         }
     }
 
+    /// Push the bytes of a frame, or of a part of one.
+    ///
+    /// The bytes join the frame that the next pull answers for. The
+    /// first feed after an answer starts a new frame and releases the
+    /// one before it.
+    ///
+    /// Performs no I/O and never panics. The buffer grows to hold the
+    /// frame.
+    pub fn feed(&mut self, bytes: &[u8]) {
+        if self.yielded {
+            self.buf.clear();
+            self.yielded = false;
+        }
+        self.buf.extend_from_slice(bytes);
+    }
+
+    /// Pull the sentence the frame holds, which ends the frame.
+    ///
+    /// - `Some(Ok(sentence))`: the frame starts with a well-formed
+    ///   sentence, after any TAG blocks.
+    /// - `Some(Err(e))`: the frame holds anything else that is not
+    ///   listed under `None`, a sentence whose checksum does not match
+    ///   included; the error is the one [`parse`](crate::parse) gives
+    ///   for the same bytes.
+    /// - `None`: nothing was fed since the last answer, or the frame is
+    ///   blank or holds only well-formed TAG blocks, a lone TAG block
+    ///   run that [`next_line`](Self::next_line) yields.
+    ///
+    /// The frame is answered for once: a second pull yields `None` until
+    /// more bytes are fed. The sentence borrows from the buffer, so only
+    /// one can be held at a time.
+    pub fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
+        if self.yielded {
+            // Already answered for this frame; the next feed starts a new
+            // one.
+            return None;
+        }
+
+        let frame = parser::strip_terminator(&self.buf);
+        if frame.is_empty() || parser::holds_only_tag_blocks(frame) {
+            // Nothing was fed, or the frame holds no sentence and no
+            // fault. Its bytes are released here, so that they cannot
+            // join the next frame.
+            #[cfg(feature = "tracing")]
+            if !frame.is_empty() {
+                tracing::debug!(
+                    bytes = self.buf.len(),
+                    "released a frame of TAG blocks with no sentence"
+                );
+            }
+            self.buf.clear();
+            return None;
+        }
+
+        // Stripped a second time: a borrow of `frame` that reached the
+        // return would also cover the `clear` above.
+        self.yielded = true;
+        Some(parser::parse_sentence(parser::strip_terminator(&self.buf)))
+    }
+
     /// Pull the line the frame holds: its sentence, as
-    /// [`next_sentence`](SentenceSource::next_sentence) yields it, or a
+    /// [`next_sentence`](Self::next_sentence) yields it, or a
     /// lone TAG block run, for which `next_sentence` yields `None`.
     ///
     /// The pull ends the frame as `next_sentence` does, and the two
@@ -104,40 +164,11 @@ impl SentenceSource for OneShot {
         Self: 'a;
 
     fn feed(&mut self, bytes: &[u8]) {
-        if self.yielded {
-            self.buf.clear();
-            self.yielded = false;
-        }
-        self.buf.extend_from_slice(bytes);
+        OneShot::feed(self, bytes);
     }
 
-    fn next_sentence(&mut self) -> Option<Result<Self::Item<'_>, EnvelopeError>> {
-        if self.yielded {
-            // Already answered for this frame; the next feed starts a new
-            // one.
-            return None;
-        }
-
-        let frame = parser::strip_terminator(&self.buf);
-        if frame.is_empty() || parser::holds_only_tag_blocks(frame) {
-            // Nothing was fed, or the frame holds no sentence and no
-            // fault. Its bytes are released here, so that they cannot
-            // join the next frame.
-            #[cfg(feature = "tracing")]
-            if !frame.is_empty() {
-                tracing::debug!(
-                    bytes = self.buf.len(),
-                    "released a frame of TAG blocks with no sentence"
-                );
-            }
-            self.buf.clear();
-            return None;
-        }
-
-        // Stripped a second time: a borrow of `frame` that reached the
-        // return would also cover the `clear` above.
-        self.yielded = true;
-        Some(parser::parse_sentence(parser::strip_terminator(&self.buf)))
+    fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
+        OneShot::next_sentence(self)
     }
 }
 

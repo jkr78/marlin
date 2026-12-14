@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `OneShot` and `Streaming` have `feed` and `next_sentence` as inherent
+  methods, as `Parser` has and as `next_line` already was on all three.
+  A caller that holds a concrete source feeds and pulls it with no
+  import of `SentenceSource`; the trait methods call the inherent ones
+  and answer the same. A `use` of the trait that only served those
+  calls is now an `unused_imports` warning, which fails a build under
+  `-D warnings` until the import is removed. Code that is generic over
+  the source is unchanged. See
+  [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - `Streaming::clear()` discards every buffered byte and any queued
   `BufferOverflow`, keeping the allocation. A caller that feeds one
   datagram at a time pulls every sentence and then clears, so a

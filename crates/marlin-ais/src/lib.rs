@@ -53,8 +53,8 @@
 //!
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-ais` alone can name them: the sentence sources and
-//! the [`SentenceSource`] trait they are driven through, [`RawSentence`]
-//! with its [`TagBlocks`], the [`Grouping`] and the
+//! the [`SentenceSource`] trait that generic code bounds on,
+//! [`RawSentence`] with its [`TagBlocks`], the [`Grouping`] and the
 //! [`EnvelopeGroupError`] of their `grouping`, and [`EnvelopeError`],
 //! which [`AisError::Envelope`] carries.
 //!
@@ -64,8 +64,10 @@
 //!     SentenceSource, TagBlocks,
 //! };
 //!
-//! // A source is fed and pulled through `SentenceSource`; the sentence
-//! // it yields has the TAG blocks that preceded it.
+//! // `SentenceSource` is imported above only to show the re-export: it
+//! // is the trait that generic code bounds on, and a concrete source is
+//! // fed and pulled with its own methods. The sentence a source yields
+//! // has the TAG blocks that preceded it.
 //! let mut source = OneShot::new();
 //! source.feed(b"\\s:r003669959,c:1577836800*70\\!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23");
 //! let sentence = source.next_sentence().unwrap().unwrap();
@@ -151,7 +153,7 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
 // Re-export the envelope types a caller needs alongside this crate:
 // the sentence sources `AisFragmentParser` wraps (`Parser` for a source
-// mode chosen at runtime) and the trait they are driven through,
+// mode chosen at runtime) and the trait that generic code bounds on,
 // `RawSentence` for the single-fragment `decode` entry point with the
 // types of its `tag_blocks`, `Grouping` and `EnvelopeGroupError` for
 // their `grouping`, `Line` for the `next_line` of the sources, the

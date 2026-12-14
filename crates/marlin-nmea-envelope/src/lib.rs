@@ -5,17 +5,18 @@
 //! This crate handles the transport-independent framing of NMEA 0183
 //! sentences: locating sentence boundaries, verifying the XOR checksum,
 //! splitting fields, and recognizing optional NMEA 4.10 TAG blocks. It
-//! performs **no I/O** — bytes are pushed in by the caller via
-//! [`SentenceSource::feed`], and parsed [`RawSentence`] values are pulled
-//! out via [`SentenceSource::next_sentence`].
+//! performs **no I/O** — bytes are pushed into a sentence source by the
+//! caller with its `feed`, and parsed [`RawSentence`] values are pulled
+//! out with its `next_sentence`.
 //!
 //! Higher-level crates (`marlin-nmea-0183`, `marlin-ais`) build typed
 //! decoders on top of this envelope.
 //!
 //! # Modes
 //!
-//! Two sentence sources ship with this crate, both satisfying the same
-//! [`SentenceSource`] trait:
+//! Two sentence sources ship with this crate. Each has `feed` and
+//! `next_sentence` as methods of its own, and both satisfy the
+//! [`SentenceSource`] trait, which generic code bounds on:
 //!
 //! - [`OneShot`] — takes one frame at a time: the bytes fed before a
 //!   pull, which hold one sentence. The pull answers for the frame, with
@@ -44,7 +45,7 @@
 //! sources and on [`Parser`], and [`parse_line`], yield it as a [`Line`]:
 //!
 //! ```
-//! use marlin_nmea_envelope::{Line, SentenceSource, Streaming};
+//! use marlin_nmea_envelope::{Line, Streaming};
 //!
 //! let mut parser = Streaming::new();
 //! // A lone TAG block run (`*4F` is the XOR of `g:1-2-7,s:r1`), then a
@@ -79,7 +80,7 @@
 //! [`TagBlocks::grouping`] reads a `g:` field without an assembler.
 //!
 //! ```
-//! use marlin_nmea_envelope::{Grouped, SentenceSource, Streaming, TagBlockGroupAssembler};
+//! use marlin_nmea_envelope::{Grouped, Streaming, TagBlockGroupAssembler};
 //!
 //! let mut parser = Streaming::new();
 //! let mut assembler = TagBlockGroupAssembler::new();
@@ -105,7 +106,7 @@
 //! **One-shot, one sentence per frame — no terminator required:**
 //!
 //! ```
-//! use marlin_nmea_envelope::{OneShot, SentenceSource};
+//! use marlin_nmea_envelope::OneShot;
 //!
 //! // `$GPGGA,123519*77` — checksum 0x77 is XOR of the bytes between `$` and `*`.
 //! let mut parser = OneShot::new();
@@ -121,7 +122,7 @@
 //! consumed:**
 //!
 //! ```
-//! use marlin_nmea_envelope::{Streaming, SentenceSource};
+//! use marlin_nmea_envelope::Streaming;
 //!
 //! let mut parser = Streaming::new();
 //! parser.feed(b"$GPGGA,123519*77\r\n$GPGGA,123519*77\r\n");
@@ -314,8 +315,8 @@ impl Parser {
         Self::Streaming(Streaming::with_capacity(max_size))
     }
 
-    /// Push raw bytes into the active source. See
-    /// [`SentenceSource::feed`] for the per-mode semantics.
+    /// Push raw bytes into the active source. See [`OneShot::feed`] and
+    /// [`Streaming::feed`] for the per-mode semantics.
     pub fn feed(&mut self, bytes: &[u8]) {
         match self {
             Self::OneShot(p) => p.feed(bytes),
@@ -324,7 +325,8 @@ impl Parser {
     }
 
     /// Pull the next complete sentence out of the active source. See
-    /// [`SentenceSource::next_sentence`] for the per-mode semantics.
+    /// [`OneShot::next_sentence`] and [`Streaming::next_sentence`] for
+    /// the per-mode semantics.
     pub fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
         match self {
             Self::OneShot(p) => p.next_sentence(),
@@ -510,6 +512,101 @@ mod parser_enum_tests {
         let bytes = build_sentence(b"GPGGA,1");
         assert!(yields_one(&mut Parser::one_shot(), &bytes));
         assert!(yields_one(&mut Parser::streaming(), &bytes));
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
+mod sentence_source_tests {
+    use alloc::{string::String, vec::Vec};
+
+    use super::{EnvelopeError, OneShot, RawSentence, SentenceSource, Streaming};
+    use crate::testing::{build_sentence, concat};
+
+    /// What a pull answered, without its borrow: the sentence type, or
+    /// the error.
+    fn answer(pulled: Result<RawSentence<'_>, EnvelopeError>) -> Result<String, EnvelopeError> {
+        pulled.map(|sentence| String::from(sentence.sentence_type))
+    }
+
+    /// Every answer `source` gives for `bytes`, fed and pulled through
+    /// the trait.
+    fn answers_through_the_trait<P>(
+        source: &mut P,
+        bytes: &[u8],
+    ) -> Vec<Result<String, EnvelopeError>>
+    where
+        P: for<'a> SentenceSource<Item<'a> = RawSentence<'a>>,
+    {
+        SentenceSource::feed(source, bytes);
+        let mut answers = Vec::new();
+        while let Some(pulled) = SentenceSource::next_sentence(source) {
+            answers.push(answer(pulled));
+        }
+        answers
+    }
+
+    #[test]
+    fn one_shot_answers_through_the_trait_as_its_own_methods_do() {
+        // A whole sentence, then a frame cut before its checksum.
+        let whole = build_sentence(b"GPGGA,1");
+        let cut = b"$GPGGA,1";
+
+        let mut inherent = OneShot::new();
+        let mut through_trait = OneShot::new();
+        for frame in [whole.as_slice(), cut.as_slice()] {
+            inherent.feed(frame);
+            let mut expected = Vec::new();
+            while let Some(pulled) = inherent.next_sentence() {
+                expected.push(answer(pulled));
+            }
+
+            assert_eq!(expected.len(), 1);
+            assert_eq!(
+                answers_through_the_trait(&mut through_trait, frame),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn streaming_answers_through_the_trait_as_its_own_methods_do() {
+        // Two sentences, a sentence cut before its checksum, and a
+        // third sentence.
+        let bytes = concat(&[
+            &build_sentence(b"GPGGA,1"),
+            b"\r\n",
+            &build_sentence(b"INHDT,2,T"),
+            b"\r\n$GPGGA,3\r\n",
+            &build_sentence(b"GPRMC,4"),
+            b"\r\n",
+        ]);
+
+        let mut inherent = Streaming::new();
+        inherent.feed(&bytes);
+        let mut expected = Vec::new();
+        while let Some(pulled) = inherent.next_sentence() {
+            expected.push(answer(pulled));
+        }
+
+        assert_eq!(
+            expected,
+            [
+                Ok(String::from("GGA")),
+                Ok(String::from("HDT")),
+                Err(EnvelopeError::MissingChecksumDelimiter),
+                Ok(String::from("RMC")),
+            ]
+        );
+        assert_eq!(
+            answers_through_the_trait(&mut Streaming::new(), &bytes),
+            expected
+        );
     }
 }
 

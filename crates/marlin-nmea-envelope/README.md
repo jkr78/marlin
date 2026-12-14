@@ -15,11 +15,14 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 - Assembles TAG block groups, the lines a `g:` field links, with
   `TagBlockGroupAssembler`: a group is returned whole, and reads the
   `s:` and `c:` that were sent on one line of it
-- Exposes a unified [`SentenceSource`] trait with two implementations:
+- Exposes two sentence sources, each fed and pulled with methods of its
+  own, `feed` and `next_sentence`:
   - [`OneShot`] — one frame at a time, each holding one sentence (for
     single-sentence UDP datagrams)
   - [`Streaming`] — buffered scanning for TCP-style byte streams, and
     for datagrams that carry several sentences
+- Plus the [`SentenceSource`] trait both implement, for code that is
+  generic over the source
 - Plus a [`Parser`] enum, itself a `SentenceSource`, for choosing the
   source mode at runtime with zero-cost static dispatch
 
@@ -34,7 +37,7 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
 ### One-shot (one sentence per frame, no terminator required)
 
 ```rust
-use marlin_nmea_envelope::{OneShot, SentenceSource};
+use marlin_nmea_envelope::OneShot;
 
 let mut parser = OneShot::new();
 parser.feed(b"$GPGGA,123519*77"); // checksum 0x77 = XOR of "GPGGA,123519"
@@ -46,7 +49,7 @@ assert!(sentence.checksum_ok);
 ### Streaming (multiple sentences per feed, terminators consumed)
 
 ```rust
-use marlin_nmea_envelope::{Streaming, SentenceSource};
+use marlin_nmea_envelope::Streaming;
 
 let mut parser = Streaming::new();
 parser.feed(b"$GPGGA,123519*77\r\n$GPGGA,123519*77\r\n");

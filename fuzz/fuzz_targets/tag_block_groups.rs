@@ -29,7 +29,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use marlin_nmea_envelope::{Grouped, Line, SentenceSource, Streaming, TagBlockGroupAssembler};
+use marlin_nmea_envelope::{Grouped, Line, Streaming, TagBlockGroupAssembler};
 
 const MAX_OPEN_GROUPS: usize = 2;
 const MAX_LINES: u32 = 3;

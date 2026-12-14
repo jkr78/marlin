@@ -35,8 +35,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use marlin_nmea_envelope::{
-    parse, parse_line, EnvelopeError, Line, OneShot, SentenceSource, Streaming, TagBlocks,
-    DEFAULT_MAX_BUFFER_SIZE,
+    parse, parse_line, EnvelopeError, Line, OneShot, Streaming, TagBlocks, DEFAULT_MAX_BUFFER_SIZE,
 };
 
 /// Maximum buffer size for the `clear` comparison: small, so that the

@@ -9,7 +9,7 @@ use crate::{parser, EnvelopeError, Line, RawSentence, SentenceSource};
 pub const DEFAULT_MAX_BUFFER_SIZE: usize = 64 * 1024;
 
 /// Compaction trigger: when `cursor` passes `max_size / COMPACT_DIVISOR`,
-/// the next [`feed`](SentenceSource::feed) drains consumed bytes. Setting
+/// the next [`feed`](Streaming::feed) drains consumed bytes. Setting
 /// this to `2` means "compact when the cursor is past half of max size";
 /// lower values (e.g. `4`) compact sooner at the cost of more memcpy work.
 const COMPACT_DIVISOR: usize = 2;
@@ -34,7 +34,7 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// A sentence and its TAG block never cross a line end. A CR, LF, `$`,
 /// `!` or `\` that arrives before the TAG block closes, before the
 /// sentence's `*`, or in place of a checksum digit ends the attempt:
-/// [`next_sentence`](SentenceSource::next_sentence) yields one error for
+/// [`next_sentence`](Self::next_sentence) yields one error for
 /// it ([`EnvelopeError::MalformedTagBlock`],
 /// [`EnvelopeError::MissingChecksumDelimiter`] or
 /// [`EnvelopeError::InvalidChecksumDigits`]) and scanning resumes at that
@@ -67,7 +67,7 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 ///
 /// A well-formed run that closes before a line end has no sentence, which
 /// NMEA 0183 allows too. [`next_line`](Self::next_line) yields it;
-/// [`next_sentence`](SentenceSource::next_sentence) skips it without an
+/// [`next_sentence`](Self::next_sentence) skips it without an
 /// error. At the end of the buffer a run waits for what follows it.
 ///
 /// A fault in a run yields one [`EnvelopeError::MalformedTagBlock`], for
@@ -89,10 +89,10 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// `MalformedTagBlock` may hold only the end of the run it was sent
 /// with.
 ///
-/// If a [`feed`](SentenceSource::feed) call would push the buffer past
+/// If a [`feed`](Self::feed) call would push the buffer past
 /// the configured maximum size, the oldest bytes are discarded to make
 /// room for the new bytes and an [`EnvelopeError::BufferOverflow`] is queued
-/// for the next [`next_sentence`](SentenceSource::next_sentence) call.
+/// for the next [`next_sentence`](Self::next_sentence) call.
 /// Parsing then continues normally.
 ///
 /// The shared nom parser core is reused from the same implementation
@@ -127,7 +127,7 @@ impl Streaming {
     /// smaller; the buffer grows on demand and will not exceed `max_size`.
     /// If a feed would push the buffer over `max_size`, the oldest bytes
     /// are dropped and an [`EnvelopeError::BufferOverflow`] is emitted on
-    /// the next [`next_sentence`](SentenceSource::next_sentence).
+    /// the next [`next_sentence`](Self::next_sentence).
     #[must_use]
     pub fn with_capacity(max_size: usize) -> Self {
         let initial = core::cmp::min(max_size, INITIAL_CAPACITY_HINT);
@@ -139,10 +139,81 @@ impl Streaming {
         }
     }
 
+    /// Append bytes to the buffer, for the next pull to scan.
+    ///
+    /// Performs no I/O and never panics. The buffer grows on demand up
+    /// to the maximum size (see [`with_capacity`](Self::with_capacity)).
+    /// A feed that would pass it drops the oldest bytes and queues an
+    /// [`EnvelopeError::BufferOverflow`] for the next pull.
+    pub fn feed(&mut self, bytes: &[u8]) {
+        if self.cursor > self.max_size.saturating_div(COMPACT_DIVISOR) {
+            self.compact();
+        }
+        let combined = self.buf.len().saturating_add(bytes.len());
+        if combined <= self.max_size {
+            self.buf.extend_from_slice(bytes);
+            return;
+        }
+
+        // Overflow path: drop the oldest bytes (buf first, then the front
+        // of `bytes`) so the post-feed size equals max_size exactly.
+        self.pending_overflow = true;
+        let mut to_drop = combined.saturating_sub(self.max_size);
+
+        let from_buf = core::cmp::min(to_drop, self.buf.len());
+        if from_buf > 0 {
+            self.buf.drain(..from_buf);
+            self.cursor = self.cursor.saturating_sub(from_buf);
+        }
+        to_drop = to_drop.saturating_sub(from_buf);
+
+        let bytes_tail_start = core::cmp::min(to_drop, bytes.len());
+        let tail = bytes.get(bytes_tail_start..).unwrap_or(&[]);
+        self.buf.extend_from_slice(tail);
+
+        #[cfg(feature = "tracing")]
+        tracing::warn!(
+            dropped_from_buf = from_buf,
+            dropped_from_feed = bytes_tail_start,
+            max_size = self.max_size,
+            "streaming buffer overflowed; oldest bytes discarded"
+        );
+    }
+
+    /// Pull the next sentence out of the buffer.
+    ///
+    /// - `Some(Ok(sentence))`: a well-formed sentence, with its TAG
+    ///   block run.
+    /// - `Some(Err(e))`: a malformed or unverifiable sentence, a
+    ///   malformed TAG block, or a queued
+    ///   [`EnvelopeError::BufferOverflow`]; the scan has advanced past it
+    ///   and is ready to continue.
+    /// - `None`: nothing to yield until more bytes are fed. The buffer
+    ///   holds no sentence, or the start of one that has not finished.
+    ///
+    /// A lone TAG block run holds no sentence and is skipped;
+    /// [`next_line`](Self::next_line) yields it.
+    ///
+    /// The sentence borrows from the buffer, so only one can be held at
+    /// a time.
+    pub fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
+        loop {
+            match self.advance()? {
+                Err(error) => return Some(Err(error)),
+                // No sentence in it: scan on from the byte after.
+                Ok(Found::LoneRun(span)) => trace_skipped_run(span.len()),
+                Ok(Found::Sentence(span)) => {
+                    let slice = self.buf.get(span).unwrap_or(&[]);
+                    return Some(parser::parse_sentence(slice));
+                }
+            }
+        }
+    }
+
     /// Discard every buffered byte and any queued
     /// [`EnvelopeError::BufferOverflow`], keeping the allocation and the
     /// maximum buffer size. Returns how many bytes it dropped that
-    /// [`next_sentence`](SentenceSource::next_sentence) had not consumed.
+    /// [`next_sentence`](Self::next_sentence) had not consumed.
     ///
     /// For a caller that feeds one datagram at a time: after pulling every
     /// sentence, `clear` drops what is left, so a truncated datagram never
@@ -178,7 +249,7 @@ impl Streaming {
     }
 
     /// Pull the next line out of the buffer: a sentence, as
-    /// [`next_sentence`](SentenceSource::next_sentence) yields it, or a
+    /// [`next_sentence`](Self::next_sentence) yields it, or a
     /// lone TAG block run, which `next_sentence` skips.
     ///
     /// The lines and the errors come in the order sent, and they are the
@@ -269,52 +340,11 @@ impl SentenceSource for Streaming {
         Self: 'a;
 
     fn feed(&mut self, bytes: &[u8]) {
-        if self.cursor > self.max_size.saturating_div(COMPACT_DIVISOR) {
-            self.compact();
-        }
-        let combined = self.buf.len().saturating_add(bytes.len());
-        if combined <= self.max_size {
-            self.buf.extend_from_slice(bytes);
-            return;
-        }
-
-        // Overflow path: drop the oldest bytes (buf first, then the front
-        // of `bytes`) so the post-feed size equals max_size exactly.
-        self.pending_overflow = true;
-        let mut to_drop = combined.saturating_sub(self.max_size);
-
-        let from_buf = core::cmp::min(to_drop, self.buf.len());
-        if from_buf > 0 {
-            self.buf.drain(..from_buf);
-            self.cursor = self.cursor.saturating_sub(from_buf);
-        }
-        to_drop = to_drop.saturating_sub(from_buf);
-
-        let bytes_tail_start = core::cmp::min(to_drop, bytes.len());
-        let tail = bytes.get(bytes_tail_start..).unwrap_or(&[]);
-        self.buf.extend_from_slice(tail);
-
-        #[cfg(feature = "tracing")]
-        tracing::warn!(
-            dropped_from_buf = from_buf,
-            dropped_from_feed = bytes_tail_start,
-            max_size = self.max_size,
-            "streaming buffer overflowed; oldest bytes discarded"
-        );
+        Streaming::feed(self, bytes);
     }
 
-    fn next_sentence(&mut self) -> Option<Result<Self::Item<'_>, EnvelopeError>> {
-        loop {
-            match self.advance()? {
-                Err(error) => return Some(Err(error)),
-                // No sentence in it: scan on from the byte after.
-                Ok(Found::LoneRun(span)) => trace_skipped_run(span.len()),
-                Ok(Found::Sentence(span)) => {
-                    let slice = self.buf.get(span).unwrap_or(&[]);
-                    return Some(parser::parse_sentence(slice));
-                }
-            }
-        }
+    fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
+        Streaming::next_sentence(self)
     }
 }
 

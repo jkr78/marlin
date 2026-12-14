@@ -29,7 +29,7 @@ pub const DEFAULT_MAX_GROUP_LINES: u32 = 16;
 /// group.
 ///
 /// ```
-/// use marlin_nmea_envelope::{Grouped, SentenceSource, Streaming, TagBlockGroupAssembler};
+/// use marlin_nmea_envelope::{Grouped, Streaming, TagBlockGroupAssembler};
 ///
 /// let mut source = Streaming::new();
 /// let mut assembler = TagBlockGroupAssembler::new();
@@ -687,7 +687,7 @@ mod tests {
             build_sentence, build_with_delim_and_term, build_with_tag as tagged, closed_tag_block,
             closed_tag_block_with_bad_checksum, concat,
         },
-        EnvelopeGroupError, Line, RawSentence, SentenceSource, Streaming, TagBlocks,
+        EnvelopeGroupError, Line, RawSentence, Streaming, TagBlocks,
     };
 
     /// The line that `bytes` hold.
