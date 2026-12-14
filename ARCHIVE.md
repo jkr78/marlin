@@ -3,6 +3,23 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Name AIS version code 3 as edition 6 does **DONE 2026-12-14**
+  `AisVersion::Future` and the Python `AisVersion.FUTURE` name code 3 of
+  the Type 5 version indicator as edition 5 did, a future edition. ITU-R
+  M.1371-6 Table 50 reads it as compliant with M.1371-6 or later, and the
+  crate reads the ship type against edition 6. Rename the variant and
+  the member, and decide the default of the Python `StaticAndVoyageA`
+  constructor, `FUTURE` today. Breaking in marlin-ais and marlin-py, so
+  it wants a breaking minor. [ais][draft]
+  Landed for 0.4.0: `AisVersion::Itu1371v6` and `AisVersion.ITU1371V6`,
+  with no alias for the old names; "or later" is in the doc comment, as
+  for the two variants before it. Code 3 reads so for every station,
+  whatever its age. `StaticAndVoyageA()` defaults `ais_version` to
+  `ITU1371V1`, the wire code 0, as the other plain keywords default to
+  theirs; it defaulted to code 3. The glossary gains "Edition" and "AIS
+  version indicator". Not landed: a test that reads code 3 off the
+  wire in Python, since no recorded sentence carries it; the vector
+  that is read carries code 0. The enum stays `#[non_exhaustive]`.
 - [x] Assemble TAG block groups in the envelope **DONE 2026-12-13**
   NMEA 0183 4.10 links lines into a group with `g:` (line number, total,
   group code). A parameter such as `s:` or `c:` is sent once for the

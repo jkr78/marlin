@@ -43,14 +43,6 @@ commit that closes them.
   `-Zcrate-attr=feature(non_exhaustive_omitted_patterns_lint)` and
   `-Wnon_exhaustive_omitted_patterns`; a removed arm made it fire.
   [py][draft]
-- [ ] Name AIS version code 3 as edition 6 does
-  `AisVersion::Future` and the Python `AisVersion.FUTURE` name code 3 of
-  the Type 5 version indicator as edition 5 did, a future edition. ITU-R
-  M.1371-6 Table 50 reads it as compliant with M.1371-6 or later, and the
-  crate reads the ship type against edition 6. Rename the variant and
-  the member, and decide the default of the Python `StaticAndVoyageA`
-  constructor, `FUTURE` today. Breaking in marlin-ais and marlin-py, so
-  it wants a breaking minor. [ais][draft]
 - [ ] Decide whether reassembly keys on the TAG block source
   `AisReassembler` keys a partial on `(channel, sequential_id)`. Each
   receiver assigns its own sequential ids, so a feed that interleaves the
@@ -74,15 +66,14 @@ commit that closes them.
   either way. [py][draft]
 - [ ] Move marlin-ais from ITU-R M.1371-5 to edition 6
   The crate decodes and cites edition 5; edition 6 (02/2026) replaces
-  it. Known differences in fields the crate decodes: the AIS version
-  indicator's code 3 is edition 6 (`AisVersion::Future` today); EPFD 9
-  is BDS and 12 to 14 are assigned (the invalid state today); the table
-  and annex numbers of every citation have moved. The ship type moves
-  on its own. First step: read each decoded message (Types 1 to 3, 5,
-  9, 18, 19, 21, 24) against edition 6 and list what differs. A code
-  that turns from invalid to a value changes behaviour, so this wants a
-  breaking minor: 0.4.0 if ready before release prep, else the next.
-  [marlin-ais][draft]
+  it. Known differences in fields the crate decodes: EPFD 9 is BDS and
+  12 to 14 are assigned (the invalid state today); the table and annex
+  numbers of every citation have moved. The ship type and the AIS
+  version indicator moved on their own. First step: read each decoded
+  message (Types 1 to 3, 5, 9, 18, 19, 21, 24) against edition 6 and
+  list what differs. A code that turns from invalid to a value changes
+  behaviour, so this wants a breaking minor: 0.4.0 if ready before
+  release prep, else the next. [marlin-ais][draft]
 - [ ] Settle American or British spelling in identifiers
   marlin-ais has `draught_m` next to `NavStatus::ConstrainedByDraft`.
   `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`
