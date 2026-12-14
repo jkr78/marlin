@@ -1,13 +1,17 @@
 //! Aid-to-navigation report — AIS message Type 21.
 //!
-//! 272–360-bit payload (ITU-R M.1371-5 Annex 8 §3.19, Tables 73 and
-//! 74). The crate's first variable-length decoder: a fixed 272-bit part
+//! 272–360-bit payload (ITU-R M.1371-6 §A7-3.19, Tables 71 and
+//! 72). The crate's first variable-length decoder: a fixed 272-bit part
 //! carries a 20-character name, and an optional extension of up to 14
 //! more characters follows, padded with spare bits to a byte boundary.
 //! The extension length is derived from the payload length (gpsd's
 //! rule): `(total_bits − 272) / 6` characters, capped at 14, remainder
 //! bits ignored. Payloads longer than 360 bits are tolerated (the
 //! crate's `<` floor policy); shorter than 272 are rejected.
+//!
+//! Edition 6 gives the extension a second use. It continues the name,
+//! or, when it starts with `@@@`, it is a label to show in place of
+//! the name: [`AidToNavigationReport::label`].
 
 use alloc::string::String;
 
@@ -19,16 +23,19 @@ use crate::shared_types::{
 use crate::{AisError, BitReader, Dimensions, EpfdType, Timestamp};
 
 /// Minimum valid payload size for Type 21: the fixed part without a
-/// name extension (ITU-R M.1371-5 Annex 8 §3.19, Table 73).
+/// name extension (ITU-R M.1371-6 §A7-3.19, Table 71).
 pub const AID_TO_NAVIGATION_REPORT_BITS: usize = 272;
 
 /// Characters in the fixed-part name field (120 bits).
 const NAME_CHARS: usize = 20;
 
-/// Maximum characters in the name extension (84 bits; Table 73).
+/// Maximum characters in the name extension (84 bits; Table 71).
 const NAME_EXTENSION_MAX_CHARS: usize = 14;
 
-/// Type of aid to navigation (ITU-R M.1371-5 Table 74). Exhaustive: all
+/// What a name extension starts with when it is a label (Table 71).
+const LABEL_PREFIX: &str = "@@@";
+
+/// Type of aid to navigation (ITU-R M.1371-6 Table 72). Exhaustive: all
 /// 32 codes of the 5-bit field are named, so there is no `Reserved`
 /// variant and the field cannot grow.
 ///
@@ -40,10 +47,14 @@ pub enum AtonType {
     NotSpecified,
     /// 1 — reference point.
     ReferencePoint,
-    /// 2 — RACON (radar transponder marking a navigation hazard).
-    Racon,
-    /// 3 — fixed structure off-shore, such as oil platforms and wind farms.
-    FixedStructureOffshore,
+    /// 2 — RACON (radar transponder marking a navigation hazard) or
+    /// MAtoN (mobile AtoN). Edition 5 gave it as RACON alone.
+    #[doc(alias = "Racon")]
+    RaconOrMaton,
+    /// 3 — fixed structure, such as oil platforms and wind farms.
+    /// Edition 5 gave it as a fixed structure off-shore.
+    #[doc(alias = "FixedStructureOffshore")]
+    FixedStructure,
     /// 4 — emergency wreck marking buoy.
     EmergencyWreckMarkingBuoy,
     /// 5 — light, without sectors.
@@ -98,7 +109,8 @@ pub enum AtonType {
     SafeWater,
     /// 30 — special mark.
     SpecialMark,
-    /// 31 — light vessel / LANBY / rigs.
+    /// 31 — light vessel / LANBY / rigs. Edition 6: only while moored
+    /// and functioning as an AtoN.
     LightVessel,
 }
 
@@ -108,8 +120,8 @@ impl AtonType {
     pub(crate) fn from_u5(v: u8) -> Self {
         match v & 0x1F {
             1 => Self::ReferencePoint,
-            2 => Self::Racon,
-            3 => Self::FixedStructureOffshore,
+            2 => Self::RaconOrMaton,
+            3 => Self::FixedStructure,
             4 => Self::EmergencyWreckMarkingBuoy,
             5 => Self::LightWithoutSectors,
             6 => Self::LightWithSectors,
@@ -143,14 +155,14 @@ impl AtonType {
         }
     }
 
-    /// The 5-bit wire code this variant was decoded from (Table 74).
+    /// The 5-bit wire code this variant was decoded from (Table 72).
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
             Self::NotSpecified => 0,
             Self::ReferencePoint => 1,
-            Self::Racon => 2,
-            Self::FixedStructureOffshore => 3,
+            Self::RaconOrMaton => 2,
+            Self::FixedStructure => 3,
             Self::EmergencyWreckMarkingBuoy => 4,
             Self::LightWithoutSectors => 5,
             Self::LightWithSectors => 6,
@@ -182,15 +194,14 @@ impl AtonType {
         }
     }
 
-    /// Codes 5–19: Table 74's "fixed AtoN" group (lights and beacons).
+    /// Codes 5–19: Table 72's "fixed AtoN" group (lights and beacons).
     #[must_use]
     pub const fn is_fixed(self) -> bool {
         matches!(self.code(), 5..=19)
     }
 
-    /// Codes 20–31: Table 74's "floating AtoN" group (marks and light
-    /// vessels). [`AidToNavigationReport::off_position`] is meaningful
-    /// only when this is `true`.
+    /// Codes 20–31: Table 72's "floating AtoN" group (marks and light
+    /// vessels).
     #[must_use]
     pub const fn is_floating(self) -> bool {
         matches!(self.code(), 20..=31)
@@ -210,13 +221,22 @@ impl AtonType {
 pub struct AidToNavigationReport {
     /// Maritime Mobile Service Identity. AtoN use the `99MIDxxxx` form.
     pub mmsi: u32,
-    /// Type of aid to navigation (Table 74).
+    /// Type of aid to navigation (Table 72).
     pub aton_type: AtonType,
     /// The 20-character name joined with the optional extension (up to
     /// 14 more characters), then trimmed of trailing `@` and spaces.
-    /// Not available when the result is all padding. An `@` inside the
-    /// name is kept: only the tail is trimmed.
+    /// Not available when the result is all padding. The `@` padding
+    /// of a name shorter than 20 characters is dropped before the
+    /// extension is appended, and nothing is put between the two. When
+    /// the extension is a [`label`](Self::label), this is the
+    /// 20-character name alone.
     pub name: FieldState<String>,
+    /// The text to show in place of the name: a name extension that
+    /// starts with `@@@`, without the `@@@` and trimmed as the name
+    /// is. Not available when the extension is absent, is not a label
+    /// or holds nothing after the `@@@`. Edition 6 adds the rule, so a
+    /// station built to an earlier edition sends no label.
+    pub label: FieldState<String>,
     /// Position accuracy flag: `true` for DGNSS-corrected fixes.
     pub position_accuracy: bool,
     /// Longitude in signed decimal degrees. Not available on `181°`;
@@ -230,14 +250,15 @@ pub struct AidToNavigationReport {
     /// A = B = C = D = 0); 511 m / 63 m are the over-range bounds.
     pub dimensions: Dimensions,
     /// Electronic position-fixing device type. Not available on `0`;
-    /// invalid with the raw code on the reserved codes `9..=14`.
+    /// invalid with the raw code on the reserved codes `10` and `11`.
     pub epfd: FieldState<EpfdType>,
     /// Second of the UTC minute of the position fix, or a
     /// positioning-system status (codes 61..=63). Not available on `60`.
     pub timestamp: FieldState<Timestamp>,
-    /// Off-position indicator. Floating AtoN only
-    /// ([`AtonType::is_floating`]); ITU: meaningful only when
-    /// `timestamp` is a second.
+    /// Off-position indicator: the position is outside the zone set
+    /// at installation. A floating AtoN has drifted; for a fixed AtoN
+    /// it is a suspected GNSS anomaly, a reading edition 6 adds. ITU:
+    /// to be considered only when `timestamp` is a second.
     pub off_position: bool,
     /// Raw 8-bit AtoN status. ITU: "reserved for the indication of the
     /// AtoN status"; the layout is IEC 62288 Annex L, not ITU text.
@@ -254,8 +275,9 @@ pub struct AidToNavigationReport {
 ///
 /// The name extension holds `min(14, (total_bits − 272) / 6)`
 /// characters; any remaining bits are the byte-alignment spare and are
-/// ignored. Payloads longer than the 360-bit Table 73 maximum are
-/// tolerated and read as a 14-character extension.
+/// ignored. Payloads longer than the 360-bit Table 71 maximum are
+/// tolerated and read as a 14-character extension. An extension that
+/// starts with `@@@` is the label and is not joined to the name.
 ///
 /// # Errors
 ///
@@ -290,13 +312,23 @@ pub fn decode_aid_to_navigation_report(
     // Cannot underflow: the floor check above guarantees total_bits >= 272.
     let extension_chars =
         ((total_bits - AID_TO_NAVIGATION_REPORT_BITS) / 6).min(NAME_EXTENSION_MAX_CHARS);
-    name.push_str(&r.string(extension_chars));
+    let extension = r.string(extension_chars);
+    let label_text = extension.strip_prefix(LABEL_PREFIX);
+    if label_text.is_none() {
+        // The name's own padding is not content; a trailing space is.
+        name.truncate(name.trim_end_matches('@').len());
+        name.push_str(&extension);
+    }
     let name = trim_ais_string(name);
+    let label = label_text.map_or(FieldState::NotAvailable, |text| {
+        trim_ais_string(text.into())
+    });
 
     Ok(AidToNavigationReport {
         mmsi,
         aton_type,
         name,
+        label,
         position_accuracy,
         longitude_deg,
         latitude_deg,
@@ -329,11 +361,12 @@ mod tests {
     use super::*;
     use crate::shared_types::sentinel;
     use crate::testing::{
-        build_aivdm, dimensions_not_available, text, undefined, write_ais_str, BitWriter,
+        armor_encode, build_aivdm, dimensions_not_available, text, undefined, write_ais_str,
+        BitWriter,
     };
     use crate::{AisFragmentParser, AisMessageBody, PositioningStatus, Streaming};
 
-    /// Every Table 73 field a test may want to vary. The spare bit is
+    /// Every Table 71 field a test may want to vary. The spare bit is
     /// zero. `name` is the 20-character fixed field (`@`-padded when
     /// shorter); `extension` is written as exactly its own length in
     /// characters, followed by `tail_spare_bits` zero bits.
@@ -386,7 +419,7 @@ mod tests {
         }
     }
 
-    /// Pack `f` into a Type 21 payload (ITU-R M.1371-5 Table 73):
+    /// Pack `f` into a Type 21 payload (ITU-R M.1371-6 Table 71):
     /// 272 fixed bits, then the extension characters and tail spare.
     fn build_type21(f: &Fields) -> (Vec<u8>, usize) {
         let mut w = BitWriter::new();
@@ -471,7 +504,7 @@ mod tests {
 
     #[test]
     fn extension_1_2_14_chars_with_alignment_spare() {
-        // k = 1, 2 and 14 (the Table 73 maximum) with their 2 / 4 / 4
+        // k = 1, 2 and 14 (the Table 71 maximum) with their 2 / 4 / 4
         // alignment spare bits give 280, 288 and 360-bit payloads.
         let cases: [(&[u8], usize); 3] = [(b"A", 280), (b"AB", 288), (b"ABCDEFGHIJKLMN", 360)];
         for (extension, expected_total) in cases {
@@ -517,7 +550,7 @@ mod tests {
     #[test]
     fn extension_capped_at_14_chars_and_overlong_payload_tolerated() {
         // 16 extension characters make a 368-bit payload, over the
-        // 360-bit Table 73 maximum. The decoder accepts it and reads
+        // 360-bit Table 71 maximum. The decoder accepts it and reads
         // only the first 14 extension characters.
         let (bits, total) = build_type21(&Fields {
             name: b"TWENTY CHARACTER NAM",
@@ -527,6 +560,124 @@ mod tests {
         assert_eq!(total, 368);
         let msg = decode_aid_to_navigation_report(&bits, total).unwrap();
         assert_eq!(msg.name, text("TWENTY CHARACTER NAMABCDEFGHIJKLMN"));
+    }
+
+    #[test]
+    fn name_and_label_rows() {
+        // (name field, extension, name, label). A name shorter than 20
+        // characters is `@`-padded by the builder.
+        type Row = (
+            &'static [u8],
+            &'static [u8],
+            FieldState<String>,
+            FieldState<String>,
+        );
+        let rows: [Row; 7] = [
+            (
+                b"NORTH CARDINAL BUOY ",
+                b"NO 7",
+                text("NORTH CARDINAL BUOY NO 7"),
+                FieldState::NotAvailable,
+            ),
+            (
+                b"NORTH CARDINAL",
+                b"LB1",
+                text("NORTH CARDINALLB1"),
+                FieldState::NotAvailable,
+            ),
+            (
+                b"NORTH CARDINAL",
+                b"@@@LB1",
+                text("NORTH CARDINAL"),
+                text("LB1"),
+            ),
+            (b"", b"@@@LB1", FieldState::NotAvailable, text("LB1")),
+            (b"", b"LB1", text("LB1"), FieldState::NotAvailable),
+            (
+                b"NORTH CARDINAL",
+                b"@@@",
+                text("NORTH CARDINAL"),
+                FieldState::NotAvailable,
+            ),
+            (
+                b"NORTH CARDINAL",
+                b"@@LB1",
+                text("NORTH CARDINAL@@LB1"),
+                FieldState::NotAvailable,
+            ),
+        ];
+        for (name, extension, expected_name, expected_label) in rows {
+            let (bits, total) = build_type21(&Fields {
+                name,
+                extension,
+                tail_spare_bits: alignment_spare(extension.len()),
+                ..Fields::default()
+            });
+            let msg = decode_aid_to_navigation_report(&bits, total).unwrap();
+            let case = core::str::from_utf8(extension).unwrap();
+            assert_eq!(msg.name, expected_name, "name, extension {case:?}");
+            assert_eq!(msg.label, expected_label, "label, extension {case:?}");
+        }
+    }
+
+    /// Pins the armored form of a Type 21 payload whose extension is a
+    /// label, so the Python unit test
+    /// `test_aid_to_navigation_report_label` (bindings) can decode the
+    /// same bits without a Python-side bit packer.
+    #[test]
+    fn label_payload_armors_to_known_string() {
+        let (bits, total) = build_type21(&Fields {
+            mmsi: 992_471_234,
+            aton_type: 2,
+            name: b"NORTH CARDINAL",
+            extension: b"@@@LB1",
+            tail_spare_bits: alignment_spare(6),
+            ..Fields::default()
+        });
+        let armored = b"E>jO`hQ77a:4@1Pa24W0V00000000000000000000000000030d@";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
+    }
+
+    #[test]
+    fn label_is_trimmed_and_capped_with_the_extension() {
+        // 14 extension characters: the prefix and 11 of label, two of
+        // them padding.
+        let (bits, total) = build_type21(&Fields {
+            name: b"TWENTY CHARACTER NAM",
+            extension: b"@@@LIGHT 12 @@",
+            tail_spare_bits: alignment_spare(14),
+            ..Fields::default()
+        });
+        let msg = decode_aid_to_navigation_report(&bits, total).unwrap();
+        assert_eq!(msg.name, text("TWENTY CHARACTER NAM"));
+        assert_eq!(msg.label, text("LIGHT 12"));
+    }
+
+    #[test]
+    fn no_extension_gives_no_label() {
+        let (bits, total) = build_type21(&Fields {
+            name: b"RED BUOY 7",
+            ..Fields::default()
+        });
+        let msg = decode_aid_to_navigation_report(&bits, total).unwrap();
+        assert_eq!(msg.name, text("RED BUOY 7"));
+        assert_eq!(msg.label, FieldState::NotAvailable);
+    }
+
+    #[test]
+    fn label_past_the_14_character_extension_is_cut() {
+        // 16 extension characters make a 368-bit payload. The decoder
+        // reads 14, the prefix and the first 11 of the label.
+        let (bits, total) = build_type21(&Fields {
+            name: b"TWENTY CHARACTER NAM",
+            extension: b"@@@ABCDEFGHIJKLM",
+            ..Fields::default()
+        });
+        assert_eq!(total, 368);
+        let msg = decode_aid_to_navigation_report(&bits, total).unwrap();
+        assert_eq!(msg.name, text("TWENTY CHARACTER NAM"));
+        assert_eq!(msg.label, text("ABCDEFGHIJK"));
     }
 
     #[test]
@@ -633,8 +784,12 @@ mod tests {
         for (raw, expected) in [
             (0, FieldState::NotAvailable),
             (1, FieldState::Value(EpfdType::Gps)),
-            (9, FieldState::Invalid(undefined(9))),
-            (14, FieldState::Invalid(undefined(14))),
+            (9, FieldState::Value(EpfdType::Bds)),
+            (10, FieldState::Invalid(undefined(10))),
+            (11, FieldState::Invalid(undefined(11))),
+            (12, FieldState::Value(EpfdType::IntegratedPnt)),
+            (13, FieldState::Value(EpfdType::InertialNavigation)),
+            (14, FieldState::Value(EpfdType::TerrestrialRadioNavigation)),
             (15, FieldState::Value(EpfdType::InternalGnss)),
         ] {
             let (bits, total) = build_type21(&Fields {

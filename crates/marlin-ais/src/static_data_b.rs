@@ -1,10 +1,11 @@
 //! Class B static data — AIS message Type 24, Parts A and B.
 //!
-//! Per ITU-R M.1371-5 Annex 8 §3.22, Type 24 splits into two separate AIS
+//! Per ITU-R M.1371-6 §A7-3.22, Type 24 splits into two separate AIS
 //! messages (not multi-sentence fragments): Part A carries the
 //! vessel name, Part B carries ship type, vendor ID, call sign,
-//! dimensions (or a mother-ship MMSI, see [`Type24BExtent`]) and EPFD
-//! type. The two parts share an MMSI but may arrive minutes apart.
+//! dimensions (or a mother-ship MMSI, see [`Type24BExtent`]), EPFD
+//! type and VDES capabilities. The two parts share an MMSI but may
+//! arrive minutes apart.
 //!
 //! This crate emits [`StaticDataB24A`] and [`StaticDataB24B`] as
 //! independent messages and does **not** pair them. A higher layer
@@ -20,16 +21,16 @@ use crate::shared_types::{
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, ShipType};
 
-/// Spec-canonical bit count for Type 24 Part A (ITU-R M.1371-5 Annex 8
-/// §3.22, Table 78):
+/// Spec-canonical bit count for Type 24 Part A (ITU-R M.1371-6
+/// §A7-3.22, Table 76):
 /// 6 `msg_type` + 2 `repeat_indicator` + 30 `mmsi` + 2 `part` + 120 `name`
 /// = **160**.
 pub const STATIC_DATA_B_24A_BITS: usize = 160;
 
-/// Spec-canonical bit count for Type 24 Part B (ITU-R M.1371-5 Annex 8
-/// §3.22, Table 79):
+/// Spec-canonical bit count for Type 24 Part B (ITU-R M.1371-6
+/// §A7-3.22, Table 77):
 /// 40-bit header + 8 `ship_type` + 42 `vendor_id` + 42 `callsign` +
-/// 30 `dimensions` + 4 `EPFD` + 2 spare = **168**.
+/// 30 `dimensions` + 4 `EPFD` + 2 `vdes_capabilities` = **168**.
 pub const STATIC_DATA_B_24B_BITS: usize = 168;
 
 /// Decoded Type 24 Part A — vessel name only.
@@ -51,7 +52,7 @@ pub struct StaticDataB24A {
 /// read as dimensions they were wrong for every such craft and the
 /// caller could not repair them without re-packing the bits. The rule
 /// is the USCG MMSI-format convention as gpsd implements it;
-/// ITU-R M.1371-5 Table 79 does not state it.
+/// ITU-R M.1371-6 Table 77 does not state it, nor did edition 5.
 ///
 /// Both arms keep the 30 bits recoverable: `MothershipMmsi` is a plain
 /// field holding them verbatim and `Dimensions` carries a field state
@@ -65,8 +66,41 @@ pub enum Type24BExtent {
     MothershipMmsi(u32),
 }
 
+/// Which parts of the VHF data exchange system (VDES, Recommendation
+/// ITU-R M.2092) a station declares it supports beyond AIS: the last
+/// two bits of Type 24 Part B (ITU-R M.1371-6 Table 77). Each code
+/// adds one part to the code before it. Exhaustive: all four codes of
+/// the two bits are assigned.
+///
+/// Edition 6 took the bits from the spare bits, which a station built
+/// to an earlier edition sends as zero. Such a station reads as
+/// [`AisOnly`](Self::AisOnly).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VdesCapabilities {
+    /// 0 — AIS only.
+    AisOnly,
+    /// 1 — supports VDES ASM.
+    Asm,
+    /// 2 — supports VDES ASM and VDE-TER.
+    AsmVdeTer,
+    /// 3 — supports VDES ASM, VDE-TER and VDE-SAT.
+    AsmVdeTerVdeSat,
+}
+
+impl VdesCapabilities {
+    fn from_u2(v: u8) -> Self {
+        match v & 0b11 {
+            1 => Self::Asm,
+            2 => Self::AsmVdeTer,
+            3 => Self::AsmVdeTerVdeSat,
+            // Code 0; after the 2-bit mask nothing else reaches here.
+            _ => Self::AisOnly,
+        }
+    }
+}
+
 /// Decoded Type 24 Part B — ship type, vendor, call sign, extent
-/// (dimensions or mother-ship MMSI) and EPFD type.
+/// (dimensions or mother-ship MMSI), EPFD type and VDES capabilities.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct StaticDataB24B {
@@ -76,10 +110,12 @@ pub struct StaticDataB24B {
     /// code the table reserves keeps the ship category of its group.
     /// Not available on `0`; invalid, with the raw code, on 100..=255.
     pub ship_type: FieldState<ShipType>,
-    /// Vendor ID (up to 7 characters). Not available on all-padding. Per
-    /// ITU-R M.1371-5 Annex 8 §3.22, Table 79A this is a composite of a
-    /// 3-char vendor ID, 4-bit unit-model code, and 20-bit serial number;
-    /// we surface the entire 7-char string and let callers split.
+    /// Vendor ID (up to 7 characters), which edition 6 calls the
+    /// manufacturer ID. Not available on all-padding, as edition 5
+    /// defined it; edition 6 states no not-available value. Per
+    /// ITU-R M.1371-6 §A7-3.22, Table 78 this is a composite of a
+    /// 3-char manufacturer ID, 4-bit unit-model code, and 20-bit serial
+    /// number; we surface the entire 7-char string and let callers split.
     pub vendor_id: FieldState<String>,
     /// Call sign (up to 7 characters). Not available on all-padding.
     pub call_sign: FieldState<String>,
@@ -88,8 +124,11 @@ pub struct StaticDataB24B {
     pub extent: Type24BExtent,
     /// Electronic position-fixing device type (bits 162–165). Not
     /// available on `0`; invalid with the raw code on the reserved codes
-    /// `9..=14`.
+    /// `10` and `11`.
     pub epfd: FieldState<EpfdType>,
+    /// VDES capabilities (bits 166–167). A station built before
+    /// edition 6 sends spare bits here, which read as `AisOnly`.
+    pub vdes_capabilities: VdesCapabilities,
 }
 
 /// Dispatch result from [`decode_static_data_b`].
@@ -195,7 +234,7 @@ pub fn decode_static_data_b_24b(
         Type24BExtent::Dimensions(read_dimensions(&mut r))
     };
     let epfd = read_epfd(&mut r);
-    // Trailing 2 bits are spare.
+    let vdes_capabilities = VdesCapabilities::from_u2((r.u(2) & 0b11) as u8);
     Ok(StaticDataB24B {
         mmsi,
         ship_type,
@@ -203,6 +242,7 @@ pub fn decode_static_data_b_24b(
         call_sign,
         extent,
         epfd,
+        vdes_capabilities,
     })
 }
 
@@ -228,7 +268,7 @@ mod tests {
         w.u(30, u64::from(mmsi));
         w.u(2, 0); // part A
         write_ais_str(&mut w, name, 20);
-        // Total: 6 + 2 + 30 + 2 + 120 = 160 bits per ITU-R M.1371-5 Annex 8 §3.22, Table 78.
+        // Total: 6 + 2 + 30 + 2 + 120 = 160 bits per ITU-R M.1371-6 §A7-3.22, Table 76.
         w.finish()
     }
 
@@ -241,9 +281,9 @@ mod tests {
             | u64::from(starboard)
     }
 
-    /// Every Table 79 field a test may want to vary. `extent_bits` is the
+    /// Every Table 77 field a test may want to vary. `extent_bits` is the
     /// raw 30-bit field: dimensions via [`dimension_bits`] or a
-    /// mother-ship MMSI verbatim. The spare bits are zero.
+    /// mother-ship MMSI verbatim.
     struct Fields {
         mmsi: u32,
         ship_type: u8,
@@ -251,6 +291,7 @@ mod tests {
         callsign: &'static [u8],
         extent_bits: u64,
         epfd: u8,
+        vdes: u8,
     }
 
     impl Default for Fields {
@@ -262,6 +303,7 @@ mod tests {
                 callsign: b"CS001",
                 extent_bits: dimension_bits(30, 10, 5, 3),
                 epfd: 0,
+                vdes: 0,
             }
         }
     }
@@ -277,7 +319,7 @@ mod tests {
         write_ais_str(&mut w, f.callsign, 7);
         w.u(30, f.extent_bits);
         w.u(4, u64::from(f.epfd));
-        w.u(2, 0); // spare; total 168
+        w.u(2, u64::from(f.vdes)); // total 168
         w.finish()
     }
 
@@ -392,13 +434,35 @@ mod tests {
     }
 
     #[test]
+    fn part_b_vdes_capabilities_rows() {
+        for (raw, expected) in [
+            (0u8, VdesCapabilities::AisOnly),
+            (1, VdesCapabilities::Asm),
+            (2, VdesCapabilities::AsmVdeTer),
+            (3, VdesCapabilities::AsmVdeTerVdeSat),
+        ] {
+            let msg = decode_b(&Fields {
+                epfd: 15, // the four bits before it, all set
+                vdes: raw,
+                ..Fields::default()
+            });
+            assert_eq!(msg.vdes_capabilities, expected, "raw {raw}");
+            assert_eq!(msg.epfd, FieldState::Value(EpfdType::InternalGnss));
+        }
+    }
+
+    #[test]
     fn part_b_epfd_rows() {
         for (raw, expected) in [
             (0, FieldState::NotAvailable),
             (1, FieldState::Value(EpfdType::Gps)),
             (8, FieldState::Value(EpfdType::Galileo)),
-            (9, FieldState::Invalid(undefined(9))),
-            (14, FieldState::Invalid(undefined(14))),
+            (9, FieldState::Value(EpfdType::Bds)),
+            (10, FieldState::Invalid(undefined(10))),
+            (11, FieldState::Invalid(undefined(11))),
+            (12, FieldState::Value(EpfdType::IntegratedPnt)),
+            (13, FieldState::Value(EpfdType::InertialNavigation)),
+            (14, FieldState::Value(EpfdType::TerrestrialRadioNavigation)),
             (15, FieldState::Value(EpfdType::InternalGnss)),
         ] {
             let msg = decode_b(&Fields {
@@ -465,6 +529,22 @@ mod tests {
         assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
     }
 
+    /// Pins the armored form of a Part B payload with EPFD 9 (BDS) and
+    /// VDES capabilities 3, so the Python unit test
+    /// `test_static_data_b24b_edition_6_codes` (bindings) can decode the
+    /// same bits without a Python-side bit packer.
+    #[test]
+    fn part_b_edition_6_payload_armors_to_known_string() {
+        let (bits, total) = build_part_b(&Fields {
+            epfd: 9,
+            vdes: 3,
+            ..Fields::default()
+        });
+        let armored = b"H1mg=5DUF>4ijkl3Chhi003h:53W";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
+    }
+
     #[test]
     fn dispatcher_routes_part_a() {
         let (bits, total) = build_part_a(999, b"TESTNAME");
@@ -486,6 +566,7 @@ mod tests {
             callsign: b"C",
             extent_bits: dimension_bits(1, 1, 1, 1),
             epfd: 0,
+            vdes: 0,
         });
         match decode_static_data_b(&bits, total).unwrap() {
             StaticDataB::PartB(b) => assert_eq!(b.ship_type, ship_type(70)),
@@ -533,7 +614,7 @@ mod tests {
 
     /// Regression: real-world Type 24 Part A sentences are 27 chars × 6
     /// bits = 162 gross bits, minus 2 fill bits = **160 bits exact**.
-    /// That matches ITU-R M.1371-5 Annex 8 §3.22, Table 78 (40-bit header +
+    /// That matches ITU-R M.1371-6 §A7-3.22, Table 76 (40-bit header +
     /// 120-bit name). v0.1.0 enforced 168 as the floor for both parts and
     /// rejected every Part A frame with `PayloadTooShort`. Reported by
     /// a Python-bindings consumer with a batch of 160 sentences.

@@ -28,8 +28,9 @@ Four rules settle the cases the table does not:
 - A word the standard spells two ways takes the standard's dialect.
   Edition 5 of ITU-R M.1371 gives navigational status 3 as "restricted
   maneuverability" in a text that writes "manoeuvre" everywhere else,
-  so the variant is `RestrictedManoeuvrability`. One word has one
-  spelling in a crate.
+  so the variant is `RestrictedManoeuvrability`. Edition 6 spells the
+  row "restricted manoeuvrability". One word has one spelling in a
+  crate.
 - A term of the glossary keeps the spelling the glossary gives it.
   "Armor" is one, so `marlin_ais::armor` keeps its name in a British
   crate.

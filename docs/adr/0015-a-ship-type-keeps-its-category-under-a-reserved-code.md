@@ -68,8 +68,9 @@ Consequences: the crate does not tell "all ships of this type" (a
 second digit of 0) from "no additional information" (9). Both read as
 no hazard category and no ship subtype, as a reserved code does, and
 the three differ only through `code()`. No client was found that needs
-the difference as a type. The ship type and the AIS version indicator
-follow edition 6 while the crate's other fields still follow edition 5.
+the difference as a type. Every other field of the crate is read
+against edition 6 as well
+([ADR-0021](0021-marlin-ais-reads-every-station-against-one-edition.md)).
 
 ## Considered options
 

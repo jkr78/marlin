@@ -136,12 +136,13 @@ pub use sar_aircraft_position_report::{
     SAR_AIRCRAFT_POSITION_REPORT_BITS,
 };
 pub use shared_types::{
-    is_auxiliary_craft_mmsi, Dimensions, EpfdType, PositioningStatus, Timestamp,
+    is_auxiliary_craft_mmsi, Dimensions, EpfdType, PositioningStatus, Timestamp, TransmitPower,
 };
 pub use ship_type::{HazardCategory, ShipCategory, ShipSubtype, ShipType};
 pub use static_data_b::{
     decode_static_data_b, decode_static_data_b_24a, decode_static_data_b_24b, StaticDataB,
-    StaticDataB24A, StaticDataB24B, Type24BExtent, STATIC_DATA_B_24A_BITS, STATIC_DATA_B_24B_BITS,
+    StaticDataB24A, StaticDataB24B, Type24BExtent, VdesCapabilities, STATIC_DATA_B_24A_BITS,
+    STATIC_DATA_B_24B_BITS,
 };
 pub use static_voyage_a::{
     decode_static_and_voyage_a, AisVersion, Eta, StaticAndVoyageA, STATIC_VOYAGE_A_BITS,

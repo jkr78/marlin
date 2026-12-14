@@ -51,6 +51,10 @@
           "second": 40
         }
       },
+      "transmit_power": {
+        "__enum__": "TransmitPower",
+        "value": 0
+      },
       "true_heading_deg": {
         "__class__": "NotAvailable",
         "kind": "not_available"

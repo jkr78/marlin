@@ -42,6 +42,18 @@ Code 3 of the AIS version indicator is named for edition 6; see
 [`AisVersion::Future` is `Itu1371v6`](#aisversionfuture-is-itu1371v6).
 Four AIS names change their spelling to that of ITU-R M.1371; see
 [AIS names are spelled as ITU-R M.1371 spells them](#ais-names-are-spelled-as-itu-r-m1371-spells-them).
+marlin-ais reads every field against edition 6 of ITU-R M.1371, which
+turns four EPFD codes into values and renames two; see
+[EPFD codes 9 and 12 to 14 are values](#epfd-codes-9-and-12-to-14-are-values).
+Navigational status 11 and 12 become values, which a wildcard arm takes
+without a compile error; see
+[Navigational status 11 and 12 are values](#navigational-status-11-and-12-are-values).
+A Type 21 name extension can be a label, and two AtoN types are
+renamed; see
+[An AtoN name extension can be a label](#an-aton-name-extension-can-be-a-label).
+Edition 6 turns spare bits into two fields, which marlin-ais decodes;
+see
+[Transmit power and VDES capabilities](#transmit-power-and-vdes-capabilities).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -642,6 +654,138 @@ the new name.
 marlin-nmea-0183 and the `frame_center_*` fields of marlin-klv, which
 are spelled as NMEA 0183 and MISB ST 0601 spell them.
 
+## EPFD codes 9 and 12 to 14 are values
+
+Edition 6 of ITU-R M.1371 (02/2026) replaces edition 5, and from 0.4
+marlin-ais reads every field against it, whatever edition the station
+that sent the message was built to (ADR-0021). For the type of the
+electronic position-fixing device that assigns four codes edition 5
+left unused and widens two:
+
+| Code | 0.3 | 0.4 |
+|---|---|---|
+| 3 | `EpfdType::CombinedGpsGlonass` | `EpfdType::CombinedGnss` |
+| 4 | `EpfdType::LoranC` | `EpfdType::Loran` |
+| 9 | `Invalid(Undefined(RawCode(9)))` | `Value(EpfdType::Bds)` |
+| 10, 11 | invalid | invalid |
+| 12 | `Invalid(Undefined(RawCode(12)))` | `Value(EpfdType::IntegratedPnt)` |
+| 13 | `Invalid(Undefined(RawCode(13)))` | `Value(EpfdType::InertialNavigation)` |
+| 14 | `Invalid(Undefined(RawCode(14)))` | `Value(EpfdType::TerrestrialRadioNavigation)` |
+
+The two old names are gone, with no deprecated alias. `EpfdType` is
+`#[non_exhaustive]`, so a match on it already has a wildcard arm, and
+that arm now takes the four new variants: a station with a BeiDou
+receiver, which reached the arm for the invalid state, reaches the
+arm for a value. A caller that read a raw code 9, 12, 13 or 14 out of
+the invalid state reads `epfd.value().map(EpfdType::code)` instead.
+
+Code 6 is the integrated navigation system, which edition 6 abbreviates
+INS, and stays `IntegratedNavigation`; the inertial navigation system
+is the new code 13. Code 7 stays `Surveyed`; edition 6 words it
+"manually inputted = surveyed or charted position".
+
+## Navigational status 11 and 12 are values
+
+Through 0.3 the navigational status codes 9 to 13 were all the invalid
+state. The recommendation reserves only 9, 10 and 13. Codes 11 and 12
+have a meaning, marked "regional use", in edition 5 and in edition 6:
+
+| Code | 0.3 | 0.4 |
+|---|---|---|
+| 0 | `NavStatus::UnderwayUsingEngine` | `NavStatus::Underway` |
+| 9, 10, 13 | invalid | invalid |
+| 11 | `Invalid(Undefined(RawCode(11)))` | `Value(NavStatus::TowingAstern)` |
+| 12 | `Invalid(Undefined(RawCode(12)))` | `Value(NavStatus::PushingAheadOrTowingAlongside)` |
+
+Code 0 is renamed because edition 6 gives it as "under way" where
+edition 5 gave "under way using engine". `UnderwayUsingEngine` is gone,
+with no deprecated alias, so that one fails to compile.
+
+The other two do not. `NavStatus` is `#[non_exhaustive]`, so a match on
+it has a wildcard arm, and a caller that recovered the two codes from
+the invalid state has arms that no longer match anything:
+
+```rust
+// 0.3: reached for a ship towing astern
+FieldState::Invalid(Invalid::Undefined(RawCode(11))) => Status::TowingAstern,
+// 0.4: never reached; the ship falls to the wildcard arm
+_ => Status::Unknown,
+```
+
+Match the variants instead:
+
+```rust
+FieldState::Value(NavStatus::TowingAstern) => Status::TowingAstern,
+FieldState::Value(NavStatus::PushingAheadOrTowingAlongside) => Status::PushingAhead,
+```
+
+Edition 5 said what codes 9 and 10 were reserved for (a future status
+for high speed craft and for wing-in-ground craft). Edition 6 reserves
+both for future use and says no more, so a caller that publishes them
+under those names publishes a meaning the recommendation withdrew.
+
+## An AtoN name extension can be a label
+
+A Type 21 report has a 20-character name and an optional extension of
+up to 14 characters. In edition 5 the extension only continued a name
+that needed more than 20. Edition 6 gives it two more uses: a
+designator added to the name ("LB1"), and, when it starts with `@@@`, a
+label to show in place of the name.
+
+`AidToNavigationReport::name` is still the name joined with its
+extension, and the new `label` holds a label:
+
+| Name field | Extension | `name` | `label` |
+|---|---|---|---|
+| `NORTH CARDINAL BUOY ` | `NO 7` | `NORTH CARDINAL BUOY NO 7` | not available |
+| `NORTH CARDINAL` | `LB1` | `NORTH CARDINALLB1` | not available |
+| `NORTH CARDINAL` | `@@@LB1` | `NORTH CARDINAL` | `LB1` |
+| none | `@@@LB1` | not available | `LB1` |
+
+Two results differ from 0.3. An extension that starts with `@@@` was
+joined to the name with its `@@@`, and now leaves the name alone. A
+name shorter than 20 characters is padded with `@` on the wire, and
+that padding stood between the name and a plain extension
+(`NORTH CARDINAL@@@@@@LB1`); it is now dropped. Nothing is put in its
+place, because the recommendation says the characters are added to the
+name and names no separator. A name that fills its 20 characters joins
+as it did.
+
+A display that follows edition 6 shows the label when there is one:
+
+```rust
+let shown: Option<&String> = report.label.as_ref().value().or(report.name.as_ref().value());
+```
+
+Two AtoN types are renamed, as edition 6 widens what they cover, with
+no deprecated alias:
+
+| Code | 0.3 | 0.4 |
+|---|---|---|
+| 2 | `AtonType::Racon` | `AtonType::RaconOrMaton` |
+| 3 | `AtonType::FixedStructureOffshore` | `AtonType::FixedStructure` |
+
+A MAtoN is a mobile AtoN, which edition 6 adds. `off_position` now has
+a meaning for a fixed AtoN too: its own GNSS position is outside the
+zone set at installation, which suggests a GNSS anomaly.
+
+## Transmit power and VDES capabilities
+
+Edition 6 gives a meaning to bits that were spare, and marlin-ais
+decodes them. Nothing here breaks a caller; the fields are new.
+
+| Field | On | Wire | Values |
+|---|---|---|---|
+| `transmit_power` | `PositionReportA` (Types 1 to 3), `PositionReportB` (Type 18) | 1 bit | `TransmitPower::High` (0), `Low` (1) |
+| `vdes_capabilities` | `StaticDataB24B` (Type 24 Part B) | 2 bits | `VdesCapabilities::AisOnly` (0), `Asm`, `AsmVdeTer`, `AsmVdeTerVdeSat` (3) |
+
+Neither is a `FieldState`: the bits have no code for not available. A
+station built to edition 5 or earlier sends zero in what were spare
+bits, so it reads as `High` and as `AisOnly`. `High` from such a
+station says nothing about its power, and the message does not say
+which edition the station follows: only Type 5 carries the AIS version
+indicator.
+
 ## A repeated KLV tag is invalid
 
 ST 0601 lets a local set carry each scaled tag and Tag 65 once
@@ -903,6 +1047,29 @@ from 0 to 99, and the invalid state with the code for one above:
 Code that builds a `StaticAndVoyageA` without the keyword and reads the
 version back, or compares its dataclass mirror, sees 0 where it saw 3;
 pass `ais_version=AisVersion.ITU1371V6` to keep the old code.
+
+`marlin.ais` reads edition 6 of ITU-R M.1371 as the Rust crate does,
+with the same results; the four sections from
+[EPFD codes 9 and 12 to 14 are values](#epfd-codes-9-and-12-to-14-are-values)
+on give the tables. The member names are the Rust names in upper case:
+`EpfdType.BDS`, `INTEGRATED_PNT`, `INERTIAL_NAVIGATION`,
+`TERRESTRIAL_RADIO_NAVIGATION`, `COMBINED_GNSS` and `LORAN`;
+`NavStatus.UNDERWAY`, `TOWING_ASTERN` and
+`PUSHING_AHEAD_OR_TOWING_ALONGSIDE`; `AtonType.RACON_OR_MATON` and
+`FIXED_STRUCTURE`. An old name raises `AttributeError`, and the ints
+are unchanged. A code that was `FieldState.Invalid(code)` and is now a
+value has `{"kind": "value", "value": code}` in
+`dataclasses.asdict()`, where it had `{"kind": "invalid", "code": code}`.
+
+`PositionReportA` and `PositionReportB` gain `transmit_power` (a
+`TransmitPower`, default `HIGH`), `StaticDataB24B` gains
+`vdes_capabilities` (a `VdesCapabilities`, default `AIS_ONLY`) and
+`AidToNavigationReport` gains `label` (a `FieldState[str]`, default
+not available). The first two classes and the last take the new
+keyword inside the signature, where the Rust field stands, so a
+positional argument after it moves by one: `transmit_power` stands
+before `raim` and before `class_b_cs_flag`, and `label` after `name`.
+Pass those arguments by keyword.
 
 Four names of `marlin.ais` are spelled as ITU-R M.1371 spells them, as
 in Rust: `ManoeuvreIndicator` for `ManeuverIndicator`,

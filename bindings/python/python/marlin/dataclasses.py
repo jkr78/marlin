@@ -471,9 +471,9 @@ class Prdid:
 class PositionReportA:
     """Dataclass mirror of marlin.ais.PositionReportA (Types 1/2/3).
 
-    `navigation_status` and `special_manoeuvre` carry the enum member's
-    int value (the wire code). `rate_of_turn` and `timestamp` carry the
-    `RateOfTurn` and `Timestamp` variant mirrors.
+    `navigation_status`, `special_manoeuvre` and `transmit_power` carry
+    the enum member's int value (the wire code). `rate_of_turn` and
+    `timestamp` carry the `RateOfTurn` and `Timestamp` variant mirrors.
     """
 
     mmsi: int
@@ -487,6 +487,7 @@ class PositionReportA:
     true_heading_deg: FieldState[int]
     timestamp: FieldState[Union[Timestamp.Second, Timestamp.PositioningStatus]]
     special_manoeuvre: FieldState[int]
+    transmit_power: int
     raim: bool
     radio_status: int
 
@@ -541,7 +542,10 @@ class SarAircraftPositionReport:
 
 @dataclass(frozen=True)
 class PositionReportB:
-    """Dataclass mirror of marlin.ais.PositionReportB (Type 18)."""
+    """Dataclass mirror of marlin.ais.PositionReportB (Type 18).
+
+    `transmit_power` is int (wire code).
+    """
 
     mmsi: int
     speed_over_ground_kn: FieldState[float]
@@ -551,6 +555,7 @@ class PositionReportB:
     course_over_ground_deg: FieldState[float]
     true_heading_deg: FieldState[int]
     timestamp: FieldState[Union[Timestamp.Second, Timestamp.PositioningStatus]]
+    transmit_power: int
     class_b_cs_flag: bool
     class_b_display_flag: bool
     class_b_dsc_flag: bool
@@ -591,7 +596,8 @@ class AidToNavigationReport:
     """Dataclass mirror of marlin.ais.AidToNavigationReport (Type 21).
 
     `aton_type` and the `epfd` payload are int (wire codes). `name` is
-    the joined and trimmed 20 + up to 14 character name; `dimensions` is
+    the joined and trimmed 20 + up to 14 character name, and `label` the
+    text of a name extension that starts with `@@@`; `dimensions` is
     always present (all not available for virtual AtoN and reference
     points).
     """
@@ -599,6 +605,7 @@ class AidToNavigationReport:
     mmsi: int
     aton_type: int
     name: FieldState[str]
+    label: FieldState[str]
     position_accuracy: bool
     longitude_deg: FieldState[float]
     latitude_deg: FieldState[float]
@@ -626,8 +633,8 @@ class StaticDataB24B:
 
     `extent` is the `Type24BExtent` variant mirror: dimensions, or the
     mother ship's MMSI for an auxiliary craft (MMSI `98MIDxxxx`). The
-    `epfd` payload is int (wire code), and the `ship_type` payload is the
-    int Table 51 code of the `ShipType`.
+    `epfd` payload and `vdes_capabilities` are int (wire codes), and the
+    `ship_type` payload is the int Table 51 code of the `ShipType`.
     """
 
     mmsi: int
@@ -636,6 +643,7 @@ class StaticDataB24B:
     call_sign: FieldState[str]
     extent: Union[Type24BExtent.Dimensions, Type24BExtent.MothershipMmsi]
     epfd: FieldState[int]
+    vdes_capabilities: int
 
 
 @dataclass(frozen=True)

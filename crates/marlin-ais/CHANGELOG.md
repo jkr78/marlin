@@ -17,6 +17,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   24 ship subtypes (an ice breaker, a cruise ship, a container ship)
   where the code states one, and `code()` the Table 51 code.
   `ShipType::from_code` builds one from a code (ADR-0015).
+- `TransmitPower` (`High`, `Low`; re-exported from the crate root) and
+  the field `transmit_power` on `PositionReportA` and
+  `PositionReportB`: the transmit power bit that edition 6 of ITU-R
+  M.1371 takes from the spare bits of Types 1 to 3 and of Type 18. A
+  station built to an earlier edition sends zero there and reads as
+  `High`, whatever its power.
+- `VdesCapabilities` (`AisOnly`, `Asm`, `AsmVdeTer`,
+  `AsmVdeTerVdeSat`; re-exported from the crate root) and the field
+  `StaticDataB24B::vdes_capabilities`: which parts of the VHF data
+  exchange system a station declares it supports, in the last two bits
+  of Type 24 Part B, which were spare before edition 6. A station
+  built to an earlier edition reads as `AisOnly`.
+- `AidToNavigationReport::label` (`FieldState<String>`): the text a
+  Type 21 report asks to be shown in place of the name. Edition 6 of
+  ITU-R M.1371 makes a name extension that starts with `@@@` a label;
+  the field holds what follows the `@@@` and is not available
+  otherwise.
 - `TagBlocks`, `TagBlock`, `Line`, `EnvelopeError` and `SentenceSource`
   are re-exported from the crate root, beside `RawSentence` and the
   sentence sources. A crate that depends on `marlin-ais` alone can
@@ -80,6 +97,36 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   replaces `ConstrainedByDraft`. The old names are removed. A search
   of the docs for an old name, or for "maneuver" or "draft", finds the
   new one and `draught_m`. What decodes to them is unchanged.
+- The EPFD type is read against edition 6 of ITU-R M.1371, for every
+  station. Codes 9, 12, 13 and 14 are values: `EpfdType::Bds`,
+  `IntegratedPnt`, `InertialNavigation` and
+  `TerrestrialRadioNavigation`. They were
+  `Invalid(Undefined(RawCode(code)))`; codes 10 and 11 still are.
+  `EpfdType::CombinedGnss` replaces `CombinedGpsGlonass` (code 3) and
+  `EpfdType::Loran` replaces `LoranC` (code 4), as edition 6 widens
+  both; the old names are removed. This is the `epfd` field of
+  `StaticAndVoyageA`, `ExtendedPositionReportB`,
+  `AidToNavigationReport` and `StaticDataB24B`.
+- Navigational status 11 and 12 are values:
+  `NavStatus::TowingAstern` and
+  `NavStatus::PushingAheadOrTowingAlongside`. They were
+  `Invalid(Undefined(RawCode(code)))`, as the reserved codes 9, 10 and
+  13 still are; ITU-R M.1371 marks the two "regional use" and states
+  their meaning, in edition 5 as in edition 6. A match on `NavStatus`
+  with a wildcard arm now takes them there.
+  `NavStatus::Underway` replaces `UnderwayUsingEngine` (code 0), which
+  is removed: edition 6 gives the code as under way.
+- `AtonType::RaconOrMaton` replaces `Racon` (code 2) and
+  `AtonType::FixedStructure` replaces `FixedStructureOffshore`
+  (code 3), as edition 6 widens both; the old names are removed. What
+  decodes to them is unchanged.
+- `AidToNavigationReport::name` is the 20-character name alone when the
+  name extension starts with `@@@`, which is then the new `label`; the
+  extension was joined to the name, `@@@` included. Before any other
+  extension is appended, the `@` padding of a name shorter than 20
+  characters is dropped: `NORTH CARDINAL` with the extension `LB1` is
+  `NORTH CARDINALLB1`, where it was `NORTH CARDINAL@@@@@@LB1`. A name
+  that fills its 20 characters joins as before.
 - `AisError::ReassemblyDiscarded(DiscardedPartial)` replaces
   `AisError::ReassemblyTimeout`, which is removed. One is queued for
   every discarded partial, from `AisReassembler::take_pending_error` and

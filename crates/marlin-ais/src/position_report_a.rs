@@ -1,7 +1,7 @@
 //! Class A position reports — AIS message types 1, 2, and 3.
 //!
-//! All three types share the same 168-bit field layout (ITU-R M.1371-5
-//! Annex 8 §3.1, Table 48). They differ only semantically:
+//! All three types share the same 168-bit field layout (ITU-R M.1371-6
+//! §A7-3.1, Table 46). They differ only semantically:
 //!
 //! - **Type 1** — scheduled position report.
 //! - **Type 2** — assigned scheduled position report.
@@ -16,13 +16,13 @@
 //!
 //! # Field states
 //!
-//! Per ITU-R M.1371-5 Annex 8 §3.1, Table 48, several fields carry codes
+//! Per ITU-R M.1371-6 §A7-3.1, Table 46, several fields carry codes
 //! that mean "not available" or lie outside the defined range. Each such
 //! field is a [`FieldState`]:
 //!
 //! | Field | Not available | Over-range | Invalid (raw code kept) |
 //! | --- | --- | --- | --- |
-//! | Navigation status | `15` | | `9..=13` |
+//! | Navigation status | `15` | | `9`, `10`, `13` |
 //! | Rate of turn | `-128` | | |
 //! | Speed over ground | `1023` | `1022` → `AtLeast(102.2)` | |
 //! | Longitude | `181°` | | any other code beyond ±180° |
@@ -40,10 +40,10 @@
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    coded, sentinel, timestamp, COURSE_OVER_GROUND, LATITUDE, LONGITUDE, SPEED_OVER_GROUND,
-    TRUE_HEADING,
+    coded, read_transmit_power, sentinel, timestamp, COURSE_OVER_GROUND, LATITUDE, LONGITUDE,
+    SPEED_OVER_GROUND, TRUE_HEADING,
 };
-use crate::{AisError, BitReader, Timestamp};
+use crate::{AisError, BitReader, Timestamp, TransmitPower};
 
 /// Decoded Class A position report (AIS Type 1, 2, or 3).
 ///
@@ -57,7 +57,7 @@ pub struct PositionReportA {
     /// Maritime Mobile Service Identity of the reporting vessel.
     pub mmsi: u32,
     /// Navigation status. Code 15 (not defined) is not available; the
-    /// reserved codes 9..=13 are invalid with the raw code.
+    /// reserved codes 9, 10 and 13 are invalid with the raw code.
     pub navigation_status: FieldState<NavStatus>,
     /// Rate of turn: a measured rate in degrees per minute, or the
     /// "turning faster than 5° per 30 s, no turn indicator" status
@@ -90,6 +90,9 @@ pub struct PositionReportA {
     /// reserved code 3 is invalid.
     #[doc(alias("maneuver", "special_maneuver"))]
     pub special_manoeuvre: FieldState<ManoeuvreIndicator>,
+    /// Transmit power (bit 147). A station built before edition 6
+    /// sends a spare bit here, which reads as `High`.
+    pub transmit_power: TransmitPower,
     /// RAIM (Receiver Autonomous Integrity Monitoring) flag.
     pub raim: bool,
     /// Radio status field — synchronisation and communication state,
@@ -98,7 +101,7 @@ pub struct PositionReportA {
     pub radio_status: u32,
 }
 
-/// Decoded rate-of-turn field — 8 bits (ITU-R M.1371-5 Annex 8 Table 48).
+/// Decoded rate-of-turn field — 8 bits (ITU-R M.1371-6 §A7-3.1, Table 46).
 ///
 /// A status-carrying field: `±127` is a status and a value of this
 /// enum, not a field state. Exhaustive: the wire codes are fully
@@ -127,14 +130,17 @@ pub enum TurnDirection {
 /// Navigation status field — 4 bits.
 ///
 /// Code 15 (not defined) is the not-available field state and the
-/// reserved codes 9..=13 are the invalid field state with the raw
-/// code; neither is a variant. `#[non_exhaustive]` because a future
-/// edition may assign one of the reserved codes.
+/// reserved codes 9, 10 and 13 are the invalid field state with the
+/// raw code; neither is a variant. Codes 11 and 12 are values: the
+/// recommendation marks them "regional use" and states their meaning.
+/// `#[non_exhaustive]` because a future edition may assign one of the
+/// reserved codes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum NavStatus {
-    /// 0 — under way using engine.
-    UnderwayUsingEngine,
+    /// 0 — under way. Edition 5 gave it as under way using engine.
+    #[doc(alias = "UnderwayUsingEngine")]
+    Underway,
     /// 1 — at anchor.
     AtAnchor,
     /// 2 — not under command.
@@ -151,18 +157,24 @@ pub enum NavStatus {
     Aground,
     /// 7 — engaged in fishing.
     EngagedInFishing,
-    /// 8 — under way sailing.
+    /// 8 — under way under sailing only.
     UnderwaySailing,
-    /// 14 — AIS-SART (search-and-rescue transmitter) is active.
+    /// 11 — power-driven vessel towing astern (regional use).
+    TowingAstern,
+    /// 12 — power-driven vessel pushing ahead or towing alongside
+    /// (regional use).
+    PushingAheadOrTowingAlongside,
+    /// 14 — an active AIS-SART (search-and-rescue transmitter),
+    /// MOB-AIS or EPIRB-AIS.
     AisSartActive,
 }
 
 impl NavStatus {
     /// The variant for a defined 4-bit code; `None` for the
-    /// not-available code 15 and the reserved codes 9..=13.
+    /// not-available code 15 and the reserved codes 9, 10 and 13.
     pub(crate) fn from_code(code: u8) -> Option<Self> {
         match code {
-            0 => Some(Self::UnderwayUsingEngine),
+            0 => Some(Self::Underway),
             1 => Some(Self::AtAnchor),
             2 => Some(Self::NotUnderCommand),
             3 => Some(Self::RestrictedManoeuvrability),
@@ -171,6 +183,8 @@ impl NavStatus {
             6 => Some(Self::Aground),
             7 => Some(Self::EngagedInFishing),
             8 => Some(Self::UnderwaySailing),
+            11 => Some(Self::TowingAstern),
+            12 => Some(Self::PushingAheadOrTowingAlongside),
             14 => Some(Self::AisSartActive),
             _ => None,
         }
@@ -180,7 +194,7 @@ impl NavStatus {
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
-            Self::UnderwayUsingEngine => 0,
+            Self::Underway => 0,
             Self::AtAnchor => 1,
             Self::NotUnderCommand => 2,
             Self::RestrictedManoeuvrability => 3,
@@ -189,6 +203,8 @@ impl NavStatus {
             Self::Aground => 6,
             Self::EngagedInFishing => 7,
             Self::UnderwaySailing => 8,
+            Self::TowingAstern => 11,
+            Self::PushingAheadOrTowingAlongside => 12,
             Self::AisSartActive => 14,
         }
     }
@@ -230,8 +246,8 @@ impl ManoeuvreIndicator {
     }
 }
 
-/// Minimum valid payload size for Types 1/2/3 (ITU-R M.1371-5 Annex 8
-/// §3.1, Table 48).
+/// Minimum valid payload size for Types 1/2/3 (ITU-R M.1371-6
+/// §A7-3.1, Table 46).
 pub const POSITION_REPORT_A_BITS: usize = 168;
 
 /// Decode a Class A position report (Type 1, 2, or 3) from a
@@ -282,7 +298,8 @@ pub fn decode_position_report_a(
         sentinel::MANOEUVRE_NOT_AVAILABLE,
         ManoeuvreIndicator::from_code,
     );
-    let _ = r.u(3); // spare
+    let _ = r.u(2); // spare
+    let transmit_power = read_transmit_power(&mut r);
     let raim = r.b();
     // radio_status: 19 bits.
     let radio_status = (r.u(19) & 0x7_FFFF) as u32;
@@ -299,12 +316,13 @@ pub fn decode_position_report_a(
         true_heading_deg,
         timestamp,
         special_manoeuvre,
+        transmit_power,
         raim,
         radio_status,
     })
 }
 
-/// Decode the 8-bit `ROT_AIS` indicator (Table 48).
+/// Decode the 8-bit `ROT_AIS` indicator (Table 46).
 ///
 /// `0..=±126` is sign-preserved with a square-law expansion,
 /// `R = (X / 4.733)² × sign(X)`. `±127` is the no-turn-indicator
@@ -348,8 +366,8 @@ mod tests {
     use crate::testing::{armor_encode, undefined, BitWriter};
     use crate::PositioningStatus;
 
-    /// Every Table 48 field a test may want to vary. The spare bits are
-    /// zero.
+    /// Every Table 46 field a test may want to vary, and the two spare
+    /// bits.
     struct Fields {
         msg_type: u8,
         mmsi: u32,
@@ -363,6 +381,8 @@ mod tests {
         heading: u16,
         timestamp: u8,
         manoeuvre: u8,
+        spare: u8,
+        low_power: bool,
         raim: bool,
         radio: u32,
     }
@@ -382,13 +402,15 @@ mod tests {
                 heading: 0,
                 timestamp: 0,
                 manoeuvre: 0,
+                spare: 0,
+                low_power: false,
                 raim: false,
                 radio: 0,
             }
         }
     }
 
-    /// Pack `f` into a 168-bit Type 1/2/3 payload (Table 48).
+    /// Pack `f` into a 168-bit Type 1/2/3 payload (Table 46).
     fn build_pra(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, u64::from(f.msg_type));
@@ -404,7 +426,8 @@ mod tests {
         w.u(9, u64::from(f.heading));
         w.u(6, u64::from(f.timestamp));
         w.u(2, u64::from(f.manoeuvre));
-        w.u(3, 0); // spare
+        w.u(2, u64::from(f.spare));
+        w.b(f.low_power);
         w.b(f.raim);
         w.u(19, u64::from(f.radio));
         w.finish()
@@ -434,7 +457,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Happy path: classic ITU-R Annex 5 fixture (MMSI 244 708 736)
+    // Happy path: the workspace's sample sentence (MMSI 244 708 736)
     // -----------------------------------------------------------------
 
     #[test]
@@ -444,7 +467,7 @@ mod tests {
         assert_eq!(pra.mmsi, 244_708_736);
         assert_eq!(
             pra.navigation_status,
-            FieldState::Value(NavStatus::UnderwayUsingEngine)
+            FieldState::Value(NavStatus::Underway)
         );
         assert_eq!(pra.speed_over_ground_kn, FieldState::Value(0.0));
         assert_eq!(pra.true_heading_deg, FieldState::NotAvailable);
@@ -685,7 +708,7 @@ mod tests {
     #[test]
     fn navigation_status_defined_codes_are_values() {
         for (code, expected) in [
-            (0u8, NavStatus::UnderwayUsingEngine),
+            (0u8, NavStatus::Underway),
             (1, NavStatus::AtAnchor),
             (2, NavStatus::NotUnderCommand),
             (3, NavStatus::RestrictedManoeuvrability),
@@ -694,6 +717,8 @@ mod tests {
             (6, NavStatus::Aground),
             (7, NavStatus::EngagedInFishing),
             (8, NavStatus::UnderwaySailing),
+            (11, NavStatus::TowingAstern),
+            (12, NavStatus::PushingAheadOrTowingAlongside),
             (14, NavStatus::AisSartActive),
         ] {
             let pra = decode(&Fields {
@@ -711,7 +736,7 @@ mod tests {
 
     #[test]
     fn navigation_status_reserved_codes_are_invalid_with_the_raw_code() {
-        for code in 9u8..=13 {
+        for code in [9u8, 10, 13] {
             let pra = decode(&Fields {
                 nav: code,
                 ..Fields::default()
@@ -727,6 +752,52 @@ mod tests {
             ..Fields::default()
         });
         assert_eq!(pra.navigation_status, FieldState::NotAvailable);
+    }
+
+    /// Pins the armored form of a Type 1 payload with navigational
+    /// status 11 and low transmit power, so the Python unit test
+    /// `test_position_report_a_edition_6_codes` (bindings) can decode
+    /// the same bits without a Python-side bit packer.
+    #[test]
+    fn edition_6_payload_armors_to_known_string() {
+        let (bits, total) = build_pra(&Fields {
+            mmsi: 123_456_789,
+            nav: 11,
+            low_power: true,
+            ..Fields::default()
+        });
+        let pra = decode_position_report_a(&bits, total).unwrap();
+        assert_eq!(
+            pra.navigation_status,
+            FieldState::Value(NavStatus::TowingAstern)
+        );
+        assert_eq!(pra.transmit_power, TransmitPower::Low);
+        let armored = b"11mg=5K000000000000000004000";
+        assert_eq!(armor_encode(&bits, total), (armored.to_vec(), 0));
+        assert_eq!(crate::armor::decode(armored, 0).unwrap(), (bits, total));
+    }
+
+    #[test]
+    fn transmit_power_is_the_bit_after_the_two_spare_bits() {
+        for msg_type in [1u8, 2, 3] {
+            let low = decode(&Fields {
+                msg_type,
+                low_power: true,
+                ..Fields::default()
+            });
+            assert_eq!(low.transmit_power, TransmitPower::Low, "type {msg_type}");
+            assert!(!low.raim, "type {msg_type}");
+
+            // The spare bits and RAIM are its neighbours on the wire.
+            let high = decode(&Fields {
+                msg_type,
+                spare: 0b11,
+                raim: true,
+                ..Fields::default()
+            });
+            assert_eq!(high.transmit_power, TransmitPower::High, "type {msg_type}");
+            assert!(high.raim, "type {msg_type}");
+        }
     }
 
     #[test]

@@ -69,7 +69,7 @@ so you can route it to your own decoder.
 Typed decoders for these ITU-R M.1371 message types:
 
 - **Type 1, 2, 3** — Class A position reports (lat/lon, COG, SOG,
-  heading, navigation status, manoeuvre indicator, ROT)
+  heading, navigation status, manoeuvre indicator, ROT, transmit power)
 - **Type 5** — Class A static and voyage data (name, IMO, callsign,
   ship type, dimensions, ETA, draught, destination)
 - **Type 9** — SAR aircraft position report (altitude, SOG in whole
@@ -78,11 +78,12 @@ Typed decoders for these ITU-R M.1371 message types:
 - **Type 19** — Class B extended position report (position + name +
   ship type + dimensions)
 - **Type 21** — aid-to-navigation report (AtoN type, name with its
-  optional extension, lat/lon, dimensions, EPFD, off-position and
-  virtual flags)
+  optional extension, label, lat/lon, dimensions, EPFD, off-position
+  and virtual flags)
 - **Type 24 part A** — Class B static data: vessel name
 - **Type 24 part B** — Class B static data: callsign, ship type,
-  vendor ID, dimensions (or mother-ship MMSI for an auxiliary craft), EPFD
+  vendor ID, dimensions (or mother-ship MMSI for an auxiliary craft),
+  EPFD, VDES capabilities
 
 Multi-fragment messages reassemble across `!AIVDM` line pairs. Other
 types surface as `Other` carrying the raw bit buffer for downstream

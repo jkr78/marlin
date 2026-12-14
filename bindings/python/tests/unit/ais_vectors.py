@@ -44,7 +44,7 @@ def tag_block(content: bytes) -> bytes:
     return b"\\" + content + b"*%02X\\" % x
 
 
-# Classic Type 1 (position report A) from ITU-R M.1371 Annex 5, also used
+# The workspace's sample Type 1 sentence (position report A), also used
 # by the Rust crate (crates/marlin-ais/src/parser.rs) and the envelope
 # fixture 03_aivdm_encapsulation.nmea. Raw rate of turn is -128.
 AIVDM_TYPE1 = b"!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23\r\n"
@@ -70,6 +70,19 @@ AIVDM_TYPE1_REPEAT_INDICATOR_2 = b"!AIVDM,1,1,,A,1Qmg=5@000000000000000000000,0*
 # `undefined_code_payload_armors_to_known_string` in
 # crates/marlin-ais/src/position_report_a.rs.
 AIVDM_TYPE1_INVALID_AND_OVER_RANGE = aivdm(1, 1, None, "A", b"11mg=5I0?v<tSF2l4Q@N4KAsP000", 0)
+
+# Synthetic Type 1 payload (MMSI 123456789, every other field zero) with
+# navigational status 11 (towing astern) and the transmit power bit set.
+# Pinned by the Rust BitWriter test
+# `edition_6_payload_armors_to_known_string` in
+# crates/marlin-ais/src/position_report_a.rs.
+AIVDM_TYPE1_EDITION_6 = aivdm(1, 1, None, "A", b"11mg=5K000000000000000004000", 0)
+
+# Synthetic Type 18 payload (MMSI 123456789, every other field zero) with
+# the transmit power bit set. Pinned by the Rust BitWriter test
+# `low_power_payload_armors_to_known_string` in
+# crates/marlin-ais/src/position_report_b.rs.
+AIVDM_TYPE18_LOW_POWER = aivdm(1, 1, None, "A", b"B1mg=5@0000000000000000@0000", 0)
 
 # Type 5 (StaticAndVoyageA) two-fragment message from the gpsd AIS corpus,
 # same as the Rust crate's parser tests (crates/marlin-ais/src/parser.rs).
@@ -98,6 +111,21 @@ AIVDM_TYPE24B_AUXILIARY_CRAFT = b"!AIVDM,1,1,,A,H>eq`dDUF>4ijkl3Chhi00<Tqds4,0*3
 # `part_b_ship_type_100_payload_armors_to_known_string` in
 # crates/marlin-ais/src/static_data_b.rs.
 AIVDM_TYPE24B_SHIP_TYPE_100 = aivdm(1, 1, None, "A", b"H1mg=5ETF>4ijkl3Chhi003h:530", 0)
+
+# Synthetic Type 24 Part B (MMSI 123456789) with EPFD 9 (BDS) and VDES
+# capabilities 3, both of which edition 6 of ITU-R M.1371 assigns.
+# Pinned by the Rust BitWriter test
+# `part_b_edition_6_payload_armors_to_known_string` in
+# crates/marlin-ais/src/static_data_b.rs.
+AIVDM_TYPE24B_EDITION_6 = aivdm(1, 1, None, "A", b"H1mg=5DUF>4ijkl3Chhi003h:53W", 0)
+
+# Synthetic Type 21 (MMSI 992471234, aid type 2, name "NORTH CARDINAL")
+# whose name extension is the label "@@@LB1". Pinned by the Rust
+# BitWriter test `label_payload_armors_to_known_string` in
+# crates/marlin-ais/src/aid_to_navigation_report.rs.
+AIVDM_TYPE21_LABEL = aivdm(
+    1, 1, None, "A", b"E>jO`hQ77a:4@1Pa24W0V00000000000000000000000000030d@", 0
+)
 
 # Type 21 aid-to-navigation report: gpsd test/sample.aivdm T21-1
 # (BSD-2-Clause), two fragments, 346 bits. Its .chk file gives mmsi

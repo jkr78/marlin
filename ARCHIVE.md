@@ -3,6 +3,41 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Move marlin-ais from ITU-R M.1371-5 to edition 6 **DONE 2026-12-14**
+  The crate decodes and cites edition 5; edition 6 (02/2026) replaces
+  it. Known differences in fields the crate decodes: EPFD 9 is BDS and
+  12 to 14 are assigned (the invalid state today); the table and annex
+  numbers of every citation have moved. The ship type and the AIS
+  version indicator moved on their own. First step: read each decoded
+  message (Types 1 to 3, 5, 9, 18, 19, 21, 24) against edition 6 and
+  list what differs. A code that turns from invalid to a value changes
+  behaviour, so this wants a breaking minor: 0.4.0 if ready before
+  release prep, else the next. [marlin-ais][draft]
+  Landed for 0.4.0 (ADR-0021): every station is read against edition
+  6, with no mode per edition. The reading found more than the card
+  knew. Edition 6 takes spare bits for two fields, now decoded:
+  `transmit_power` on Types 1 to 3 and 18, and `vdes_capabilities` on
+  Type 24 Part B. A Type 21 name extension that starts with `@@@` is a
+  label, now `AidToNavigationReport::label`, and the `@` padding of a
+  short name no longer stands between the name and its extension.
+  EPFD 9 and 12 to 14 are values (`Bds`, `IntegratedPnt`,
+  `InertialNavigation`, `TerrestrialRadioNavigation`). Five names
+  follow a meaning that moved: `EpfdType::CombinedGnss` and `Loran`,
+  `NavStatus::Underway`, `AtonType::RaconOrMaton` and
+  `FixedStructure`. Navigational status 11 and 12 are values
+  (`TowingAstern`, `PushingAheadOrTowingAlongside`): both editions
+  assign them, and the crate had read them as reserved. The citations
+  name edition 6, and the Python bindings mirror all of it.
+  Kept: `EpfdType::Surveyed`, `NavStatus::UnderwaySailing`,
+  `SarAircraftPositionReport` (edition 6 renames Type 9 in its heading
+  and not in its tables) and `vendor_id`. IMO number 0 and the all-`@`
+  vendor ID stay not available, though edition 6 no longer states
+  either.
+  Not done: no sentence recorded off the air carries the new bits or
+  codes, so the tests build their payloads; four are pinned as armored
+  strings for the Python tests. Type 28, which edition 6 adds, has its
+  own card. M.2092, which defines what the VDES capabilities name, was
+  not read: the variants take edition 6's row texts.
 - [x] Settle American or British spelling in identifiers **DONE 2026-12-14**
   marlin-ais had `draught_m` next to `NavStatus::ConstrainedByDraft`.
   `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`
