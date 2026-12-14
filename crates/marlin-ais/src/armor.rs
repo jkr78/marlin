@@ -6,7 +6,7 @@
 //! Each character in an AIS payload carries **6 bits** of data, packed
 //! into the printable ASCII range to avoid NMEA-reserved bytes. The
 //! decode rule (IEC 61162-1, six-bit encapsulation of `!--VDM`/`!--VDO`
-//! payloads; ITU-R M.1371-5 defers the presentation interface to it):
+//! payloads; ITU-R M.1371-6 defers the presentation interface to it):
 //!
 //! | ASCII range | Value range |
 //! | --- | --- |
@@ -157,8 +157,8 @@ mod tests {
 
     #[test]
     fn decode_classic_aivdm_payload_type1_position() {
-        // Real example from ITU-R M.1371-5 Annex 5 (Type 1 position
-        // report). Payload "13aGmP0P00PD;88MD5MTDww@2<0L" with
+        // The sample sentence used across the workspace (a Type 1
+        // position report). Payload "13aGmP0P00PD;88MD5MTDww@2<0L" with
         // fill_bits=0 is 28*6 = 168 bits.
         let (bits, total) = decode(b"13aGmP0P00PD;88MD5MTDww@2<0L", 0).unwrap();
         assert_eq!(total, 168);
@@ -211,8 +211,8 @@ mod tests {
     #[test]
     fn armor_feeds_bit_reader_for_type1_message() {
         // Read the first three fields of a Type 1 position report
-        // (msg_type, repeat indicator, MMSI) from the ITU-R M.1371
-        // Annex 5 example payload. MMSI verified by hand-decoding the 6-bit
+        // (msg_type, repeat indicator, MMSI) from the workspace's
+        // sample payload. MMSI verified by hand-decoding the 6-bit
         // armor: chars "13aGmP..." give a 30-bit MMSI of 244_708_736
         // starting at bit 8.
         let (bits, total) = decode(b"13aGmP0P00PD;88MD5MTDww@2<0L", 0).unwrap();

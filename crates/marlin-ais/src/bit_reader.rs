@@ -17,7 +17,7 @@
 
 use alloc::string::String;
 
-/// AIS 6-bit character table, ITU-R M.1371-5 Annex 8 §3, Table 47.
+/// AIS 6-bit character table, ITU-R M.1371-6 §A7-3, Table 45.
 ///
 /// Maps 6-bit values 0..=63 to printable ASCII. Downstream string
 /// consumers typically trim trailing `@` and spaces — this table
@@ -140,7 +140,7 @@ impl<'a> BitReader<'a> {
     }
 
     /// Read `chars` × 6 bits and decode as AIS 6-bit ASCII per
-    /// ITU-R M.1371-5 Table 47.
+    /// ITU-R M.1371-6 Table 45.
     ///
     /// Trailing `@` padding is **not** trimmed — callers that want
     /// clean ship names or destinations should trim `@` and spaces

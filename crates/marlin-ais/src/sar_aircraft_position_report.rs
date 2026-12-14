@@ -1,11 +1,16 @@
 //! Standard SAR aircraft position report — AIS message Type 9.
 //!
-//! 168-bit payload (ITU-R M.1371-5 Annex 8 §3.7, Table 59). Shaped
+//! 168-bit payload (ITU-R M.1371-6 §A7-3.7, Table 57). Shaped
 //! like a Class A position report but for search-and-rescue aircraft:
 //! altitude replaces navigational status and rate of turn, speed over
 //! ground is in whole knots rather than tenths, and there is no true
 //! heading. The 20-bit `radio_status` follows the Type 18 precedent
 //! (selector bit plus 19-bit communication state).
+//!
+//! Edition 6 heads the section "Standard aircraft station in the
+//! maritime mobile service position report" and lets an aircraft in
+//! other safety-related communications send the message too. Its
+//! message summary (Table 44) keeps the name used here.
 
 use marlin_field::FieldState;
 
@@ -14,8 +19,8 @@ use crate::shared_types::{
 };
 use crate::{AisError, BitReader, Timestamp};
 
-/// Minimum valid payload size for Type 9 (ITU-R M.1371-5 Annex 8
-/// §3.7, Table 59).
+/// Minimum valid payload size for Type 9 (ITU-R M.1371-6
+/// §A7-3.7, Table 57).
 pub const SAR_AIRCRAFT_POSITION_REPORT_BITS: usize = 168;
 
 /// Altitude in whole metres, 12 bits: 0..=4093 defined, 4094 at least
@@ -36,7 +41,7 @@ const AIRCRAFT_SPEED_OVER_GROUND: Partition<u16> = Partition {
     scale: whole_u16,
 };
 
-/// Source of the altitude value (Table 59, bit 134). Exhaustive: a
+/// Source of the altitude value (Table 57, bit 134). Exhaustive: a
 /// one-bit field cannot grow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AltitudeSensor {
@@ -168,7 +173,7 @@ mod tests {
     use crate::testing::{undefined, BitWriter};
     use crate::PositioningStatus;
 
-    /// Every Table 59 field a test may want to vary. Spares are zero.
+    /// Every Table 57 field a test may want to vary. Spares are zero.
     #[allow(clippy::struct_excessive_bools)] // flags are the wire-format reality
     struct Fields {
         mmsi: u32,
@@ -206,7 +211,7 @@ mod tests {
         }
     }
 
-    /// Pack `f` into a 168-bit Type 9 payload (ITU-R M.1371-5 Table 59).
+    /// Pack `f` into a 168-bit Type 9 payload (ITU-R M.1371-6 Table 57).
     fn build_type9(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 9); // msg_type

@@ -1,6 +1,6 @@
 //! Class B static data — AIS message Type 24, Parts A and B.
 //!
-//! Per ITU-R M.1371-5 Annex 8 §3.22, Type 24 splits into two separate AIS
+//! Per ITU-R M.1371-6 §A7-3.22, Type 24 splits into two separate AIS
 //! messages (not multi-sentence fragments): Part A carries the
 //! vessel name, Part B carries ship type, vendor ID, call sign,
 //! dimensions (or a mother-ship MMSI, see [`Type24BExtent`]) and EPFD
@@ -20,14 +20,14 @@ use crate::shared_types::{
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, ShipType};
 
-/// Spec-canonical bit count for Type 24 Part A (ITU-R M.1371-5 Annex 8
-/// §3.22, Table 78):
+/// Spec-canonical bit count for Type 24 Part A (ITU-R M.1371-6
+/// §A7-3.22, Table 76):
 /// 6 `msg_type` + 2 `repeat_indicator` + 30 `mmsi` + 2 `part` + 120 `name`
 /// = **160**.
 pub const STATIC_DATA_B_24A_BITS: usize = 160;
 
-/// Spec-canonical bit count for Type 24 Part B (ITU-R M.1371-5 Annex 8
-/// §3.22, Table 79):
+/// Spec-canonical bit count for Type 24 Part B (ITU-R M.1371-6
+/// §A7-3.22, Table 77):
 /// 40-bit header + 8 `ship_type` + 42 `vendor_id` + 42 `callsign` +
 /// 30 `dimensions` + 4 `EPFD` + 2 spare = **168**.
 pub const STATIC_DATA_B_24B_BITS: usize = 168;
@@ -51,7 +51,7 @@ pub struct StaticDataB24A {
 /// read as dimensions they were wrong for every such craft and the
 /// caller could not repair them without re-packing the bits. The rule
 /// is the USCG MMSI-format convention as gpsd implements it;
-/// ITU-R M.1371-5 Table 79 does not state it.
+/// ITU-R M.1371-6 Table 77 does not state it, nor did edition 5.
 ///
 /// Both arms keep the 30 bits recoverable: `MothershipMmsi` is a plain
 /// field holding them verbatim and `Dimensions` carries a field state
@@ -76,10 +76,12 @@ pub struct StaticDataB24B {
     /// code the table reserves keeps the ship category of its group.
     /// Not available on `0`; invalid, with the raw code, on 100..=255.
     pub ship_type: FieldState<ShipType>,
-    /// Vendor ID (up to 7 characters). Not available on all-padding. Per
-    /// ITU-R M.1371-5 Annex 8 §3.22, Table 79A this is a composite of a
-    /// 3-char vendor ID, 4-bit unit-model code, and 20-bit serial number;
-    /// we surface the entire 7-char string and let callers split.
+    /// Vendor ID (up to 7 characters), which edition 6 calls the
+    /// manufacturer ID. Not available on all-padding, as edition 5
+    /// defined it; edition 6 states no not-available value. Per
+    /// ITU-R M.1371-6 §A7-3.22, Table 78 this is a composite of a
+    /// 3-char manufacturer ID, 4-bit unit-model code, and 20-bit serial
+    /// number; we surface the entire 7-char string and let callers split.
     pub vendor_id: FieldState<String>,
     /// Call sign (up to 7 characters). Not available on all-padding.
     pub call_sign: FieldState<String>,
@@ -228,7 +230,7 @@ mod tests {
         w.u(30, u64::from(mmsi));
         w.u(2, 0); // part A
         write_ais_str(&mut w, name, 20);
-        // Total: 6 + 2 + 30 + 2 + 120 = 160 bits per ITU-R M.1371-5 Annex 8 §3.22, Table 78.
+        // Total: 6 + 2 + 30 + 2 + 120 = 160 bits per ITU-R M.1371-6 §A7-3.22, Table 76.
         w.finish()
     }
 
@@ -241,7 +243,7 @@ mod tests {
             | u64::from(starboard)
     }
 
-    /// Every Table 79 field a test may want to vary. `extent_bits` is the
+    /// Every Table 77 field a test may want to vary. `extent_bits` is the
     /// raw 30-bit field: dimensions via [`dimension_bits`] or a
     /// mother-ship MMSI verbatim. The spare bits are zero.
     struct Fields {
@@ -533,7 +535,7 @@ mod tests {
 
     /// Regression: real-world Type 24 Part A sentences are 27 chars × 6
     /// bits = 162 gross bits, minus 2 fill bits = **160 bits exact**.
-    /// That matches ITU-R M.1371-5 Annex 8 §3.22, Table 78 (40-bit header +
+    /// That matches ITU-R M.1371-6 §A7-3.22, Table 76 (40-bit header +
     /// 120-bit name). v0.1.0 enforced 168 as the floor for both parts and
     /// rejected every Part A frame with `PayloadTooShort`. Reported by
     /// a Python-bindings consumer with a batch of 160 sentences.

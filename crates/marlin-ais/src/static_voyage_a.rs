@@ -1,6 +1,6 @@
 //! Class A static and voyage data — AIS message Type 5.
 //!
-//! 424-bit payload per ITU-R M.1371-5 Annex 8 §3.3, Table 52, with a
+//! 424-bit payload per ITU-R M.1371-6 §A7-3.3, Table 50, with a
 //! floor of 420 bits: many transmitters in the wild ship 420 or 422
 //! bits, dropping the trailing spare and DTE bits and the tail of the
 //! destination. Spans multiple AIVDM fragments in practice; caller is
@@ -18,22 +18,23 @@ use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, Dimensions, EpfdType, ShipType};
 
 /// The Type 5 floor: the shortest payload at which the layout is still
-/// identifiable. Table 52 gives 424 bits; payloads of 420 and 422 bits
+/// identifiable. Table 50 gives 424 bits; payloads of 420 and 422 bits
 /// are common in the wild and decode with the destination read to the
 /// last whole character and `dte` not available.
 pub const STATIC_VOYAGE_A_BITS: usize = 420;
 
-/// First bit of the 120-bit destination field (Table 52).
+/// First bit of the 120-bit destination field (Table 50).
 const DESTINATION_BIT: usize = 302;
 
 /// Characters in the destination field.
 const DESTINATION_CHARS: usize = 20;
 
-/// Bit position of the DTE flag (Table 52).
+/// Bit position of the DTE flag (Table 50).
 const DTE_BIT: usize = 422;
 
 /// IMO number, 30 bits: 0 not available, every other code a value. ITU
-/// defines the whole range, flag-state numbers included.
+/// defines the whole range, flag-state numbers included. Edition 5
+/// gave 0 as not available; edition 6 does not describe the code.
 const IMO_NUMBER: Partition<u32> = Partition {
     not_available: sentinel::IMO_NOT_AVAILABLE as i64,
     over_range: None,
@@ -97,7 +98,8 @@ pub struct StaticAndVoyageA {
     /// complies with.
     pub ais_version: AisVersion,
     /// `IMO` (International Maritime Organization) number. Not
-    /// available on `0`; every other 30-bit code is a value, as ITU
+    /// available on `0`, as edition 5 defined it (edition 6 does not
+    /// describe the code); every other 30-bit code is a value, as ITU
     /// defines the whole range.
     pub imo_number: FieldState<u32>,
     /// Vessel call sign (up to 7 characters). Not available on
@@ -267,7 +269,7 @@ mod tests {
     use super::*;
     use crate::testing::{ship_type, text, undefined, write_ais_str, BitWriter};
 
-    /// Every Table 52 field a test may want to vary. `destination` is
+    /// Every Table 50 field a test may want to vary. `destination` is
     /// written as the first `destination_chars` characters of the field
     /// (`@`-padded when shorter), followed by the DTE bit and the spare
     /// bit when `tail_bits` asks for them, so a test can build the 420-,
@@ -325,7 +327,7 @@ mod tests {
         }
     }
 
-    /// Pack `f` into a Type 5 payload (Table 52).
+    /// Pack `f` into a Type 5 payload (Table 50).
     fn build_type5(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 5); // msg_type
@@ -607,7 +609,7 @@ mod tests {
             (0, FieldState::NotAvailable),
             (1, FieldState::Value(0.1)),
             (254, FieldState::Value(25.4)),
-            // Table 52: "25.5 m or greater" is the over-range bound, where
+            // Table 50: "25.5 m or greater" is the over-range bound, where
             // 0.2.0 decoded a plain 25.5.
             (255, FieldState::AtLeast(25.5)),
         ] {

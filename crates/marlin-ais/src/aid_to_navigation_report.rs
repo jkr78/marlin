@@ -1,7 +1,7 @@
 //! Aid-to-navigation report — AIS message Type 21.
 //!
-//! 272–360-bit payload (ITU-R M.1371-5 Annex 8 §3.19, Tables 73 and
-//! 74). The crate's first variable-length decoder: a fixed 272-bit part
+//! 272–360-bit payload (ITU-R M.1371-6 §A7-3.19, Tables 71 and
+//! 72). The crate's first variable-length decoder: a fixed 272-bit part
 //! carries a 20-character name, and an optional extension of up to 14
 //! more characters follows, padded with spare bits to a byte boundary.
 //! The extension length is derived from the payload length (gpsd's
@@ -19,16 +19,16 @@ use crate::shared_types::{
 use crate::{AisError, BitReader, Dimensions, EpfdType, Timestamp};
 
 /// Minimum valid payload size for Type 21: the fixed part without a
-/// name extension (ITU-R M.1371-5 Annex 8 §3.19, Table 73).
+/// name extension (ITU-R M.1371-6 §A7-3.19, Table 71).
 pub const AID_TO_NAVIGATION_REPORT_BITS: usize = 272;
 
 /// Characters in the fixed-part name field (120 bits).
 const NAME_CHARS: usize = 20;
 
-/// Maximum characters in the name extension (84 bits; Table 73).
+/// Maximum characters in the name extension (84 bits; Table 71).
 const NAME_EXTENSION_MAX_CHARS: usize = 14;
 
-/// Type of aid to navigation (ITU-R M.1371-5 Table 74). Exhaustive: all
+/// Type of aid to navigation (ITU-R M.1371-6 Table 72). Exhaustive: all
 /// 32 codes of the 5-bit field are named, so there is no `Reserved`
 /// variant and the field cannot grow.
 ///
@@ -143,7 +143,7 @@ impl AtonType {
         }
     }
 
-    /// The 5-bit wire code this variant was decoded from (Table 74).
+    /// The 5-bit wire code this variant was decoded from (Table 72).
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
@@ -182,13 +182,13 @@ impl AtonType {
         }
     }
 
-    /// Codes 5–19: Table 74's "fixed AtoN" group (lights and beacons).
+    /// Codes 5–19: Table 72's "fixed AtoN" group (lights and beacons).
     #[must_use]
     pub const fn is_fixed(self) -> bool {
         matches!(self.code(), 5..=19)
     }
 
-    /// Codes 20–31: Table 74's "floating AtoN" group (marks and light
+    /// Codes 20–31: Table 72's "floating AtoN" group (marks and light
     /// vessels). [`AidToNavigationReport::off_position`] is meaningful
     /// only when this is `true`.
     #[must_use]
@@ -210,7 +210,7 @@ impl AtonType {
 pub struct AidToNavigationReport {
     /// Maritime Mobile Service Identity. AtoN use the `99MIDxxxx` form.
     pub mmsi: u32,
-    /// Type of aid to navigation (Table 74).
+    /// Type of aid to navigation (Table 72).
     pub aton_type: AtonType,
     /// The 20-character name joined with the optional extension (up to
     /// 14 more characters), then trimmed of trailing `@` and spaces.
@@ -254,7 +254,7 @@ pub struct AidToNavigationReport {
 ///
 /// The name extension holds `min(14, (total_bits − 272) / 6)`
 /// characters; any remaining bits are the byte-alignment spare and are
-/// ignored. Payloads longer than the 360-bit Table 73 maximum are
+/// ignored. Payloads longer than the 360-bit Table 71 maximum are
 /// tolerated and read as a 14-character extension.
 ///
 /// # Errors
@@ -333,7 +333,7 @@ mod tests {
     };
     use crate::{AisFragmentParser, AisMessageBody, PositioningStatus, Streaming};
 
-    /// Every Table 73 field a test may want to vary. The spare bit is
+    /// Every Table 71 field a test may want to vary. The spare bit is
     /// zero. `name` is the 20-character fixed field (`@`-padded when
     /// shorter); `extension` is written as exactly its own length in
     /// characters, followed by `tail_spare_bits` zero bits.
@@ -386,7 +386,7 @@ mod tests {
         }
     }
 
-    /// Pack `f` into a Type 21 payload (ITU-R M.1371-5 Table 73):
+    /// Pack `f` into a Type 21 payload (ITU-R M.1371-6 Table 71):
     /// 272 fixed bits, then the extension characters and tail spare.
     fn build_type21(f: &Fields) -> (Vec<u8>, usize) {
         let mut w = BitWriter::new();
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn extension_1_2_14_chars_with_alignment_spare() {
-        // k = 1, 2 and 14 (the Table 73 maximum) with their 2 / 4 / 4
+        // k = 1, 2 and 14 (the Table 71 maximum) with their 2 / 4 / 4
         // alignment spare bits give 280, 288 and 360-bit payloads.
         let cases: [(&[u8], usize); 3] = [(b"A", 280), (b"AB", 288), (b"ABCDEFGHIJKLMN", 360)];
         for (extension, expected_total) in cases {
@@ -517,7 +517,7 @@ mod tests {
     #[test]
     fn extension_capped_at_14_chars_and_overlong_payload_tolerated() {
         // 16 extension characters make a 368-bit payload, over the
-        // 360-bit Table 73 maximum. The decoder accepts it and reads
+        // 360-bit Table 71 maximum. The decoder accepts it and reads
         // only the first 14 extension characters.
         let (bits, total) = build_type21(&Fields {
             name: b"TWENTY CHARACTER NAM",

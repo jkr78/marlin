@@ -1,6 +1,6 @@
 //! Class B CS position report — AIS message Type 18.
 //!
-//! 168-bit payload (ITU-R M.1371-5 Annex 8 §3.16, Table 70). Similar shape to
+//! 168-bit payload (ITU-R M.1371-6 §A7-3.16, Table 68). Similar shape to
 //! Types 1/2/3 but tailored for Class B transponders (smaller
 //! vessels, voluntary carriage) — omits `navigation_status` and
 //! `rate_of_turn`, adds Class-B-specific capability flags. The position,
@@ -14,8 +14,8 @@ use crate::shared_types::{
 };
 use crate::{AisError, BitReader, Timestamp};
 
-/// Minimum valid payload size for Type 18 (ITU-R M.1371-5 Annex 8
-/// §3.16, Table 70).
+/// Minimum valid payload size for Type 18 (ITU-R M.1371-6
+/// §A7-3.16, Table 68).
 pub const POSITION_REPORT_B_BITS: usize = 168;
 
 /// Decoded Class B position report.
@@ -55,7 +55,8 @@ pub struct PositionReportB {
     pub class_b_cs_flag: bool,
     /// Class B unit has a visual display.
     pub class_b_display_flag: bool,
-    /// Class B unit is capable of accepting DSC (Digital Selective Calling).
+    /// Class B unit is capable of accepting DSC (Digital Selective
+    /// Calling). Edition 6 marks the flag "not for future use".
     pub class_b_dsc_flag: bool,
     /// Class B unit supports the full marine-band set.
     pub class_b_band_flag: bool,
@@ -86,7 +87,7 @@ pub fn decode_position_report_b(
     let _ = r.u(6); // msg_type
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _ = r.u(8); // reserved (spec says "reserved for regional applications")
+    let _ = r.u(8); // spare
 
     let speed_over_ground_kn = SPEED_OVER_GROUND.read(r.u(10));
     let position_accuracy = r.b();
@@ -143,7 +144,7 @@ mod tests {
     use crate::testing::{undefined, BitWriter};
     use crate::PositioningStatus;
 
-    /// Every Table 70 field a test may want to vary. The reserved bits
+    /// Every Table 68 field a test may want to vary. The reserved bits
     /// are zero; `flags` is cs, display, dsc, band, msg22, assigned, raim.
     struct Fields {
         mmsi: u32,
@@ -175,13 +176,13 @@ mod tests {
         }
     }
 
-    /// Pack `f` into a 168-bit Type 18 payload (Table 70).
+    /// Pack `f` into a 168-bit Type 18 payload (Table 68).
     fn build_prb(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 18); // msg_type = 18
         w.u(2, 0);
         w.u(30, u64::from(f.mmsi));
-        w.u(8, 0); // reserved
+        w.u(8, 0); // spare
         w.u(10, u64::from(f.sog));
         w.b(f.pos_acc);
         w.i(28, i64::from(f.lon_raw));

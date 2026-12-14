@@ -1,7 +1,7 @@
 //! Class A position reports — AIS message types 1, 2, and 3.
 //!
-//! All three types share the same 168-bit field layout (ITU-R M.1371-5
-//! Annex 8 §3.1, Table 48). They differ only semantically:
+//! All three types share the same 168-bit field layout (ITU-R M.1371-6
+//! §A7-3.1, Table 46). They differ only semantically:
 //!
 //! - **Type 1** — scheduled position report.
 //! - **Type 2** — assigned scheduled position report.
@@ -16,7 +16,7 @@
 //!
 //! # Field states
 //!
-//! Per ITU-R M.1371-5 Annex 8 §3.1, Table 48, several fields carry codes
+//! Per ITU-R M.1371-6 §A7-3.1, Table 46, several fields carry codes
 //! that mean "not available" or lie outside the defined range. Each such
 //! field is a [`FieldState`]:
 //!
@@ -98,7 +98,7 @@ pub struct PositionReportA {
     pub radio_status: u32,
 }
 
-/// Decoded rate-of-turn field — 8 bits (ITU-R M.1371-5 Annex 8 Table 48).
+/// Decoded rate-of-turn field — 8 bits (ITU-R M.1371-6 §A7-3.1, Table 46).
 ///
 /// A status-carrying field: `±127` is a status and a value of this
 /// enum, not a field state. Exhaustive: the wire codes are fully
@@ -230,8 +230,8 @@ impl ManoeuvreIndicator {
     }
 }
 
-/// Minimum valid payload size for Types 1/2/3 (ITU-R M.1371-5 Annex 8
-/// §3.1, Table 48).
+/// Minimum valid payload size for Types 1/2/3 (ITU-R M.1371-6
+/// §A7-3.1, Table 46).
 pub const POSITION_REPORT_A_BITS: usize = 168;
 
 /// Decode a Class A position report (Type 1, 2, or 3) from a
@@ -304,7 +304,7 @@ pub fn decode_position_report_a(
     })
 }
 
-/// Decode the 8-bit `ROT_AIS` indicator (Table 48).
+/// Decode the 8-bit `ROT_AIS` indicator (Table 46).
 ///
 /// `0..=±126` is sign-preserved with a square-law expansion,
 /// `R = (X / 4.733)² × sign(X)`. `±127` is the no-turn-indicator
@@ -348,7 +348,7 @@ mod tests {
     use crate::testing::{armor_encode, undefined, BitWriter};
     use crate::PositioningStatus;
 
-    /// Every Table 48 field a test may want to vary. The spare bits are
+    /// Every Table 46 field a test may want to vary. The spare bits are
     /// zero.
     struct Fields {
         msg_type: u8,
@@ -388,7 +388,7 @@ mod tests {
         }
     }
 
-    /// Pack `f` into a 168-bit Type 1/2/3 payload (Table 48).
+    /// Pack `f` into a 168-bit Type 1/2/3 payload (Table 46).
     fn build_pra(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, u64::from(f.msg_type));
@@ -434,7 +434,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Happy path: classic ITU-R Annex 5 fixture (MMSI 244 708 736)
+    // Happy path: the workspace's sample sentence (MMSI 244 708 736)
     // -----------------------------------------------------------------
 
     #[test]

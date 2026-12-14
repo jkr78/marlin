@@ -1,6 +1,6 @@
 //! Class B extended position report — AIS message Type 19.
 //!
-//! 312-bit payload (ITU-R M.1371-5 Annex 8 §3.17, Table 71). Like Type 18
+//! 312-bit payload (ITU-R M.1371-6 §A7-3.17, Table 69). Like Type 18
 //! for the
 //! position portion, with the Class A static-data tail (vessel name,
 //! ship type, dimensions, EPFD) appended. Rarely seen on Class B
@@ -18,8 +18,8 @@ use crate::shared_types::{
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, Dimensions, EpfdType, ShipType, Timestamp};
 
-/// Minimum valid payload size for Type 19 (ITU-R M.1371-5 Annex 8
-/// §3.17, Table 71).
+/// Minimum valid payload size for Type 19 (ITU-R M.1371-6
+/// §A7-3.17, Table 69).
 pub const EXTENDED_POSITION_REPORT_B_BITS: usize = 312;
 
 /// Decoded Class B extended position report.
@@ -92,7 +92,7 @@ pub fn decode_extended_position_report_b(
     let _ = r.u(6); // msg_type
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _ = r.u(8); // reserved
+    let _ = r.u(8); // spare
 
     let speed_over_ground_kn = SPEED_OVER_GROUND.read(r.u(10));
     let position_accuracy = r.b();
@@ -101,7 +101,7 @@ pub fn decode_extended_position_report_b(
     let course_over_ground_deg = COURSE_OVER_GROUND.read(r.u(12));
     let true_heading_deg = TRUE_HEADING.read(r.u(9));
     let timestamp = timestamp(r.u(6));
-    let _ = r.u(4); // regional reserved
+    let _ = r.u(4); // spare
 
     let vessel_name = trim_ais_string(r.string(20));
     let ship_type = read_ship_type(&mut r);
@@ -149,8 +149,8 @@ mod tests {
     use crate::testing::{ship_type, undefined, write_ais_str, BitWriter};
     use crate::PositioningStatus;
 
-    /// Every Table 71 field a test may want to vary. The reserved and
-    /// spare bits are zero.
+    /// Every Table 69 field a test may want to vary. The spare bits are
+    /// zero.
     #[allow(clippy::struct_excessive_bools)] // flags are the wire-format reality
     struct Fields {
         mmsi: u32,
@@ -198,13 +198,13 @@ mod tests {
         }
     }
 
-    /// Pack `f` into a 312-bit Type 19 payload (Table 71).
+    /// Pack `f` into a 312-bit Type 19 payload (Table 69).
     fn build_t19(f: &Fields) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
         w.u(6, 19); // msg_type
         w.u(2, 0); // repeat indicator
         w.u(30, u64::from(f.mmsi));
-        w.u(8, 0); // reserved
+        w.u(8, 0); // spare
         w.u(10, u64::from(f.sog));
         w.b(f.pos_acc);
         w.i(28, i64::from(f.lon_raw));
@@ -212,7 +212,7 @@ mod tests {
         w.u(12, u64::from(f.cog));
         w.u(9, u64::from(f.heading));
         w.u(6, u64::from(f.timestamp));
-        w.u(4, 0); // regional reserved
+        w.u(4, 0); // spare
         write_ais_str(&mut w, f.name, 20);
         w.u(8, u64::from(f.ship_type));
         w.u(9, u64::from(f.bow));

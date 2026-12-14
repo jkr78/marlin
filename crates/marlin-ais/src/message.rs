@@ -294,7 +294,7 @@ mod tests {
         for _ in 0..15 {
             w.u(8, 0);
         }
-        // Header (40) + name (120) = 160 bits per ITU-R M.1371-5 Annex 8 §3.22, Table 78.
+        // Header (40) + name (120) = 160 bits per ITU-R M.1371-6 §A7-3.22, Table 76.
         w.finish()
     }
 
@@ -709,8 +709,8 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // decode(&RawSentence): end-to-end pipeline with classic Annex 5
-    // fixture (known Type 1 MMSI 244 708 736)
+    // decode(&RawSentence): end-to-end pipeline with the workspace's
+    // sample sentence (known Type 1 MMSI 244 708 736)
     // -----------------------------------------------------------------
 
     #[test]
