@@ -13,7 +13,9 @@ one such bounded method delegating to another, so `next_message` and
 library never reads a clock behind the caller's back, still holds: `tick` is
 the only way time enters.
 
-A partial opened before the first `tick` has no stamp and is retired only by
-the slot cap; the first tick does not stamp it. One rule, no special case in
-`tick`, and it only affects partials fed before a caller who uses the timeout
-has started ticking.
+A partial opened before the first `tick` has no stamp, and the first tick
+does not stamp it: while it has none it does not time out. A fragment that
+joins it after a tick stamps it, as it stamps any partial, and it can time
+out from then on. One rule, no special case in `tick`, and it
+only affects partials fed before a caller who uses the timeout has started
+ticking.

@@ -521,7 +521,8 @@ touches no state.
   never reads a clock, so the caller advances it with `tick(now_ms)`
   (also on `AisFragmentParser`); the reassembler keeps that
   time and stamps each fragment with it (ADR-0004). A partial opened
-  before the first tick has no stamp and never times out.
+  before the first tick has no stamp and does not time out until a
+  fragment joins it after a tick, which stamps it.
 - The result of `feed_fragment` speaks for the fed fragment only. Every
   discarded partial queues one
   `AisError::ReassemblyDiscarded(DiscardedPartial)` with the cause

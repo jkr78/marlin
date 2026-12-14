@@ -212,9 +212,9 @@ struct PartialMessage {
     /// fragment's value is the one we use at completion.
     last_fill_bits: u8,
     /// The reassembler's clock when the last fragment was seen.
-    /// `None` means the partial was opened before the first
-    /// [`tick`](AisReassembler::tick) and never times out; eviction
-    /// still applies.
+    /// `None` means every fragment of the partial arrived before the
+    /// first [`tick`](AisReassembler::tick): the partial does not time
+    /// out, and eviction still applies.
     last_touched_ms: Option<u64>,
 }
 
@@ -340,7 +340,7 @@ impl AisReassembler {
     ///
     /// The partial it opens or appends to is stamped with the clock
     /// as of the last [`tick`](Self::tick). Before the first tick
-    /// there is no stamp, and such a partial never times out.
+    /// there is no stamp, and a partial with no stamp never times out.
     ///
     /// A caller driving the reassembler directly must drain
     /// [`take_pending_error`](Self::take_pending_error): a fed fragment
@@ -392,9 +392,10 @@ impl AisReassembler {
     /// [`take_pending_error`](Self::take_pending_error). Fragments
     /// fed after this call are stamped with `now_ms`.
     ///
-    /// Partials opened before the first tick have no stamp and are
-    /// immune. Nothing times out when `timeout_ms` is `None`; the
-    /// clock still advances.
+    /// A partial opened before the first tick has no stamp and is
+    /// immune until a fragment joins it after a tick, which stamps it
+    /// with that clock. Nothing times out when `timeout_ms` is `None`;
+    /// the clock still advances.
     pub fn tick(&mut self, now_ms: u64) {
         self.now_ms = Some(now_ms);
         let Some(timeout) = self.timeout_ms else {
