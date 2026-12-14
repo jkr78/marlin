@@ -12,6 +12,9 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
   and the `s:` and `c:` fields on request
 - Yields TAG blocks that have no sentence after them, through
   `next_line` and `parse_line`
+- Assembles TAG block groups, the lines a `g:` field links, with
+  `TagBlockGroupAssembler`: a group is returned whole, and reads the
+  `s:` and `c:` that were sent on one line of it
 - Exposes a unified [`SentenceSource`] trait with two implementations:
   - [`OneShot`] — one frame at a time, each holding one sentence (for
     single-sentence UDP datagrams)

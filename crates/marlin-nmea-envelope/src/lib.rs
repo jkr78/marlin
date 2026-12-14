@@ -57,14 +57,47 @@
 //!         Ok(Line::Sentence(sentence)) => {
 //!             assert_eq!(sentence.sentence_type, "GGA");
 //!             assert_eq!(sentence.tag_blocks.len(), 1);
-//!             // The envelope links no lines: the source was sent on the
-//!             // lone run and is not copied to the sentence.
+//!             // A source links no lines: the source identification was
+//!             // sent on the lone run and is not copied to the sentence.
 //!             assert_eq!(sentence.tag_blocks.source(), None);
 //!         }
 //!         Ok(_) => {}
 //!         Err(error) => panic!("{error}"),
 //!     }
 //! }
+//! ```
+//!
+//! # TAG block groups
+//!
+//! The two lines above are one TAG block group: their `g:` fields link
+//! them, and the `s:` of the first is meant for both. A source links no
+//! lines. A [`TagBlockGroupAssembler`] does, for a caller that feeds it
+//! every line: it holds the lines of a group until the last one arrives
+//! and returns them as one [`TagBlockGroup`], which reads `s:` and `c:`
+//! across its lines. A line with no `g:` field is answered
+//! [`Grouped::NotGrouped`] and stays with the caller, uncopied.
+//! [`TagBlocks::grouping`] reads a `g:` field without an assembler.
+//!
+//! ```
+//! use marlin_nmea_envelope::{Grouped, SentenceSource, Streaming, TagBlockGroupAssembler};
+//!
+//! let mut parser = Streaming::new();
+//! let mut assembler = TagBlockGroupAssembler::new();
+//! parser.feed(b"\\g:1-2-7,s:r1*4F\\\r\n\\g:2-2-7*6A\\$GPGGA,123519*77\r\n");
+//!
+//! let mut groups = Vec::new();
+//! while let Some(line) = parser.next_line() {
+//!     let line = line.unwrap();
+//!     if let Ok(Grouped::Complete(group)) = assembler.feed(&line) {
+//!         groups.push(group);
+//!     }
+//!     // A fed line can discard an open group: drain after every feed.
+//!     while assembler.take_discard().is_some() {}
+//! }
+//!
+//! assert_eq!(groups.len(), 1);
+//! assert_eq!(groups[0].len(), 2);
+//! assert_eq!(groups[0].source(), Some(b"r1".as_slice()));
 //! ```
 //!
 //! # Examples
@@ -148,6 +181,8 @@
 extern crate alloc;
 
 mod error;
+mod group;
+mod grouping;
 mod line;
 mod one_shot;
 mod parser;
@@ -159,7 +194,12 @@ mod tag_block;
 #[cfg(test)]
 pub(crate) mod testing;
 
-pub use error::EnvelopeError;
+pub use error::{EnvelopeError, EnvelopeGroupError};
+pub use group::{
+    DiscardedGroup, GroupDiscardCause, Grouped, TagBlockGroup, TagBlockGroupAssembler,
+    DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
+};
+pub use grouping::Grouping;
 pub use line::Line;
 pub use one_shot::OneShot;
 pub use sentence::RawSentence;

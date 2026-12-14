@@ -23,6 +23,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name the types of `RawSentence::tag_blocks` and of the line that the
   `next_line` of a source yields, match the error
   `AisError::Envelope` carries, and feed and pull a source.
+- `Grouping` and `EnvelopeGroupError` are re-exported from the crate
+  root: what `grouping()` on `TagBlocks` and `TagBlock` returns for the
+  `g:` field of a TAG block group. See the `marlin-nmea-envelope`
+  changelog.
+- `TagBlockGroupAssembler`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`
+  and `GroupDiscardCause` are re-exported from the crate root: the
+  assembler of TAG block groups and what it returns. The parser of this
+  crate pulls sentences and does not use it; a caller that wants the
+  groups pulls lines from a source and feeds them. See the
+  `marlin-nmea-envelope` changelog.
 - `DiscardedPartial` and `DiscardCause` (re-exported from the crate
   root): the record of a partial the reassembler discarded, with the
   `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), the

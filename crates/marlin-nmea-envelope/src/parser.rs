@@ -45,7 +45,43 @@ use crate::{tag_block::split_run, EnvelopeError, Line, RawSentence, TagBlocks};
 pub(crate) fn parse_line(input: &[u8]) -> Result<Line<'_>, EnvelopeError> {
     let (tag_blocks, remainder) = split_run(input)?;
     trace_checksum_mismatches(tag_blocks);
+    line_after_run(tag_blocks, remainder)
+}
 
+/// Parse one line as [`parse_line`] does, with no report of a TAG block
+/// checksum that mismatched: for bytes that were parsed once already.
+pub(crate) fn read_line(input: &[u8]) -> Result<Line<'_>, EnvelopeError> {
+    let (tag_blocks, remainder) = split_run(input)?;
+    line_after_run(tag_blocks, remainder)
+}
+
+/// Parse one complete framed sentence, as [`parse_line`] does.
+///
+/// A lone TAG block run is valid and holds no sentence, so it is
+/// [`EnvelopeError::MissingStartDelimiter`] here.
+pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
+    match parse_line(input)? {
+        Line::Sentence(sentence) => Ok(sentence),
+        Line::TagBlocks(_) => Err(EnvelopeError::MissingStartDelimiter),
+    }
+}
+
+/// Whether `input` is one or more well-formed TAG blocks and nothing else.
+///
+/// NMEA 0183 allows a TAG block with no sentence after it, so such input
+/// is valid and holds no sentence. Any terminator must already be
+/// stripped by the caller.
+pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
+    matches!(split_run(input), Ok((run, [])) if !run.is_empty())
+}
+
+/// The line that `tag_blocks` and the input after them make: the
+/// sentence in `remainder`, or the lone TAG block run when nothing
+/// follows it.
+fn line_after_run<'a>(
+    tag_blocks: TagBlocks<'a>,
+    remainder: &'a [u8],
+) -> Result<Line<'a>, EnvelopeError> {
     if remainder.is_empty() && !tag_blocks.is_empty() {
         return Ok(Line::TagBlocks(tag_blocks));
     }
@@ -94,26 +130,6 @@ pub(crate) fn parse_line(input: &[u8]) -> Result<Line<'_>, EnvelopeError> {
         fields,
         checksum_ok: true,
     }))
-}
-
-/// Parse one complete framed sentence, as [`parse_line`] does.
-///
-/// A lone TAG block run is valid and holds no sentence, so it is
-/// [`EnvelopeError::MissingStartDelimiter`] here.
-pub(crate) fn parse_sentence(input: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
-    match parse_line(input)? {
-        Line::Sentence(sentence) => Ok(sentence),
-        Line::TagBlocks(_) => Err(EnvelopeError::MissingStartDelimiter),
-    }
-}
-
-/// Whether `input` is one or more well-formed TAG blocks and nothing else.
-///
-/// NMEA 0183 allows a TAG block with no sentence after it, so such input
-/// is valid and holds no sentence. Any terminator must already be
-/// stripped by the caller.
-pub(crate) fn holds_only_tag_blocks(input: &[u8]) -> bool {
-    matches!(split_run(input), Ok((run, [])) if !run.is_empty())
 }
 
 /// Report each TAG block of the run whose checksum mismatched. Per

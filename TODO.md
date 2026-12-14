@@ -7,21 +7,21 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Decide how the typed parsers carry TAG block group parameters
+  `AisFragmentParser` and `Nmea0183Parser` pull sentences, never lines,
+  so they see no lone TAG block run and cannot use
+  `TagBlockGroupAssembler`. A decoded AIS message from a grouped feed
+  has no `s:` and no `c:` of its group unless the caller drives a
+  source, the assembler and `AisReassembler` itself. Decide how a typed
+  parser yields a message with the parameters of its group. The card on
+  keying reassembly on the TAG block source bears on it: a group is
+  what gives a later fragment its source. [ais][draft]
 - [ ] Give OneShot and Streaming an inherent feed and next_sentence
   On `OneShot` and `Streaming`, `feed` and `next_sentence` exist only as
   `SentenceSource` trait methods, while `next_line` is inherent: a
   caller that pulls lines imports the trait for `feed` alone. `Parser`
   has all three as inherent methods. Add the two to each source, the
   trait methods calling them. Additive. [envelope][draft]
-- [ ] Assemble TAG block groups in the envelope
-  NMEA 0183 4.10 links lines into a group with `g:` (line number, total,
-  group code). A parameter such as `s:` or `c:` is sent once for the
-  group, and an error in one member voids all of them (7.5). The
-  envelope yields each line as sent and links none: the second sentence
-  of a group arrives with no source and no time, and the caller
-  assembles the group. Needs a design of its own (open groups, a limit,
-  a discard rule), as AIS reassembly has. `next_line` yields the lone
-  TAG block runs a group may hold. [envelope][draft]
 - [ ] Type KlvError.variant as a Literal in the Python stub
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.

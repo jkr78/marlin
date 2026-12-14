@@ -67,10 +67,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   a time for the sentence on the next line. `for sentence in parser`,
   `iter()` and `next_sentence()` still yield sentences only, and
   `parse()` still raises for a lone run; its content was lost to them.
-  A lone run is not attached to the sentence after it, and a group is
-  not assembled. `lines()` has lenient and strict iteration, as `iter()`
-  does. `marlin.envelope.Line` is the type alias for a line:
-  `RawSentence` or `TagBlocks`.
+  A lone run is not attached to the sentence after it, and a parser
+  does not assemble a TAG block group. `lines()` has lenient and
+  strict iteration, as `iter()` does. `marlin.envelope.Line` is the
+  type alias for a line: `RawSentence` or `TagBlocks`.
+- `marlin.envelope.TagBlockGroupAssembler` assembles TAG block groups,
+  the lines that a `g:` field links. `feed(line)` takes every line a
+  parser yields and returns a `Grouped`: `Grouped.NotGrouped()` for a
+  line with no `g:` field, `Grouped.Held()` for a line of a group that
+  waits for more, and `Grouped.Complete(group)` for the last line of a
+  group; `kind` is `"not_grouped"`, `"held"` or `"complete"`. A
+  `TagBlockGroup` has its `code`, its `lines` (each a `RawSentence` or
+  a `TagBlocks`), and `source`, `unix_time`, `fields` and
+  `checksums_ok` read across every TAG block of every line, the last
+  `s:` and `c:` winning: the second fragment of a grouped AIS message
+  has the source and the time that were sent on the first line.
+  - `feed` raises `marlin.envelope.EnvelopeGroupError`, a `MarlinError`
+    and no `EnvelopeError`, for a line that claims a group and cannot
+    join it. `variant` is `"invalid_grouping"`, `"line_out_of_order"`
+    or `"too_many_lines"`, and `total` and `max_lines` are set for the
+    last and `None` for the other two. A `TagBlocks` is taken as a lone
+    TAG block run, so the line is fed and never the `tag_blocks` of a
+    sentence; an empty one raises `ValueError`.
+  - A group that is given up is a `DiscardedGroup` from
+    `take_discard()`, with its `cause` (`"replaced"`, `"timed_out"`,
+    `"evicted"` or `"out_of_order"`), its `code` and the `lines` it
+    held. Take the records after every `feed` and every `tick`: the
+    queue has no limit.
+  - The constructor takes `max_open_groups` (16), `max_lines` (16) and
+    `timeout_ms` (`None`, no timeout), and `timeout_ms` can be assigned.
+    `tick(now_ms)` advances the clock; the assembler reads none.
+    `open_groups` and `held_lines` count what is held.
+  - `Grouped`, `TagBlockGroup` and `DiscardedGroup` compare and hash by
+    what they hold. They and `Grouping` have no dataclass mirror:
+    `marlin.dataclasses.to_dataclass` raises `TypeError` for one, and
+    the lines of a group convert one by one.
+- `grouping()` on `marlin.envelope.TagBlocks` and `TagBlock`: the `g:`
+  field as a `Grouping` with `line`, `total` and `code`, `None` without
+  one. It is a method and no property because it raises
+  `EnvelopeGroupError` for a `g:` field that does not read; `as_dict()`
+  and the dataclass mirrors do not carry it.
 - `marlin.ais.AisMessage.repeat_indicator`: the repeat indicator of the
   message, 0 to 3, for every message type including `Other`. The
   constructor takes it as an optional fourth argument, 0 by default.

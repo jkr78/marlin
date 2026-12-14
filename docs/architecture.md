@@ -224,6 +224,61 @@ feature-gated.
 `bytes::Bytes`, for callers that hand ownership downstream instead of
 taking a `Vec<u8>`.
 
+## marlin-nmea-envelope
+
+`#![no_std]` + `alloc` crate that frames NMEA 0183 input: it finds the
+sentences, checks the checksum, splits the fields and reads the NMEA
+4.10 TAG blocks. It decodes no sentence type and depends on no other
+`marlin` crate.
+
+```text
+bytes → OneShot | Streaming → Line → RawSentence, or a lone TAG block run
+```
+
+### Modules
+
+- `one_shot`, `streaming` — the two sources. `OneShot` takes one frame
+  for each pull; `Streaming` buffers a byte stream and scans it for
+  lines. Both yield sentences through `SentenceSource` and lines
+  through `next_line`.
+- `parser` — the one parser core both sources call for a line.
+- `lib` — `Parser`, the enum of the two sources for a source mode
+  chosen at runtime (ADR-0005), and the `parse` and `parse_line`
+  functions for one frame held elsewhere.
+- `sentence`, `line` — `RawSentence`, and `Line`: a sentence with its
+  TAG block run, or a lone TAG block run.
+- `tag_block`, `grouping` — `TagBlock`, the run `TagBlocks`, and
+  `Grouping`, the value of a `g:` field. A TAG block checksum that
+  mismatched is reported and rejects nothing (ADR-0006).
+- `group` — `TagBlockGroupAssembler`, with the `TagBlockGroup` it
+  returns and the `DiscardedGroup` it queues.
+- `error` — `EnvelopeError` for what parsing yields, and
+  `EnvelopeGroupError` for a line that cannot join its group.
+
+### TAG block groups
+
+A source links no lines. `TagBlockGroupAssembler` links the lines of a
+TAG block group for a caller that feeds it every line, and returns the
+group whole with its last line; a line with no `g:` field is answered
+as not grouped and is not copied. A `TagBlockGroup` reads `s:` and `c:`
+across its lines, so a sentence of it has the ones that were sent on
+another line. The decision and the options turned down are
+[ADR-0019](adr/0019-a-tag-block-group-is-held-whole-and-its-discard-hands-the-lines-back.md).
+
+- A group is known by its group code alone, so one assembler takes the
+  lines of one sender.
+- The lines of a group arrive in order, and a first line on a code that
+  has a group open replaces it. The rustdoc of the assembler has the
+  rule and the three errors of a fed line.
+- Two limits are set at construction, on the open groups and on the
+  lines of one group. Timeout is opt-in and the caller advances the
+  clock with `tick(now_ms)`, as for `AisReassembler` (ADR-0004).
+- A discarded group is a queued `DiscardedGroup` with its cause and the
+  lines it held, and every line fed is accounted for. The caller drains
+  the queue after every feed and every tick.
+- The typed parsers of `marlin-nmea-0183` and `marlin-ais` pull
+  sentences and do not use the assembler.
+
 ## marlin-nmea-0183
 
 `#![no_std]` + `alloc` crate of typed decoders for standard and
@@ -466,7 +521,8 @@ touches no state.
   never reads a clock, so the caller advances it with `tick(now_ms)`
   (also on `AisFragmentParser`); the reassembler keeps that
   time and stamps each fragment with it (ADR-0004). A partial opened
-  before the first tick has no stamp and never times out.
+  before the first tick has no stamp and does not time out until a
+  fragment joins it after a tick, which stamps it.
 - The result of `feed_fragment` speaks for the fed fragment only. Every
   discarded partial queues one
   `AisError::ReassemblyDiscarded(DiscardedPartial)` with the cause
@@ -504,6 +560,12 @@ class:
 | `rate_of_turn: FieldState<RateOfTurn>` | `rate_of_turn: FieldState[RateOfTurn]`, `RateOfTurn.DegPerMin` / `RateOfTurn.NoIndicator` |
 | `timestamp: FieldState<Timestamp>` | `timestamp: FieldState[Timestamp]`, `Timestamp.Second` / `Timestamp.PositioningStatus` |
 | `extent: Type24BExtent` | `extent: Type24BExtent`, `Type24BExtent.Dimensions` / `Type24BExtent.MothershipMmsi` |
+
+`marlin.envelope.Grouped`, what `TagBlockGroupAssembler.feed` answers,
+has the same shape (`Grouped.NotGrouped()`, `Grouped.Held()`,
+`Grouped.Complete(group)`) though it stands in no field. It and the
+other classes of the assembler (`Grouping`, `TagBlockGroup`,
+`DiscardedGroup`) are working objects with no dataclass mirror.
 
 Getters return `FieldState[T]` only. Constructors and `St0601` setters
 accept `FieldState[T] | T | None`, coercing a bare value to `Value` and

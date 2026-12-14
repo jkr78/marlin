@@ -192,6 +192,9 @@ The exceptions marlin defines are `MarlinError` subclasses (importable
 from `marlin`):
 
 - `EnvelopeError` — framing or checksum failure
+- `EnvelopeGroupError` — a line that cannot join the TAG block group
+  its `g:` field claims, from `TagBlockGroupAssembler.feed` or
+  `grouping()`; no parser raises it
 - `DecodeError` — a typed NMEA sentence with fewer fields than its
   decoder's floor; a bad field is a field state, never an error
 - `AisError` — AIS armor or bit-level decode failure

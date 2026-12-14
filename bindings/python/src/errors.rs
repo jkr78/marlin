@@ -20,11 +20,18 @@ use marlin_klv::KlvEncodeError as RustKlvEncodeError;
 use marlin_klv::KlvSplitError as RustKlvSplitError;
 use marlin_nmea_0183::Nmea0183DecodeError as RustNmea0183DecodeError;
 use marlin_nmea_envelope::EnvelopeError as RustEnvelopeError;
+use marlin_nmea_envelope::EnvelopeGroupError as RustEnvelopeGroupError;
 
 use crate::field::unsupported_variant;
 
 create_exception!(_core, MarlinError, PyException);
 create_exception!(_core, EnvelopeError, MarlinError);
+create_exception!(
+    _core,
+    EnvelopeGroupError,
+    MarlinError,
+    "A line cannot join the TAG block group its `g:` field claims. Raised by `TagBlockGroupAssembler.feed`, and by `grouping()` on a `TagBlock` or a `TagBlocks`. It is no `EnvelopeError`: no parser raises it.\n\n`variant` says why: `\"invalid_grouping\"` (the `g:` field is not three whole numbers below 2**32 joined by hyphens, with the line number from 1 to the total), `\"line_out_of_order\"` (the line is not the one its group expects next, or it is not a first line and no group is open on its group code) or `\"too_many_lines\"` (a first line gives a total above the assembler's `max_lines`).\n\n`total` and `max_lines` are the total the line gave and the limit for `\"too_many_lines\"`, and `None` for the other two."
+);
 create_exception!(
     _core,
     DecodeError,
@@ -56,6 +63,7 @@ create_exception!(
 pub(crate) fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("MarlinError", py.get_type::<MarlinError>())?;
     m.add("EnvelopeError", py.get_type::<EnvelopeError>())?;
+    m.add("EnvelopeGroupError", py.get_type::<EnvelopeGroupError>())?;
     m.add("DecodeError", py.get_type::<DecodeError>())?;
     m.add("AisError", py.get_type::<AisError>())?;
     m.add("ReassemblyError", py.get_type::<ReassemblyError>())?;
@@ -94,6 +102,29 @@ fn envelope_variant(err: &RustEnvelopeError) -> Option<&'static str> {
         RustEnvelopeError::BufferOverflow => "buffer_overflow",
         _ => return None,
     })
+}
+
+/// Convert a marlin-nmea-envelope `EnvelopeGroupError` into the Python
+/// `EnvelopeGroupError`, with `variant` set to a stable snake-case tag and
+/// `total` and `max_lines` set for a total above the limit, `None`
+/// otherwise.
+pub(crate) fn envelope_group_err(py: Python<'_>, err: RustEnvelopeGroupError) -> PyErr {
+    let (variant, limits) = match &err {
+        RustEnvelopeGroupError::InvalidGrouping => ("invalid_grouping", None),
+        RustEnvelopeGroupError::LineOutOfOrder => ("line_out_of_order", None),
+        RustEnvelopeGroupError::TooManyLines { total, max_lines } => {
+            ("too_many_lines", Some((*total, *max_lines)))
+        }
+        _ => return unsupported_variant("EnvelopeGroupError", &err),
+    };
+    let pyerr = EnvelopeGroupError::new_err(err.to_string());
+    // As in `envelope_err`: `setattr` on a new exception cannot fail in
+    // practice, and discarding the Result keeps the converter infallible.
+    let value = pyerr.value(py);
+    let _ = value.setattr("variant", variant);
+    let _ = value.setattr("total", limits.map(|(total, _)| total));
+    let _ = value.setattr("max_lines", limits.map(|(_, max_lines)| max_lines));
+    pyerr
 }
 
 /// Convert a marlin-nmea-0183 `Nmea0183DecodeError` into a `DecodeError` (Py).

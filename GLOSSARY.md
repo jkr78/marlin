@@ -53,6 +53,22 @@ run** if it has one, or a **lone TAG block run**.
 _Avoid_: record, TAG block line, line for a sentence with no run meant
 (say **sentence**)
 
+**TAG block group**:
+The **lines** that the `g:` fields of their TAG blocks link, each giving
+its line number, the total and the **group code**. A line of it may be a
+**lone TAG block run**.
+_Avoid_: sentence group (a line of it may hold no sentence), TAG block
+run (the TAG blocks of one line)
+
+**Group code**:
+The number in a `g:` field that tells one **TAG block group** from the
+others of its sender.
+_Avoid_: group id, group number
+
+**Open group**:
+A **TAG block group** whose lines have not all arrived.
+_Avoid_: partial (an AIS message), pending group, incomplete group
+
 **Talker**:
 The two-letter source identifier that opens a standard sentence; a
 proprietary `$P…` sentence has none.
@@ -71,35 +87,40 @@ A multi-fragment AIS message whose fragments have not all arrived.
 _Avoid_: in-flight message, pending message, incomplete message
 
 **Discard**:
-The reassembler giving up a partial before it completes, for any cause:
-replacement, timeout, eviction, or a fragment out of order.
+Giving up a **partial** or an **open group** before it completes, for
+any cause: replacement, timeout, eviction, or a fragment or a line out
+of order.
 _Avoid_: drop, loss, eviction (one cause only)
 
 **Discard record**:
-The reassembler's report of one discard: the cause, the fragments the
-partial held, and its channel and sequential id.
+The report of one **discard**: the cause and what was given up. For a
+**partial**, the count of its fragments with its channel and sequential
+id; for an **open group**, its **group code** and the lines it held.
 _Avoid_: discard event, drop report
 
 **Replacement**:
-The discard of a partial because a new first fragment arrived on its
-channel and sequential id.
+The discard of a **partial** because a new first fragment arrived on its
+channel and sequential id, or of an **open group** because a new first
+line arrived on its **group code**.
 _Avoid_: restart, interruption, overwrite
 
 **Timeout**:
-The discard of a partial that waited longer than the age limit for its
-next fragment.
+The discard of a **partial** or an **open group** that waited longer
+than the age limit for its next fragment or line.
 _Avoid_: expiry, time eviction, TTL (in prose)
 
 **Eviction**:
-The discard of the oldest partial because the reassembler's slots were
-full when a new one opened.
+The discard of the oldest **partial** or **open group** because every
+slot was full when a new one opened.
 _Avoid_: slot eviction, timeout (a different cause), drop
 
 **Out of order**:
 A fragment that is not the one reassembly expects next on its channel and
 sequential id: its number is not the next one, its fragment count differs
 from the partial's, or no partial is open for it. A repeated fragment is
-out of order. A partial open on the key is discarded.
+out of order. A partial open on the key is discarded. A line of a
+**TAG block group** is out of order by the same tests on its **group
+code**: its line number, its total, or no **open group** for it.
 _Avoid_: duplicate fragment, repeated fragment (as a cause of its own),
 sequence error
 

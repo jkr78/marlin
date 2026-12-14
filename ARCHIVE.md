@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Assemble TAG block groups in the envelope **DONE 2026-12-13**
+  NMEA 0183 4.10 links lines into a group with `g:` (line number, total,
+  group code). A parameter such as `s:` or `c:` is sent once for the
+  group, so the second sentence of a group arrived with no source and
+  no time, and the caller linked the lines. Landed:
+  `TagBlockGroupAssembler` in `marlin-nmea-envelope` is fed every line
+  and returns a group whole with its last line, as a `TagBlockGroup`
+  that reads `s:` and `c:` across its lines; a line with no `g:` is
+  answered as not grouped and is not copied. The lines of a group
+  arrive in order, a group is known by its group code alone, two
+  limits bound what is held (16 open groups, 16 lines in a group), and
+  `tick` discards an open group past an age limit when one is set. A
+  group that is given up is a `DiscardedGroup` with its cause and the
+  lines it held, and every line fed is accounted for (ADR-0019).
+  `grouping()` on `TagBlock` and `TagBlocks` reads a `g:` field as a
+  `Grouping`, and `Line::tag_blocks()` gives the run of either kind of
+  line. The Python bindings have the same: `marlin.envelope`
+  `TagBlockGroupAssembler`, `Grouped`, `TagBlockGroup`,
+  `DiscardedGroup`, `Grouping` and `EnvelopeGroupError`, with no
+  dataclass mirror for any of them. A fuzz target, `tag_block_groups`,
+  holds the accounting. Not landed: a TAG block
+  checksum that mismatched does not void a group, as the standard rules
+  (7.5); the group says whether every one matched (ADR-0006). The typed
+  parsers do not use the assembler, which has a card of its own.
+  Whether real feeds interleave the groups of two senders on one group
+  code was not confirmed. [envelope]
 - [x] Yield one error for a stream that starts inside a TAG block run **DONE 2026-12-13**
   A stream that started inside the first of several TAG blocks before a
   sentence yielded one `MalformedTagBlock` for each of them and the

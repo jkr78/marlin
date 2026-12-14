@@ -5,9 +5,15 @@ from typing import Union
 from .. import _core
 
 EnvelopeError: type[Exception] = _core.EnvelopeError
+EnvelopeGroupError: type[Exception] = _core.EnvelopeGroupError
 RawSentence = _core.envelope.RawSentence
 TagBlock = _core.envelope.TagBlock
 TagBlocks = _core.envelope.TagBlocks
+Grouping = _core.envelope.Grouping
+TagBlockGroup = _core.envelope.TagBlockGroup
+DiscardedGroup = _core.envelope.DiscardedGroup
+Grouped = _core.envelope.Grouped
+TagBlockGroupAssembler = _core.envelope.TagBlockGroupAssembler
 OneShotParser = _core.envelope.OneShotParser
 StreamingParser = _core.envelope.StreamingParser
 parse = _core.envelope.parse
@@ -19,10 +25,16 @@ Line = Union[RawSentence, TagBlocks]
 
 __all__ = [
     "EnvelopeError",
+    "EnvelopeGroupError",
     "Line",
     "RawSentence",
     "TagBlock",
     "TagBlocks",
+    "Grouping",
+    "TagBlockGroup",
+    "DiscardedGroup",
+    "Grouped",
+    "TagBlockGroupAssembler",
     "OneShotParser",
     "StreamingParser",
     "parse",

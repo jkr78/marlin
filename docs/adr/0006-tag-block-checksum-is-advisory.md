@@ -21,12 +21,16 @@ a sentence is judged and carries its own `checksum_ok`, and
 `TagBlocks::checksums_ok` says whether all of them matched: a caller
 that drops a sentence for which it is `false` follows the line rule of
 section 7.5. A lone TAG block run is yielded by `next_line` and
-`parse_line` with the same status. The group rule stays with the
-caller: the envelope yields each line of a group and links none of
-them. And the typed parsers of `marlin-ais` and `marlin-nmea-0183` do
-not pass the status on with a decoded message; only
-`Nmea0183Message::Unknown` carries the `RawSentence`, and with it the
-TAG blocks.
+`parse_line` with the same status. A source yields each line of a
+group and links none of them. `TagBlockGroupAssembler` links them for
+a caller that feeds it the lines, and keeps this decision for a group:
+the group is yielded, and `TagBlockGroup::checksums_ok` says whether
+every TAG block of every line matched, so a caller that drops a group
+for which it is `false` follows the group rule of section 7.5
+(ADR-0019). And the typed parsers of `marlin-ais` and
+`marlin-nmea-0183` do not pass the status on with a decoded message;
+only `Nmea0183Message::Unknown` carries the `RawSentence`, and with it
+the TAG blocks.
 
 The decision stands until `Parser` has a checksum policy that gives
 every caller the choice; this ADR is revisited then.

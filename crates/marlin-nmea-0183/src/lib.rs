@@ -64,12 +64,14 @@
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-nmea-0183` alone can name them: the sentence
 //! sources and the [`SentenceSource`] trait they are driven through,
-//! [`RawSentence`] with its [`TagBlocks`], and [`EnvelopeError`], which
-//! [`Nmea0183Error::Envelope`] carries.
+//! [`RawSentence`] with its [`TagBlocks`], the [`Grouping`] and the
+//! [`EnvelopeGroupError`] of their `grouping`, and [`EnvelopeError`],
+//! which [`Nmea0183Error::Envelope`] carries.
 //!
 //! ```
 //! use marlin_nmea_0183::{
-//!     EnvelopeError, Nmea0183Error, Nmea0183Parser, OneShot, SentenceSource, TagBlocks,
+//!     EnvelopeError, EnvelopeGroupError, Grouping, Nmea0183Error, Nmea0183Parser, OneShot,
+//!     SentenceSource, TagBlocks,
 //! };
 //!
 //! // A source is fed and pulled through `SentenceSource`; the sentence
@@ -79,6 +81,10 @@
 //! let sentence = source.next_sentence().unwrap().unwrap();
 //! let tag_blocks: TagBlocks<'_> = sentence.tag_blocks;
 //! assert_eq!(tag_blocks.source(), Some(b"r003669959".as_slice()));
+//!
+//! // The line has no `g:` field, so it belongs to no TAG block group.
+//! let grouping: Result<Option<Grouping>, EnvelopeGroupError> = tag_blocks.grouping();
+//! assert_eq!(grouping, Ok(None));
 //!
 //! // A frame cut before its checksum reaches the caller as an envelope
 //! // error.
@@ -147,11 +153,14 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 // the sentence sources `Nmea0183Parser` wraps (`Parser` for a source
 // mode chosen at runtime) and the trait they are driven through,
 // `RawSentence` for pattern-matching `Nmea0183Message::Unknown` with the
-// types of its `tag_blocks`, `Line` for the `next_line` of the sources,
-// and the error `Nmea0183Error::Envelope` carries.
+// types of its `tag_blocks`, `Grouping` and `EnvelopeGroupError` for
+// their `grouping`, `Line` for the `next_line` of the sources, the
+// TAG block group assembler with what it returns, and the
+// error `Nmea0183Error::Envelope` carries.
 pub use marlin_nmea_envelope::{
-    EnvelopeError, Line, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
-    TagBlocks,
+    DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line,
+    OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock, TagBlockGroup,
+    TagBlockGroupAssembler, TagBlocks,
 };
 
 use marlin_nmea_envelope::RawSentence as Raw;

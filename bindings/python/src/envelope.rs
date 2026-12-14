@@ -1,17 +1,20 @@
 //! Python wrappers for `marlin-nmea-envelope`.
 
-use pyo3::exceptions::{PyIndexError, PyOverflowError, PyRuntimeError};
+use pyo3::exceptions::{PyIndexError, PyOverflowError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyIterator, PyList, PyModule, PyTuple};
 use pyo3::wrap_pyfunction;
+use pyo3::IntoPyObjectExt;
 
 use marlin_nmea_envelope::{
-    parse as rust_parse, parse_line as rust_parse_line, EnvelopeError, Line, OneShot, RawSentence,
-    SentenceSource, Streaming, TagBlock, TagBlocks,
+    parse as rust_parse, parse_line as rust_parse_line, DiscardedGroup, EnvelopeError,
+    EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line, OneShot, RawSentence,
+    SentenceSource, Streaming, TagBlock, TagBlockGroup, TagBlockGroupAssembler, TagBlocks,
+    DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
 };
 
-use crate::errors::{envelope_err, MarlinError};
-use crate::field::unsupported_variant;
+use crate::errors::{envelope_err, envelope_group_err, MarlinError};
+use crate::field::{name_and_document_variants, unsupported_variant};
 
 pub(crate) const DEFAULT_MAX_SIZE: usize = 65_536;
 
@@ -27,7 +30,7 @@ pub(crate) const DEFAULT_MAX_SIZE: usize = 65_536;
 /// Two TAG blocks are equal when they have the same content and the
 /// same checksum status.
 #[pyclass(name = "TagBlock", frozen, eq, hash, module = "marlin.envelope")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PyTagBlock {
     content: Vec<u8>,
     checksum_ok: bool,
@@ -35,6 +38,7 @@ pub struct PyTagBlock {
     source: Option<Vec<u8>>,
     unix_time: Option<u64>,
     fields: Vec<(Vec<u8>, Vec<u8>)>,
+    grouping: Result<Option<Grouping>, EnvelopeGroupError>,
 }
 
 impl PyTagBlock {
@@ -48,6 +52,7 @@ impl PyTagBlock {
                 .fields()
                 .map(|(code, value)| (code.to_vec(), value.to_vec()))
                 .collect(),
+            grouping: tag_block.grouping(),
         }
     }
 }
@@ -86,7 +91,17 @@ impl PyTagBlock {
     /// without a `:` is left out.
     #[getter]
     fn fields<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        fields_tuple(py, self.fields.iter())
+        fields_tuple(py, self.fields.iter().map(as_slices))
+    }
+
+    /// Where the line stands in its TAG block group: the last `g:` field
+    /// of the TAG block, as a `Grouping`. `None` without a `g:` field.
+    /// It is read wherever it stands in the TAG block, and whether or
+    /// not the checksum matched. Raises `EnvelopeGroupError` when the
+    /// last `g:` field does not read: an earlier one does not stand in
+    /// for it.
+    fn grouping(&self, py: Python<'_>) -> PyResult<Option<PyGrouping>> {
+        grouping_answer(py, self.grouping.clone())
     }
 
     fn __repr__(&self) -> String {
@@ -95,6 +110,15 @@ impl PyTagBlock {
             self.content.escape_ascii(),
             if self.checksum_ok { "True" } else { "False" }
         )
+    }
+}
+
+// Written out because the error of `grouping` has no `Hash`. The two
+// parts hashed are the ones every other part is read from.
+impl core::hash::Hash for PyTagBlock {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.content.hash(state);
+        self.checksum_ok.hash(state);
     }
 }
 
@@ -143,6 +167,20 @@ impl PyTagBlocks {
             unix_time: run.unix_time(),
             checksums_ok: run.checksums_ok(),
         }
+    }
+
+    /// The TAG block run as the Rust type, borrowed from the bytes held
+    /// here.
+    ///
+    /// The bytes came from a parser, so they read back as a run. If they
+    /// do not, that is a bug in the bindings, and it is raised, never
+    /// read as an empty run.
+    fn to_rust(&self) -> PyResult<TagBlocks<'_>> {
+        TagBlocks::parse(&self.run).map_err(|_| {
+            PyRuntimeError::new_err(
+                "marlin bindings bug: the stored TAG block run does not read back as one",
+            )
+        })
     }
 }
 
@@ -208,7 +246,8 @@ impl PyTagBlocks {
     /// `(code, value)` pairs, in the order sent.
     #[getter]
     fn fields<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        fields_tuple(py, self.tag_blocks.iter().flat_map(|t| t.fields.iter()))
+        let fields = self.tag_blocks.iter().flat_map(|t| t.fields.iter());
+        fields_tuple(py, fields.map(as_slices))
     }
 
     /// Whether the checksum of every TAG block of the TAG block run
@@ -219,6 +258,16 @@ impl PyTagBlocks {
     #[getter]
     fn checksums_ok(&self) -> bool {
         self.checksums_ok
+    }
+
+    /// Where the line stands in its TAG block group: the last `g:` field
+    /// of the TAG block run, as a `Grouping`. `None` if no TAG block of
+    /// it has one, as for a line that belongs to no group. A relay adds
+    /// its TAG block last, so a `g:` it adds is the one read. Raises
+    /// `EnvelopeGroupError` when the last `g:` field does not read: an
+    /// earlier one does not stand in for it.
+    fn grouping(&self, py: Python<'_>) -> PyResult<Option<PyGrouping>> {
+        grouping_answer(py, self.to_rust()?.grouping())
     }
 
     fn __repr__(&self) -> String {
@@ -605,10 +654,6 @@ impl PyRawSentence {
     ///
     /// The returned view's lifetime is tied to `&self`, so the caller must
     /// consume it before the `PyRawSentence` is dropped.
-    ///
-    /// The bytes held for the TAG block run came from a parser, so they
-    /// read back as one. If they do not, that is a bug in the bindings,
-    /// and it is raised, never read as an empty run.
     pub(crate) fn to_rust(&self) -> PyResult<RawSentence<'_>> {
         let mut sentence = RawSentence::new(
             &self.raw,
@@ -617,20 +662,21 @@ impl PyRawSentence {
             &self.sentence_type,
             self.fields.iter().map(Vec::as_slice).collect(),
         );
-        sentence.tag_blocks = TagBlocks::parse(&self.tag_blocks.run).map_err(|_| {
-            PyRuntimeError::new_err(
-                "marlin bindings bug: the stored TAG block run does not read back as one",
-            )
-        })?;
+        sentence.tag_blocks = self.tag_blocks.to_rust()?;
         sentence.checksum_ok = self.checksum_ok;
         Ok(sentence)
     }
 }
 
+/// An owned `(code, value)` pair as the two slices `fields_tuple` takes.
+fn as_slices(pair: &(Vec<u8>, Vec<u8>)) -> (&[u8], &[u8]) {
+    (&pair.0, &pair.1)
+}
+
 /// `(code, value)` pairs as a tuple of pairs of `bytes`.
 fn fields_tuple<'py, 'a>(
     py: Python<'py>,
-    fields: impl Iterator<Item = &'a (Vec<u8>, Vec<u8>)>,
+    fields: impl Iterator<Item = (&'a [u8], &'a [u8])>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let pairs: Vec<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> = fields
         .map(|(code, value)| (PyBytes::new(py, code), PyBytes::new(py, value)))
@@ -717,6 +763,470 @@ fn py_parse_line(py: Python<'_>, data: &[u8]) -> PyResult<Py<PyAny>> {
     }
 }
 
+/// The value of a `g:` field: where a line stands in its TAG block
+/// group. `line` is the number of the line within the group, counted
+/// from 1, `total` is how many lines the group has, and `code` is the
+/// group code, which tells the group from the others of its sender. The
+/// code is read as a number: `05649` is 5649.
+///
+/// `grouping()` on a `TagBlock` or a `TagBlocks` returns one. Two are
+/// equal when the three numbers are.
+#[pyclass(name = "Grouping", frozen, eq, hash, module = "marlin.envelope")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyGrouping {
+    line: u32,
+    total: u32,
+    code: u32,
+}
+
+#[pymethods]
+impl PyGrouping {
+    /// The number of this line within its TAG block group, counted from 1.
+    #[getter]
+    fn line(&self) -> u32 {
+        self.line
+    }
+
+    /// How many lines the TAG block group has.
+    #[getter]
+    fn total(&self) -> u32 {
+        self.total
+    }
+
+    /// The group code.
+    #[getter]
+    fn code(&self) -> u32 {
+        self.code
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "Grouping(line={}, total={}, code={})",
+            self.line, self.total, self.code
+        )
+    }
+}
+
+/// What a Rust `grouping()` gave, as the Python `grouping()` returns it.
+fn grouping_answer(
+    py: Python<'_>,
+    answer: Result<Option<Grouping>, EnvelopeGroupError>,
+) -> PyResult<Option<PyGrouping>> {
+    match answer {
+        Ok(grouping) => Ok(grouping.map(|grouping| PyGrouping {
+            line: grouping.line,
+            total: grouping.total,
+            code: grouping.code,
+        })),
+        Err(e) => Err(envelope_group_err(py, e)),
+    }
+}
+
+/// The lines of a group as a tuple of their Python objects, in the
+/// order sent.
+fn lines_tuple<'py, 'a>(
+    py: Python<'py>,
+    lines: impl Iterator<Item = Line<'a>>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let lines = lines
+        .map(|line| line_to_py(py, &line))
+        .collect::<PyResult<Vec<_>>>()?;
+    PyTuple::new(py, lines)
+}
+
+/// `"1 line"` or `"<n> lines"`, for a `repr`.
+fn line_count(lines: usize) -> String {
+    format!("{lines} line{}", if lines == 1 { "" } else { "s" })
+}
+
+/// A complete TAG block group: its lines, in the order sent, and what
+/// their TAG blocks say when read as one sequence.
+///
+/// `lines` is a tuple of the lines as the parser yielded them, each a
+/// `RawSentence` or a `TagBlocks`, and `len(group)` is how many there
+/// are. `code` is the group code. `source`, `unix_time`, `fields` and
+/// `checksums_ok` read every TAG block of every line in the order sent,
+/// the last `s:` and the last `c:` winning: a sender gives them once for
+/// the group, so a sentence of it whose own TAG block has `g:` alone
+/// reads them here.
+///
+/// Two groups are equal when they have the same group code and the same
+/// lines, as sent.
+#[pyclass(name = "TagBlockGroup", frozen, eq, hash, module = "marlin.envelope")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyTagBlockGroup {
+    inner: TagBlockGroup,
+}
+
+#[pymethods]
+impl PyTagBlockGroup {
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+
+    /// The group code its lines gave.
+    #[getter]
+    fn code(&self) -> u32 {
+        self.inner.code()
+    }
+
+    /// The lines of the TAG block group in the order sent, each a
+    /// `RawSentence` or a `TagBlocks`.
+    #[getter]
+    fn lines<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        lines_tuple(py, self.inner.lines())
+    }
+
+    /// The last `s:` field among the lines of the TAG block group, as
+    /// sent. `None` if no line has one.
+    #[getter]
+    fn source<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
+        self.inner.source().map(|s| PyBytes::new(py, s))
+    }
+
+    /// The last `c:` field among the lines of the TAG block group, in
+    /// seconds or in milliseconds. `None` if no line has one, or if the
+    /// last one is not a whole number below 2**64: an earlier one does
+    /// not stand in for it.
+    #[getter]
+    fn unix_time(&self) -> Option<u64> {
+        self.inner.unix_time()
+    }
+
+    /// The fields of every TAG block of every line of the TAG block
+    /// group as `(code, value)` pairs, in the order sent.
+    #[getter]
+    fn fields<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        fields_tuple(py, self.inner.fields())
+    }
+
+    /// Whether the checksum of every TAG block of every line matched.
+    /// NMEA 0183 rules that a TAG block group is in error when any of
+    /// them fails; the assembler returns the group all the same, and a
+    /// caller that follows the rule drops a group for which this is
+    /// `False`.
+    #[getter]
+    fn checksums_ok(&self) -> bool {
+        self.inner.checksums_ok()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "TagBlockGroup(code={}, {})",
+            self.inner.code(),
+            line_count(self.inner.len())
+        )
+    }
+}
+
+/// A discard record: the report of one open group, a TAG block group
+/// whose lines had not all arrived, that a `TagBlockGroupAssembler`
+/// gave up.
+///
+/// `cause` says why: `"replaced"` (a new first line arrived on its group
+/// code), `"timed_out"` (it waited longer than the age limit for its
+/// next line), `"evicted"` (it was the oldest when a new group opened
+/// with every slot full) or `"out_of_order"` (a line arrived on its
+/// group code with a line number or a total it did not expect). `code`
+/// is its group code. `lines` is a tuple of the lines it held, in the
+/// order sent, and `len(record)` is how many; a line that was out of
+/// order is not among them, it raised its own `EnvelopeGroupError`.
+///
+/// NMEA 0183 rules that no line of a group is used unless the whole
+/// group is. The lines are handed back all the same: a caller that
+/// follows the rule drops them.
+///
+/// Two records are equal when they have the same cause, the same group
+/// code and the same lines, as sent.
+#[pyclass(name = "DiscardedGroup", frozen, eq, hash, module = "marlin.envelope")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyDiscardedGroup {
+    inner: DiscardedGroup,
+}
+
+impl PyDiscardedGroup {
+    /// The `cause` string, or the error for an unsupported variant.
+    fn cause_name(&self) -> PyResult<&'static str> {
+        Ok(match self.inner.cause() {
+            GroupDiscardCause::Replaced => "replaced",
+            GroupDiscardCause::TimedOut => "timed_out",
+            GroupDiscardCause::Evicted => "evicted",
+            GroupDiscardCause::OutOfOrder => "out_of_order",
+            other => return Err(unsupported_variant("GroupDiscardCause", &other)),
+        })
+    }
+}
+
+#[pymethods]
+impl PyDiscardedGroup {
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+
+    /// Why the open group was discarded: `"replaced"`, `"timed_out"`,
+    /// `"evicted"` or `"out_of_order"`.
+    #[getter]
+    fn cause(&self) -> PyResult<&'static str> {
+        self.cause_name()
+    }
+
+    /// The group code of the open group.
+    #[getter]
+    fn code(&self) -> u32 {
+        self.inner.code()
+    }
+
+    /// The lines the open group held, in the order sent, each a
+    /// `RawSentence` or a `TagBlocks`.
+    #[getter]
+    fn lines<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        lines_tuple(py, self.inner.lines())
+    }
+
+    fn __repr__(&self) -> PyResult<String> {
+        Ok(format!(
+            "DiscardedGroup(cause='{}', code={}, {})",
+            self.cause_name()?,
+            self.inner.code(),
+            line_count(self.inner.len())
+        ))
+    }
+}
+
+/// What a `TagBlockGroupAssembler` answers for a fed line.
+///
+/// One of three variant classes: `Grouped.NotGrouped()` (the line has no
+/// `g:` field and belongs to no TAG block group), `Grouped.Held()` (the
+/// line is held in an open group that waits for more lines) or
+/// `Grouped.Complete(group)` (the line was the last of its group, a
+/// `TagBlockGroup`). Read an answer with `isinstance`, `match` on the
+/// variant class, or `kind`.
+#[pyclass(name = "Grouped", frozen, module = "marlin.envelope")]
+#[derive(Debug)]
+pub enum PyGrouped {
+    /// Variant class `NotGrouped`; its docstring is in `VARIANTS`.
+    #[pyo3(name = "NotGrouped")]
+    NotGrouped {},
+    /// Variant class `Held`; its docstring is in `VARIANTS`.
+    #[pyo3(name = "Held")]
+    Held {},
+    /// Variant class `Complete`; its docstring is in `VARIANTS`.
+    #[pyo3(name = "Complete")]
+    Complete {
+        /// The complete group.
+        group: Py<PyTagBlockGroup>,
+    },
+}
+
+impl PyGrouped {
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 3] = [
+        (
+            "NotGrouped",
+            "The line has no `g:` field and belongs to no TAG block group.",
+        ),
+        (
+            "Held",
+            "The line is held in an open group that waits for more lines.",
+        ),
+        (
+            "Complete",
+            "The line was the last of its TAG block group; `group` is the\n\
+             complete `TagBlockGroup`.",
+        ),
+    ];
+
+    fn variant_name(&self) -> &'static str {
+        match self {
+            Self::NotGrouped {} => "NotGrouped",
+            Self::Held {} => "Held",
+            Self::Complete { .. } => "Complete",
+        }
+    }
+}
+
+#[pymethods]
+impl PyGrouped {
+    /// The snake-case tag of the answer: `"not_grouped"`, `"held"` or
+    /// `"complete"`.
+    #[getter]
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::NotGrouped {} => "not_grouped",
+            Self::Held {} => "held",
+            Self::Complete { .. } => "complete",
+        }
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::NotGrouped {}, Self::NotGrouped {}) | (Self::Held {}, Self::Held {}) => true,
+            (Self::Complete { group: a }, Self::Complete { group: b }) => a.get() == b.get(),
+            _ => false,
+        }
+    }
+
+    fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+        let group = match self {
+            Self::NotGrouped {} | Self::Held {} => py.None(),
+            Self::Complete { group } => group.bind(py).hash()?.into_py_any(py)?,
+        };
+        PyTuple::new(py, [self.kind().into_py_any(py)?, group])?.hash()
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let payload = match self {
+            Self::NotGrouped {} | Self::Held {} => String::new(),
+            Self::Complete { group } => group.bind(py).repr()?.to_string(),
+        };
+        Ok(format!("Grouped.{}({payload})", self.variant_name()))
+    }
+}
+
+/// Assembler of TAG block groups: the lines that NMEA 0183 4.10 links
+/// with a `g:` field.
+///
+/// Feed it every line a parser yields, in the order sent. `feed` returns
+/// a `Grouped`: `Grouped.NotGrouped()` for a line with no `g:` field,
+/// `Grouped.Held()` for a line of a group that waits for more, and
+/// `Grouped.Complete(group)` for the last line of a group, with the
+/// group as one `TagBlockGroup`. The lines of a group arrive in order:
+/// the line numbered 1 opens the group and each later line is the next
+/// number with the same total.
+///
+/// `feed` raises `EnvelopeGroupError` for a line that claims a group and
+/// cannot join it. An open group that is given up is reported apart from
+/// that, as a `DiscardedGroup` from `take_discard()`. Call it until it
+/// returns `None` after every `feed` and every `tick`: the records hold
+/// the lines of the groups they report and wait in a queue with no
+/// limit. Every line fed is then accounted for: answered as not grouped,
+/// in a complete group, an `EnvelopeGroupError`, in a discard record, or
+/// in an open group, which `held_lines` counts.
+///
+/// `max_open_groups` is how many groups may be open before the oldest
+/// is evicted, and `max_lines` how many lines one group may have; 0 is
+/// taken as 1 for either. `timeout_ms` is the age limit in milliseconds
+/// past which `tick` discards an open group that waits for its next
+/// line; `None`, the default, means no group times out. The assembler
+/// reads no clock: `tick(now_ms)` is how time enters.
+///
+/// A group is known by its group code alone, so one assembler takes the
+/// lines of one sender.
+#[pyclass(name = "TagBlockGroupAssembler", module = "marlin.envelope")]
+pub struct PyTagBlockGroupAssembler {
+    inner: TagBlockGroupAssembler,
+}
+
+#[pymethods]
+impl PyTagBlockGroupAssembler {
+    #[new]
+    #[pyo3(signature = (
+        max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
+        max_lines = DEFAULT_MAX_GROUP_LINES,
+        timeout_ms = None,
+    ))]
+    fn new(max_open_groups: usize, max_lines: u32, timeout_ms: Option<u64>) -> Self {
+        let mut inner = TagBlockGroupAssembler::with_limits(max_open_groups, max_lines);
+        inner.set_timeout_ms(timeout_ms);
+        Self { inner }
+    }
+
+    /// How many TAG block groups may be open before the oldest is
+    /// evicted.
+    #[getter]
+    fn max_open_groups(&self) -> usize {
+        self.inner.max_open_groups()
+    }
+
+    /// How many lines one TAG block group may have.
+    #[getter]
+    fn max_lines(&self) -> u32 {
+        self.inner.max_lines()
+    }
+
+    /// The age limit in milliseconds past which an open group, a TAG
+    /// block group that waits for more lines, times out. `None` means no
+    /// timeout. It can be assigned: the open groups keep their stamps,
+    /// and the next `tick` applies the new limit.
+    #[getter]
+    fn timeout_ms(&self) -> Option<u64> {
+        self.inner.timeout_ms()
+    }
+
+    #[setter]
+    fn set_timeout_ms(&mut self, timeout_ms: Option<u64>) {
+        self.inner.set_timeout_ms(timeout_ms);
+    }
+
+    /// How many TAG block groups are open.
+    #[getter]
+    fn open_groups(&self) -> usize {
+        self.inner.open_groups()
+    }
+
+    /// How many lines the open groups hold: the TAG block groups that
+    /// wait for more lines.
+    #[getter]
+    fn held_lines(&self) -> usize {
+        self.inner.held_lines()
+    }
+
+    /// Feed one line, as a parser yielded it, and return the `Grouped`
+    /// answer for it. A `RawSentence` is a sentence with its TAG block
+    /// run, and a `TagBlocks` is taken as a lone TAG block run: feed the
+    /// sentence, never its `tag_blocks`.
+    ///
+    /// Raises `EnvelopeGroupError` for a line that claims a TAG block
+    /// group and cannot join it, `TypeError` for anything that is not a
+    /// line, and `ValueError` for an empty `TagBlocks`, which is the
+    /// TAG block run of a sentence that had none and no line.
+    fn feed(&mut self, py: Python<'_>, line: &Bound<'_, PyAny>) -> PyResult<PyGrouped> {
+        let answer = if let Ok(sentence) = line.cast::<PyRawSentence>() {
+            self.inner.feed(&Line::Sentence(sentence.get().to_rust()?))
+        } else if let Ok(run) = line.cast::<PyTagBlocks>() {
+            let run = run.get().to_rust()?;
+            if run.is_empty() {
+                return Err(PyValueError::new_err(
+                    "feed takes a line, and an empty TagBlocks is none: \
+                     feed the RawSentence it came from",
+                ));
+            }
+            self.inner.feed(&Line::TagBlocks(run))
+        } else {
+            return Err(PyTypeError::new_err(
+                "feed takes a line: a RawSentence or a TagBlocks",
+            ));
+        };
+        match answer {
+            Ok(Grouped::NotGrouped) => Ok(PyGrouped::NotGrouped {}),
+            Ok(Grouped::Held) => Ok(PyGrouped::Held {}),
+            Ok(Grouped::Complete(group)) => Ok(PyGrouped::Complete {
+                group: Py::new(py, PyTagBlockGroup { inner: group })?,
+            }),
+            Err(e) => Err(envelope_group_err(py, e)),
+        }
+    }
+
+    /// Advance the clock to `now_ms`, in milliseconds of a clock the
+    /// caller chooses, and discard every open group that waited longer
+    /// than `timeout_ms` for its next line. Lines fed after this call
+    /// are stamped with `now_ms`. A group opened before the first tick
+    /// has no stamp and does not time out until a line joins it after a
+    /// tick.
+    fn tick(&mut self, now_ms: u64) {
+        self.inner.tick(now_ms);
+    }
+
+    /// The oldest discard record not yet taken, or `None` when there is
+    /// none. Call it until it returns `None` after every `feed` and
+    /// every `tick`.
+    fn take_discard(&mut self) -> Option<PyDiscardedGroup> {
+        self.inner
+            .take_discard()
+            .map(|inner| PyDiscardedGroup { inner })
+    }
+}
+
 /// Register the envelope submodule on the `_core` module.
 pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(py, "envelope")?;
@@ -727,6 +1237,12 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyOneShotParser>()?;
     m.add_class::<PyStreamingParser>()?;
     m.add_class::<PyEnvelopeIterator>()?;
+    m.add_class::<PyGrouping>()?;
+    m.add_class::<PyTagBlockGroup>()?;
+    m.add_class::<PyDiscardedGroup>()?;
+    m.add_class::<PyTagBlockGroupAssembler>()?;
+    m.add_class::<PyGrouped>()?;
+    name_and_document_variants(&py.get_type::<PyGrouped>(), &PyGrouped::VARIANTS)?;
     m.add_function(wrap_pyfunction!(py_parse, &m)?)?;
     m.add_function(wrap_pyfunction!(py_parse_line, &m)?)?;
     parent.add_submodule(&m)?;

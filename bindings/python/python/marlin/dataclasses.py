@@ -24,9 +24,13 @@ A dataclass mirror has the same qualified name and the same field names
 as its binding class; `to_dataclass` relies on both to convert without a
 per-class function. A variant class of a sum type (`RateOfTurn.DegPerMin`)
 is mirrored by a dataclass nested under a namespace class of the sum
-type's name. One binding class has no dataclass mirror of its own:
-`marlin.envelope.TagBlocks`, a sequence, becomes a tuple of `TagBlock`
-dataclass mirrors. To add a message, write its dataclass here and export it.
+type's name. One binding class of a message has no dataclass mirror of
+its own: `marlin.envelope.TagBlocks`, a sequence, becomes a tuple of
+`TagBlock` dataclass mirrors. The classes of the TAG block group
+assembler (`Grouping`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`)
+are working objects and have none: `to_dataclass` raises `TypeError`
+for one, and the lines of a group convert one by one. To add a message,
+write its dataclass here and export it.
 `tests/unit/test_dataclass_agreement.py` checks the pairing.
 """
 
@@ -673,9 +677,9 @@ NmeaMessage = Union[Gga, Gll, Hdg, Hdt, Rmc, Tll, Ttm, Vtg, Psxn, Prdid, Unknown
 
 # ---------- conversion ----------
 
-# Modules whose classes are binding classes. A value from one of them is
-# a class with a dataclass mirror of the same name, an enum, or a
-# `ShipType`.
+# Modules whose classes are binding classes. A value from one of them
+# that a message carries is a class with a dataclass mirror of the same
+# name, an enum, or a `ShipType`.
 _BINDING_MODULES = ("marlin.ais", "marlin.envelope", "marlin.field", "marlin.nmea")
 
 
