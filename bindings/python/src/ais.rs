@@ -393,8 +393,10 @@ impl TryFrom<RustEpfdType> for PyEpfdType {
 
 // ---------- AisVersion ----------
 
-/// AIS protocol version indicator (binding class for `AisVersion`). The
-/// int values are the 2-bit wire codes. A plain field: every code is
+/// AIS version indicator (binding class for `AisVersion`): the edition
+/// of ITU-R M.1371 a station declares it complies with, per Table 50 of
+/// ITU-R M.1371-6. The int values are the 2-bit wire codes, and
+/// `ITU1371V6` is edition 6 or later. A plain field: every code is
 /// defined.
 #[pyclass(name = "AisVersion", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -405,8 +407,8 @@ pub enum PyAisVersion {
     Itu1371v3 = 1,
     #[pyo3(name = "ITU1371V5")]
     Itu1371v5 = 2,
-    #[pyo3(name = "FUTURE")]
-    Future = 3,
+    #[pyo3(name = "ITU1371V6")]
+    Itu1371v6 = 3,
 }
 
 impl TryFrom<RustAisVersion> for PyAisVersion {
@@ -417,7 +419,7 @@ impl TryFrom<RustAisVersion> for PyAisVersion {
             RustAisVersion::Itu1371v1 => Self::Itu1371v1,
             RustAisVersion::Itu1371v3 => Self::Itu1371v3,
             RustAisVersion::Itu1371v5 => Self::Itu1371v5,
-            RustAisVersion::Future => Self::Future,
+            RustAisVersion::Itu1371v6 => Self::Itu1371v6,
             other => return Err(unsupported_variant("AisVersion", &other)),
         })
     }
@@ -1356,7 +1358,8 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
 /// constructor accepts `FieldState[T] | T | None` per field-state
 /// attribute and defaults every such keyword to
 /// `FieldState.NotAvailable()`; `dimensions` and `eta` default to all
-/// members not available.
+/// members not available, and `ais_version` to `AisVersion.ITU1371V1`,
+/// the wire code 0.
 #[pyclass(name = "StaticAndVoyageA", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub struct PyStaticAndVoyageA {
@@ -1384,7 +1387,7 @@ impl PyStaticAndVoyageA {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         mmsi = 0,
-        ais_version = PyAisVersion::Future,
+        ais_version = PyAisVersion::Itu1371v1,
         imo_number = None,
         call_sign = None,
         vessel_name = None,

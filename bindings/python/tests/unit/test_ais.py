@@ -162,7 +162,9 @@ def test_ais_version_values() -> None:
     assert int(AisVersion.ITU1371V1) == 0
     assert int(AisVersion.ITU1371V3) == 1
     assert int(AisVersion.ITU1371V5) == 2
-    assert int(AisVersion.FUTURE) == 3
+    assert int(AisVersion.ITU1371V6) == 3
+    # Code 3 was FUTURE while edition 5 gave it as a future edition.
+    assert not hasattr(AisVersion, "FUTURE")
 
 
 # ---------- Dimensions and Eta ----------
@@ -639,7 +641,8 @@ def test_static_and_voyage_a_shape() -> None:
 
 def test_static_and_voyage_a_all_defaults() -> None:
     s = StaticAndVoyageA()
-    assert s.ais_version == AisVersion.FUTURE
+    # A plain keyword defaults to its wire code 0.
+    assert s.ais_version == AisVersion.ITU1371V1
     assert s.imo_number == FieldState.NotAvailable()
     assert s.vessel_name == FieldState.NotAvailable()
     assert s.ship_type == FieldState.NotAvailable()
@@ -1043,6 +1046,8 @@ def test_static_and_voyage_a_gpsd_vector() -> None:
     body = msgs[0].body
     assert isinstance(body, StaticAndVoyageA)
     assert body.mmsi == 369190000
+    # The station's AIS version indicator is code 0.
+    assert body.ais_version == AisVersion.ITU1371V1
     assert body.vessel_name == FieldState.Value("MT.MITCHELL")
     assert body.destination == FieldState.Value("SEATTLENF]ISA")
     assert isinstance(body.ship_type, FieldState.Value)

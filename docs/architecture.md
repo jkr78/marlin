@@ -459,7 +459,9 @@ A code the table reserves keeps the ship category of its group, so 87
 is a tanker with no hazard category and no ship subtype stated: the one
 coded field where a reserved code is a value
 ([ADR-0015](adr/0015-a-ship-type-keeps-its-category-under-a-reserved-code.md)).
-The other fields still follow edition 5 of the recommendation.
+The AIS version indicator is read against edition 6 too, so its code 3
+is `AisVersion::Itu1371v6`. The other fields still follow edition 5 of
+the recommendation.
 
 A status-carrying field is a `FieldState` of its own enum, so a status
 is a value: timestamp 61–63 is `Timestamp::PositioningStatus` and rate

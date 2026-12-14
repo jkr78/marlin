@@ -93,7 +93,8 @@ const DRAUGHT: Partition<f32> = Partition {
 pub struct StaticAndVoyageA {
     /// Maritime Mobile Service Identity.
     pub mmsi: u32,
-    /// AIS protocol version the transmitter declares it speaks.
+    /// AIS version indicator: the edition the station declares it
+    /// complies with.
     pub ais_version: AisVersion,
     /// `IMO` (International Maritime Organization) number. Not
     /// available on `0`; every other 30-bit code is a value, as ITU
@@ -148,7 +149,9 @@ pub struct Eta {
     pub minute: FieldState<u8>,
 }
 
-/// AIS protocol version indicator field (2 bits, ITU-R M.1371-5).
+/// AIS version indicator field (2 bits, ITU-R M.1371-6 Table 50): the
+/// edition of the recommendation a station declares it complies with.
+/// Every station is read against this table, whatever its age.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AisVersion {
@@ -158,9 +161,10 @@ pub enum AisVersion {
     Itu1371v3,
     /// 2 — compliant with ITU-R M.1371-5.
     Itu1371v5,
-    /// 3 — future edition (station tags itself as newer than any
-    /// released spec at the time of transmission).
-    Future,
+    /// 3 — compliant with ITU-R M.1371-6 or later. The field has no
+    /// further code, so a later edition is declared with this one.
+    /// Edition 5 gave the code as a future edition.
+    Itu1371v6,
 }
 
 impl AisVersion {
@@ -169,7 +173,7 @@ impl AisVersion {
             0 => Self::Itu1371v1,
             1 => Self::Itu1371v3,
             2 => Self::Itu1371v5,
-            _ => Self::Future,
+            _ => Self::Itu1371v6,
         }
     }
 }
@@ -745,6 +749,6 @@ mod tests {
         assert_eq!(AisVersion::from_u2(0), AisVersion::Itu1371v1);
         assert_eq!(AisVersion::from_u2(1), AisVersion::Itu1371v3);
         assert_eq!(AisVersion::from_u2(2), AisVersion::Itu1371v5);
-        assert_eq!(AisVersion::from_u2(3), AisVersion::Future);
+        assert_eq!(AisVersion::from_u2(3), AisVersion::Itu1371v6);
     }
 }

@@ -381,6 +381,16 @@ container ship among cargo ships. A ship type states a subtype or a hazard
 category, never both.
 _Avoid_: sub-category, ship detail, variant
 
+**Edition**:
+One numbered publication of Recommendation ITU-R M.1371, which replaces
+the one before it: edition 6 is M.1371-6.
+_Avoid_: version (the wire field's word), revision, release
+
+**AIS version indicator**:
+The **plain field** of Type 5 in which a station declares the
+**edition** it complies with. Its last code reads as edition 6 or later.
+_Avoid_: protocol version, AIS version (fine in identifiers)
+
 **SAR aircraft**:
 A search-and-rescue aircraft reporting via Type 9, MMSI `111MIDxxx`. Reports
 altitude; has no heading, rate of turn or navigational status.
