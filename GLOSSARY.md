@@ -391,17 +391,37 @@ The **plain field** of Type 5 in which a station declares the
 **edition** it complies with. Its last code reads as edition 6 or later.
 _Avoid_: protocol version, AIS version (fine in identifiers)
 
+**Transmit power**:
+Whether a station transmits at high or low power, as Types 1 to 3 and
+Type 18 report it. A **plain field**. A station built before edition 6
+sends the code for high power whatever its power.
+_Avoid_: power level, output power, tx power
+
+**VDES capabilities**:
+Which parts of the VHF data exchange system (VDES, Recommendation ITU-R
+M.2092) a station declares it supports beyond AIS, in Type 24 Part B. A
+**plain field**. A station built before edition 6 sends the code for AIS
+only.
+_Avoid_: VDES support, VDES flags
+
 **SAR aircraft**:
 A search-and-rescue aircraft reporting via Type 9, MMSI `111MIDxxx`. Reports
-altitude; has no heading, rate of turn or navigational status.
+altitude; has no heading, rate of turn or navigational status. Edition 6
+also lets an aircraft engaged in other safety-related communications send
+Type 9, and the term covers that station too.
 _Avoid_: aircraft (too broad), helicopter
 
 **Aid to Navigation (AtoN)**:
 A buoy, beacon, light or other mark reporting via Type 21, MMSI `99MIDxxxx`.
-ITU-R M.1371-5 Table 74 groups AtoN types 5–19 as fixed and 20–31 as
-floating; types 0–4 (not specified, reference point, RACON, offshore
-structure, emergency wreck marking buoy) carry no such label.
+ITU-R M.1371-6 Table 72 groups AtoN types 5–19 as fixed and 20–31 as
+floating; types 0–4 (not specified, reference point, RACON or MAtoN, fixed
+structure, emergency wreck marking buoy) belong to neither group.
 _Avoid_: buoy (one kind of AtoN), navaid, beacon (one kind of AtoN)
+
+**Mobile AtoN (MAtoN)**:
+An AtoN that moves. Edition 6 adds it and gives it AtoN type 2, which it
+shares with the RACON.
+_Avoid_: moving AtoN, drifting AtoN (a drifting one is **off-position**)
 
 **Virtual AtoN**:
 An AtoN with no physical object: a position broadcast on its behalf. Has
@@ -409,8 +429,9 @@ zero dimensions.
 _Avoid_: synthetic AtoN, phantom
 
 **Off-position**:
-A floating AtoN reporting that it has drifted from its charted position.
-Says nothing for a fixed AtoN.
+An AtoN reporting a position outside the zone set when it was installed.
+A floating AtoN has drifted; for a fixed AtoN it is a suspected GNSS
+anomaly.
 _Avoid_: adrift, displaced
 
 **AtoN status**:
@@ -419,9 +440,15 @@ ITU-R M.1371.
 _Avoid_: regional, regional reserved
 
 **Name extension**:
-The optional tail of an AtoN name beyond its first 20 characters. One name
-on the wire in two pieces, never a second field.
+The optional characters that follow an AtoN's 20-character name on the
+wire. They continue the name or, when they start with `@@@`, give the
+AtoN's **label**.
 _Avoid_: extended name, name part 2
+
+**Label**:
+The text an AtoN report asks a display to show in place of its name, sent
+as a **name extension** that starts with `@@@`.
+_Avoid_: display name, alias, short name
 
 **Repeat indicator**:
 How many times a message has been relayed by a repeater station, 0 to 3,

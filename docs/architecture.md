@@ -411,8 +411,8 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
   payload characters into a packed bit buffer plus a bit count with the
   fill bits removed.
 - `bit_reader` — `BitReader` reads unsigned, two's-complement signed,
-  boolean, and 6-bit-ASCII string fields (ITU-R M.1371-5 Annex 8 §3,
-  Table 47). A read past the end returns zeros and never panics.
+  boolean, and 6-bit-ASCII string fields (ITU-R M.1371-6 §A7-3,
+  Table 45). A read past the end returns zeros and never panics.
 - `reassembly` — `AisReassembler` joins multi-sentence payloads.
 - `message` — `AisMessage { is_own_ship, repeat_indicator, body }`, the
   `AisMessageBody` enum, and the dispatcher: `decode_message` for a bit
@@ -422,8 +422,8 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
   wraps the envelope's `Parser` enum, which the crate re-exports; the
   crate has no mode enum of its own (ADR-0005).
 - `shared_types` — `Dimensions`, `EpfdType`, `Timestamp`,
-  `PositioningStatus`, `is_auxiliary_craft_mmsi`, and the crate-private
-  code-space partitions the decoders share: a `Partition<T>` table per
+  `PositioningStatus`, `TransmitPower`, `is_auxiliary_craft_mmsi`, and
+  the crate-private code-space partitions the decoders share: a `Partition<T>` table per
   numeric field (longitude, latitude, COG, heading, SOG, dimensions)
   and `coded` for the coded fields and the timestamp. The not-available
   and over-range codes are crate-private constants.
@@ -433,15 +433,15 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 - One module per message layout, each with a public `decode_*` function
   and a minimum-bit-count constant:
 
-| Module | Types | Struct | ITU-R M.1371-5 Annex 8 |
+| Module | Types | Struct | ITU-R M.1371-6 Annex 7 |
 | --- | --- | --- | --- |
-| `position_report_a` | 1, 2, 3 | `PositionReportA` | §3.1, Table 48 |
-| `static_voyage_a` | 5 | `StaticAndVoyageA` | §3.3, Table 52 |
-| `sar_aircraft_position_report` | 9 | `SarAircraftPositionReport` | §3.7, Table 59 |
-| `position_report_b` | 18 | `PositionReportB` | §3.16, Table 70 |
-| `extended_position_report_b` | 19 | `ExtendedPositionReportB` | §3.17, Table 71 |
-| `aid_to_navigation_report` | 21 | `AidToNavigationReport`, `AtonType` | §3.19, Tables 73 and 74 |
-| `static_data_b` | 24 | `StaticDataB24A`, `StaticDataB24B` | §3.22, Tables 78 and 79 |
+| `position_report_a` | 1, 2, 3 | `PositionReportA` | §A7-3.1, Table 46 |
+| `static_voyage_a` | 5 | `StaticAndVoyageA` | §A7-3.3, Table 50 |
+| `sar_aircraft_position_report` | 9 | `SarAircraftPositionReport` | §A7-3.7, Table 57 |
+| `position_report_b` | 18 | `PositionReportB` | §A7-3.16, Table 68 |
+| `extended_position_report_b` | 19 | `ExtendedPositionReportB` | §A7-3.17, Table 69 |
+| `aid_to_navigation_report` | 21 | `AidToNavigationReport`, `AtonType` | §A7-3.19, Tables 71 and 72 |
+| `static_data_b` | 24 | `StaticDataB24A`, `StaticDataB24B`, `VdesCapabilities` | §A7-3.22, Tables 76 and 77 |
 
 Any other message type becomes `AisMessageBody::Other { msg_type,
 raw_payload, total_bits }`, so a caller can decode it with `BitReader`.
@@ -472,9 +472,22 @@ A code the table reserves keeps the ship category of its group, so 87
 is a tanker with no hazard category and no ship subtype stated: the one
 coded field where a reserved code is a value
 ([ADR-0015](adr/0015-a-ship-type-keeps-its-category-under-a-reserved-code.md)).
-The AIS version indicator is read against edition 6 too, so its code 3
-is `AisVersion::Itu1371v6`. The other fields still follow edition 5 of
-the recommendation.
+
+### Edition
+
+Every field is read against edition 6 of the recommendation, whatever
+edition the station that sent the message was built to
+([ADR-0021](adr/0021-marlin-ais-reads-every-station-against-one-edition.md)):
+only Type 5 says which edition a station follows, in the AIS version
+indicator, whose code 3 is `AisVersion::Itu1371v6`. Edition 6 took
+two fields from bits that were spare: `transmit_power` on Types 1 to 3
+and 18, and `vdes_capabilities` on Type 24 Part B. Both are plain
+fields, and a station of an earlier edition reads as
+`TransmitPower::High` and `VdesCapabilities::AisOnly`. It also gave
+the Type 21 name extension a second use: one that starts with `@@@` is
+the `label`, the text to show in place of the name, and is not joined
+to the name. EPFD codes 9 and 12 to 14, which edition 5 left unused,
+are values.
 
 A status-carrying field is a `FieldState` of its own enum, so a status
 is a value: timestamp 61–63 is `Timestamp::PositioningStatus` and rate
@@ -483,7 +496,8 @@ is `RateOfTurn::NoIndicator`; only 60 and −128 are `NotAvailable`.
 
 Plain fields keep their bare types: every one-bit flag, `mmsi`,
 `radio_status`, `aton_status`, `AisVersion`, `AtonType`,
-`AltitudeSensor` and `Type24BExtent::MothershipMmsi`.
+`AltitudeSensor`, `TransmitPower`, `VdesCapabilities` and
+`Type24BExtent::MothershipMmsi`.
 
 A field whose bits lie wholly or partly past `total_bits` is
 `NotAvailable`: a decoder checks the bit range before trusting an

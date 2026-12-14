@@ -8,8 +8,9 @@ regardless gave wrong numbers for every auxiliary craft, and the caller could no
 repair them without re-packing the bits.
 
 The rule comes from the NavCen MMSI-format convention as gpsd implements it;
-ITU-R M.1371-5 Table 79 does not state it. If a real transmitter ever contradicts
-the convention, nothing is lost: both arms keep the 30 bits re-packable
+ITU-R M.1371-6 Table 77 does not state it, nor did edition 5. If a real
+transmitter ever contradicts the convention, nothing is lost: both arms keep
+the 30 bits re-packable
 (`MothershipMmsi(u32)` holds them verbatim; `Dimensions` maps only 0 to `None`),
 and the sentence can be re-read at bit level with `parse_aivdm_wrapper`,
 `armor::decode` and `BitReader`, the crate's documented escape hatch. A Type 24

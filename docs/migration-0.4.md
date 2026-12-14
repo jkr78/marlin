@@ -767,7 +767,7 @@ no deprecated alias:
 
 A MAtoN is a mobile AtoN, which edition 6 adds. `off_position` now has
 a meaning for a fixed AtoN too: its own GNSS position is outside the
-zone set at installation, which suggests a GNSS fault.
+zone set at installation, which suggests a GNSS anomaly.
 
 ## Transmit power and VDES capabilities
 
