@@ -99,17 +99,17 @@ commit that closes them.
   `just fuzz-release` runs the eleven targets one after another, eleven
   hours of wall time, though each needs one CPU-hour. The 0.3.0 run and the run of
   2026-12-10 were started side by side by hand. [ci][draft]
-- [ ] Add a checksum policy to the envelope Parser
-  The parser is strict. Legacy devices send `*00` for "checksum disabled" or
-  omit the checksum. Decided 2026-10-07: the knob lives on
-  `marlin_nmea_envelope::Parser` only, strict by default; a relaxed parser
-  yields a mismatching or unverifiable sentence as `Ok(RawSentence)` with
-  `checksum_ok = false`. The typed crates never re-check and carry no knob;
-  KLV `decode` never gets one. Still to pick: whether `*00` reads as
-  unverified only under the relaxed policy or always; and whether strict
-  rejects what NMEA 0183 4.10 calls an error and the envelope accepts: a
-  TAG block checksum mismatch (7.5, ADR-0006) and a second `s:` in one TAG
-  block (7.9.6). Matters at TCMS integration. [envelope][ready]
+- [ ] Add a checksum policy to the envelope sources
+  A source requires `*hh` on every sentence, and a device that sends
+  none cannot be read. Decided 2026-12-14 (ADR-0023):
+  `ChecksumPolicy { Required, Optional }`, `Required` by default, set
+  with `with_checksum_policy` on `OneShot`, `Streaming` and `Parser`.
+  `Optional` yields a sentence with no checksum, `checksum_ok = false`.
+  A mismatch and malformed digits stay errors, and `*00` is a checksum
+  like any other. `parse`, the typed crates and KLV get no policy; the
+  Python parsers take `checksum=`. The TAG block checksum stays
+  advisory (ADR-0006). The `envelope` fuzz target runs both values.
+  Matters at TCMS integration. [envelope][ready]
 - [ ] Add golden fixtures from real AIS feeds
   Today's AIS vectors are synthetic or gpsd's. Wanted: at least five real
   captures per message type, the source of each documented, and a check of
