@@ -844,6 +844,9 @@ an `int`, so `dataclasses.asdict()` gives the same value for a code
 from 0 to 99, and the invalid state with the code for one above:
 `{"kind": "invalid", "code": 100}` for 100.
 
+`marlin.ais.AisVersion.ITU1371V6` replaces `AisVersion.FUTURE`, as
+`Itu1371v6` replaces `Future` in Rust; its int is still 3.
+
 `marlin.klv.decode` reads a repeated scaled tag or Tag 65 as Rust does: the
 property is
 `FieldState.Invalid(None)` and `St0601.unknown` holds every occurrence

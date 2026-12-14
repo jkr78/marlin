@@ -153,6 +153,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- `marlin.ais.AisVersion.ITU1371V6` replaces `AisVersion.FUTURE`, which
+  is removed: `AisVersion.FUTURE` raises `AttributeError`. It is code 3
+  of the Type 5 AIS version indicator, which ITU-R M.1371-6 Table 50
+  gives as compliant with edition 6 or later, where edition 5 gave a
+  future edition. Its int is still 3, and what decodes to it is
+  unchanged.
 - `marlin.envelope.RawSentence.tag_blocks`, a `TagBlocks`, replaces
   `RawSentence.tag_block`. It holds every TAG block that stood directly
   before the sentence, where `tag_block` was the content of the last,
