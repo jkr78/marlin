@@ -367,7 +367,7 @@ impl PyRawSentence {
         )
     }
 
-    /// Dict view of all fields — useful for JSON serialisation and tests.
+    /// Dict view of all fields — useful for JSON serialization and tests.
     fn as_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let tag_blocks = PyList::empty(py);
         for tag_block in &self.tag_blocks.tag_blocks {

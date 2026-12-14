@@ -48,7 +48,7 @@ use crate::{AisError, BitReader, Timestamp};
 /// Decoded Class A position report (AIS Type 1, 2, or 3).
 ///
 /// All scalar quantities are in their natural human-readable units:
-/// degrees, knots, seconds, etc. Raw AIS encoding has been normalized
+/// degrees, knots, seconds, etc. Raw AIS encoding has been normalised
 /// and every field the wire can leave without a value is a
 /// [`FieldState`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -92,7 +92,7 @@ pub struct PositionReportA {
     pub special_manoeuvre: FieldState<ManoeuvreIndicator>,
     /// RAIM (Receiver Autonomous Integrity Monitoring) flag.
     pub raim: bool,
-    /// Radio status field — synchronization and communication state,
+    /// Radio status field — synchronisation and communication state,
     /// 19 bits. Layout depends on the underlying SOTDMA/ITDMA slot
     /// negotiation and is typically consumed by lower-layer tooling.
     pub radio_status: u32,

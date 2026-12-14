@@ -25,7 +25,7 @@ pub struct TagInfo {
     /// [`St0601`] field base name, e.g. `"sensor_latitude"`.
     pub name: &'static str,
     /// Engineering unit, as the token that ends the field name: `"deg"`
-    /// (degrees), `"m"` (metres), `"mps"` (metres per second) or `"us"`
+    /// (degrees), `"m"` (meters), `"mps"` (meters per second) or `"us"`
     /// (microseconds). `None` for unit-less tags such as the LS version.
     pub unit: Option<&'static str>,
 }

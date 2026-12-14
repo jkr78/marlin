@@ -386,7 +386,7 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn parser_returns_unknown_for_unrecognised_sentence_type() {
+    fn parser_returns_unknown_for_unrecognized_sentence_type() {
         let mut parser = Nmea0183Parser::new(OneShot::new());
         parser.feed(&build(b"GPABC,1,2,3")); // ABC is not a supported type
         let msg = parser.next_message().unwrap().unwrap();

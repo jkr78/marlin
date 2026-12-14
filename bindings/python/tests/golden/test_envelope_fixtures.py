@@ -21,7 +21,7 @@ EXPECTED_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _to_json_safe(obj: Any) -> Any:
-    """Serialize bytes/tuples/dicts/enum-ish pyclasses to JSON-safe form."""
+    """Serialise bytes/tuples/dicts/enum-ish pyclasses to JSON-safe form."""
     if isinstance(obj, bytes):
         return {"__bytes__": obj.hex()}
     if isinstance(obj, tuple):

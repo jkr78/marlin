@@ -1,0 +1,55 @@
+# Spelling follows ADR-0020: a name and the prose around it take the
+# spelling of their standard. `just spell-check` runs typos once for
+# each dialect, and everything below serves both runs.
+
+[files]
+extend-exclude = [
+    # History: closed cards and the guide of a released version.
+    "ARCHIVE.md",
+    "docs/migration-0.3.md",
+    # Data.
+    "*.json",
+    "*.lock",
+    "*.nmea",
+    "fuzz/seeds/*/",
+]
+
+[default]
+locale = "en-gb"
+extend-ignore-re = [
+    # The released sections of a changelog: from the first dated heading
+    # to the end of the file.
+    "(?s)\\n## \\[\\d+\\.\\d+\\.\\d+\\] - .*",
+    # Wire data in a byte-string literal.
+    "\\bb\"(?:[^\"\\\\\\n]|\\\\.)*\"",
+    # Proper names, which keep their own spelling.
+    "International Maritime Organization",
+    "(?i)frame[ _]center",
+    "CARGO_TERM_COLOR",
+    # The spelling a renamed item had, kept so a search finds it.
+    "#\\[doc\\(alias[^\\]]*\\)\\]",
+]
+
+[default.extend-words]
+# Glossary terms keep the glossary's spelling.
+armor = "armor"
+armored = "armored"
+armors = "armors"
+# Names other tools give: cargo-fuzz and GitHub's artifacts, the
+# compiler's sanitizers.
+artifact = "artifact"
+artifacts = "artifacts"
+sanitizer = "sanitizer"
+sanitizers = "sanitizers"
+# AIS-SART, a search-and-rescue transmitter.
+sart = "sart"
+# A 20-character name in the AIS tests ends in "NAM".
+nam = "nam"
+
+[type.md]
+extend-ignore-re = [
+    # A code span is a name, and a quoted phrase is a mention of how
+    # someone else spells it. A span may wrap once.
+    "`[^`\\n]+(?:\\n[^`\\n]+)?`",
+    "\"[A-Za-z][A-Za-z \\n-]{0,40}\"",
+]

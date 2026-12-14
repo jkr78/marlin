@@ -127,7 +127,7 @@ st0601_methods! {
       "Tag 14: sensor longitude in degrees WGS84 (-180 to 180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { sensor_true_altitude_m, set_sensor_true_altitude_m,
-      "Tag 15: sensor true altitude in metres MSL (-900 to 19000)." },
+      "Tag 15: sensor true altitude in meters MSL (-900 to 19000)." },
     { sensor_horizontal_fov_deg, set_sensor_horizontal_fov_deg,
       "Tag 16: sensor horizontal field of view in degrees (0 to 180)." },
     { sensor_vertical_fov_deg, set_sensor_vertical_fov_deg,
@@ -140,9 +140,9 @@ st0601_methods! {
     { sensor_relative_roll_deg, set_sensor_relative_roll_deg,
       "Tag 20: sensor relative roll in degrees (0 to 360, clockwise from behind the camera)." },
     { slant_range_m, set_slant_range_m,
-      "Tag 21: slant range in metres (0 to 5000000)." },
+      "Tag 21: slant range in meters (0 to 5000000)." },
     { target_width_m, set_target_width_m,
-      "Tag 22: target width in metres (0 to 10000)." },
+      "Tag 22: target width in meters (0 to 10000)." },
     { frame_center_latitude_deg, set_frame_center_latitude_deg,
       "Tag 23: frame center latitude in degrees WGS84 (-90 to 90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
@@ -150,7 +150,7 @@ st0601_methods! {
       "Tag 24: frame center longitude in degrees WGS84 (-180 to 180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { frame_center_elevation_m, set_frame_center_elevation_m,
-      "Tag 25: frame center elevation in metres MSL (-900 to 19000)." },
+      "Tag 25: frame center elevation in meters MSL (-900 to 19000)." },
     { target_location_latitude_deg, set_target_location_latitude_deg,
       "Tag 40: target location latitude in degrees WGS84 (-90 to 90); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
@@ -158,7 +158,7 @@ st0601_methods! {
       "Tag 41: target location longitude in degrees WGS84 (-180 to 180); \
        the sentinel reads `FieldState.SenderError(-2147483648)`." },
     { target_location_elevation_m, set_target_location_elevation_m,
-      "Tag 42: target location elevation in metres MSL (-900 to 19000)." },
+      "Tag 42: target location elevation in meters MSL (-900 to 19000)." },
 }
 
 /// Read-only metadata for one ST 0601 tag: its wire `number`, the `St0601`

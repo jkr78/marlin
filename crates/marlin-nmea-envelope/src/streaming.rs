@@ -321,7 +321,7 @@ impl Streaming {
             return;
         }
         // drain is O(n) in the tail length; with the half-max threshold,
-        // amortised cost per byte of throughput stays O(1).
+        // amortized cost per byte of throughput stays O(1).
         self.buf.drain(..self.cursor);
         self.cursor = 0;
     }

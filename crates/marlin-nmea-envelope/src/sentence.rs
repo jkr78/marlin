@@ -30,7 +30,7 @@ use crate::TagBlocks;
 ///   conforming input, which the parser does not check. For **proprietary**
 ///   sentences beginning with `$P` (e.g. `$PSXN`, `$PRDID`, `$PGRMT`),
 ///   `talker` is `None` and the full address including the leading `P`
-///   lives in `sentence_type`. Proprietary sentences have no standardised
+///   lives in `sentence_type`. Proprietary sentences have no standardized
 ///   talker/type split, so `Option` makes the distinction explicit.
 /// - `sentence_type` is a valid UTF-8 `&str` (in practice always ASCII).
 ///   For standard sentences it's what follows the 2-byte talker up to
@@ -75,7 +75,7 @@ pub struct RawSentence<'a> {
 
     /// Two-byte talker ID for standard sentences (e.g. `Some(*b"GP")`,
     /// `Some(*b"IN")`, `Some(*b"AI")`). `None` for proprietary sentences
-    /// beginning with `$P`, which have no standardised talker/type split;
+    /// beginning with `$P`, which have no standardized talker/type split;
     /// for those, the full address including the `P` is in
     /// [`sentence_type`](Self::sentence_type).
     pub talker: Option<[u8; 2]>,

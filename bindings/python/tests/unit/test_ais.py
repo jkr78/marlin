@@ -939,7 +939,7 @@ def test_bit_reader_string_preserves_at_padding() -> None:
     # Upstream marlin_ais::BitReader::string does NOT trim trailing '@'
     # (which is AIS 6-bit code 0). The typed message decoders (e.g.
     # StaticAndVoyageA.vessel_name) are the layer that trims. This test
-    # pins the primitive's raw-preservation behavior.
+    # pins the primitive's raw-preservation behaviour.
     # "A@@@" = 000001 000000 000000 000000 = 24 bits packed big-endian.
     reader = BitReader(bytes([0b00000100, 0b00000000, 0b00000000]), total_bits=24)
     assert reader.string(4) == "A@@@"

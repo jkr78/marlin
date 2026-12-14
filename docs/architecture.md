@@ -23,6 +23,18 @@ number with no unit and a value whose unit the crate does not fix (the
 TTM `distance`) carry none. The Python bindings use the same names.
 ADR-0014 has the rule, the exemptions and the options weighed.
 
+## Spelling
+
+A name and the prose around it take the spelling of the standard they
+belong to. marlin-ais is British, as ITU-R M.1371 is: `draught_m`,
+`ManoeuvreIndicator`. marlin-nmea-envelope, marlin-nmea-0183 and
+marlin-klv are American, as NMEA 0183 and MISB ST 0601 are:
+`DistanceUnits::Kilometers`, `frame_center_latitude_deg`. A module of
+the Python bindings follows its crate, and everything that belongs to
+no standard is British. A glossary term and a proper name keep their
+own spelling. `just spell-check` runs a spell checker once for each
+dialect. ADR-0020 has the rule, its edge cases and the options weighed.
+
 ## marlin-field
 
 Leaf crate holding the field state type every decoder re-exports:
@@ -149,7 +161,7 @@ The states a tag can be in:
 - `AtLeast` and `Invalid::Undefined` are unreachable on every ST 0601
   tag.
 
-Unrecognized tags round-trip verbatim through
+Unrecognised tags round-trip verbatim through
 `St0601::unknown: Vec<(u8, Vec<u8>)>`, preserved in wire order.
 `unknown` is unvalidated: a typed tag pushed there by hand, beside a
 field that holds a value or a sender error, is emitted twice and decodes

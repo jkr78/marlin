@@ -127,7 +127,7 @@ range is an error, not pulled into range. Its only sibling dependency is
 `marlin-py` ships a Rust-backed Python interface to the four decoder
 crates, with `marlin.field.FieldState` carrying every decoded field,
 plus async iterator helpers and frozen dataclass mirrors for
-serialization. See [`bindings/python/`](./bindings/python) for install
+serialisation. See [`bindings/python/`](./bindings/python) for install
 steps, the usage guide ([`GUIDE.md`](./bindings/python/GUIDE.md)), and
 runnable examples.
 

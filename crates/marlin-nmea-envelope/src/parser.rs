@@ -207,7 +207,7 @@ struct BodyParts<'a> {
 ///
 /// For a proprietary sentence body like `PSXN,23,...` (start delimiter `$`),
 /// where NMEA reserves `$P…` for manufacturer-specific formats with no
-/// standardised talker/type split:
+/// standardized talker/type split:
 /// - `talker` = `None`
 /// - `sentence_type` = `"PSXN"` (the full address including `P`)
 /// - `fields` = `["23", ...]`

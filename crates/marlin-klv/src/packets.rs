@@ -111,7 +111,7 @@ enum Unframed {
 /// [`UAS_LS_KEY`](crate::UAS_LS_KEY) and decodes each from
 /// [`Packet::as_bytes`].
 ///
-/// A key is recognised by its first four bytes, `06 0E 2B 34`. Bytes that cannot
+/// A key is recognized by its first four bytes, `06 0E 2B 34`. Bytes that cannot
 /// be framed as a packet are yielded as one [`KlvSplitError`] that covers them,
 /// and the walk goes on after them:
 ///

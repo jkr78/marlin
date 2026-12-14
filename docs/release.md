@@ -11,7 +11,7 @@ part that matters; each step's command is in the justfile.
    `[workspace.dependencies]` in `Cargo.toml`; the bindings crate's
    `Cargo.toml`, `pyproject.toml` and the version test; move every
    CHANGELOG's `[Unreleased]` content under `## [X.Y.Z] - yyyy-mm-dd`,
-   leaving `[Unreleased]` empty, with a "lockstep bump, no behavioral
+   leaving `[Unreleased]` empty, with a "lockstep bump, no behavioural
    change" entry for a crate without changes. `cargo update -w` refreshes
    the lockfile. `just release-check` confirms the fields agree.
 3. **Gate.** `just ci` and `just py-ci-all` green: the Rust gate starts by

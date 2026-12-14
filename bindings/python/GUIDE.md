@@ -1,7 +1,7 @@
 # marlin-py — usage guide
 
 Five patterns covered below: sync streaming, asyncio integration,
-per-protocol filtering, context managers, and dataclass serialization.
+per-protocol filtering, context managers, and dataclass serialisation.
 Examples use real bytes (files, sockets, captured logs).
 
 For install steps, see `README.md`. For exact signatures, read the type
@@ -205,7 +205,7 @@ while chunk := source.read(4096):
 ```
 
 `Nmea0183Parser` decodes GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN,
-and PRDID into typed classes. Anything it doesn't recognize, AIVDM included, surfaces
+and PRDID into typed classes. Anything it doesn't recognise, AIVDM included, surfaces
 as `Unknown`. Match `Unknown` to forward those sentences elsewhere, or
 skip it if you only care about typed messages.
 
@@ -307,7 +307,7 @@ for now_ms, chunk in replay_log():
 
 In this mode the binding makes zero `time.monotonic_ns()` calls, which
 is why a test that patches `time` still gets reproducible
-fragment-timeout behavior.
+fragment-timeout behaviour.
 
 ### Both at once
 
@@ -490,7 +490,7 @@ all implement the protocol.
 
 ---
 
-## 5. Serialization with dataclass mirrors
+## 5. Serialisation with dataclass mirrors
 
 `marlin.dataclasses` provides a frozen `@dataclass` mirror for every
 typed runtime message. Convert any message with `to_dataclass`:
@@ -538,7 +538,7 @@ def _default(value):
     return value.hex() if isinstance(value, bytes) else str(value)
 ```
 
-A field state serializes as a dict with its `kind` and payload:
+A field state serialises as a dict with its `kind` and payload:
 `{"speed_kn": {"kind": "value", "value": 22.4}}`,
 `{"speed_over_ground_kn": {"kind": "at_least", "bound": 102.2}}`,
 `{"hdop": {"kind": "not_available"}}`. An enum payload (`fix_quality`,
