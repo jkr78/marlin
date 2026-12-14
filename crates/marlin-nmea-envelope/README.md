@@ -22,9 +22,10 @@ Sans-I/O NMEA 0183 envelope parser. Foundation crate of the `marlin` suite.
   - [`Streaming`] — buffered scanning for TCP-style byte streams, and
     for datagrams that carry several sentences
 - Plus the [`SentenceSource`] trait both implement, for code that is
-  generic over the source
-- Plus a [`Parser`] enum, itself a `SentenceSource`, for choosing the
-  source mode at runtime with zero-cost static dispatch
+  generic over the source, and the [`LineSource`] trait for generic
+  code that pulls lines
+- Plus a [`Parser`] enum, itself a `SentenceSource` and a `LineSource`,
+  for choosing the source mode at runtime with zero-cost static dispatch
 
 ## What this crate does not do
 
@@ -104,6 +105,7 @@ while let Some(Ok(s)) = parser.next_sentence() { ... }
 Licensed under either of Apache License 2.0 or MIT License at your option.
 
 [`SentenceSource`]: https://docs.rs/marlin-nmea-envelope/latest/marlin_nmea_envelope/trait.SentenceSource.html
+[`LineSource`]: https://docs.rs/marlin-nmea-envelope/latest/marlin_nmea_envelope/trait.LineSource.html
 [`OneShot`]: https://docs.rs/marlin-nmea-envelope/latest/marlin_nmea_envelope/struct.OneShot.html
 [`Streaming`]: https://docs.rs/marlin-nmea-envelope/latest/marlin_nmea_envelope/struct.Streaming.html
 [`Parser`]: https://docs.rs/marlin-nmea-envelope/latest/marlin_nmea_envelope/enum.Parser.html

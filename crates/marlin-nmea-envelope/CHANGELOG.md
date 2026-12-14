@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `LineSource`, a trait with the one method `next_line`, implemented by
+  `OneShot`, `Streaming` and `Parser`: what code that is generic over
+  the source bounds on to pull lines, the lone TAG block runs among
+  them. It has `SentenceSource` as its supertrait, which is unchanged,
+  and its method calls the inherent `next_line`, so a caller that holds
+  a concrete source needs no import of it.
 - `OneShot` and `Streaming` have `feed` and `next_sentence` as inherent
   methods, as `Parser` has and as `next_line` already was on all three.
   A caller that holds a concrete source feeds and pulls it with no

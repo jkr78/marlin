@@ -8,7 +8,8 @@ use crate::{RawSentence, TagBlocks};
 ///
 /// [`parse_line`](crate::parse_line) and the `next_line` of
 /// [`OneShot`](crate::OneShot), [`Streaming`](crate::Streaming) and
-/// [`Parser`](crate::Parser) yield lines. [`parse`](crate::parse) and
+/// [`Parser`](crate::Parser) yield lines, and generic code pulls them
+/// through [`LineSource`](crate::LineSource). [`parse`](crate::parse) and
 /// [`next_sentence`](crate::SentenceSource::next_sentence) yield the
 /// sentences alone.
 ///

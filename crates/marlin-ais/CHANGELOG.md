@@ -9,6 +9,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `AisFragmentParser::next_tagged_message` and `TaggedAisMessage`
+  (re-exported from the crate root): a second pull that yields each
+  message as a tagged message, with the TAG blocks of the lines that
+  carried it. `TaggedAisMessage::message` is the `AisMessage`, and
+  `tag_blocks()` reads the TAG blocks as one run, so `source()` and
+  `unix_time()` give the `s:` and the `c:` of a message. A parser is
+  driven by one of the two pulls: mixing them on one parser is not
+  supported. `next_message` is unchanged: it yields no TAG block and
+  ignores `g:`.
+  - The pull reads lines, so it is there for a source that implements
+    `LineSource`, which `OneShot`, `Streaming` and `Parser` do. A lone
+    TAG block run yields nothing.
+  - It assembles TAG block groups, the lines a `g:` field links. The
+    lines of a group are held until its last line arrives, and each
+    message of the group then comes with the TAG blocks of every line
+    of it: a feed that sends `s:` and `c:` on the first line of a group
+    alone gives them to a message whose later fragments carry `g:` and
+    nothing else. A message of a group therefore comes after a message
+    that arrived between the lines of that group.
+  - A group is used whole or not at all, as NMEA 0183 4.10 (7.7) rules.
+    The lines of a group that is discarded (by replacement, timeout,
+    eviction or a line out of order) are not decoded: one
+    `AisError::GroupDiscarded` carries the `DiscardedGroup` record with
+    the lines the group held. A line whose `g:` field cannot be used is
+    not decoded either and yields `AisError::Group` with the
+    `EnvelopeGroupError`. There is no switch: `next_message` decodes
+    every sentence as sent.
+  - On a feed with no `g:` field the messages and the errors are those
+    of `next_message`, in the same order.
+- `AisError::Group` and `AisError::GroupDiscarded`, which only
+  `next_tagged_message` yields. The record of a discarded group is
+  boxed, and `AisError` is 16 bytes where it was 8.
+- `AisFragmentParser::with_group_assembler(inner, reassembler,
+  group_assembler)` takes a configured `TagBlockGroupAssembler`, for
+  the limits and the age limit of the groups; `new` and
+  `with_reassembler` give a default one (`DEFAULT_MAX_OPEN_GROUPS`,
+  `DEFAULT_MAX_GROUP_LINES`, no age limit). `group_assembler()` borrows
+  it for its counts.
+  `tick` advances its clock with the reassembler's, so one call times
+  out a partial and an open group alike.
+- Code that is generic over a `LineSource`, or over any
+  `SentenceSource`, can call `AisFragmentParser::feed`. It was there
+  only for a source that yields `RawSentence`, and every such source
+  still has it.
+- `AivdmHeader::tag_blocks`: the TAG block run that stood before the
+  sentence, which `parse_aivdm_wrapper` fills in and `AivdmHeader::new`
+  leaves empty. `AisReassembler::feed_fragment` keeps the run of each
+  fragment with its message, and `ReassembledPayload::tag_blocks()`
+  reads the TAG blocks of every fragment as one run, in the order fed:
+  `unix_time()` is the `c:` of the last fragment that gave one, and
+  `source()` reads an `s:` that only the first fragment carried. A
+  caller that drives the reassembler itself no longer has to keep the
+  TAG block of the completing sentence beside it. A discarded partial
+  takes its TAG blocks with it. Two headers, or two payloads, that
+  differ only in their TAG blocks no longer compare equal. What
+  `AisFragmentParser::next_message` yields is unchanged.
 - `ShipType`, `ShipCategory`, `HazardCategory` and `ShipSubtype`
   (re-exported from the crate root): the ship type of ITU-R M.1371-6
   Table 51. `ShipType::category()` gives one of 27 ship categories
@@ -40,16 +96,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   name the types of `RawSentence::tag_blocks` and of the line that the
   `next_line` of a source yields, match the error
   `AisError::Envelope` carries, and feed and pull a source.
+- `LineSource` is re-exported from the crate root, beside
+  `SentenceSource`: the trait that generic code bounds on to pull lines
+  from a source. See the `marlin-nmea-envelope` changelog.
 - `Grouping` and `EnvelopeGroupError` are re-exported from the crate
   root: what `grouping()` on `TagBlocks` and `TagBlock` returns for the
   `g:` field of a TAG block group. See the `marlin-nmea-envelope`
   changelog.
 - `TagBlockGroupAssembler`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`
   and `GroupDiscardCause` are re-exported from the crate root: the
-  assembler of TAG block groups and what it returns. The parser of this
-  crate pulls sentences and does not use it; a caller that wants the
-  groups pulls lines from a source and feeds them. See the
-  `marlin-nmea-envelope` changelog.
+  assembler of TAG block groups and what it returns.
+  `AisFragmentParser::next_tagged_message` feeds one of its own; a
+  caller that wants the groups themselves pulls lines from a source and
+  feeds an assembler. See the `marlin-nmea-envelope` changelog.
 - `DiscardedPartial` and `DiscardCause` (re-exported from the crate
   root): the record of a partial the reassembler discarded, with the
   `cause` (`Replaced`, `TimedOut`, `Evicted`, `OutOfOrder`), the
@@ -69,9 +128,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `AivdmHeader::new(fragment_count, fragment_number, payload)` builds
   a header without a sentence, to feed `AisReassembler::feed_fragment`.
   The other fields start as `!AIVDM,n,m,,,payload,0` gives them: not own
-  ship, no sequential id, no channel, no fill bits. A header with a
-  fragment count above 1 needs `sequential_id` assigned, or the
-  reassembler answers `AisError::MalformedWrapper`.
+  ship, no sequential id, no channel, no fill bits, no TAG block. A
+  header with a fragment count above 1 needs `sequential_id` assigned,
+  or the reassembler answers `AisError::MalformedWrapper`.
 
 ### Changed (BREAKING)
 

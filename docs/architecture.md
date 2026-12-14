@@ -252,12 +252,14 @@ bytes → OneShot | Streaming → Line → RawSentence, or a lone TAG block run
 - `one_shot`, `streaming` — the two sources. `OneShot` takes one frame
   for each pull; `Streaming` buffers a byte stream and scans it for
   lines. Each has `feed`, `next_sentence` and `next_line` as inherent
-  methods; its `SentenceSource` impl calls the first two, for code that
-  is generic over the source.
+  methods; its `SentenceSource` impl calls the first two and its
+  `LineSource` impl the third, for code that is generic over the
+  source.
 - `parser` — the one parser core both sources call for a line.
 - `lib` — `Parser`, the enum of the two sources for a source mode
-  chosen at runtime (ADR-0005), and the `parse` and `parse_line`
-  functions for one frame held elsewhere.
+  chosen at runtime (ADR-0005), which implements both traits as they
+  do, and the `parse` and `parse_line` functions for one frame held
+  elsewhere.
 - `sentence`, `line` — `RawSentence`, and `Line`: a sentence with its
   TAG block run, or a lone TAG block run.
 - `tag_block`, `grouping` — `TagBlock`, the run `TagBlocks`, and
@@ -289,8 +291,9 @@ another line. The decision and the options turned down are
 - A discarded group is a queued `DiscardedGroup` with its cause and the
   lines it held, and every line fed is accounted for. The caller drains
   the queue after every feed and every tick.
-- The typed parsers of `marlin-nmea-0183` and `marlin-ais` pull
-  sentences and do not use the assembler.
+- `AisFragmentParser::next_tagged_message` in `marlin-ais` feeds an
+  assembler of its own (ADR-0022). `next_message` there and the parser
+  of `marlin-nmea-0183` pull sentences and use none.
 
 ## marlin-nmea-0183
 
@@ -406,21 +409,33 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 
 - `aivdm` — `parse_aivdm_wrapper` reads the wrapper fields into
   `AivdmHeader`: fragment count and number, sequential id, channel,
-  armored payload, fill bits, and `is_own_ship` (`!AIVDO`).
+  armored payload, fill bits, `is_own_ship` (`!AIVDO`), and the TAG
+  block run that stood before the sentence.
 - `armor` — the 6-bit ASCII armor codec (IEC 61162-1). `decode` turns
   payload characters into a packed bit buffer plus a bit count with the
   fill bits removed.
 - `bit_reader` — `BitReader` reads unsigned, two's-complement signed,
   boolean, and 6-bit-ASCII string fields (ITU-R M.1371-6 §A7-3,
   Table 45). A read past the end returns zeros and never panics.
-- `reassembly` — `AisReassembler` joins multi-sentence payloads.
+- `reassembly` — `AisReassembler` joins multi-sentence payloads and
+  keeps the TAG block run of each fragment with its message:
+  `ReassembledPayload::tag_blocks()` reads them as one run.
 - `message` — `AisMessage { is_own_ship, repeat_indicator, body }`, the
   `AisMessageBody` enum, and the dispatcher: `decode_message` for a bit
   buffer, `decode` for a single-fragment `RawSentence`.
 - `parser` — `AisFragmentParser<P>` runs the whole pipeline over any
   envelope `SentenceSource`. For a source mode chosen at runtime it
   wraps the envelope's `Parser` enum, which the crate re-exports; the
-  crate has no mode enum of its own (ADR-0005).
+  crate has no mode enum of its own (ADR-0005). It has two pulls, and a
+  parser is driven by one of them (ADR-0022). `next_message` reads
+  sentences and yields an `AisMessage`. `next_tagged_message` reads
+  lines from a `LineSource`, assembles the TAG block groups among them
+  with a `TagBlockGroupAssembler` of its own, and yields a
+  `TaggedAisMessage`: the message beside the TAG blocks of the lines
+  that carried it, those of its whole group when its line is in one.
+  It uses a group whole or not at all; the rustdoc of the pull has the
+  rule and the errors it adds, for a line its group cannot take and for
+  a group that is discarded.
 - `shared_types` — `Dimensions`, `EpfdType`, `Timestamp`,
   `PositioningStatus`, `TransmitPower`, `is_auxiliary_craft_mmsi`, and
   the crate-private code-space partitions the decoders share: a `Partition<T>` table per
@@ -595,6 +610,9 @@ has the same shape (`Grouped.NotGrouped()`, `Grouped.Held()`,
 `Grouped.Complete(group)`) though it stands in no field. It and the
 other classes of the assembler (`Grouping`, `TagBlockGroup`,
 `DiscardedGroup`) are working objects with no dataclass mirror.
+`marlin.ais.TaggedAisMessage`, what the tagged pull of `AisParser`
+yields, has none either: its `message` and its `tag_blocks` each
+convert.
 
 Getters return `FieldState[T]` only. Constructors and `St0601` setters
 accept `FieldState[T] | T | None`, coercing a bare value to `Value` and

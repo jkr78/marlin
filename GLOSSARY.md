@@ -36,6 +36,13 @@ _Avoid_: invalid TAG block, malformed for an **unclosed TAG block**
 A **TAG block** with an opening backslash and no closing one.
 _Avoid_: unterminated TAG block, TAG block that never closes
 
+**TAG block field**:
+One `code:value` pair of a **TAG block**, such as `s:r1` or
+`c:1577836800`. Its code is the part before the colon.
+_Avoid_: parameter, tag (a KLV item has one), field alone where a
+field of a **sentence** or a **wire field** could be meant (a field
+named by its code, "an `s:` field", is clear)
+
 **TAG block run**:
 The TAG blocks that stand one after another with nothing between them,
 before a sentence or with none after them. A sentence has at most one.
@@ -86,6 +93,12 @@ _Avoid_: defragmentation, stitching
 A multi-fragment AIS message whose fragments have not all arrived.
 _Avoid_: in-flight message, pending message, incomplete message
 
+**Tagged message**:
+An AIS message together with the **TAG blocks** of the **lines** that
+carried it. A **fragment** whose line is in a **TAG block group** brings
+those of the whole group.
+_Avoid_: annotated message, message metadata, message with tags
+
 **Discard**:
 Giving up a **partial** or an **open group** before it completes, for
 any cause: replacement, timeout, eviction, or a fragment or a line out
@@ -127,7 +140,7 @@ sequence error
 **Receiver**:
 The device that hears AIS transmissions and writes them out as sentences,
 giving each multi-sentence message its sequential id.
-_Avoid_: station (a station transmits), source (the TAG block parameter)
+_Avoid_: station (a station transmits), source (a **TAG block field**)
 
 **Frame**:
 The bytes a caller hands a **one-shot** parser as one unit, delimited by the
@@ -249,8 +262,10 @@ payload or its armor are malformed, its layout differs from what the
 decoder expects, a mandatory field is absent, a KLV set repeats Tag 1 or
 Tag 2 or does not end with Tag 1, a KLV **packet** has an item that runs
 past the end its **outer length** declares or has bytes after that end, a
-fragment arrived out of order, a partial was discarded, or the streaming
-buffer overflowed. A field's value never causes one.
+**fragment** arrived **out of order**, a **partial** was discarded, a
+**line** cannot join its **TAG block group**, an **open group** was
+discarded, or the streaming buffer overflowed. A field's value never
+causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Fault**:

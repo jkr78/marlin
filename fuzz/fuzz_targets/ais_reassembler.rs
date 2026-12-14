@@ -8,6 +8,10 @@
 //! count of a discard record, or in a partial still held:
 //! fed = completed + errored + discarded + held.
 //!
+//! Every fragment is fed with one TAG block, and **a completed payload
+//! holds one TAG block for each of its fragments**: none of a discarded
+//! partial and none of a message on another key.
+//!
 //! Input: four bytes per step. A first byte with the top bit set is a
 //! tick; any other is a fragment on one of three channels and four
 //! sequential ids, with fragment counts and numbers in `0..=5` so
@@ -21,10 +25,12 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use marlin_ais::{AisError, AisReassembler, AivdmHeader};
+use marlin_ais::{AisError, AisReassembler, AivdmHeader, TagBlocks};
 
 const CHANNELS: [Option<u8>; 3] = [None, Some(b'A'), Some(b'B')];
 const SEQUENTIAL_IDS: u8 = 4;
+/// The TAG block run every fragment is fed with: one TAG block.
+const RUN: &[u8] = b"\\s:a*28\\";
 
 #[derive(Default)]
 struct Tally {
@@ -38,7 +44,13 @@ impl Tally {
     fn feed(&mut self, reassembler: &mut AisReassembler, header: &AivdmHeader<'_>) {
         self.fed += 1;
         match reassembler.feed_fragment(header) {
-            Ok(Some(_)) => self.completed += u64::from(header.fragment_count),
+            Ok(Some(payload)) => {
+                assert_eq!(
+                    payload.tag_blocks().len(),
+                    usize::from(header.fragment_count)
+                );
+                self.completed += u64::from(header.fragment_count);
+            }
             Ok(None) => {}
             Err(_) => self.errored += 1,
         }
@@ -69,6 +81,7 @@ fn header(
     let mut header = AivdmHeader::new(fragment_count, fragment_number, b"0");
     header.sequential_id = sequential_id;
     header.channel = channel;
+    header.tag_blocks = TagBlocks::parse(RUN).expect("RUN is a well-formed TAG block run");
     header
 }
 

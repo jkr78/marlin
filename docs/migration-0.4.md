@@ -303,7 +303,8 @@ TAG blocks with no sentence after them, a lone TAG block run, hold no
 sentence, so `next_sentence` and `parse` yield nothing for them, as
 before. `next_line` on `OneShot`, `Streaming` and `Parser`, and
 `parse_line`, yield a `Line`: `Line::Sentence` with the sentence, or
-`Line::TagBlocks` with a lone run. A loop that needs the `s:` or `c:`
+`Line::TagBlocks` with a lone run. Code that is generic over the source
+bounds on `LineSource` to pull them. A loop that needs the `s:` or `c:`
 that a feed sends on a line of its own, or the lines of a `g:` group,
 pulls lines. A source does not link them: a lone run is not attached
 to the sentence after it, and a group is not assembled by it.
@@ -316,6 +317,41 @@ across its lines. A group it gives up comes out of `take_discard()`
 with the lines it held; drain it after every `feed` and every `tick`.
 Code that linked the lines by hand can read `g:` with
 `TagBlocks::grouping()` or hand the lines to the assembler.
+
+For AIS there is no loop to write. `AisFragmentParser` has a second
+pull, `next_tagged_message`, that reads lines, assembles the groups and
+yields each message as a `TaggedAisMessage`: the `AisMessage` and,
+through `tag_blocks()`, the TAG blocks of the lines that carried it,
+those of its whole group when a line is in one. Code that ran the
+envelope, `parse_aivdm_wrapper`, `AisReassembler` and `decode_message`
+by hand to keep the `c:` of a message can pull that instead:
+
+```rust
+// 0.3: the pipeline by hand, to keep the TAG block of the sentence
+// that completed a message
+while let Some(Ok(raw)) = source.next_sentence() {
+    let tag_block = raw.tag_block;
+    let header = parse_aivdm_wrapper(&raw)?;
+    if let Some(payload) = reassembler.feed_fragment(&header)? {
+        // armor::decode, decode_message, and `tag_block` beside them
+    }
+}
+
+// 0.4
+while let Some(result) = parser.next_tagged_message() {
+    let tagged = result?;
+    let time = tagged.tag_blocks().unix_time();
+    let message = tagged.message;
+}
+```
+
+Three things differ from that loop. The TAG blocks of every fragment
+are there, not those of the last alone. A message of a group comes out
+with the last line of its group. And the pull uses a group whole or
+not at all: a group that does not complete yields
+`AisError::GroupDiscarded` and none of its messages, where the loop
+above decoded each sentence as sent. `next_message` still does that,
+and still yields no TAG block.
 
 ## A `SentenceSource` import that is no longer used
 
@@ -447,8 +483,9 @@ header.channel = Some(b'A');
 `RawSentence::new` leaves `tag_blocks` empty and `checksum_ok` at
 `true`; `run` above is what `TagBlocks::as_bytes` gave for the sentence
 that was copied. `AivdmHeader::new` leaves the fields as `!AIVDM,n,m,,,payload,0`
-gives them; with a fragment count above 1 it needs `sequential_id`
-assigned, or the reassembler answers `AisError::MalformedWrapper`. None
+gives them, with no TAG block before it; with a fragment count above 1
+it needs `sequential_id` assigned, or the reassembler answers
+`AisError::MalformedWrapper`. None
 of the constructors checks its arguments, as the literal did not.
 `PsxnLayout` is parsed from its text form or starts from
 `PsxnLayout::default()`.

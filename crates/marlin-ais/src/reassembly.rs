@@ -14,8 +14,14 @@
 //!
 //! - **Single-fragment fast path**: when `fragment_count == 1`, the
 //!   reassembler returns a [`ReassembledPayload`] immediately without
-//!   touching internal state. No allocation beyond the one `Vec<u8>`
-//!   that owns the payload copy.
+//!   touching internal state. No allocation beyond the `Vec<u8>` that
+//!   owns the payload copy, and one for the TAG block run when the
+//!   sentence had one.
+//!
+//! - **The TAG blocks stay with the message**: the TAG block run of
+//!   each fragment ([`AivdmHeader::tag_blocks`]) is copied into its
+//!   partial, and the completed [`ReassembledPayload`] reads them all
+//!   as one run. A discarded partial takes them with it.
 //!
 //! - **Strict fragment ordering**: fragments must arrive in order
 //!   1, 2, 3, ... . Any out-of-order arrival yields
@@ -49,6 +55,8 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::fmt;
 
+use marlin_nmea_envelope::TagBlocks;
+
 use crate::{AisError, AivdmHeader};
 
 /// Default maximum number of concurrent multi-sentence assemblies held
@@ -73,6 +81,40 @@ pub struct ReassembledPayload {
     pub fill_bits: u8,
     /// `is_own_ship` propagated from the first fragment.
     pub is_own_ship: bool,
+    /// The TAG block runs of the fragments, back to back: what
+    /// [`read_held_runs`] reads.
+    pub(crate) tag_blocks: Vec<u8>,
+}
+
+impl ReassembledPayload {
+    /// The TAG blocks of the sentences the message came in: the TAG
+    /// block run of each fragment
+    /// ([`AivdmHeader::tag_blocks`](crate::AivdmHeader::tag_blocks)),
+    /// read as one run in the order the fragments were fed. Empty when
+    /// no fragment had a TAG block.
+    ///
+    /// The readers are those of [`TagBlocks`], which say how a run
+    /// answers for a TAG block field it holds more than once. So
+    /// `unix_time()` is the `c:` of the last fragment that gave one, and
+    /// `source()` reads an `s:` that only the first fragment carried.
+    ///
+    /// Two payloads that differ only in their TAG blocks are not equal.
+    #[must_use]
+    pub fn tag_blocks(&self) -> TagBlocks<'_> {
+        read_held_runs(&self.tag_blocks)
+    }
+}
+
+/// Read TAG block runs that were held back to back as one run.
+///
+/// Each was the run of a [`TagBlocks`], which only the envelope's
+/// parser builds. Well-formed TAG blocks back to back are a run, and no
+/// TAG block holds a backslash, so the parse cannot fail; a debug build
+/// asserts it, and the fuzz targets run with that assertion.
+pub(crate) fn read_held_runs(runs: &[u8]) -> TagBlocks<'_> {
+    let run = TagBlocks::parse(runs);
+    debug_assert!(run.is_ok(), "runs held back to back are a TAG block run");
+    run.unwrap_or_default()
 }
 
 /// A partial the reassembler discarded before it completed.
@@ -208,6 +250,10 @@ struct PartialMessage {
     next_expected: u8,
     is_own_ship: bool,
     payload: Vec<u8>,
+    /// The TAG block runs of the fragments held, back to back. They go
+    /// where the partial goes: into the completed payload, or away with
+    /// a discard.
+    tag_blocks: Vec<u8>,
     /// Last-seen `fill_bits` — overwritten on each append; the final
     /// fragment's value is the one we use at completion.
     last_fill_bits: u8,
@@ -342,6 +388,11 @@ impl AisReassembler {
     /// as of the last [`tick`](Self::tick). Before the first tick
     /// there is no stamp, and a partial with no stamp never times out.
     ///
+    /// The fragment's TAG block run
+    /// ([`AivdmHeader::tag_blocks`](crate::AivdmHeader::tag_blocks)) is
+    /// copied beside its payload, for
+    /// [`ReassembledPayload::tag_blocks`].
+    ///
     /// A caller driving the reassembler directly must drain
     /// [`take_pending_error`](Self::take_pending_error): a fed fragment
     /// can discard a partial, and the queue grows by up to one record
@@ -371,6 +422,7 @@ impl AisReassembler {
                 payload: header.payload.to_vec(),
                 fill_bits: header.fill_bits,
                 is_own_ship: header.is_own_ship,
+                tag_blocks: header.tag_blocks.as_bytes().to_vec(),
             }));
         }
 
@@ -443,6 +495,7 @@ impl AisReassembler {
             next_expected: 2,
             is_own_ship: header.is_own_ship,
             payload: header.payload.to_vec(),
+            tag_blocks: header.tag_blocks.as_bytes().to_vec(),
             last_fill_bits: header.fill_bits,
             last_touched_ms: self.now_ms,
         });
@@ -480,6 +533,9 @@ impl AisReassembler {
         }
 
         partial.payload.extend_from_slice(header.payload);
+        partial
+            .tag_blocks
+            .extend_from_slice(header.tag_blocks.as_bytes());
         partial.next_expected = partial.next_expected.saturating_add(1);
         partial.last_fill_bits = header.fill_bits;
         // Refresh the age stamp. A partial opened before the first
@@ -493,6 +549,7 @@ impl AisReassembler {
                 payload: complete.payload,
                 fill_bits: complete.last_fill_bits,
                 is_own_ship: complete.is_own_ship,
+                tag_blocks: complete.tag_blocks,
             }));
         }
 
@@ -508,6 +565,10 @@ impl AisReassembler {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::{
+        parse_aivdm_wrapper,
+        testing::{build_aivdm, parse_raw, tag_block},
+    };
 
     fn header(
         frag_count: u8,
@@ -525,6 +586,7 @@ mod tests {
             channel,
             payload,
             fill_bits,
+            tag_blocks: TagBlocks::default(),
         }
     }
 
@@ -535,6 +597,32 @@ mod tests {
             channel: Some(channel),
             sequential_id,
         })
+    }
+
+    /// A frame: a TAG block for each of `contents`, then `sentence`.
+    fn tagged(contents: &[&[u8]], sentence: &[u8]) -> Vec<u8> {
+        let mut frame = Vec::new();
+        for content in contents {
+            frame.extend_from_slice(&tag_block(content));
+        }
+        frame.extend_from_slice(sentence);
+        frame
+    }
+
+    /// Feed the sentence that `frame` holds, as the parser wrapper
+    /// does: through the envelope and the wrapper parser.
+    fn feed_frame(
+        r: &mut AisReassembler,
+        frame: &[u8],
+    ) -> Result<Option<ReassembledPayload>, AisError> {
+        let raw = parse_raw(frame);
+        let header = parse_aivdm_wrapper(&raw).unwrap();
+        r.feed_fragment(&header)
+    }
+
+    /// The content of each TAG block the payload holds, in order.
+    fn tag_block_contents(payload: &ReassembledPayload) -> Vec<&[u8]> {
+        payload.tag_blocks().iter().map(|t| t.content).collect()
     }
 
     // -----------------------------------------------------------------
@@ -594,6 +682,264 @@ mod tests {
             .unwrap();
         assert_eq!(out.payload, b"AABBCC");
         assert_eq!(out.fill_bits, 4);
+    }
+
+    // -----------------------------------------------------------------
+    // The TAG blocks of the fragments
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn a_single_fragment_payload_holds_the_run_of_its_sentence() {
+        let mut r = AisReassembler::new();
+        let run = tag_block(b"s:r1,c:1577836800");
+        let frame = tagged(
+            &[b"s:r1,c:1577836800"],
+            &build_aivdm(1, 1, None, Some(b'A'), b"HELLO", 0),
+        );
+
+        let out = feed_frame(&mut r, &frame).unwrap().unwrap();
+
+        assert_eq!(out.tag_blocks().as_bytes(), run);
+        assert_eq!(out.tag_blocks().source(), Some(b"r1".as_slice()));
+        assert_eq!(out.tag_blocks().unix_time(), Some(1_577_836_800));
+    }
+
+    #[test]
+    fn an_untagged_single_fragment_payload_holds_an_empty_run() {
+        let mut r = AisReassembler::new();
+        let frame = build_aivdm(1, 1, None, Some(b'A'), b"HELLO", 0);
+
+        let out = feed_frame(&mut r, &frame).unwrap().unwrap();
+
+        assert!(out.tag_blocks().is_empty());
+    }
+
+    #[test]
+    fn a_payload_holds_the_runs_of_its_fragments_in_the_order_fed() {
+        let mut r = AisReassembler::new();
+        let first = tagged(
+            &[b"c:100"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"AAA", 0),
+        );
+        let second = tagged(
+            &[b"c:200"],
+            &build_aivdm(2, 2, Some(3), Some(b'A'), b"BBB", 2),
+        );
+
+        assert!(feed_frame(&mut r, &first).unwrap().is_none());
+        let out = feed_frame(&mut r, &second).unwrap().unwrap();
+
+        assert_eq!(out.payload, b"AAABBB");
+        assert_eq!(tag_block_contents(&out), [b"c:100".as_slice(), b"c:200"]);
+        // The last `c:` is the completing fragment's.
+        assert_eq!(out.tag_blocks().unix_time(), Some(200));
+    }
+
+    #[test]
+    fn a_payload_reads_a_tag_block_field_that_only_its_first_fragment_carried() {
+        let mut r = AisReassembler::new();
+        let first = tagged(
+            &[b"s:r1,c:100"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"AAA", 0),
+        );
+        let second = build_aivdm(2, 2, Some(3), Some(b'A'), b"BBB", 2);
+
+        assert!(feed_frame(&mut r, &first).unwrap().is_none());
+        let out = feed_frame(&mut r, &second).unwrap().unwrap();
+
+        assert_eq!(out.tag_blocks().source(), Some(b"r1".as_slice()));
+        assert_eq!(out.tag_blocks().unix_time(), Some(100));
+    }
+
+    #[test]
+    fn a_payload_keeps_every_tag_block_of_a_fragment_that_has_several() {
+        let mut r = AisReassembler::new();
+        let first = tagged(
+            &[b"c:100", b"s:relay"],
+            &build_aivdm(3, 1, Some(3), Some(b'A'), b"AAA", 0),
+        );
+        let second = build_aivdm(3, 2, Some(3), Some(b'A'), b"BBB", 0);
+        let third = tagged(
+            &[b"c:300"],
+            &build_aivdm(3, 3, Some(3), Some(b'A'), b"CCC", 0),
+        );
+
+        assert!(feed_frame(&mut r, &first).unwrap().is_none());
+        assert!(feed_frame(&mut r, &second).unwrap().is_none());
+        let out = feed_frame(&mut r, &third).unwrap().unwrap();
+
+        assert_eq!(
+            tag_block_contents(&out),
+            [b"c:100".as_slice(), b"s:relay", b"c:300"]
+        );
+    }
+
+    #[test]
+    fn a_run_assigned_to_a_header_built_by_hand_reaches_the_payload() {
+        let mut r = AisReassembler::new();
+        let run = tag_block(b"s:r1");
+        let mut h = AivdmHeader::new(1, 1, b"HELLO");
+        assert!(h.tag_blocks.is_empty());
+        h.tag_blocks = TagBlocks::parse(&run).unwrap();
+
+        let out = r.feed_fragment(&h).unwrap().unwrap();
+
+        assert_eq!(out.tag_blocks().as_bytes(), run);
+    }
+
+    #[test]
+    fn a_replaced_partial_takes_its_tag_blocks_with_it() {
+        let mut r = AisReassembler::new();
+        let cut_short = tagged(
+            &[b"s:old"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"XXX", 0),
+        );
+        let first = tagged(
+            &[b"s:new"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"AAA", 0),
+        );
+        let second = build_aivdm(2, 2, Some(3), Some(b'A'), b"BBB", 0);
+
+        assert!(feed_frame(&mut r, &cut_short).unwrap().is_none());
+        assert!(feed_frame(&mut r, &first).unwrap().is_none());
+        let out = feed_frame(&mut r, &second).unwrap().unwrap();
+
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::Replaced, 1, b'A', 3))
+        );
+        assert_eq!(tag_block_contents(&out), [b"s:new".as_slice()]);
+    }
+
+    #[test]
+    fn a_partial_discarded_out_of_order_takes_its_tag_blocks_with_it() {
+        let mut r = AisReassembler::new();
+        let broken = tagged(
+            &[b"s:old"],
+            &build_aivdm(3, 1, Some(3), Some(b'A'), b"XXX", 0),
+        );
+        let skipping = build_aivdm(3, 3, Some(3), Some(b'A'), b"ZZZ", 0);
+        let first = tagged(
+            &[b"s:new"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"AAA", 0),
+        );
+        let second = build_aivdm(2, 2, Some(3), Some(b'A'), b"BBB", 0);
+
+        assert!(feed_frame(&mut r, &broken).unwrap().is_none());
+        assert_eq!(
+            feed_frame(&mut r, &skipping),
+            Err(AisError::ReassemblyOutOfOrder)
+        );
+        assert!(feed_frame(&mut r, &first).unwrap().is_none());
+        let out = feed_frame(&mut r, &second).unwrap().unwrap();
+
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::OutOfOrder, 1, b'A', 3))
+        );
+        assert_eq!(tag_block_contents(&out), [b"s:new".as_slice()]);
+    }
+
+    #[test]
+    fn a_timed_out_partial_takes_its_tag_blocks_with_it() {
+        let mut r = AisReassembler::with_timeout_ms(4, 10);
+        let stale = tagged(
+            &[b"s:old"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"XXX", 0),
+        );
+        let first = tagged(
+            &[b"s:new"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"AAA", 0),
+        );
+        let second = build_aivdm(2, 2, Some(3), Some(b'A'), b"BBB", 0);
+
+        r.tick(0);
+        assert!(feed_frame(&mut r, &stale).unwrap().is_none());
+        r.tick(100);
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::TimedOut, 1, b'A', 3))
+        );
+        assert!(feed_frame(&mut r, &first).unwrap().is_none());
+        let out = feed_frame(&mut r, &second).unwrap().unwrap();
+
+        assert_eq!(tag_block_contents(&out), [b"s:new".as_slice()]);
+    }
+
+    #[test]
+    fn an_evicted_partial_takes_its_tag_blocks_with_it() {
+        let mut r = AisReassembler::with_max_partials(1);
+        let oldest = tagged(
+            &[b"s:old"],
+            &build_aivdm(2, 1, Some(1), Some(b'A'), b"XXX", 0),
+        );
+        let first = tagged(
+            &[b"s:new"],
+            &build_aivdm(2, 1, Some(2), Some(b'A'), b"AAA", 0),
+        );
+        let second = build_aivdm(2, 2, Some(2), Some(b'A'), b"BBB", 0);
+
+        assert!(feed_frame(&mut r, &oldest).unwrap().is_none());
+        assert!(feed_frame(&mut r, &first).unwrap().is_none());
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::Evicted, 1, b'A', 1))
+        );
+        let out = feed_frame(&mut r, &second).unwrap().unwrap();
+        assert_eq!(tag_block_contents(&out), [b"s:new".as_slice()]);
+
+        // The evicted key opens again with nothing left on it.
+        let again = tagged(
+            &[b"s:again"],
+            &build_aivdm(2, 1, Some(1), Some(b'A'), b"CCC", 0),
+        );
+        let its_second = build_aivdm(2, 2, Some(1), Some(b'A'), b"DDD", 0);
+        assert!(feed_frame(&mut r, &again).unwrap().is_none());
+        let out = feed_frame(&mut r, &its_second).unwrap().unwrap();
+        assert_eq!(tag_block_contents(&out), [b"s:again".as_slice()]);
+    }
+
+    #[test]
+    fn interleaved_messages_each_hold_only_their_own_tag_blocks() {
+        let mut r = AisReassembler::new();
+        // Two partials open at once, on two sequential ids, and a
+        // single-fragment message between their fragments.
+        let first_of_three = tagged(
+            &[b"s:three,c:1"],
+            &build_aivdm(2, 1, Some(3), Some(b'A'), b"AAA", 0),
+        );
+        let first_of_five = tagged(
+            &[b"s:five,c:2"],
+            &build_aivdm(2, 1, Some(5), Some(b'A'), b"CCC", 0),
+        );
+        let alone = tagged(
+            &[b"s:alone"],
+            &build_aivdm(1, 1, None, Some(b'A'), b"EEE", 0),
+        );
+        let second_of_three = tagged(
+            &[b"c:3"],
+            &build_aivdm(2, 2, Some(3), Some(b'A'), b"BBB", 0),
+        );
+        let second_of_five = tagged(
+            &[b"c:4"],
+            &build_aivdm(2, 2, Some(5), Some(b'A'), b"DDD", 0),
+        );
+
+        assert!(feed_frame(&mut r, &first_of_three).unwrap().is_none());
+        assert!(feed_frame(&mut r, &first_of_five).unwrap().is_none());
+        let single = feed_frame(&mut r, &alone).unwrap().unwrap();
+        let three = feed_frame(&mut r, &second_of_three).unwrap().unwrap();
+        let five = feed_frame(&mut r, &second_of_five).unwrap().unwrap();
+
+        assert_eq!(tag_block_contents(&single), [b"s:alone".as_slice()]);
+        assert_eq!(
+            tag_block_contents(&three),
+            [b"s:three,c:1".as_slice(), b"c:3"]
+        );
+        assert_eq!(
+            tag_block_contents(&five),
+            [b"s:five,c:2".as_slice(), b"c:4"]
+        );
     }
 
     // -----------------------------------------------------------------

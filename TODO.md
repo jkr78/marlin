@@ -16,15 +16,6 @@ commit that closes them.
   the caller. Decide the shape, what the all-zero field reads as, and
   whether `vendor_id` stays beside the parts. Breaking, and the Python
   bindings mirror it. [ais][draft]
-- [ ] Decide how the typed parsers carry TAG block group parameters
-  `AisFragmentParser` and `Nmea0183Parser` pull sentences, never lines,
-  so they see no lone TAG block run and cannot use
-  `TagBlockGroupAssembler`. A decoded AIS message from a grouped feed
-  has no `s:` and no `c:` of its group unless the caller drives a
-  source, the assembler and `AisReassembler` itself. Decide how a typed
-  parser yields a message with the parameters of its group. The card on
-  keying reassembly on the TAG block source bears on it: a group is
-  what gives a later fragment its source. [ais][draft]
 - [ ] Type KlvError.variant as a Literal in the Python stub
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.
@@ -51,11 +42,12 @@ commit that closes them.
   receiver assigns its own sequential ids, so a feed that interleaves the
   fragments of two receivers can put two messages on one key: the second
   first fragment replaces the first partial, and a continuation of the
-  first message is then appended to the second. `TagBlock::source()`
-  already reads `s:`. Options: add the source to the key, or leave
-  splitting by source to the caller, which the docs ask for today.
-  Affects nexus, which feeds an aggregate of many receivers through one
-  reassembler. [ais][draft]
+  first message is then appended to the second. Options: add the source
+  to the key, or leave splitting by source to the caller, which the docs
+  ask for today. Since 0.4.0 a fragment's TAG block run reaches the
+  reassembler on `AivdmHeader::tag_blocks`; the tagged pull gives the run
+  of a group to the first fragment of a message alone, so a key needs it
+  on each. Affects nexus: many receivers, one reassembler. [ais][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.
@@ -115,8 +107,8 @@ commit that closes them.
   and klv crates build. Fix both, then build that target in `just ci` and
   CI. All five build for `wasm32-unknown-unknown`. [ci][ready]
 - [ ] Run the fuzz-release targets in parallel
-  `just fuzz-release` runs the eight targets one after another, eight hours of
-  wall time, though each needs one CPU-hour. The 0.3.0 run and the run of
+  `just fuzz-release` runs the eleven targets one after another, eleven
+  hours of wall time, though each needs one CPU-hour. The 0.3.0 run and the run of
   2026-12-10 were started side by side by hand. [ci][draft]
 - [ ] Add a checksum policy to the envelope Parser
   The parser is strict. Legacy devices send `*00` for "checksum disabled" or
@@ -229,10 +221,15 @@ commit that closes them.
   on-station), so read them against the PDF before naming anything.
   Nothing asks for it yet. [ais][draft]
 - [ ] Run every fuzz target in the CI fuzz-smoke job
-  `.github/workflows/ci.yml` runs only `just fuzz envelope 30`, one of eight
-  targets; the justfile says `fuzz-smoke-all` is roughly what CI does, which
-  it is not. Run `just fuzz-smoke-all` in the nightly job (four minutes), or a
-  matrix of the eight. [ci][ready]
+  `.github/workflows/ci.yml` runs only `just fuzz envelope 30`, one of
+  eleven targets, so the other ten are fuzzed only when someone runs
+  `fuzz-smoke-all` or `fuzz-release` by hand. Run `just fuzz-smoke-all`
+  in the nightly job (about six minutes of fuzzing), or a matrix of the
+  eleven. While there: the targets are listed by hand in
+  `fuzz/Cargo.toml`, three places of the `justfile` and
+  `fuzz/README.md`, which lacked three of them until 2026-12-14. A loop
+  over `cargo fuzz list` in the recipes would make `fuzz/Cargo.toml` the
+  one list; decide that with it. [ci][ready]
 - [ ] Expand marlin-klv ST 0601 tag coverage beyond the initial 20 scaled tags
   ST 0601 defines many more tags than the initial release covers. Add
   one struct field in `st0601.rs` plus one `scaled_tags!` entry in

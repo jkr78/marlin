@@ -16,10 +16,24 @@ from typing import Literal, Union, final
 from typing_extensions import Self, TypeAlias, disjoint_base
 
 from .. import MarlinError
+from ..envelope import DiscardedGroup, TagBlocks
 from ..field import FieldState
 
 class AisError(MarlinError): ...
 class ReassemblyError(AisError): ...
+
+class GroupDiscardedError(AisError):
+    """An open TAG block group was discarded before it completed, and none
+    of its lines was decoded. Raised by `AisParser.next_tagged_message`,
+    once for each group it discards.
+
+    `group` is the discard record, a `marlin.envelope.DiscardedGroup`: its
+    `cause`, its group code and the lines the group held.
+
+    It is no `ReassemblyError`: reassembly joins the fragments of a
+    message, and a TAG block group links lines."""
+
+    group: DiscardedGroup
 
 @final
 class NavStatus:
@@ -920,26 +934,128 @@ class AisMessage:
     def body(self) -> AisMessageBody: ...
 
 @final
+class TaggedAisMessage:
+    """A tagged message: a decoded AIS message together with the TAG blocks
+    of the lines that carried it. `AisParser.next_tagged_message()` and
+    `AisParser.tagged()` yield it.
+
+    `message` is the `AisMessage`, as `AisParser.next_message()` yields
+    it. `tag_blocks` is a `marlin.envelope.TagBlocks`: the TAG block run
+    of the line of each fragment, or, for a fragment whose line is in a
+    TAG block group, the runs of every line of the group, read as one
+    TAG block run in the order sent. A group stands once for a message.
+    It is empty when none of the lines had a TAG block.
+
+    So `tag_blocks.source` and `tag_blocks.unix_time` are the `s:` and
+    the `c:` of the message: the last of each among its TAG blocks."""
+
+    @property
+    def message(self) -> AisMessage:
+        """The decoded message."""
+    @property
+    def tag_blocks(self) -> TagBlocks:
+        """The TAG blocks of the lines that carried the message, as one TAG
+        block run."""
+
+@final
 class _AisIterator:
     def __iter__(self) -> _AisIterator: ...
     def __next__(self) -> AisMessage: ...
 
 @final
+class _AisTaggedIterator:
+    def __iter__(self) -> _AisTaggedIterator: ...
+    def __next__(self) -> TaggedAisMessage: ...
+
+@final
 class AisParser:
+    """AIS parser with multi-fragment reassembly and selectable clock
+    source.
+
+    Two pulls, and a parser is driven by one of them. `next_message()`,
+    and a `for` loop over the parser, yield an `AisMessage` for each
+    message and ignore the TAG blocks of the feed. `next_tagged_message()`
+    and `tagged()` yield a `TaggedAisMessage`: the message with the TAG
+    blocks of the lines that carried it, those of its whole TAG block
+    group when a `g:` field links its line into one.
+
+    Two age limits, each off when `None`: `timeout_ms` for a partial that
+    waits for its next fragment, and `group_timeout_ms` for an open TAG
+    block group that waits for its next line. `max_open_groups` and
+    `max_group_lines` are the limits of the groups, as for
+    `marlin.envelope.TagBlockGroupAssembler`. The three group arguments
+    are keyword-only and matter to the tagged pull alone.
+
+    The clock modes:
+    - no age limit set: the clock is never advanced.
+    - an age limit set, `clock="auto"` (default): reads
+      `time.monotonic_ns` and ticks at the start of every pull that uses
+      an age limit.
+    - an age limit set, `clock="manual"`: the caller ticks through
+      `tick(now_ms=...)`; the clock starts at 0. Never touches Python's
+      `time` module. Enables deterministic replay of historical data.
+
+    One clock serves both age limits."""
+
     @staticmethod
     def one_shot(
         timeout_ms: int | None = ...,
         clock: ClockMode | None = ...,
+        *,
+        max_open_groups: int = ...,
+        max_group_lines: int = ...,
+        group_timeout_ms: int | None = ...,
     ) -> AisParser: ...
     @staticmethod
     def streaming(
         timeout_ms: int | None = ...,
         clock: ClockMode | None = ...,
         max_size: int = ...,
+        *,
+        max_open_groups: int = ...,
+        max_group_lines: int = ...,
+        group_timeout_ms: int | None = ...,
     ) -> AisParser: ...
     def feed(self, data: bytes) -> None: ...
-    def tick(self, now_ms: int) -> None: ...
+    def tick(self, now_ms: int) -> None:
+        """Manual-clock tick — advance the clock to `now_ms`.
+
+        Partials last touched more than `timeout_ms` ago are discarded here;
+        each timeout surfaces as a `ReassemblyError` from a later
+        `next_message()` or `next_tagged_message()` call. Open TAG block
+        groups last touched more than `group_timeout_ms` ago are discarded
+        here too; each surfaces as a `GroupDiscardedError` from a later
+        `next_tagged_message()` call.
+
+        Only valid when the parser was built with `clock="manual"`.
+        Raises `ValueError` otherwise."""
     def next_message(self) -> AisMessage | None: ...
+    def next_tagged_message(self) -> TaggedAisMessage | None:
+        """Return the next decoded AIS message as a `TaggedAisMessage`, with
+        the TAG blocks of the lines that carried it, or `None` when there
+        is nothing to yield until more bytes are fed or an age limit
+        passes. Drive a parser with this pull or with `next_message()`,
+        not both.
+
+        The lines that a `g:` field links into a TAG block group are held
+        until the last line of the group arrives. Each message of the
+        group then comes with the TAG blocks of every line of it, so a
+        feed that sends `s:` and `c:` on one line of a group gives them to
+        the message. The order of what the pull yields is that of the
+        Rust pull:
+        <https://docs.rs/marlin-ais/latest/marlin_ais/struct.AisFragmentParser.html#method.next_tagged_message>
+
+        Raises what `next_message()` raises and, for a line that is then
+        not decoded: `marlin.envelope.EnvelopeGroupError` for a line that
+        cannot join the group its `g:` field claims, and
+        `GroupDiscardedError`, once for each open group that is discarded,
+        with the lines the group held. `next_message()` ignores `g:` and
+        decodes every sentence."""
+    def tagged(self, strict: bool = ...) -> _AisTaggedIterator:
+        """Iterate over the tagged messages, as `iter()` does over the
+        messages. Lenient iteration, the default, skips a `MarlinError` and
+        raises any other exception. Strict iteration (`strict=True`) raises
+        the `MarlinError` too."""
     def __iter__(self) -> _AisIterator: ...
     def iter(self, strict: bool = ...) -> _AisIterator:
         """Iterate over the messages. Lenient iteration, the default and what
@@ -978,6 +1094,7 @@ __all__ = [
     "EpfdType",
     "Eta",
     "ExtendedPositionReportB",
+    "GroupDiscardedError",
     "HazardCategory",
     "ManoeuvreIndicator",
     "NavStatus",
@@ -994,6 +1111,7 @@ __all__ = [
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",
+    "TaggedAisMessage",
     "Timestamp",
     "TransmitPower",
     "TurnDirection",

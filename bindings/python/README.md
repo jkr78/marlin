@@ -186,6 +186,31 @@ Calling `tick()` on a parser that wasn't built with `clock="manual"` raises
 `ValueError` — including parsers built with no `timeout_ms` (which default to
 `clock="auto"`).
 
+## AIS messages with their TAG blocks
+
+A feed that puts an NMEA 4.10 TAG block before its sentences says there
+which receiver heard a message (`s:`) and when (`c:`). `tagged()` and
+`next_tagged_message()` take the place of `for msg in parser` and
+`next_message()`, and yield each message as a `TaggedAisMessage`:
+
+```python
+parser = AisParser.streaming()
+
+parser.feed(chunk)
+for tagged in parser.tagged():
+    receiver = tagged.tag_blocks.source      # the last s:, or None
+    heard_at = tagged.tag_blocks.unix_time   # the last c:, or None
+    message = tagged.message                 # the AisMessage
+```
+
+The tagged pull also assembles TAG block groups, the lines a `g:` field
+links, so a message comes with the TAG blocks of its whole group. Open
+groups have limits and an age limit of their own, the keyword arguments
+`max_open_groups`, `max_group_lines` and `group_timeout_ms`; the clock
+that serves `timeout_ms` serves `group_timeout_ms` too. Drive a parser
+with one of the two pulls, not both. The
+[guide](GUIDE.md#ais-only-typed-aismessage) has the errors a group adds.
+
 ## Errors
 
 The exceptions marlin defines are `MarlinError` subclasses (importable
@@ -193,8 +218,8 @@ from `marlin`):
 
 - `EnvelopeError` — framing or checksum failure
 - `EnvelopeGroupError` — a line that cannot join the TAG block group
-  its `g:` field claims, from `TagBlockGroupAssembler.feed` or
-  `grouping()`; no parser raises it
+  its `g:` field claims, from `TagBlockGroupAssembler.feed`,
+  `grouping()` or `AisParser.next_tagged_message()`
 - `DecodeError` — a typed NMEA sentence with fewer fields than its
   decoder's floor; a bad field is a field state, never an error
 - `AisError` — AIS armor or bit-level decode failure
@@ -202,6 +227,9 @@ from `marlin`):
   reassembler discarded (replaced, timed out, evicted, or broken by a
   fragment out of order); the message names the cause and how many
   fragments the partial held
+- `GroupDiscardedError` — an open TAG block group that
+  `AisParser.next_tagged_message()` discarded, none of whose lines was
+  decoded; `group` is the discard record, with the cause and the lines
 - `KlvError` — a KLV decode failed for a fault, a structural defect of
   the packet (in the framing, the Tag 1 checksum, a repeated Tag 1 or
   Tag 2, or the mandatory Tag 2 timestamp); `variant` names the fault,

@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::{parser, EnvelopeError, Line, RawSentence, SentenceSource};
+use crate::{parser, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
 
 /// One-sentence-per-frame NMEA envelope parser.
 ///
@@ -169,6 +169,12 @@ impl SentenceSource for OneShot {
 
     fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
         OneShot::next_sentence(self)
+    }
+}
+
+impl LineSource for OneShot {
+    fn next_line(&mut self) -> Option<Result<Line<'_>, EnvelopeError>> {
+        OneShot::next_line(self)
     }
 }
 

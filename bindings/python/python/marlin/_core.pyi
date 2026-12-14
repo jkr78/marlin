@@ -20,6 +20,9 @@ class EnvelopeGroupError(MarlinError):
 class DecodeError(MarlinError): ...
 class AisError(MarlinError): ...
 class ReassemblyError(AisError): ...
+class GroupDiscardedError(AisError):
+    group: Any
+
 class KlvError(MarlinError):
     variant: str
 

@@ -1,6 +1,7 @@
-//! The unified sentence-source trait.
+//! The traits that generic code bounds on: a source of sentences, and
+//! one that yields lines too.
 
-use crate::EnvelopeError;
+use crate::{EnvelopeError, Line};
 
 /// Push-bytes-in, pull-sentences-out abstraction over a sentence source.
 ///
@@ -31,7 +32,8 @@ use crate::EnvelopeError;
 /// [`OneShot`](crate::OneShot), [`Streaming`](crate::Streaming) and
 /// [`Parser`](crate::Parser) have `feed` and `next_sentence` as inherent
 /// methods, and their trait methods call those. The trait is what generic
-/// code bounds on.
+/// code bounds on. Generic code that needs the lines, the lone TAG block
+/// runs among them, bounds on [`LineSource`].
 ///
 /// # Why a GAT, and why not object-safe
 ///
@@ -95,10 +97,68 @@ pub trait SentenceSource {
     /// A lone TAG block run holds no sentence, so nothing is yielded for
     /// it here. The `next_line` of [`OneShot`](crate::OneShot),
     /// [`Streaming`](crate::Streaming) and [`Parser`](crate::Parser)
-    /// yields it.
+    /// yields it, and generic code reaches that through [`LineSource`].
     ///
     /// The returned item borrows from the source's internal buffer, so
     /// `next_sentence` takes `&mut self` and the item's lifetime is tied to
     /// that borrow. Only one item can be held at a time per source.
     fn next_sentence(&mut self) -> Option<Result<Self::Item<'_>, EnvelopeError>>;
+}
+
+/// A [`SentenceSource`] that also yields lines: what generic code bounds
+/// on when it needs every [`Line`], the lone TAG block runs included.
+///
+/// [`OneShot`](crate::OneShot), [`Streaming`](crate::Streaming) and
+/// [`Parser`](crate::Parser) implement it, and their trait method calls
+/// the inherent `next_line`, so a caller that holds a concrete source
+/// needs no import of this trait either.
+///
+/// ```
+/// use marlin_nmea_envelope::{Line, LineSource, Streaming};
+///
+/// /// How many lone TAG block runs `source` holds.
+/// fn lone_runs<P: LineSource>(source: &mut P) -> usize {
+///     let mut count = 0;
+///     while let Some(line) = source.next_line() {
+///         if let Ok(Line::TagBlocks(_)) = line {
+///             count += 1;
+///         }
+///     }
+///     count
+/// }
+///
+/// let mut source = Streaming::new();
+/// source.feed(b"\\g:1-2-7*69\\\r\n$GPGGA,123519*77\r\n");
+/// assert_eq!(lone_runs(&mut source), 1);
+/// ```
+///
+/// # Why a trait of its own
+///
+/// [`SentenceSource`] asks for sentences alone, so a source that never
+/// sees a lone TAG block run can implement it and stop there. A line is
+/// always a [`Line`], whatever the source, so this trait needs no
+/// associated type, and a bound on it is the plain `P: LineSource`.
+///
+/// # Contract
+///
+/// That of [`SentenceSource`], for lines: `next_line` never panics,
+/// `Some(_)` means the source has advanced past the line it yielded or
+/// failed on, and `None` means it has nothing to yield until more bytes
+/// are fed.
+pub trait LineSource: SentenceSource {
+    /// Attempt to pull the next line out of the source: a sentence with
+    /// the TAG block run before it, or a lone TAG block run, which
+    /// [`next_sentence`](SentenceSource::next_sentence) does not yield.
+    ///
+    /// Returns `Some(Ok(line))` for a line, `Some(Err(e))` for a
+    /// malformed one that the source has advanced past, and `None` when
+    /// there is nothing to yield until more bytes are fed. When a source
+    /// gives each answer is its own: see
+    /// [`OneShot::next_line`](crate::OneShot::next_line),
+    /// [`Streaming::next_line`](crate::Streaming::next_line) and
+    /// [`Parser::next_line`](crate::Parser::next_line).
+    ///
+    /// The returned line borrows from the source's internal buffer, so
+    /// only one can be held at a time per source.
+    fn next_line(&mut self) -> Option<Result<Line<'_>, EnvelopeError>>;
 }

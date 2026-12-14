@@ -16,7 +16,8 @@
 //!
 //! Two sentence sources ship with this crate. Each has `feed` and
 //! `next_sentence` as methods of its own, and both satisfy the
-//! [`SentenceSource`] trait, which generic code bounds on:
+//! [`SentenceSource`] trait, which generic code bounds on, and the
+//! [`LineSource`] trait, for generic code that pulls lines:
 //!
 //! - [`OneShot`] — takes one frame at a time: the bytes fed before a
 //!   pull, which hold one sentence. The pull answers for the frame, with
@@ -42,7 +43,8 @@
 //! TAG block run holds no sentence, so
 //! [`next_sentence`](SentenceSource::next_sentence) yields nothing for it
 //! and [`parse`] has no sentence to return; `next_line` on the two
-//! sources and on [`Parser`], and [`parse_line`], yield it as a [`Line`]:
+//! sources and on [`Parser`], and [`parse_line`], yield it as a [`Line`].
+//! Generic code pulls lines through [`LineSource`]:
 //!
 //! ```
 //! use marlin_nmea_envelope::{Line, Streaming};
@@ -204,7 +206,7 @@ pub use grouping::Grouping;
 pub use line::Line;
 pub use one_shot::OneShot;
 pub use sentence::RawSentence;
-pub use source::SentenceSource;
+pub use source::{LineSource, SentenceSource};
 pub use streaming::{Streaming, DEFAULT_MAX_BUFFER_SIZE};
 pub use tag_block::{TagBlock, TagBlocks};
 
@@ -260,9 +262,10 @@ pub fn parse_line(bytes: &[u8]) -> Result<Line<'_>, EnvelopeError> {
 /// Use this when the source mode is a configuration choice — "if each
 /// datagram is one sentence, use one-shot; else use streaming" — and the
 /// caller does not want generics in their signatures. `Parser`
-/// implements [`SentenceSource`] itself, so anything generic over a
-/// source, including the typed parsers in `marlin-nmea-0183` and
-/// `marlin-ais`, accepts it in place of [`OneShot`] or [`Streaming`].
+/// implements [`SentenceSource`] and [`LineSource`] itself, so anything
+/// generic over a source, including the typed parsers in
+/// `marlin-nmea-0183` and `marlin-ais`, accepts it in place of
+/// [`OneShot`] or [`Streaming`].
 /// This is the only place a mode enum exists in the workspace: the
 /// typed layers wrap this one rather than mirroring it.
 ///
@@ -370,6 +373,12 @@ impl SentenceSource for Parser {
 
     fn next_sentence(&mut self) -> Option<Result<RawSentence<'_>, EnvelopeError>> {
         Parser::next_sentence(self)
+    }
+}
+
+impl LineSource for Parser {
+    fn next_line(&mut self) -> Option<Result<Line<'_>, EnvelopeError>> {
+        Parser::next_line(self)
     }
 }
 
@@ -607,6 +616,182 @@ mod sentence_source_tests {
             answers_through_the_trait(&mut Streaming::new(), &bytes),
             expected
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic
+)]
+mod line_source_tests {
+    use alloc::{string::String, vec::Vec};
+
+    use super::{EnvelopeError, Line, LineSource, OneShot, Parser, SentenceSource, Streaming};
+    use crate::testing::{build_sentence, build_with_tag, closed_tag_block, concat};
+
+    /// What a pull answered, without its borrow: the kind of line with
+    /// the bytes of its TAG block run, or the error.
+    fn answer(pulled: Result<Line<'_>, EnvelopeError>) -> Result<String, EnvelopeError> {
+        pulled.map(|line| {
+            let run = String::from_utf8_lossy(line.tag_blocks().as_bytes()).into_owned();
+            match line {
+                Line::Sentence(sentence) => {
+                    alloc::format!("sentence {} after {run:?}", sentence.sentence_type)
+                }
+                Line::TagBlocks(_) => alloc::format!("lone run {run:?}"),
+            }
+        })
+    }
+
+    /// Every answer `source` gives for `bytes`, fed and pulled by code
+    /// that knows the source only as a [`LineSource`].
+    fn answers_through_the_trait<P: LineSource>(
+        source: &mut P,
+        bytes: &[u8],
+    ) -> Vec<Result<String, EnvelopeError>> {
+        SentenceSource::feed(source, bytes);
+        let mut answers = Vec::new();
+        while let Some(pulled) = LineSource::next_line(source) {
+            answers.push(answer(pulled));
+        }
+        answers
+    }
+
+    /// A tagged sentence, a sentence with no TAG block, a lone TAG
+    /// block run, and a sentence cut before its checksum: one frame
+    /// each.
+    fn a_frame_of_each_kind() -> [Vec<u8>; 4] {
+        [
+            build_with_tag(b"s:r1", b"GPGGA,1"),
+            build_sentence(b"INHDT,2,T"),
+            closed_tag_block(b"g:1-2-7"),
+            b"$GPGGA,3".to_vec(),
+        ]
+    }
+
+    /// What a frame of each kind answers, in the order of the frames.
+    fn the_answer_for_each_kind() -> [Result<String, EnvelopeError>; 4] {
+        let source_run = String::from_utf8(closed_tag_block(b"s:r1")).unwrap();
+        let group_run = String::from_utf8(closed_tag_block(b"g:1-2-7")).unwrap();
+        [
+            Ok(alloc::format!("sentence GGA after {source_run:?}")),
+            Ok(String::from("sentence HDT after \"\"")),
+            Ok(alloc::format!("lone run {group_run:?}")),
+            Err(EnvelopeError::MissingChecksumDelimiter),
+        ]
+    }
+
+    /// A frame of each kind as one stream, a line end after each.
+    fn a_stream_of_each_kind() -> Vec<u8> {
+        let [tagged, untagged, lone, cut] = a_frame_of_each_kind();
+        concat(&[
+            &tagged, b"\r\n", &untagged, b"\r\n", &lone, b"\r\n", &cut, b"\r\n",
+        ])
+    }
+
+    #[test]
+    fn one_shot_yields_through_line_source_the_lines_its_own_method_yields() {
+        let mut inherent = OneShot::new();
+        let mut through_trait = OneShot::new();
+
+        for (frame, expected) in a_frame_of_each_kind()
+            .iter()
+            .zip(the_answer_for_each_kind())
+        {
+            inherent.feed(frame);
+            let own = inherent.next_line().map(answer);
+            assert_eq!(own, Some(expected.clone()));
+            assert!(inherent.next_line().is_none());
+
+            assert_eq!(
+                answers_through_the_trait(&mut through_trait, frame),
+                [expected]
+            );
+        }
+    }
+
+    #[test]
+    fn streaming_yields_through_line_source_the_lines_its_own_method_yields() {
+        let bytes = a_stream_of_each_kind();
+
+        let mut inherent = Streaming::new();
+        inherent.feed(&bytes);
+        let mut own = Vec::new();
+        while let Some(pulled) = inherent.next_line() {
+            own.push(answer(pulled));
+        }
+
+        assert_eq!(own, the_answer_for_each_kind());
+        assert_eq!(
+            answers_through_the_trait(&mut Streaming::new(), &bytes),
+            the_answer_for_each_kind()
+        );
+    }
+
+    #[test]
+    fn parser_yields_through_line_source_the_lines_its_own_method_yields() {
+        let mut inherent = Parser::one_shot();
+        let mut through_trait = Parser::one_shot();
+        for (frame, expected) in a_frame_of_each_kind()
+            .iter()
+            .zip(the_answer_for_each_kind())
+        {
+            inherent.feed(frame);
+            let own = inherent.next_line().map(answer);
+            assert_eq!(own, Some(expected.clone()));
+
+            assert_eq!(
+                answers_through_the_trait(&mut through_trait, frame),
+                [expected]
+            );
+        }
+
+        let bytes = a_stream_of_each_kind();
+        let mut inherent = Parser::streaming();
+        inherent.feed(&bytes);
+        let mut own = Vec::new();
+        while let Some(pulled) = inherent.next_line() {
+            own.push(answer(pulled));
+        }
+
+        assert_eq!(own, the_answer_for_each_kind());
+        assert_eq!(
+            answers_through_the_trait(&mut Parser::streaming(), &bytes),
+            the_answer_for_each_kind()
+        );
+    }
+}
+
+/// `next_line` is an inherent method of each source: this module imports
+/// no trait, so it compiles only while that holds.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod inherent_next_line_tests {
+    use super::{Line, OneShot, Parser, Streaming};
+    use crate::testing::closed_tag_block;
+
+    #[test]
+    fn each_source_yields_a_lone_run_with_no_trait_in_scope() {
+        let lone = closed_tag_block(b"g:1-2-7");
+
+        let mut one_shot = OneShot::new();
+        one_shot.feed(&lone);
+        assert!(matches!(one_shot.next_line(), Some(Ok(Line::TagBlocks(_)))));
+
+        let mut streaming = Streaming::new();
+        streaming.feed(&lone);
+        streaming.feed(b"\r\n");
+        assert!(matches!(
+            streaming.next_line(),
+            Some(Ok(Line::TagBlocks(_)))
+        ));
+
+        let mut parser = Parser::one_shot();
+        parser.feed(&lone);
+        assert!(matches!(parser.next_line(), Some(Ok(Line::TagBlocks(_)))));
     }
 }
 

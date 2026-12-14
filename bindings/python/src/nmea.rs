@@ -34,8 +34,8 @@ use marlin_nmea_0183::{
 };
 use marlin_nmea_envelope::Parser;
 
-use crate::envelope::{PyRawSentence, DEFAULT_MAX_SIZE};
-use crate::errors::{decode_err, envelope_err, MarlinError};
+use crate::envelope::{pull_next, PyRawSentence, DEFAULT_MAX_SIZE};
+use crate::errors::{decode_err, envelope_err};
 use crate::field::{enum_state, field_arg, repr_state, to_py, unsupported_variant, PyFieldState};
 
 // ---------- Enums ----------
@@ -1954,23 +1954,9 @@ impl PyNmeaIterator {
     }
 
     fn __next__(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
-        loop {
-            let result = {
-                let mut borrow = self.parser.borrow_mut(py);
-                borrow.next_message(py)
-            };
-            match result {
-                Ok(Some(obj)) => return Ok(obj),
-                Ok(None) => return Err(pyo3::exceptions::PyStopIteration::new_err(())),
-                Err(e) => {
-                    if self.strict || !e.is_instance_of::<MarlinError>(py) {
-                        return Err(e);
-                    }
-                    // Lenient: skip the `MarlinError`, loop for the next
-                    // message.
-                }
-            }
-        }
+        pull_next(py, self.strict, || {
+            self.parser.borrow_mut(py).next_message(py)
+        })
     }
 }
 

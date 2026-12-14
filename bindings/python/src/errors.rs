@@ -22,6 +22,7 @@ use marlin_nmea_0183::Nmea0183DecodeError as RustNmea0183DecodeError;
 use marlin_nmea_envelope::EnvelopeError as RustEnvelopeError;
 use marlin_nmea_envelope::EnvelopeGroupError as RustEnvelopeGroupError;
 
+use crate::envelope::PyDiscardedGroup;
 use crate::field::unsupported_variant;
 
 create_exception!(_core, MarlinError, PyException);
@@ -30,7 +31,7 @@ create_exception!(
     _core,
     EnvelopeGroupError,
     MarlinError,
-    "A line cannot join the TAG block group its `g:` field claims. Raised by `TagBlockGroupAssembler.feed`, and by `grouping()` on a `TagBlock` or a `TagBlocks`. It is no `EnvelopeError`: no parser raises it.\n\n`variant` says why: `\"invalid_grouping\"` (the `g:` field is not three whole numbers below 2**32 joined by hyphens, with the line number from 1 to the total), `\"line_out_of_order\"` (the line is not the one its group expects next, or it is not a first line and no group is open on its group code) or `\"too_many_lines\"` (a first line gives a total above the assembler's `max_lines`).\n\n`total` and `max_lines` are the total the line gave and the limit for `\"too_many_lines\"`, and `None` for the other two."
+    "A line cannot join the TAG block group its `g:` field claims. Raised by `TagBlockGroupAssembler.feed`, and by `grouping()` on a `TagBlock` or a `TagBlocks`. Raised by `AisParser.next_tagged_message` too, for a line of the feed, which is then not decoded. It is no `EnvelopeError`: no parser of `marlin.envelope` raises it.\n\n`variant` says why: `\"invalid_grouping\"` (the `g:` field is not three whole numbers below 2**32 joined by hyphens, with the line number from 1 to the total), `\"line_out_of_order\"` (the line is not the one its group expects next, or it is not a first line and no group is open on its group code) or `\"too_many_lines\"` (a first line gives a total above the assembler's `max_lines`, which is `max_group_lines` on an `AisParser`).\n\n`total` and `max_lines` are the total the line gave and the limit for `\"too_many_lines\"`, and `None` for the other two."
 );
 create_exception!(
     _core,
@@ -40,6 +41,12 @@ create_exception!(
 );
 create_exception!(_core, AisError, MarlinError);
 create_exception!(_core, ReassemblyError, AisError);
+create_exception!(
+    _core,
+    GroupDiscardedError,
+    AisError,
+    "An open TAG block group was discarded before it completed, and none of its lines was decoded. Raised by `AisParser.next_tagged_message`, once for each group it discards.\n\n`group` is the discard record, a `marlin.envelope.DiscardedGroup`: its `cause`, its group code and the lines the group held.\n\nIt is no `ReassemblyError`: reassembly joins the fragments of a message, and a TAG block group links lines."
+);
 create_exception!(
     _core,
     KlvError,
@@ -67,6 +74,7 @@ pub(crate) fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> 
     m.add("DecodeError", py.get_type::<DecodeError>())?;
     m.add("AisError", py.get_type::<AisError>())?;
     m.add("ReassemblyError", py.get_type::<ReassemblyError>())?;
+    m.add("GroupDiscardedError", py.get_type::<GroupDiscardedError>())?;
     m.add("KlvError", py.get_type::<KlvError>())?;
     m.add("KlvEncodeError", py.get_type::<KlvEncodeError>())?;
     m.add("KlvSplitError", py.get_type::<KlvSplitError>())?;
@@ -138,14 +146,31 @@ pub(crate) fn decode_err(err: RustNmea0183DecodeError) -> PyErr {
 /// Convert a marlin-ais `AisError` into the appropriate Py exception.
 /// Reassembly-related variants map to `ReassemblyError`; the other known
 /// variants to `AisError`. Envelope-wrapped failures preserve `__cause__`.
+///
+/// The errors of a TAG block group, which only the tagged pull yields:
+/// a line that cannot join its group is the `EnvelopeGroupError`
+/// that `TagBlockGroupAssembler.feed` raises for it, and a discarded
+/// group is a `GroupDiscardedError` whose `group` is the record.
 pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
     use marlin_ais::AisError::{
-        Envelope, InvalidArmorChar, InvalidFillBits, MalformedWrapper, NotAnAisSentence,
-        PayloadTooLong, PayloadTooShort, ReassemblyDiscarded, ReassemblyOutOfOrder,
+        Envelope, Group, GroupDiscarded, InvalidArmorChar, InvalidFillBits, MalformedWrapper,
+        NotAnAisSentence, PayloadTooLong, PayloadTooShort, ReassemblyDiscarded,
+        ReassemblyOutOfOrder,
     };
     let msg = err.to_string();
     match err {
         ReassemblyDiscarded(_) | ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
+        Group(inner) => envelope_group_err(py, inner),
+        GroupDiscarded(record) => {
+            let group = match Py::new(py, PyDiscardedGroup::from_rust(*record)) {
+                Ok(group) => group,
+                Err(e) => return e,
+            };
+            let pyerr = GroupDiscardedError::new_err(msg);
+            // Same setattr-infallibility rationale as envelope_err above.
+            let _ = pyerr.value(py).setattr("group", group);
+            pyerr
+        }
         Envelope(inner) => {
             // An unsupported envelope variant is raised as it is. As the
             // cause of an `AisError` it would pass for bad input.

@@ -19,7 +19,7 @@
 //! - `fill_bits` (0..=5): number of padding bits at the end of the
 //!   payload's bit stream.
 
-use marlin_nmea_envelope::RawSentence;
+use marlin_nmea_envelope::{RawSentence, TagBlocks};
 
 use crate::AisError;
 
@@ -57,12 +57,18 @@ pub struct AivdmHeader<'a> {
     pub payload: &'a [u8],
     /// Trailing fill bits in the payload (0..=5).
     pub fill_bits: u8,
+    /// The TAG block run that stood directly before the sentence; empty
+    /// when it had none. [`AisReassembler`](crate::AisReassembler)
+    /// keeps it with the message the fragment belongs to, and the
+    /// completed [`ReassembledPayload`](crate::ReassembledPayload) reads
+    /// the TAG blocks of all its fragments.
+    pub tag_blocks: TagBlocks<'a>,
 }
 
 impl<'a> AivdmHeader<'a> {
     /// The header of a `!AIVDM` sentence with this fragment count,
     /// fragment number and payload: not own ship, no sequential id, no
-    /// channel and no fill bits.
+    /// channel, no fill bits and no TAG block.
     ///
     /// Nothing is checked. A header with a fragment count above 1 needs
     /// `sequential_id` assigned before it is fed: without one the
@@ -77,6 +83,7 @@ impl<'a> AivdmHeader<'a> {
             channel: None,
             payload,
             fill_bits: 0,
+            tag_blocks: TagBlocks::default(),
         }
     }
 }
@@ -135,6 +142,7 @@ pub fn parse_aivdm_wrapper<'a>(raw: &'a RawSentence<'a>) -> Result<AivdmHeader<'
         channel,
         payload,
         fill_bits,
+        tag_blocks: raw.tag_blocks,
     })
 }
 
@@ -163,7 +171,7 @@ fn parse_small_u8(bytes: &[u8]) -> Result<u8, AisError> {
 )]
 mod tests {
     use super::*;
-    use crate::testing::{build_aivdm, parse_raw};
+    use crate::testing::{build_aivdm, parse_raw, tag_block};
 
     #[test]
     fn new_builds_what_the_wrapper_parser_returns_when_the_optional_fields_are_empty() {
@@ -175,6 +183,30 @@ mod tests {
         let built = AivdmHeader::new(2, 1, b"13aGmP0P00PD;88MD5MTDww@2<0L");
 
         assert_eq!(built, parse_aivdm_wrapper(&raw).unwrap());
+    }
+
+    #[test]
+    fn the_wrapper_parser_gives_the_header_the_run_of_its_sentence() {
+        let mut tagged = tag_block(b"c:1577836800");
+        tagged.extend_from_slice(&tag_block(b"s:relay"));
+        let run = tagged.clone();
+        tagged.extend_from_slice(&build_aivdm(1, 1, None, Some(b'A'), b"HELLO", 0));
+        let untagged = build_aivdm(1, 1, None, Some(b'A'), b"HELLO", 0);
+
+        let of_tagged = parse_raw(&tagged);
+        let of_untagged = parse_raw(&untagged);
+
+        assert_eq!(
+            parse_aivdm_wrapper(&of_tagged)
+                .unwrap()
+                .tag_blocks
+                .as_bytes(),
+            run
+        );
+        assert!(parse_aivdm_wrapper(&of_untagged)
+            .unwrap()
+            .tag_blocks
+            .is_empty());
     }
 
     // -----------------------------------------------------------------
