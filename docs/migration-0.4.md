@@ -904,6 +904,15 @@ Code that builds a `StaticAndVoyageA` without the keyword and reads the
 version back, or compares its dataclass mirror, sees 0 where it saw 3;
 pass `ais_version=AisVersion.ITU1371V6` to keep the old code.
 
+Four names of `marlin.ais` are spelled as ITU-R M.1371 spells them, as
+in Rust: `ManoeuvreIndicator` for `ManeuverIndicator`,
+`special_manoeuvre` for `special_maneuver` (the keyword and the
+property of `PositionReportA`, and the field of its dataclass mirror),
+`NavStatus.RESTRICTED_MANOEUVRABILITY` for `RESTRICTED_MANEUVERABILITY`
+and `NavStatus.CONSTRAINED_BY_DRAUGHT` for `CONSTRAINED_BY_DRAFT`. The
+ints are unchanged. JSON written from `dataclasses.asdict()` has the
+key `special_manoeuvre` where it had `special_maneuver`.
+
 `marlin.klv.decode` reads a repeated scaled tag or Tag 65 as Rust does: the
 property is
 `FieldState.Invalid(None)` and `St0601.unknown` holds every occurrence

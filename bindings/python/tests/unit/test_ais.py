@@ -20,7 +20,7 @@ from marlin.ais import (
     Eta,
     ExtendedPositionReportB,
     HazardCategory,
-    ManeuverIndicator,
+    ManoeuvreIndicator,
     NavStatus,
     Other,
     PositioningStatus,
@@ -71,8 +71,8 @@ def test_nav_status_values() -> None:
     assert int(NavStatus.UNDERWAY_USING_ENGINE) == 0
     assert int(NavStatus.AT_ANCHOR) == 1
     assert int(NavStatus.NOT_UNDER_COMMAND) == 2
-    assert int(NavStatus.RESTRICTED_MANEUVERABILITY) == 3
-    assert int(NavStatus.CONSTRAINED_BY_DRAFT) == 4
+    assert int(NavStatus.RESTRICTED_MANOEUVRABILITY) == 3
+    assert int(NavStatus.CONSTRAINED_BY_DRAUGHT) == 4
     assert int(NavStatus.MOORED) == 5
     assert int(NavStatus.AGROUND) == 6
     assert int(NavStatus.ENGAGED_IN_FISHING) == 7
@@ -81,12 +81,12 @@ def test_nav_status_values() -> None:
     assert not hasattr(NavStatus, "NOT_DEFINED")
 
 
-def test_maneuver_indicator_values() -> None:
+def test_manoeuvre_indicator_values() -> None:
     # Code 0 is not available and code 3 is invalid on the message.
-    assert int(ManeuverIndicator.NO_SPECIAL) == 1
-    assert int(ManeuverIndicator.SPECIAL) == 2
-    assert not hasattr(ManeuverIndicator, "NOT_AVAILABLE")
-    assert not hasattr(ManeuverIndicator, "RESERVED")
+    assert int(ManoeuvreIndicator.NO_SPECIAL) == 1
+    assert int(ManoeuvreIndicator.SPECIAL) == 2
+    assert not hasattr(ManoeuvreIndicator, "NOT_AVAILABLE")
+    assert not hasattr(ManoeuvreIndicator, "RESERVED")
 
 
 def test_turn_direction_values() -> None:
@@ -127,7 +127,7 @@ def test_ais_enums_are_hashable() -> None:
     # runtime so the enums work as set members and dict keys.
     members = {
         NavStatus.MOORED,
-        ManeuverIndicator.SPECIAL,
+        ManoeuvreIndicator.SPECIAL,
         TurnDirection.LEFT,
         PositioningStatus.DEAD_RECKONING,
         AltitudeSensor.BAROMETRIC,
@@ -365,7 +365,7 @@ def test_position_report_a_shape() -> None:
     # Field-state keywords default to NotAvailable(), plain ones to false / 0:
     assert p.rate_of_turn == FieldState.NotAvailable()
     assert p.course_over_ground_deg == FieldState.NotAvailable()
-    assert p.special_maneuver == FieldState.NotAvailable()
+    assert p.special_manoeuvre == FieldState.NotAvailable()
     assert p.position_accuracy is False
     assert p.raim is False
     assert p.radio_status == 0
@@ -378,7 +378,7 @@ def test_position_report_a_all_defaults() -> None:
     assert p.navigation_status == FieldState.NotAvailable()
     assert p.rate_of_turn == FieldState.NotAvailable()
     assert p.timestamp == FieldState.NotAvailable()
-    assert p.special_maneuver == FieldState.NotAvailable()
+    assert p.special_manoeuvre == FieldState.NotAvailable()
 
 
 def test_position_report_a_field_state_coercion() -> None:
@@ -978,7 +978,7 @@ def test_ais_classic_type1_decodes_field_states() -> None:
     assert body.rate_of_turn == FieldState.NotAvailable()
     assert body.true_heading_deg == FieldState.NotAvailable()
     assert body.timestamp == FieldState.Value(Timestamp.Second(40))
-    assert body.special_maneuver == FieldState.NotAvailable()
+    assert body.special_manoeuvre == FieldState.NotAvailable()
     assert body.navigation_status == FieldState.Value(NavStatus.UNDERWAY_USING_ENGINE)
     assert body.speed_over_ground_kn == FieldState.Value(0.0)
     assert body.latitude_deg.value == pytest.approx(51.229637, abs=1e-6)
@@ -1033,7 +1033,7 @@ def test_position_report_a_invalid_and_over_range_states() -> None:
     assert body.timestamp == FieldState.Value(
         Timestamp.PositioningStatus(PositioningStatus.MANUAL_INPUT)
     )
-    assert body.special_maneuver == FieldState.Invalid(3)
+    assert body.special_manoeuvre == FieldState.Invalid(3)
     assert body.speed_over_ground_kn.value is None
     assert body.speed_over_ground_kn.value_or_bound == pytest.approx(102.2)
 

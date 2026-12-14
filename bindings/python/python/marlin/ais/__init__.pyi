@@ -32,8 +32,8 @@ class NavStatus:
     UNDERWAY_USING_ENGINE: NavStatus
     AT_ANCHOR: NavStatus
     NOT_UNDER_COMMAND: NavStatus
-    RESTRICTED_MANEUVERABILITY: NavStatus
-    CONSTRAINED_BY_DRAFT: NavStatus
+    RESTRICTED_MANOEUVRABILITY: NavStatus
+    CONSTRAINED_BY_DRAUGHT: NavStatus
     MOORED: NavStatus
     AGROUND: NavStatus
     ENGAGED_IN_FISHING: NavStatus
@@ -44,15 +44,15 @@ class NavStatus:
     def __hash__(self) -> int: ...
 
 @final
-class ManeuverIndicator:
+class ManoeuvreIndicator:
     """Special manoeuvre indicator, int values the 2-bit wire codes 1 and 2.
 
     Code 0 is `FieldState.NotAvailable()` and the reserved code 3 is
     `FieldState.Invalid(3)` on the message.
     """
 
-    NO_SPECIAL: ManeuverIndicator
-    SPECIAL: ManeuverIndicator
+    NO_SPECIAL: ManoeuvreIndicator
+    SPECIAL: ManoeuvreIndicator
     def __int__(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -454,7 +454,7 @@ class PositionReportA:
     Field-state attributes: `navigation_status`, `rate_of_turn`,
     `speed_over_ground_kn` (`FieldState.AtLeast(102.2)` on the over-range
     code), `longitude_deg`, `latitude_deg`, `course_over_ground_deg`,
-    `true_heading_deg`, `timestamp`, `special_maneuver`. The flags, `mmsi`
+    `true_heading_deg`, `timestamp`, `special_manoeuvre`. The flags, `mmsi`
     and `radio_status` are plain.
     """
 
@@ -470,7 +470,7 @@ class PositionReportA:
         course_over_ground_deg: FieldState[float] | float | None = ...,
         true_heading_deg: FieldState[int] | int | None = ...,
         timestamp: FieldState[Timestamp] | Timestamp | None = ...,
-        special_maneuver: FieldState[ManeuverIndicator] | ManeuverIndicator | None = ...,
+        special_manoeuvre: FieldState[ManoeuvreIndicator] | ManoeuvreIndicator | None = ...,
         raim: bool = ...,
         radio_status: int = ...,
     ) -> PositionReportA: ...
@@ -495,7 +495,7 @@ class PositionReportA:
     @property
     def timestamp(self) -> FieldState[Timestamp]: ...
     @property
-    def special_maneuver(self) -> FieldState[ManeuverIndicator]: ...
+    def special_manoeuvre(self) -> FieldState[ManoeuvreIndicator]: ...
     @property
     def raim(self) -> bool: ...
     @property
@@ -925,7 +925,7 @@ __all__ = [
     "Eta",
     "ExtendedPositionReportB",
     "HazardCategory",
-    "ManeuverIndicator",
+    "ManoeuvreIndicator",
     "NavStatus",
     "Other",
     "PositionReportA",
