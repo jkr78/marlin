@@ -51,6 +51,9 @@ without a compile error; see
 A Type 21 name extension can be a label, and two AtoN types are
 renamed; see
 [An AtoN name extension can be a label](#an-aton-name-extension-can-be-a-label).
+Edition 6 turns spare bits into two fields, which marlin-ais decodes;
+see
+[Transmit power and VDES capabilities](#transmit-power-and-vdes-capabilities).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -765,6 +768,23 @@ no deprecated alias:
 A MAtoN is a mobile AtoN, which edition 6 adds. `off_position` now has
 a meaning for a fixed AtoN too: its own GNSS position is outside the
 zone set at installation, which suggests a GNSS fault.
+
+## Transmit power and VDES capabilities
+
+Edition 6 gives a meaning to bits that were spare, and marlin-ais
+decodes them. Nothing here breaks a caller; the fields are new.
+
+| Field | On | Wire | Values |
+|---|---|---|---|
+| `transmit_power` | `PositionReportA` (Types 1 to 3), `PositionReportB` (Type 18) | 1 bit | `TransmitPower::High` (0), `Low` (1) |
+| `vdes_capabilities` | `StaticDataB24B` (Type 24 Part B) | 2 bits | `VdesCapabilities::AisOnly` (0), `Asm`, `AsmVdeTer`, `AsmVdeTerVdeSat` (3) |
+
+Neither is a `FieldState`: the bits have no code for not available. A
+station built to edition 5 or earlier sends zero in what were spare
+bits, so it reads as `High` and as `AisOnly`. `High` from such a
+station says nothing about its power, and the message does not say
+which edition the station follows: only Type 5 carries the AIS version
+indicator.
 
 ## A repeated KLV tag is invalid
 

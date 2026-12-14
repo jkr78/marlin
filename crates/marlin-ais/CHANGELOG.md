@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   M.1371 takes from the spare bits of Types 1 to 3 and of Type 18. A
   station built to an earlier edition sends zero there and reads as
   `High`, whatever its power.
+- `VdesCapabilities` (`AisOnly`, `Asm`, `AsmVdeTer`,
+  `AsmVdeTerVdeSat`; re-exported from the crate root) and the field
+  `StaticDataB24B::vdes_capabilities`: which parts of the VHF data
+  exchange system a station declares it supports, in the last two bits
+  of Type 24 Part B, which were spare before edition 6. A station
+  built to an earlier edition reads as `AisOnly`.
 - `AidToNavigationReport::label` (`FieldState<String>`): the text a
   Type 21 report asks to be shown in place of the name. Edition 6 of
   ITU-R M.1371 makes a name extension that starts with `@@@` a label;
