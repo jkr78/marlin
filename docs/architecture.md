@@ -557,7 +557,9 @@ touches no state.
   fragments of two receivers can put two messages on one key, and the
   reassembler can then complete a message from fragments of both. A feed
   that merges receivers and keeps each message's fragments together is
-  as safe as one receiver; split any other by receiver first.
+  as safe as one receiver; split any other by receiver first. The `s:`
+  field of a fragment's TAG blocks is not part of the key: the later
+  fragments of a message in a TAG block group usually carry none.
 - A first fragment on a key that has a partial open replaces it.
 - At most `DEFAULT_MAX_PARTIALS` (16) partials are open. One more
   evicts the oldest.

@@ -61,7 +61,8 @@ and never reads it. A message of a group comes out after the messages
 that arrived between the lines of that group. A feed that groups two
 fragments with a status sentence loses the position report on the
 tagged pull when the status line is lost. One parser still takes the
-lines of one sender, as the reassembler and the assembler each ask. No
+lines of one receiver and of one sender, as the reassembler and the
+assembler each ask. No
 consumer had a feed with groups when this was decided: the group half
 rests on the feeds that ADR-0019 was decided on, which were read and
 not run.

@@ -79,7 +79,7 @@ _Avoid_: partial (an AIS message), pending group, incomplete group
 **Talker**:
 The two-letter source identifier that opens a standard sentence; a
 proprietary `$P…` sentence has none.
-_Avoid_: talker ID, source id, sender
+_Avoid_: talker ID, source id, sender (a **sender** is a device)
 
 **Fragment**:
 One sentence carrying part of a multi-sentence AIS message.
@@ -141,6 +141,14 @@ sequence error
 The device that hears AIS transmissions and writes them out as sentences,
 giving each multi-sentence message its sequential id.
 _Avoid_: station (a station transmits), source (a **TAG block field**)
+
+**Sender**:
+The device that wrote the bytes spoken of. Of a **wire field**, the one
+that encoded it. Of a **line**, a device that wrote TAG blocks of it:
+a **receiver**, or a relay, which adds its own after those it was sent.
+The sender of the `g:` fields counts its own **group codes**.
+_Avoid_: source (a **TAG block field**), station for the sender of a
+line (a station transmits)
 
 **Frame**:
 The bytes a caller hands a **one-shot** parser as one unit, delimited by the
