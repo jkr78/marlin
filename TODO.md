@@ -37,17 +37,6 @@ commit that closes them.
   `-Zcrate-attr=feature(non_exhaustive_omitted_patterns_lint)` and
   `-Wnon_exhaustive_omitted_patterns`; a removed arm made it fire.
   [py][draft]
-- [ ] Decide whether reassembly keys on the TAG block source
-  `AisReassembler` keys a partial on `(channel, sequential_id)`. Each
-  receiver assigns its own sequential ids, so a feed that interleaves the
-  fragments of two receivers can put two messages on one key: the second
-  first fragment replaces the first partial, and a continuation of the
-  first message is then appended to the second. Options: add the source
-  to the key, or leave splitting by source to the caller, which the docs
-  ask for today. Since 0.4.0 a fragment's TAG block run reaches the
-  reassembler on `AivdmHeader::tag_blocks`; the tagged pull gives the run
-  of a group to the first fragment of a message alone, so a key needs it
-  on each. Affects nexus: many receivers, one reassembler. [ais][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.

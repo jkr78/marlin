@@ -3,6 +3,42 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide whether reassembly keys on the TAG block source **CANCELLED 2026-12-14** the key stays; reopen on a `Replaced` record, or a message whose fragments disagree on `s:`, from a feed that merges receivers
+  `AisReassembler` keys a partial on `(channel, sequential_id)`. Each
+  receiver assigns its own sequential ids, so a feed that interleaves the
+  fragments of two receivers can put two messages on one key: the second
+  first fragment replaces the first partial, and a continuation of the
+  first message is then appended to the second. Options: add the source
+  to the key, or leave splitting by source to the caller, which the docs
+  ask for today. Since 0.4.0 a fragment's TAG block run reaches the
+  reassembler on `AivdmHeader::tag_blocks`; the tagged pull gives the run
+  of a group to the first fragment of a message alone, so a key needs it
+  on each. Affects nexus: many receivers, one reassembler. [ais][draft]
+  Decided 2026-12-14: the key stays `(channel, sequential_id)`, with
+  no source in it and no check of the source on a continuation.
+  Measured that day on a capture of the Kystverket feed, which merges
+  receivers: 9,047 sentences, 71 values of `s:`, 1,503 messages of two
+  fragments. Every second fragment directly follows its first; the two
+  carry the same `s:` and the same `c:` in 1,451 pairs, and the other
+  52 pairs have no TAG block; and a key with `s:` in it completes the
+  same 1,503 messages. Nine other decoders were read. Two put the
+  station in the key: libais for the old USCG format, and ais-tools of
+  Global Fishing Watch only for a line with no `g:`, after a key with
+  the station failed on real data whose second line carried `g:`
+  alone. No report was found of a decoder that joined the fragments of
+  two receivers. IEC 61162-1:2007 (7.3.8) has a listener check that
+  the sentences of a message are contiguous, and the tagged pull feeds
+  the fragments of a TAG block group back to back. A key with `s:`
+  would need the first `s:` of a run, since the last is a relay's; a
+  rule for a continuation that has none; and a `DiscardedPartial` that
+  names it, which is `Copy` and sits in an `AisError` held to 16
+  bytes. The docs of `AisReassembler` and `docs/architecture.md` now
+  say why `s:` is not in the key, and the glossary has **Sender**.
+  Reopen on either, from a real feed that merges receivers: a
+  `Replaced` discard record, or a tagged message whose fragments carry
+  different `s:` fields. Neither shows a first fragment that was lost
+  and its continuation joined to another receiver's partial on the
+  same key: that leaves no record.
 - [x] Decide how unix_time reads a c: with a decimal fraction **CANCELLED 2026-12-14** already decided; reopen when a consumer wants the fraction from `unix_time` itself
   `TagBlock::unix_time`, and the same reader on `TagBlocks` and
   `TagBlockGroup`, take one or more ASCII digits, so `c:1767225590.123`
