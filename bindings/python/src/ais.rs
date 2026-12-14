@@ -30,9 +30,11 @@ use marlin_ais::{
     Type24BExtent as RustType24BExtent, VdesCapabilities as RustVdesCapabilities,
     DEFAULT_MAX_PARTIALS,
 };
-use marlin_nmea_envelope::Parser;
+use marlin_nmea_envelope::{
+    Parser, TagBlockGroupAssembler, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
+};
 
-use crate::envelope::DEFAULT_MAX_SIZE;
+use crate::envelope::{pull_next, PyTagBlocks, DEFAULT_MAX_SIZE};
 use crate::errors::{ais_err, MarlinError};
 use crate::field::{
     enum_state, field_arg, name_and_document_variants, repr_state, to_py, unsupported_variant,
@@ -2679,6 +2681,63 @@ impl PyBitReader {
     }
 }
 
+// ---------- TaggedAisMessage ----------
+
+/// A tagged message: a decoded AIS message together with the TAG blocks
+/// of the lines that carried it. `AisParser.next_tagged_message()` and
+/// `AisParser.tagged()` yield it.
+///
+/// `message` is the `AisMessage`, as `AisParser.next_message()` yields
+/// it. `tag_blocks` is a `marlin.envelope.TagBlocks`: the TAG block run
+/// of the line of each fragment, or, for a fragment whose line is in a
+/// TAG block group, the runs of every line of the group, read as one
+/// TAG block run in the order sent. A group stands once for a message.
+/// It is empty when none of the lines had a TAG block.
+///
+/// So `tag_blocks.source` and `tag_blocks.unix_time` are the `s:` and
+/// the `c:` of the message: the last of each among its TAG blocks.
+#[pyclass(name = "TaggedAisMessage", frozen, module = "marlin.ais")]
+#[derive(Debug)]
+pub struct PyTaggedAisMessage {
+    message: Py<PyAisMessage>,
+    tag_blocks: Py<PyTagBlocks>,
+}
+
+impl PyTaggedAisMessage {
+    fn from_rust(py: Python<'_>, tagged: marlin_ais::TaggedAisMessage) -> PyResult<Self> {
+        let tag_blocks = Py::new(py, PyTagBlocks::from_borrowed(tagged.tag_blocks()))?;
+        let message = Py::new(py, PyAisMessage::from_rust(py, tagged.message)?)?;
+        Ok(Self {
+            message,
+            tag_blocks,
+        })
+    }
+}
+
+#[pymethods]
+impl PyTaggedAisMessage {
+    /// The decoded message.
+    #[getter]
+    fn message(&self, py: Python<'_>) -> Py<PyAisMessage> {
+        self.message.clone_ref(py)
+    }
+
+    /// The TAG blocks of the lines that carried the message, as one TAG
+    /// block run.
+    #[getter]
+    fn tag_blocks(&self, py: Python<'_>) -> Py<PyTagBlocks> {
+        self.tag_blocks.clone_ref(py)
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "TaggedAisMessage(message={}, tag_blocks={})",
+            self.message.bind(py).repr()?,
+            self.tag_blocks.bind(py).repr()?
+        ))
+    }
+}
+
 // ---------- AisParser (with reassembly + three clock modes) ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2712,64 +2771,124 @@ fn build_reassembler(timeout_ms: Option<u64>, clock_mode: ClockMode) -> AisReass
     reassembler
 }
 
+/// The TAG block group assembler of a parser, with its clock started as
+/// `build_reassembler` starts the reassembler's.
+fn build_group_assembler(
+    max_open_groups: usize,
+    max_group_lines: u32,
+    group_timeout_ms: Option<u64>,
+    clock_mode: ClockMode,
+) -> TagBlockGroupAssembler {
+    let mut assembler = TagBlockGroupAssembler::with_limits(max_open_groups, max_group_lines);
+    assembler.set_timeout_ms(group_timeout_ms);
+    if group_timeout_ms.is_some() && clock_mode == ClockMode::Manual {
+        assembler.tick(0);
+    }
+    assembler
+}
+
 /// AIS parser with multi-fragment reassembly and selectable clock source.
 ///
-/// Three clock modes:
-/// - `timeout_ms=None`: no timeout; the reassembler's clock is never
-///   advanced.
-/// - `timeout_ms=t, clock="auto"` (default): reads `time.monotonic_ns`
-///   and ticks the reassembler at the start of every `next_message()` call.
-/// - `timeout_ms=t, clock="manual"`: the caller ticks the reassembler
-///   through `tick(now_ms=...)`; the clock starts at 0. Never touches
-///   Python's `time` module. Enables deterministic replay of historical
-///   data.
+/// Two pulls, and a parser is driven by one of them. `next_message()`,
+/// and a `for` loop over the parser, yield an `AisMessage` for each
+/// message and ignore the TAG blocks of the feed. `next_tagged_message()`
+/// and `tagged()` yield a `TaggedAisMessage`: the message with the TAG
+/// blocks of the lines that carried it, those of its whole TAG block
+/// group when a `g:` field links its line into one.
+///
+/// Two age limits, each off when `None`: `timeout_ms` for a partial that
+/// waits for its next fragment, and `group_timeout_ms` for an open TAG
+/// block group that waits for its next line. `max_open_groups` and
+/// `max_group_lines` are the limits of the groups, as for
+/// `marlin.envelope.TagBlockGroupAssembler`. The three group arguments
+/// are keyword-only and matter to the tagged pull alone.
+///
+/// The clock modes:
+/// - no age limit set: the clock is never advanced.
+/// - an age limit set, `clock="auto"` (default): reads
+///   `time.monotonic_ns` and ticks at the start of every pull that uses
+///   an age limit.
+/// - an age limit set, `clock="manual"`: the caller ticks through
+///   `tick(now_ms=...)`; the clock starts at 0. Never touches Python's
+///   `time` module. Enables deterministic replay of historical data.
+///
+/// One clock serves both age limits.
 #[pyclass(name = "AisParser", module = "marlin.ais")]
 pub struct PyAisParser {
     inner: AisFragmentParser<Parser>,
     clock_mode: ClockMode,
     timeout_ms: Option<u64>,
+    group_timeout_ms: Option<u64>,
 }
 
 #[pymethods]
 impl PyAisParser {
     #[staticmethod]
-    #[pyo3(signature = (timeout_ms = None, clock = None))]
-    fn one_shot(timeout_ms: Option<u64>, clock: Option<&str>) -> PyResult<Self> {
-        let clock_mode = ClockMode::parse(clock)?;
-        let reassembler = build_reassembler(timeout_ms, clock_mode);
-        let inner = AisFragmentParser::with_reassembler(Parser::one_shot(), reassembler);
-        Ok(Self {
-            inner,
-            clock_mode,
+    #[pyo3(signature = (
+        timeout_ms = None,
+        clock = None,
+        *,
+        max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
+        max_group_lines = DEFAULT_MAX_GROUP_LINES,
+        group_timeout_ms = None,
+    ))]
+    fn one_shot(
+        timeout_ms: Option<u64>,
+        clock: Option<&str>,
+        max_open_groups: usize,
+        max_group_lines: u32,
+        group_timeout_ms: Option<u64>,
+    ) -> PyResult<Self> {
+        Self::build(
+            Parser::one_shot(),
             timeout_ms,
-        })
+            clock,
+            max_open_groups,
+            max_group_lines,
+            group_timeout_ms,
+        )
     }
 
     #[staticmethod]
-    #[pyo3(signature = (timeout_ms = None, clock = None, max_size = DEFAULT_MAX_SIZE))]
-    fn streaming(timeout_ms: Option<u64>, clock: Option<&str>, max_size: usize) -> PyResult<Self> {
-        let clock_mode = ClockMode::parse(clock)?;
-        let reassembler = build_reassembler(timeout_ms, clock_mode);
-        let inner = AisFragmentParser::with_reassembler(
+    #[pyo3(signature = (
+        timeout_ms = None,
+        clock = None,
+        max_size = DEFAULT_MAX_SIZE,
+        *,
+        max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
+        max_group_lines = DEFAULT_MAX_GROUP_LINES,
+        group_timeout_ms = None,
+    ))]
+    fn streaming(
+        timeout_ms: Option<u64>,
+        clock: Option<&str>,
+        max_size: usize,
+        max_open_groups: usize,
+        max_group_lines: u32,
+        group_timeout_ms: Option<u64>,
+    ) -> PyResult<Self> {
+        Self::build(
             Parser::streaming_with_capacity(max_size),
-            reassembler,
-        );
-        Ok(Self {
-            inner,
-            clock_mode,
             timeout_ms,
-        })
+            clock,
+            max_open_groups,
+            max_group_lines,
+            group_timeout_ms,
+        )
     }
 
     fn feed(&mut self, data: &[u8]) {
         self.inner.feed(data);
     }
 
-    /// Manual-clock tick — advance the reassembler's clock to `now_ms`.
+    /// Manual-clock tick — advance the clock to `now_ms`.
     ///
     /// Partials last touched more than `timeout_ms` ago are discarded here;
     /// each timeout surfaces as a `ReassemblyError` from a later
-    /// `next_message()` call.
+    /// `next_message()` or `next_tagged_message()` call. Open TAG block
+    /// groups last touched more than `group_timeout_ms` ago are discarded
+    /// here too; each surfaces as a `GroupDiscardedError` from a later
+    /// `next_tagged_message()` call.
     ///
     /// Only valid when the parser was built with `clock="manual"`.
     /// Raises `ValueError` otherwise.
@@ -2795,7 +2914,7 @@ impl PyAisParser {
     /// cause (replaced, timed out, evicted, out of order) and how many
     /// fragments the partial held.
     fn next_message(&mut self, py: Python<'_>) -> PyResult<Option<PyAisMessage>> {
-        if let Some(now) = self.auto_time_ms(py)? {
+        if let Some(now) = self.auto_time_ms(py, false)? {
             self.tick_inner(now);
         }
         let result = self.inner.next_message();
@@ -2829,6 +2948,49 @@ impl PyAisParser {
         Py::new(py, PyAisIterator { parser, strict })
     }
 
+    /// Return the next decoded AIS message as a `TaggedAisMessage`, with
+    /// the TAG blocks of the lines that carried it, or `None` when there
+    /// is nothing to yield until more bytes are fed or an age limit
+    /// passes. Drive a parser with this pull or with `next_message()`,
+    /// not both.
+    ///
+    /// The lines that a `g:` field links into a TAG block group are held
+    /// until the last line of the group arrives. Each message of the
+    /// group then comes with the TAG blocks of every line of it, so a
+    /// feed that sends `s:` and `c:` on one line of a group gives them to
+    /// the message. The order of what the pull yields is that of the
+    /// Rust pull:
+    /// <https://docs.rs/marlin-ais/latest/marlin_ais/struct.AisFragmentParser.html#method.next_tagged_message>
+    ///
+    /// Raises what `next_message()` raises and, for a line that is then
+    /// not decoded: `marlin.envelope.EnvelopeGroupError` for a line that
+    /// cannot join the group its `g:` field claims, and
+    /// `GroupDiscardedError`, once for each open group that is discarded,
+    /// with the lines the group held. `next_message()` ignores `g:` and
+    /// decodes every sentence.
+    fn next_tagged_message(&mut self, py: Python<'_>) -> PyResult<Option<PyTaggedAisMessage>> {
+        if let Some(now) = self.auto_time_ms(py, true)? {
+            self.tick_inner(now);
+        }
+        let result = self.inner.next_tagged_message();
+        match result {
+            None => Ok(None),
+            Some(Ok(tagged)) => Ok(Some(PyTaggedAisMessage::from_rust(py, tagged)?)),
+            Some(Err(e)) => Err(ais_err(py, e)),
+        }
+    }
+
+    /// Iterate over the tagged messages, as `iter()` does over the
+    /// messages. Lenient iteration, the default, skips a `MarlinError` and
+    /// raises any other exception. Strict iteration (`strict=True`) raises
+    /// the `MarlinError` too.
+    #[pyo3(signature = (strict = false))]
+    fn tagged(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyAisTaggedIterator>> {
+        let py = slf.py();
+        let parser: Py<Self> = slf.into();
+        Py::new(py, PyAisTaggedIterator { parser, strict })
+    }
+
     fn __enter__(slf: Py<Self>) -> Py<Self> {
         slf
     }
@@ -2846,15 +3008,47 @@ impl PyAisParser {
 }
 
 impl PyAisParser {
+    /// A parser over `source`, with the reassembler and the TAG block
+    /// group assembler the arguments of a constructor ask for.
+    fn build(
+        source: Parser,
+        timeout_ms: Option<u64>,
+        clock: Option<&str>,
+        max_open_groups: usize,
+        max_group_lines: u32,
+        group_timeout_ms: Option<u64>,
+    ) -> PyResult<Self> {
+        let clock_mode = ClockMode::parse(clock)?;
+        let inner = AisFragmentParser::with_group_assembler(
+            source,
+            build_reassembler(timeout_ms, clock_mode),
+            build_group_assembler(
+                max_open_groups,
+                max_group_lines,
+                group_timeout_ms,
+                clock_mode,
+            ),
+        );
+        Ok(Self {
+            inner,
+            clock_mode,
+            timeout_ms,
+            group_timeout_ms,
+        })
+    }
+
     fn tick_inner(&mut self, now_ms: u64) {
         self.inner.tick(now_ms);
     }
 
-    /// The monotonic clock reading an auto-clock `next_message()` ticks
-    /// with; `None` when there is nothing to tick for (no timeout, or
-    /// the caller drives the clock through `tick()`).
-    fn auto_time_ms(&self, py: Python<'_>) -> PyResult<Option<u64>> {
-        if self.timeout_ms.is_none() || self.clock_mode == ClockMode::Manual {
+    /// The monotonic clock reading an auto-clock pull ticks with; `None`
+    /// when there is nothing to tick for (no age limit that the pull
+    /// uses, or the caller drives the clock through `tick()`).
+    /// `groups` says whether the pull assembles TAG block groups: the
+    /// age limit of the groups is nothing to `next_message()`.
+    fn auto_time_ms(&self, py: Python<'_>, groups: bool) -> PyResult<Option<u64>> {
+        let age_limit = self.timeout_ms.is_some() || (groups && self.group_timeout_ms.is_some());
+        if !age_limit || self.clock_mode == ClockMode::Manual {
             return Ok(None);
         }
         let time_mod = py.import("time")?;
@@ -2894,6 +3088,26 @@ impl PyAisIterator {
                 }
             }
         }
+    }
+}
+
+/// The iterator a parser's `tagged()` returns.
+#[pyclass(module = "marlin.ais")]
+pub struct PyAisTaggedIterator {
+    parser: Py<PyAisParser>,
+    strict: bool,
+}
+
+#[pymethods]
+impl PyAisTaggedIterator {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__(&mut self, py: Python<'_>) -> PyResult<PyTaggedAisMessage> {
+        pull_next(py, self.strict, || {
+            self.parser.borrow_mut(py).next_tagged_message(py)
+        })
     }
 }
 
@@ -2946,6 +3160,9 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     // Parser + iterator:
     m.add_class::<PyAisParser>()?;
     m.add_class::<PyAisIterator>()?;
+    m.add_class::<PyAisTaggedIterator>()?;
+    // What the tagged pull yields:
+    m.add_class::<PyTaggedAisMessage>()?;
     parent.add_submodule(&m)?;
     Ok(())
 }

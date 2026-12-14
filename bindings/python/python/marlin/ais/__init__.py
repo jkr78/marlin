@@ -6,6 +6,7 @@ from .. import _core
 
 AisError: type[Exception] = _core.AisError
 ReassemblyError: type[Exception] = _core.ReassemblyError
+GroupDiscardedError: type[Exception] = _core.GroupDiscardedError
 
 # Data enums
 AisVersion = _core.ais.AisVersion
@@ -65,8 +66,11 @@ AisMessageBody = Union[
 # Outer message wrapper
 AisMessage = _core.ais.AisMessage
 
+# A message with the TAG blocks of the lines that carried it
+TaggedAisMessage = _core.ais.TaggedAisMessage
+
 # Parser
-# The `clock` argument of `AisParser`: who drives the reassembly timeout.
+# The `clock` argument of `AisParser`: who drives its two age limits.
 ClockMode = Literal["auto", "manual"]
 AisParser = _core.ais.AisParser
 
@@ -85,6 +89,7 @@ __all__ = [
     "EpfdType",
     "Eta",
     "ExtendedPositionReportB",
+    "GroupDiscardedError",
     "HazardCategory",
     "ManoeuvreIndicator",
     "NavStatus",
@@ -101,6 +106,7 @@ __all__ = [
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",
+    "TaggedAisMessage",
     "Timestamp",
     "TransmitPower",
     "TurnDirection",

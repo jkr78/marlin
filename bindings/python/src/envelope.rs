@@ -159,7 +159,7 @@ pub struct PyTagBlocks {
 }
 
 impl PyTagBlocks {
-    fn from_borrowed(run: TagBlocks<'_>) -> Self {
+    pub(crate) fn from_borrowed(run: TagBlocks<'_>) -> Self {
         Self {
             run: run.as_bytes().to_vec(),
             tag_blocks: run.iter().map(PyTagBlock::from_borrowed).collect(),
@@ -718,7 +718,7 @@ fn line_answer(
 /// iteration (`strict` false) skips a `MarlinError` and pulls again;
 /// strict iteration raises it. Any other exception is raised either
 /// way, and `StopIteration` when the pull has nothing left.
-fn pull_next<T>(
+pub(crate) fn pull_next<T>(
     py: Python<'_>,
     strict: bool,
     mut pull: impl FnMut() -> PyResult<Option<T>>,
@@ -945,6 +945,11 @@ pub struct PyDiscardedGroup {
 }
 
 impl PyDiscardedGroup {
+    /// Wrap a record that a Rust assembler gave.
+    pub(crate) fn from_rust(inner: DiscardedGroup) -> Self {
+        Self { inner }
+    }
+
     /// The `cause` string, or the error for an unsupported variant.
     fn cause_name(&self) -> PyResult<&'static str> {
         Ok(match self.inner.cause() {
@@ -1221,9 +1226,7 @@ impl PyTagBlockGroupAssembler {
     /// none. Call it until it returns `None` after every `feed` and
     /// every `tick`.
     fn take_discard(&mut self) -> Option<PyDiscardedGroup> {
-        self.inner
-            .take_discard()
-            .map(|inner| PyDiscardedGroup { inner })
+        self.inner.take_discard().map(PyDiscardedGroup::from_rust)
     }
 }
 

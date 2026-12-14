@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `AisParser.next_tagged_message()` and `AisParser.tagged(strict=False)`
+  yield each message as a `marlin.ais.TaggedAisMessage`: `message`, the
+  `AisMessage`, and `tag_blocks`, a `marlin.envelope.TagBlocks` with the
+  TAG blocks of the lines that carried the message. `tag_blocks.source`
+  and `tag_blocks.unix_time` are the `s:` and the `c:` of the message.
+  A parser is driven by one of the two pulls; `next_message()` and
+  `for msg in parser` are unchanged, yield no TAG block and ignore `g:`.
+  - The pull assembles TAG block groups, the lines a `g:` field links.
+    The lines of a group are held until its last line arrives, and each
+    message of the group comes with the TAG blocks of every line of it,
+    so a feed that sends `s:` and `c:` on one line of a group gives
+    them to the message.
+  - A group is used whole or not at all. A line that cannot join the
+    group its `g:` field claims raises
+    `marlin.envelope.EnvelopeGroupError` and is not decoded. An open
+    group that is discarded raises `marlin.ais.GroupDiscardedError`, an
+    `AisError` whose `group` is the discard record, a
+    `DiscardedGroup` with the lines the group held; none of them is
+    decoded. Lenient iteration skips both.
+  - `AisParser.one_shot` and `AisParser.streaming` take the
+    keyword-only arguments `max_open_groups`, `max_group_lines` and
+    `group_timeout_ms`, the limits and the age limit of the groups.
+    One clock serves `timeout_ms` and `group_timeout_ms`:
+    `tick(now_ms)` discards the partials and the open groups past
+    their age limits, and the auto clock is read by a tagged pull when
+    either is set. `next_message()` reads it for `timeout_ms` alone, as
+    before.
+  - `TaggedAisMessage` has no dataclass mirror:
+    `marlin.dataclasses.to_dataclass` raises `TypeError` for one. Its
+    `message` and its `tag_blocks` each convert.
 - `marlin.ais.TransmitPower` (`HIGH = 0`, `LOW = 1`) and the plain
   attribute `transmit_power` on `PositionReportA` and
   `PositionReportB`: the transmit power bit that edition 6 of ITU-R

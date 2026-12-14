@@ -610,6 +610,9 @@ has the same shape (`Grouped.NotGrouped()`, `Grouped.Held()`,
 `Grouped.Complete(group)`) though it stands in no field. It and the
 other classes of the assembler (`Grouping`, `TagBlockGroup`,
 `DiscardedGroup`) are working objects with no dataclass mirror.
+`marlin.ais.TaggedAisMessage`, what the tagged pull of `AisParser`
+yields, has none either: its `message` and its `tag_blocks` each
+convert.
 
 Getters return `FieldState[T]` only. Constructors and `St0601` setters
 accept `FieldState[T] | T | None`, coercing a bare value to `Value` and

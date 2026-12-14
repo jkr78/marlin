@@ -309,6 +309,50 @@ In this mode the binding makes zero `time.monotonic_ns()` calls, which
 is why a test that patches `time` still gets reproducible
 fragment-timeout behaviour.
 
+A feed that puts a TAG block before its sentences says there which
+receiver heard a message (`s:`) and when (`c:`). `for msg in parser`
+and `next_message()` yield the message alone. `tagged()` and
+`next_tagged_message()` yield a `TaggedAisMessage`, the message with
+the TAG blocks of the lines that carried it:
+
+```python
+from marlin.ais import AisParser
+
+parser = AisParser.streaming()
+
+while chunk := source.read(4096):
+    parser.feed(chunk)
+    for tagged in parser.tagged():
+        receiver = tagged.tag_blocks.source      # the last s:, or None
+        heard_at = tagged.tag_blocks.unix_time   # the last c:, or None
+        handle(tagged.message, receiver, heard_at)
+```
+
+`tag_blocks` is a `marlin.envelope.TagBlocks`, read as in
+[TAG blocks and lines](#tag-blocks-and-lines). For a message of several
+fragments it holds the TAG blocks of all of them, in the order sent.
+
+Some feeds link lines into a TAG block group with a `g:` field and send
+`s:` and `c:` on one line of it. The tagged pull assembles the groups:
+the lines of a group are held until its last line arrives, and each
+message of the group comes with the TAG blocks of every line of it. A
+group is used whole or not at all. These errors say when a line was not
+decoded for that, each skipped by lenient iteration and raised by
+`tagged(strict=True)` and `next_tagged_message()`:
+
+- `EnvelopeGroupError`: the line cannot join the group its `g:` field
+  claims. `variant` says why.
+- `GroupDiscardedError`: an open group was discarded. `group` is the
+  discard record, a `DiscardedGroup` with its `cause`, its group code
+  and the lines the group held.
+
+The keyword arguments `max_open_groups`, `max_group_lines` and
+`group_timeout_ms` set the limits of the groups, as the arguments of
+`TagBlockGroupAssembler` do; one clock serves `timeout_ms` and
+`group_timeout_ms`. `next_message()`
+ignores `g:` and decodes every sentence. Drive a parser with one of the
+two pulls, not both.
+
 ### Both at once
 
 If your stream mixes NMEA position updates with AIVDM reports, common on

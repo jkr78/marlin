@@ -29,7 +29,9 @@ its own: `marlin.envelope.TagBlocks`, a sequence, becomes a tuple of
 `TagBlock` dataclass mirrors. The classes of the TAG block group
 assembler (`Grouping`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`)
 are working objects and have none: `to_dataclass` raises `TypeError`
-for one, and the lines of a group convert one by one. To add a message,
+for one, and the lines of a group convert one by one.
+`marlin.ais.TaggedAisMessage` has none either: convert its `message`
+and its `tag_blocks`. To add a message,
 write its dataclass here and export it.
 `tests/unit/test_dataclass_agreement.py` checks the pairing.
 """
