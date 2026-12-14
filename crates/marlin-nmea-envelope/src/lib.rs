@@ -231,55 +231,6 @@ pub use source::{LineSource, SentenceSource};
 pub use streaming::{Streaming, DEFAULT_MAX_BUFFER_SIZE};
 pub use tag_block::{TagBlock, TagBlocks};
 
-/// Parse a single complete NMEA 0183 sentence from a byte slice.
-///
-/// This is a lightweight alternative to [`OneShot`] when the caller has
-/// a pre-framed byte slice in hand (e.g. one UDP datagram, or a slice
-/// extracted from a log file). It accepts:
-///
-/// - Optional TAG blocks before the sentence (`\...*hh\`), one or
-///   several. The sentence is returned with all of them.
-/// - Either `$` or `!` as the sentence start.
-/// - An optional trailing terminator (`\r\n`, `\n`, or `\r`).
-///
-/// The returned [`RawSentence`] borrows directly from `bytes` — no
-/// copy, no parser state. This is useful for typed decoders in higher
-/// crates that have already obtained bytes via their own means and
-/// just want the envelope's framing guarantees.
-///
-/// # Errors
-///
-/// Any envelope-level failure — missing start delimiter, missing `*`,
-/// bad hex digits, checksum mismatch, malformed TAG block — surfaces
-/// as [`EnvelopeError`]. Input with no sentence in it, blank or holding
-/// only well-formed TAG blocks, is
-/// [`EnvelopeError::MissingStartDelimiter`]; it is the one input a
-/// [`OneShot`] with the default checksum policy answers differently,
-/// with `None`. [`parse_line`] returns the TAG blocks of such input.
-///
-/// The checksum is required: this function takes no [`ChecksumPolicy`].
-pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
-    let stripped = parser::strip_terminator(bytes);
-    parser::parse_sentence(stripped, ChecksumPolicy::Required)
-}
-
-/// Parse one line from a byte slice: a sentence, as [`parse`] reads it, or
-/// a lone TAG block run.
-///
-/// NMEA 0183 4.10 (7.4.3) allows TAG blocks with no sentence after them.
-/// [`parse`] has no sentence to return for such input; this returns the
-/// TAG blocks as [`Line::TagBlocks`]. One trailing terminator (`\r\n`,
-/// `\n`, or `\r`) is stripped, as [`parse`] strips it.
-///
-/// # Errors
-///
-/// For input that is not a lone TAG block run, the [`EnvelopeError`]
-/// that [`parse`] gives for the same bytes. Blank input is
-/// [`EnvelopeError::MissingStartDelimiter`].
-pub fn parse_line(bytes: &[u8]) -> Result<Line<'_>, EnvelopeError> {
-    parser::parse_line(parser::strip_terminator(bytes), ChecksumPolicy::Required)
-}
-
 /// A [`SentenceSource`] whose source mode is chosen at runtime.
 ///
 /// Use this when the source mode is a configuration choice — "if each
@@ -413,6 +364,55 @@ impl LineSource for Parser {
     fn next_line(&mut self) -> Option<Result<Line<'_>, EnvelopeError>> {
         Parser::next_line(self)
     }
+}
+
+/// Parse a single complete NMEA 0183 sentence from a byte slice.
+///
+/// This is a lightweight alternative to [`OneShot`] when the caller has
+/// a pre-framed byte slice in hand (e.g. one UDP datagram, or a slice
+/// extracted from a log file). It accepts:
+///
+/// - Optional TAG blocks before the sentence (`\...*hh\`), one or
+///   several. The sentence is returned with all of them.
+/// - Either `$` or `!` as the sentence start.
+/// - An optional trailing terminator (`\r\n`, `\n`, or `\r`).
+///
+/// The returned [`RawSentence`] borrows directly from `bytes` — no
+/// copy, no parser state. This is useful for typed decoders in higher
+/// crates that have already obtained bytes via their own means and
+/// just want the envelope's framing guarantees.
+///
+/// # Errors
+///
+/// Any envelope-level failure — missing start delimiter, missing `*`,
+/// bad hex digits, checksum mismatch, malformed TAG block — surfaces
+/// as [`EnvelopeError`]. Input with no sentence in it, blank or holding
+/// only well-formed TAG blocks, is
+/// [`EnvelopeError::MissingStartDelimiter`]; it is the one input a
+/// [`OneShot`] with the default checksum policy answers differently,
+/// with `None`. [`parse_line`] returns the TAG blocks of such input.
+///
+/// The checksum is required: this function takes no [`ChecksumPolicy`].
+pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
+    let stripped = parser::strip_terminator(bytes);
+    parser::parse_sentence(stripped, ChecksumPolicy::Required)
+}
+
+/// Parse one line from a byte slice: a sentence, as [`parse`] reads it, or
+/// a lone TAG block run.
+///
+/// NMEA 0183 4.10 (7.4.3) allows TAG blocks with no sentence after them.
+/// [`parse`] has no sentence to return for such input; this returns the
+/// TAG blocks as [`Line::TagBlocks`]. One trailing terminator (`\r\n`,
+/// `\n`, or `\r`) is stripped, as [`parse`] strips it.
+///
+/// # Errors
+///
+/// For input that is not a lone TAG block run, the [`EnvelopeError`]
+/// that [`parse`] gives for the same bytes. Blank input is
+/// [`EnvelopeError::MissingStartDelimiter`].
+pub fn parse_line(bytes: &[u8]) -> Result<Line<'_>, EnvelopeError> {
+    parser::parse_line(parser::strip_terminator(bytes), ChecksumPolicy::Required)
 }
 
 #[cfg(test)]
