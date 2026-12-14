@@ -4,8 +4,8 @@
 //! [`marlin-nmea-envelope`](marlin_nmea_envelope).
 //!
 //! The envelope crate produces [`RawSentence`] values — verified framing,
-//! checksum-checked, fields split as byte slices. This crate turns those
-//! into typed Rust structs:
+//! the checksum checked as the source's checksum policy asks, fields
+//! split as byte slices. This crate turns those into typed Rust structs:
 //!
 //! ```text
 //!  bytes → marlin_nmea_envelope → RawSentence → marlin_nmea_0183 → Nmea0183Message
@@ -317,8 +317,8 @@ pub fn decode_with<'a>(
 ///     .with_psxn_layout("rphx1".parse::<PsxnLayout>().unwrap());
 /// ```
 ///
-/// `#[non_exhaustive]` so future knobs (PRDID dialect, checksum
-/// policy, etc.) can land in minor versions without a breaking change.
+/// `#[non_exhaustive]` so that an option can be added in a minor
+/// version without a breaking change.
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct DecodeOptions {
