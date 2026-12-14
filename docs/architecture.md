@@ -402,11 +402,17 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
   boolean, and 6-bit-ASCII string fields (ITU-R M.1371-5 Annex 8 §3,
   Table 47). A read past the end returns zeros and never panics.
 - `reassembly` — `AisReassembler` joins multi-sentence payloads.
-- `message` — `AisMessage { is_own_ship, repeat_indicator, body }`, the
-  `AisMessageBody` enum, and the dispatcher: `decode_message` for a bit
-  buffer, `decode` for a single-fragment `RawSentence`.
+- `message` — `AisMessage { is_own_ship, repeat_indicator, tag_block, body,
+  corrections }`, the `AisMessageBody` enum, and the dispatcher:
+  `decode_message` for a bit buffer, `decode` for a single-fragment
+  `RawSentence`, and their `_with` forms that take `AisDecodeOptions`.
+- `options` — `AisDecodeOptions` with its `ShortPayload` and
+  `LongPayload` policies, and `AisCorrection`.
+- `layout` — crate-private: the `floor..=ceiling` bit range of each
+  typed message type, the policy check against it, and the stack buffer a
+  padded payload is copied into.
 - `parser` — `AisFragmentParser<P>` runs the whole pipeline over any
-  envelope `SentenceSource`. For a source mode chosen at runtime it
+  envelope `SentenceSource` under one `AisDecodeOptions`. For a source mode chosen at runtime it
   wraps the envelope's `Parser` enum, which the crate re-exports; the
   crate has no mode enum of its own (ADR-0005).
 - `shared_types` — `Dimensions`, `EpfdType`, `Timestamp`,
@@ -483,6 +489,35 @@ floors cover the bit. Types 1/2/3 stay at 168 bits, the one departure
 from gpsd, so `radio_status` never lies partly past the payload.
 
 See [ADR-0008](adr/0008-decoded-fields-carry-a-field-state.md).
+
+### Payload length policy
+
+Each typed message type has a layout of `floor..=ceiling` bits, in one
+table in `layout.rs`; the per-type ranges and their sources are in
+ADR-0020. The dispatcher, not the per-type decoders, compares the payload
+with the layout, so every type applies the caller's `AisDecodeOptions` in
+the same way:
+
+- Below the floor: `ShortPayload::Reject` (the default) fails with
+  `PayloadBelowFloor`. `ShortPayload::Pad { max_bits }` copies the
+  payload into a zero-filled stack buffer of the floor length and decodes
+  that, but never from fewer than the 38 identity bits (40 for Type 24).
+- Above the ceiling: `LongPayload::Accept` (the default) decodes and
+  ignores the trailing bits. `LongPayload::Reject` fails with
+  `PayloadAboveCeiling`.
+
+Both errors carry the message type, the bit count of the payload and the
+floor or ceiling, so a caller can log or count a failure without a second
+parse. `PayloadTooShort` is left for a payload with no message type to
+name: fewer than 6 bits, or a per-type `decode_*` function called
+directly.
+
+The outcome is on the message: `AisMessage::corrections` holds
+`PaddedShort` or `IgnoredTrailing` under every policy, and is an empty
+`Vec`, which does not allocate, when the payload fits. The per-type
+`decode_*` functions keep their strict floor and ignore bits past their
+layout. See
+[ADR-0020](adr/0020-payload-length-policy-and-corrections.md).
 
 ### Type 24 Part B extent
 
@@ -569,6 +604,12 @@ has the same shape (`Grouped.NotGrouped()`, `Grouped.Held()`,
 `Grouped.Complete(group)`) though it stands in no field. It and the
 other classes of the assembler (`Grouping`, `TagBlockGroup`,
 `DiscardedGroup`) are working objects with no dataclass mirror.
+
+The decode options and their report follow the same rule outside a field
+position: `ShortPayload.Reject` / `ShortPayload.Pad` and
+`AisCorrection.PaddedShort` / `AisCorrection.IgnoredTrailing` are variant
+classes, `AisMessage.corrections` is a tuple of them, and `LongPayload`,
+which carries no data, is an int-backed enum.
 
 Getters return `FieldState[T]` only. Constructors and `St0601` setters
 accept `FieldState[T] | T | None`, coercing a bare value to `Value` and

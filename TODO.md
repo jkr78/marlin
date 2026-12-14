@@ -68,6 +68,43 @@ commit that closes them.
   list what differs. A code that turns from invalid to a value changes
   behaviour, so this wants a breaking minor: 0.4.0 if ready before
   release prep, else the next. [marlin-ais][draft]
+- [x] Let the caller choose the AIS payload length policy **DONE 2026-12-09**
+  Every typed decoder rejected a payload below its floor and ignored bits
+  past its layout with no signal. On 50 M production messages this lost
+  Type 18 positions one armor character short (about 4 per million) and
+  hid Type 5 and "Type 27" payloads of the wrong length, some of them
+  garbage (about 2.5 per million). Landed as ADR-0020: a
+  `floor..=ceiling` layout per type, `AisDecodeOptions` with
+  `ShortPayload::{Reject, Pad { max_bits }}` and
+  `LongPayload::{Accept, Reject}` (defaults unchanged), and
+  `AisMessage::corrections` filled under every policy. Python:
+  `AisParser.one_shot/streaming(options=...)` and
+  `AisMessage.corrections`. [ais][py]
+- [x] Name the message type and bit counts in AIS length errors **DONE 2026-12-09**
+  A consumer that logs decode failures at production volume saw only
+  "payload too short for the chosen decoder" and had to parse the
+  sentence again to learn the type and the shortfall. The dispatcher now
+  fails with `AisError::PayloadBelowFloor { msg_type, floor_bits,
+  total_bits }` and `PayloadAboveCeiling { msg_type, ceiling_bits,
+  total_bits }`; `PayloadTooShort` is left for a payload with no type to
+  name (ADR-0020). Python: `AisError.variant`, `msg_type`, `total_bits`,
+  `floor_bits` and `ceiling_bits`. [ais][py]
+- [ ] Mark the field states in padded AIS bits not available
+  Under `ShortPayload::Pad` a field that lies in the appended zero bits
+  decodes from zeros (ADR-0020): with a 6-bit pad, the low bits of the
+  Type 27 course over ground and the last text character of Type 5 and
+  Type 24 Part A. Each decoder would need a bit-range check per field
+  against the received length, as Type 5 already does for `dte`. May not
+  be needed: the `PaddedShort` correction names the padded span, and a
+  6-bit pad changes a numeric field only on Type 27. [ais][draft]
+- [ ] Say why an AIS payload decoded to Other
+  `AisMessageBody::Other` holds both a message type the crate does not
+  decode and a reserved Type 24 part code (2 or 3). A caller tells them
+  apart by `msg_type == 24` today. A reason in the corrections style does
+  not fit: `Other` has no layout, so nothing was corrected. A `reason`
+  field on the variant is a breaking change to a struct variant, so it
+  waits for the next breaking minor if a consumer asks. [ais][draft]
+  [marlin-ais][draft]
 - [ ] Settle American or British spelling in identifiers
   marlin-ais has `draught_m` next to `NavStatus::ConstrainedByDraft`.
   `DistanceUnits::Kilometers`, `special_maneuver` and `ManeuverIndicator`
