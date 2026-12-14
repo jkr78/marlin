@@ -25,16 +25,6 @@ commit that closes them.
   the caller. Decide the shape, what the all-zero field reads as, and
   whether `vendor_id` stays beside the parts. Breaking, and the Python
   bindings mirror it. [ais][draft]
-- [ ] Carry TAG blocks through the AIS typed parser
-  `AisFragmentParser::next_message` yields an `AisMessage` and no TAG
-  block, from a grouped feed or any other, so a caller that wants `s:`
-  or `c:` drives a source, the assembler and `AisReassembler` itself.
-  Decided 2026-12-14: a second pull, `next_tagged_message`, yields a
-  `TaggedAisMessage`, the message with the TAG blocks of the lines that
-  carried it, those of the whole TAG block group when a line is in one.
-  It pulls lines through a new `LineSource` trait and uses complete
-  groups only; `next_message` is unchanged. Python mirrors it. Additive,
-  for 0.4.0. [ais][ready]
 - [ ] Type KlvError.variant as a Literal in the Python stub
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.
@@ -61,11 +51,12 @@ commit that closes them.
   receiver assigns its own sequential ids, so a feed that interleaves the
   fragments of two receivers can put two messages on one key: the second
   first fragment replaces the first partial, and a continuation of the
-  first message is then appended to the second. `TagBlock::source()`
-  already reads `s:`. Options: add the source to the key, or leave
-  splitting by source to the caller, which the docs ask for today.
-  Affects nexus, which feeds an aggregate of many receivers through one
-  reassembler. [ais][draft]
+  first message is then appended to the second. Options: add the source
+  to the key, or leave splitting by source to the caller, which the docs
+  ask for today. Since 0.4.0 a fragment's TAG block run reaches the
+  reassembler on `AivdmHeader::tag_blocks`; the tagged pull gives the run
+  of a group to the first fragment of a message alone, so a key needs it
+  on each. Affects nexus: many receivers, one reassembler. [ais][draft]
 - [ ] Hold the Python stub docstrings to the runtime ones
   A class has two hand-written docstrings: the `#[pyclass]` doc comment
   that `help()` shows, and the one in the `.pyi` that an editor shows.

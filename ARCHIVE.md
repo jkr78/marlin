@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Carry TAG blocks through the AIS typed parser **DONE 2026-12-14**
+  `AisFragmentParser::next_message` yields an `AisMessage` and no TAG
+  block, from a grouped feed or any other, so a caller that wants `s:`
+  or `c:` drives a source, the assembler and `AisReassembler` itself.
+  Decided 2026-12-14: a second pull, `next_tagged_message`, yields a
+  `TaggedAisMessage`, the message with the TAG blocks of the lines that
+  carried it, those of the whole TAG block group when a line is in one.
+  It pulls lines through a new `LineSource` trait and uses complete
+  groups only; `next_message` is unchanged. Python mirrors it. Additive,
+  for 0.4.0. [ais][ready]
+  Landed for 0.4.0 (ADR-0022), as decided. `LineSource` is a trait of
+  the envelope beside `SentenceSource`. The TAG block run of a fragment
+  rides on `AivdmHeader::tag_blocks` and waits in the reassembler with
+  its partial, so `ReassembledPayload::tag_blocks()` gives it to a
+  caller that drives the reassembler by hand too. The tagged pull feeds
+  a `TagBlockGroupAssembler` of its own (`with_group_assembler`,
+  `group_assembler()`, one `tick` for both clocks). A line its group
+  cannot use is not decoded: `AisError::Group` for the line,
+  `AisError::GroupDiscarded` with the discard record for a group. That
+  record is boxed, and `AisError` is 16 bytes where a test held it to
+  8. Python has `AisParser.next_tagged_message()`, `tagged()`,
+  `TaggedAisMessage`, `GroupDiscardedError` and three keyword-only
+  arguments for the groups. A fuzz target, `ais_tagged_parser`, holds
+  the limits and the runs. Not done: `Nmea0183Parser` has no such pull
+  (its card is closed below; the crate docs show the loop), and the
+  reassembly key is as it was (its card is open).
 - [x] Carry TAG blocks through Nmea0183Parser **CANCELLED 2026-12-14** no consumer reads a TAG block there; reopen when one asks
   `Nmea0183Parser::next_message` yields a `Nmea0183Message` and no TAG
   block. Decided with the card of the AIS typed parser on 2026-12-14
