@@ -174,7 +174,8 @@ fuzz-bootstrap target="envelope":
 fuzz target="envelope" duration=fuzz_time: (fuzz-bootstrap target)
     cd fuzz && cargo +nightly fuzz run {{target}} -- -max_total_time={{duration}} -print_final_stats=1
 
-# Smoke-test every target for 30 s each. Roughly what CI does per push.
+# Smoke-test every target for 30 s each. CI runs one of them,
+# `envelope`, on a push to `main` and on a pull request.
 fuzz-smoke-all:
     @just fuzz envelope 30
     @just fuzz ais_armor 30
