@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Type KlvError.variant as a Literal in the Python stub **DONE 2026-12-15**
+  `KlvError.variant` is `str`, and the nine decode strings are listed
+  only in the class docstring, once in the stub and once in the binding.
+  `EnvelopeError.variant` is a `Literal`, which a type checker holds.
+  Type the base as a `Literal` of the twelve (nine for decode, two for
+  encode, and `"not_a_key"` for `KlvSplitError`, whose other two share
+  their names with decode's) and keep the narrowing on the two
+  subclasses. The docstring list stays: `help()` reads only the runtime
+  docstring and shows no type.
+  It changes the public stub's type, so it needs a changelog entry.
+  [py][draft]
+  Landed as carded: the base is a `Literal` of the twelve, and the two
+  subclasses keep their narrowing and its pyright ignore, because the
+  runtime attribute is plain and writable and a stub property would be
+  absent at runtime. The `Literal` is inline in the public stub, with no
+  exported alias. `KlvEncodeError.kind` had the same looseness and is
+  `marlin.field.Kind | None`. Nothing held a `variant` `Literal` to the
+  strings the bindings set, so `test_error_variants.py` raises every
+  string of the five error classes that have one (the three of
+  `marlin.klv`, `EnvelopeError`, `EnvelopeGroupError`) and holds each
+  `Literal` to its rows; `decode` had no test for `"truncated"` or
+  `"length_overflow"`. The changelog entry is under Changed. A decode
+  failure is still typed as all twelve; the card "Raise KLV decode
+  failures as a KlvDecodeError class" holds that.
 - [x] Type the binding iterators as Iterator and name them for what they yield **DONE 2026-12-15**
   The public stubs declare `_AisIterator`, `_NmeaIterator` and
   `_EnvelopeIterator` as what `__iter__` returns. At runtime the classes are
