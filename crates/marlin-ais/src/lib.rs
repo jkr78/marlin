@@ -56,15 +56,15 @@
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-ais` alone can name them: the sentence sources and
 //! the [`SentenceSource`] and [`LineSource`] traits that generic code
-//! bounds on,
+//! bounds on, the [`ChecksumPolicy`] a source is built with,
 //! [`RawSentence`] with its [`TagBlocks`], the [`Grouping`] and the
 //! [`EnvelopeGroupError`] of their `grouping`, and [`EnvelopeError`],
 //! which [`AisError::Envelope`] carries.
 //!
 //! ```
 //! use marlin_ais::{
-//!     AisError, AisFragmentParser, EnvelopeError, EnvelopeGroupError, Grouping, LineSource,
-//!     OneShot, SentenceSource, TagBlocks,
+//!     AisError, AisFragmentParser, AisMessageBody, ChecksumPolicy, EnvelopeError,
+//!     EnvelopeGroupError, Grouping, LineSource, OneShot, SentenceSource, TagBlocks,
 //! };
 //!
 //! // `SentenceSource` and `LineSource` are imported above only to show
@@ -89,6 +89,16 @@
 //!     parser.next_message(),
 //!     Some(Err(AisError::Envelope(EnvelopeError::MissingChecksumDelimiter)))
 //! ));
+//!
+//! // The checksum policy is the source's: this crate has none of its
+//! // own. A source whose checksum policy is `Optional` yields a
+//! // sentence that was sent with no checksum, and the parser decodes
+//! // it.
+//! let source = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+//! let mut parser = AisFragmentParser::new(source);
+//! parser.feed(b"!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0");
+//! let message = parser.next_message().unwrap().unwrap();
+//! assert!(matches!(message.body, AisMessageBody::Type1(_)));
 //! ```
 
 #![no_std]
@@ -157,14 +167,15 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
 // Re-export the envelope types a caller needs alongside this crate:
 // the sentence sources `AisFragmentParser` wraps (`Parser` for a source
-// mode chosen at runtime) and the traits that generic code bounds on,
+// mode chosen at runtime), the `ChecksumPolicy` a source is built with,
+// the traits that generic code bounds on,
 // `RawSentence` for the single-fragment `decode` entry point with the
 // types of its `tag_blocks`, `Grouping` and `EnvelopeGroupError` for
 // their `grouping`, `Line` for the `next_line` of the sources, the
 // TAG block group assembler with what it returns, and the
 // error `AisError::Envelope` carries.
 pub use marlin_nmea_envelope::{
-    DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line,
-    LineSource, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock, TagBlockGroup,
-    TagBlockGroupAssembler, TagBlocks,
+    ChecksumPolicy, DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped,
+    Grouping, Line, LineSource, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+    TagBlockGroup, TagBlockGroupAssembler, TagBlocks,
 };
