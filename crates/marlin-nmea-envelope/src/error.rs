@@ -79,7 +79,7 @@ pub enum EnvelopeError {
     /// Proprietary sentences starting with `$P` are a single exception to the
     /// two-byte-talker rule and are recognized by the parser; other short
     /// prefixes produce this error.
-    #[error("talker ID is shorter than 2 bytes")]
+    #[error("talker is shorter than 2 bytes")]
     TalkerTooShort,
 
     /// A TAG block (`\...*hh\`) is malformed or unclosed, or something

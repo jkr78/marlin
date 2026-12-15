@@ -446,6 +446,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - An `EnvelopeError` with `variant` `"malformed_tag_block"` has the
   message "TAG block is malformed, unclosed, or has junk next to it",
   where it said "TAG block prefix is malformed".
+- An `EnvelopeError` with `variant` `"talker_too_short"` has the
+  message "talker is shorter than 2 bytes", where it said "talker ID is
+  shorter than 2 bytes". What raises it is unchanged.
 
 ## [0.3.0] - 2026-10-09
 
