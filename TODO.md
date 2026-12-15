@@ -7,6 +7,25 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Type Prdid.variant as a Literal in the Python stub and mirror
+  `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
+  `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,
+  in the stub and in the `Prdid` of `marlin.dataclasses`. A type checker
+  holds nothing about it, where it holds the `variant` of every error
+  class. Decide whether the two share one alias, as `Kind` is shared,
+  and what holds the strings to the binding: the test of the error
+  classes reads annotated attributes and this one is a property. It
+  changes a public type, so it needs a changelog entry. [py][draft]
+- [ ] Raise KLV decode failures as a KlvDecodeError class
+  `marlin.klv.decode` and `precision_timestamp_us` raise `KlvError`, the
+  base class of `KlvEncodeError` and `KlvSplitError`. So the stub types
+  `KlvError.variant` as the strings of all three, and a `match` over a
+  caught decode failure is exhaustive only with arms for strings that
+  `decode` never raises. A `KlvDecodeError(KlvError)` would carry the
+  strings of `decode` alone and take the Rust enum's name; `except
+  KlvError` would still catch all three. ADR-0010 keeps the name
+  `KlvError` for a decode failure and weighs no typing, so its sentence
+  changes with this. [py][draft]
 - [ ] Give the Python message classes equality
   A message class is frozen and has no `==`, so two decoded messages
   that hold the same values compare unequal, by identity:
@@ -44,17 +63,6 @@ commit that closes them.
   the caller. Decide the shape, what the all-zero field reads as, and
   whether `vendor_id` stays beside the parts. Breaking, and the Python
   bindings mirror it. [ais][draft]
-- [ ] Type KlvError.variant as a Literal in the Python stub
-  `KlvError.variant` is `str`, and the nine decode strings are listed
-  only in the class docstring, once in the stub and once in the binding.
-  `EnvelopeError.variant` is a `Literal`, which a type checker holds.
-  Type the base as a `Literal` of the twelve (nine for decode, two for
-  encode, and `"not_a_key"` for `KlvSplitError`, whose other two share
-  their names with decode's) and keep the narrowing on the two
-  subclasses. The docstring list stays: `help()` reads only the runtime
-  docstring and shows no type.
-  It changes the public stub's type, so it needs a changelog entry.
-  [py][draft]
 - [ ] Lint the bindings for omitted variants on nightly
   A Rust enum that gains a variant leaves the bindings with an
   unsupported variant, found only when a message carries it. The nightly

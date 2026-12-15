@@ -1,0 +1,201 @@
+"""Each `variant` `Literal` of a stub lists the strings the bindings raise.
+
+A stub types the `variant` of an error class as a `Literal`, and the
+strings are written a second time where the bindings convert the Rust
+error. Nothing else holds the two lists together: a type checker reads
+the stub alone. Each `Literal` is held here to the strings that the
+rows of `ROWS` raise. A string the bindings gain needs a row: nothing
+derives the rows from the Rust source.
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib
+from collections.abc import Callable
+from typing import Union
+
+import pytest
+
+from marlin.envelope import (
+    EnvelopeError,
+    EnvelopeGroupError,
+    StreamingParser,
+    TagBlockGroupAssembler,
+    parse,
+    parse_line,
+)
+from marlin.field import FieldState
+from marlin.klv import (
+    UAS_LS_KEY,
+    KlvEncodeError,
+    KlvError,
+    KlvSplitError,
+    St0601,
+    decode,
+    encode,
+    packets,
+)
+
+from .test_envelope_groups import _sentence, _tagged
+from .test_klv import TIMESTAMP_ITEM, _packet
+from .test_stub_agreement import STUBBED_MODULES, parse_stub
+
+VariantError = Union[KlvError, EnvelopeError, EnvelopeGroupError]
+
+
+def _decode_a_wrong_checksum() -> None:
+    packet = bytearray(_packet(TIMESTAMP_ITEM))
+    packet[-1] ^= 0xFF
+    decode(bytes(packet))
+
+
+def _encode_a_state_the_wire_cannot_carry() -> None:
+    s = St0601(timestamp_us=1)
+    s.sensor_latitude_deg = FieldState.AtLeast(90.0)
+    encode(s)
+
+
+def _encode_a_value_outside_the_range() -> None:
+    s = St0601(timestamp_us=1)
+    s.sensor_latitude_deg = 90.0001
+    encode(s)
+
+
+def _overflow_a_streaming_buffer() -> None:
+    p = StreamingParser(max_size=64)
+    p.feed(b"$" + b"?" * 200)
+    next(iter(p.iter(strict=True)))
+
+
+# One row for each string: the class raised, its `variant`, and a call
+# that raises it. A row names the exact class, so the strings of `decode`
+# are rows of `KlvError` and none of them a row of its two subclasses.
+ROWS: list[tuple[type[VariantError], str, Callable[[], object]]] = [
+    # `decode`: the input ends before the 16 bytes of the key.
+    (KlvError, "truncated", lambda: decode(UAS_LS_KEY[:10])),
+    # The outer length is the indefinite form.
+    (KlvError, "length_overflow", lambda: decode(UAS_LS_KEY + b"\x80")),
+    (KlvError, "trailing_bytes", lambda: decode(_packet(TIMESTAMP_ITEM) + b"\xaa")),
+    # Tag 5 claims 2 bytes and 1 lies inside the packet.
+    (
+        KlvError,
+        "item_overrun",
+        lambda: decode(_packet(TIMESTAMP_ITEM + bytes([5, 2, 0x71]), checksum=False)),
+    ),
+    (KlvError, "bad_checksum", _decode_a_wrong_checksum),
+    (KlvError, "missing_checksum", lambda: decode(_packet(TIMESTAMP_ITEM, checksum=False))),
+    (KlvError, "repeated_tag", lambda: decode(_packet(TIMESTAMP_ITEM + TIMESTAMP_ITEM))),
+    # Tag 65 alone: no Tag 2.
+    (KlvError, "bad_timestamp", lambda: decode(_packet(bytes([65, 1, 9])))),
+    (KlvError, "bad_key", lambda: decode(b"\x00" * 20)),
+    # `encode`.
+    (KlvEncodeError, "unencodable", _encode_a_state_the_wire_cannot_carry),
+    (KlvEncodeError, "out_of_range", _encode_a_value_outside_the_range),
+    # Strict iteration over `packets`.
+    (KlvSplitError, "not_a_key", lambda: next(packets(b"\xff\xff\xff", strict=True))),
+    (
+        KlvSplitError,
+        "truncated",
+        lambda: next(packets(_packet(TIMESTAMP_ITEM)[:20], strict=True)),
+    ),
+    (
+        KlvSplitError,
+        "length_overflow",
+        lambda: next(packets(UAS_LS_KEY + b"\x80", strict=True)),
+    ),
+    # `marlin.envelope.parse`.
+    (EnvelopeError, "missing_start_delimiter", lambda: parse(b"garbage")),
+    (EnvelopeError, "missing_checksum_delimiter", lambda: parse(b"$GPGGA,foo")),
+    (EnvelopeError, "invalid_checksum_digits", lambda: parse(b"$GPGGA,foo*ZZ")),
+    (EnvelopeError, "checksum_mismatch", lambda: parse(b"$GPGGA,nothing*FF")),
+    (
+        EnvelopeError,
+        "invalid_utf8_in_sentence_type",
+        lambda: parse(_sentence(b"GP\xff\xff\xff,1")),
+    ),
+    (EnvelopeError, "talker_too_short", lambda: parse(_sentence(b"X,f"))),
+    (EnvelopeError, "malformed_tag_block", lambda: parse(b"\\no_close_backslash")),
+    (EnvelopeError, "buffer_overflow", _overflow_a_streaming_buffer),
+    # A `g:` field with two numbers where it takes three.
+    (
+        EnvelopeGroupError,
+        "invalid_grouping",
+        lambda: parse(_tagged(b"g:1-2", b"GPGGA,1")).tag_blocks.grouping(),
+    ),
+    # Line 2 of a TAG block group that no first line opened.
+    (
+        EnvelopeGroupError,
+        "line_out_of_order",
+        lambda: TagBlockGroupAssembler().feed(parse_line(_tagged(b"g:2-2-7", b"GPGGA,2"))),
+    ),
+    (
+        EnvelopeGroupError,
+        "too_many_lines",
+        lambda: TagBlockGroupAssembler(max_lines=2).feed(
+            parse_line(_tagged(b"g:1-3-7", b"GPGGA,1"))
+        ),
+    ),
+]
+
+
+def stub_variant_literals() -> dict[type, set[str]]:
+    """Map each class whose stub declares a `variant` attribute to its strings.
+
+    Fails for a `variant` that is typed as anything but a `Literal`.
+    """
+    literals: dict[type, set[str]] = {}
+    for module_name in STUBBED_MODULES:
+        module = importlib.import_module(module_name)
+        for node in parse_stub(module_name).body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for item in node.body:
+                if not (
+                    isinstance(item, ast.AnnAssign)
+                    and isinstance(item.target, ast.Name)
+                    and item.target.id == "variant"
+                ):
+                    continue
+                annotation = item.annotation
+                assert (
+                    isinstance(annotation, ast.Subscript)
+                    and isinstance(annotation.value, ast.Name)
+                    and annotation.value.id == "Literal"
+                ), f"{module_name}.{node.name}.variant is not a Literal"
+                members = annotation.slice
+                elements = members.elts if isinstance(members, ast.Tuple) else [members]
+                literals[getattr(module, node.name)] = {ast.literal_eval(e) for e in elements}
+    return literals
+
+
+def test_the_stubs_declare_a_variant_on_the_classes_the_rows_raise() -> None:
+    # Guards the Literal test below against passing on no classes at all,
+    # and against a row whose class has no `variant` in its stub.
+    assert stub_variant_literals().keys() == {error_class for error_class, _, _ in ROWS}
+
+
+@pytest.mark.parametrize(
+    ("error_class", "variant", "raise_it"),
+    ROWS,
+    ids=[f"{error_class.__name__}-{variant}" for error_class, variant, _ in ROWS],
+)
+def test_a_row_raises_its_class_with_its_variant(
+    error_class: type[VariantError], variant: str, raise_it: Callable[[], object]
+) -> None:
+    with pytest.raises(error_class) as raised:
+        raise_it()
+
+    assert type(raised.value) is error_class
+    assert raised.value.variant == variant
+
+
+def test_a_variant_literal_lists_the_strings_its_rows_raise() -> None:
+    # A row of a subclass is a row of its base: a `KlvEncodeError` is a
+    # `KlvError`, so the base lists the strings of all three classes.
+    for stub_class, literal in stub_variant_literals().items():
+        raised = {
+            variant for error_class, variant, _ in ROWS if issubclass(error_class, stub_class)
+        }
+
+        assert raised == literal, stub_class.__name__
