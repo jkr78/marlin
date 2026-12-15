@@ -36,7 +36,9 @@ use marlin_nmea_envelope::Parser;
 
 use crate::envelope::{pull_next, PyChecksumPolicy, PyRawSentence, DEFAULT_MAX_SIZE};
 use crate::errors::{decode_err, envelope_err};
-use crate::field::{enum_state, field_arg, repr_state, to_py, unsupported_variant, PyFieldState};
+use crate::field::{
+    enum_state, field_arg, repr_properties, repr_value, to_py, unsupported_variant, PyFieldState,
+};
 
 // ---------- Enums ----------
 
@@ -361,11 +363,8 @@ impl PyUtcTime {
         }
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "UtcTime({:02}:{:02}:{:02}.{:03})",
-            self.hour, self.minute, self.second, self.millisecond
-        )
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["hour", "minute", "second", "millisecond"])
     }
 }
 
@@ -409,11 +408,8 @@ impl PyUtcDate {
         }
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "UtcDate({:02}-{:02}-{:02})",
-            self.day, self.month, self.year_yy
-        )
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["day", "month", "year_yy"])
     }
 }
 
@@ -540,14 +536,23 @@ impl PyGga {
         to_py(py, self.dgps_station_id)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Gga(talker={}, fix_quality={}, lat={}, lon={})",
-            repr_talker(self.talker),
-            repr_state(py, self.fix_quality)?,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "talker",
+                "utc",
+                "latitude_deg",
+                "longitude_deg",
+                "fix_quality",
+                "satellites_used",
+                "hdop",
+                "altitude_m",
+                "geoid_separation_m",
+                "dgps_age_s",
+                "dgps_station_id",
+            ],
+        )
     }
 }
 
@@ -643,14 +648,18 @@ impl PyVtg {
         to_py(py, self.mode)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Vtg(talker={}, course_true={}, speed_kn={}, mode={})",
-            repr_talker(self.talker),
-            repr_state(py, self.course_true_deg)?,
-            repr_state(py, self.speed_kn)?,
-            repr_state(py, self.mode)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "talker",
+                "course_true_deg",
+                "course_magnetic_deg",
+                "speed_kn",
+                "speed_kmh",
+                "mode",
+            ],
+        )
     }
 }
 
@@ -702,12 +711,8 @@ impl PyHdt {
         to_py(py, self.heading_true_deg)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Hdt(talker={}, heading_true_deg={})",
-            repr_talker(self.talker),
-            repr_state(py, self.heading_true_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["talker", "heading_true_deg"])
     }
 }
 
@@ -771,14 +776,16 @@ impl PyHdg {
         to_py(py, self.variation_deg)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Hdg(talker={}, heading_magnetic={}, deviation={}, variation={})",
-            repr_talker(self.talker),
-            repr_state(py, self.heading_magnetic_deg)?,
-            repr_state(py, self.deviation_deg)?,
-            repr_state(py, self.variation_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "talker",
+                "heading_magnetic_deg",
+                "deviation_deg",
+                "variation_deg",
+            ],
+        )
     }
 }
 
@@ -888,14 +895,28 @@ impl PyTtm {
         to_py(py, self.acquisition)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Ttm(talker={}, target_number={}, name={}, status={})",
-            repr_talker(self.talker),
-            repr_state(py, self.target_number)?,
-            repr_state(py, self.name.clone())?,
-            repr_state(py, self.status)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "talker",
+                "target_number",
+                "distance",
+                "bearing_deg",
+                "bearing_reference",
+                "speed",
+                "course_deg",
+                "course_reference",
+                "cpa",
+                "tcpa_min",
+                "units",
+                "name",
+                "status",
+                "reference_target",
+                "utc_time",
+                "acquisition",
+            ],
+        )
     }
 }
 
@@ -979,14 +1000,20 @@ impl PyTll {
         to_py(py, self.reference_target)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Tll(talker={}, target_number={}, lat={}, lon={})",
-            repr_talker(self.talker),
-            repr_state(py, self.target_number)?,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "talker",
+                "target_number",
+                "latitude_deg",
+                "longitude_deg",
+                "name",
+                "utc_time",
+                "status",
+                "reference_target",
+            ],
+        )
     }
 }
 
@@ -1122,16 +1149,23 @@ impl PyRmc {
         to_py(py, self.nav_status)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Rmc(talker={}, status={}, lat={}, lon={}, sog_kn={}, cog_true={})",
-            repr_talker(self.talker),
-            repr_state(py, self.status)?,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-            repr_state(py, self.speed_kn)?,
-            repr_state(py, self.course_true_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "talker",
+                "utc",
+                "status",
+                "latitude_deg",
+                "longitude_deg",
+                "speed_kn",
+                "course_true_deg",
+                "date",
+                "magnetic_variation_deg",
+                "mode",
+                "nav_status",
+            ],
+        )
     }
 }
 
@@ -1229,14 +1263,18 @@ impl PyGll {
         to_py(py, self.mode)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Gll(talker={}, status={}, lat={}, lon={})",
-            repr_talker(self.talker),
-            repr_state(py, self.status)?,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "talker",
+                "latitude_deg",
+                "longitude_deg",
+                "utc",
+                "status",
+                "mode",
+            ],
+        )
     }
 }
 
@@ -1285,12 +1323,8 @@ impl PyUnknown {
         &self.sentence_type
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "Unknown(talker={}, sentence_type={:?})",
-            repr_talker(self.talker),
-            self.sentence_type,
-        )
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["talker", "sentence_type"])
     }
 }
 
@@ -1357,7 +1391,7 @@ impl PyPsxnLayout {
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
-    fn __repr__(&self) -> String {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         // Reconstruct the legacy layout string from the `slots` array and
         // the degrees flag.
         let mut layout_str = String::with_capacity(7);
@@ -1376,12 +1410,11 @@ impl PyPsxnLayout {
             layout_str.push(ch);
         }
         // Trim trailing 'x' characters for readability ("rph", not "rphxxx").
-        let trimmed = layout_str.trim_end_matches('x');
+        layout_str.truncate(layout_str.trim_end_matches('x').len());
         if self.inner.angles_in_degrees {
-            format!("PsxnLayout(\"{trimmed}1\")")
-        } else {
-            format!("PsxnLayout(\"{trimmed}\")")
+            layout_str.push('1');
         }
+        Ok(format!("PsxnLayout({})", repr_value(py, layout_str)?))
     }
 }
 
@@ -1413,14 +1446,16 @@ impl PyDecodeOptions {
         }
     }
 
-    fn __repr__(&self) -> String {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         let layout_repr = PyPsxnLayout {
             inner: self.inner.psxn_layout,
         }
-        .__repr__();
+        .__repr__(py)?;
         // The Rust variant's own name, so no variant is shown as another.
         let dialect = self.inner.prdid_dialect;
-        format!("DecodeOptions(psxn_layout={layout_repr}, prdid_dialect={dialect:?})")
+        Ok(format!(
+            "DecodeOptions(psxn_layout={layout_repr}, prdid_dialect={dialect:?})"
+        ))
     }
 }
 
@@ -1485,14 +1520,8 @@ impl PyPsxn {
         to_py(py, self.heave_m)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Psxn(id={}, roll={}, pitch={}, heave={})",
-            repr_state(py, self.id)?,
-            repr_state(py, self.roll_deg)?,
-            repr_state(py, self.pitch_deg)?,
-            repr_state(py, self.heave_m)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["id", "token", "roll_deg", "pitch_deg", "heave_m"])
     }
 }
 
@@ -1552,6 +1581,10 @@ impl PyPrdidPitchRollHeading {
     fn heading_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
         to_py(py, self.heading_deg)
     }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["pitch_deg", "roll_deg", "heading_deg"])
+    }
 }
 
 impl From<RustPrdidPitchRollHeading> for PyPrdidPitchRollHeading {
@@ -1606,6 +1639,10 @@ impl PyPrdidRollPitchHeading {
     fn heading_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
         to_py(py, self.heading_deg)
     }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["roll_deg", "pitch_deg", "heading_deg"])
+    }
 }
 
 impl From<RustPrdidRollPitchHeading> for PyPrdidRollPitchHeading {
@@ -1641,6 +1678,10 @@ impl PyPrdidRaw {
         let items: Vec<Bound<'py, PyBytes>> =
             self.fields.iter().map(|f| PyBytes::new(py, f)).collect();
         pyo3::types::PyTuple::new(py, items)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["fields"])
     }
 }
 
@@ -1726,8 +1767,8 @@ impl PyPrdid {
         }
     }
 
-    fn __repr__(&self) -> String {
-        format!("Prdid(variant={})", self.variant())
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["variant", "body"])
     }
 }
 
@@ -1755,13 +1796,6 @@ fn normalize_talker(talker: Option<&[u8]>) -> PyResult<Option<[u8; 2]>> {
         Some(_) => Err(pyo3::exceptions::PyValueError::new_err(
             "talker must be exactly 2 bytes or None",
         )),
-    }
-}
-
-fn repr_talker(talker: Option<[u8; 2]>) -> String {
-    match talker {
-        Some(t) => format!("b{:?}", core::str::from_utf8(&t).unwrap_or("??")),
-        None => "None".to_string(),
     }
 }
 

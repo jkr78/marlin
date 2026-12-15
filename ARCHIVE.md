@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Name each value in a Python repr by its property **DONE 2026-12-15**
+  A binding class's `__repr__` named its values with names that match
+  neither the properties nor each other: `lat`, `lon` and `sog` in the
+  AIS position reports, `sog_kn` and `cog_true` in `Rmc`, `course_true`
+  in `Vtg`, `heading_magnetic` in `Hdg`, `roll` and `pitch` in `Psxn`,
+  while `Hdt` printed `heading_true_deg`. Name each value by its
+  property, as ADR-0014 names them. Changes text a caller may log or
+  compare, so it is a Changed entry. [py][draft]
+  Landed, wider than asked: twelve message classes printed 29 such
+  names, and each repr showed a few properties chosen by hand. A class
+  that has properties now prints every one of them under the property's
+  name, in the order of its dataclass mirror, each value as Python
+  prints it: the AIS and 0183 message classes with `Other`,
+  `AisMessage`, `Unknown`, `Psxn`, `Prdid` and its three body classes,
+  which had no repr, `St0601`, and `UtcTime` and `UtcDate`, which print
+  keywords. One helper builds them, and an agreement test holds every
+  class with properties to the rule or names it as printing another
+  form. The classes that hold bytes or lines as sent keep a summary:
+  a `RawSentence` says `14 fields`, a `Packet` prints its key in hex
+  with no `key=` before it, and their values print as Python prints
+  them. A `PsxnLayout` prints its string in Python's quotes, alone and
+  in a `DecodeOptions`; `BitReader` is unchanged. The guide says
+  the text of a repr may change in any release, so the entry is under
+  Changed. No ADR and no glossary entry. Found and carded: `f32` fields
+  widened to a double, and message classes with no equality. The card
+  was titled "Make the Python repr labels match the field names".
 - [x] Name the sentence source in the glossary and the docs **DONE 2026-12-15**
   The glossary called a `OneShot` or a `Streaming` a source in one
   entry and a parser in three, and had no entry for the thing itself.
