@@ -3,6 +3,28 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Type the binding iterators as Iterator and name them for what they yield **DONE 2026-12-15**
+  The public stubs declare `_AisIterator`, `_NmeaIterator` and
+  `_EnvelopeIterator` as what `__iter__` returns. At runtime the classes are
+  `PyAisIterator`, `PyNmeaIterator` and `PyEnvelopeIterator`: the `#[pyclass]`
+  attributes set no Python name. The stub names are absent at runtime, so
+  nothing checks them. Fix: `#[pyclass(name = ...)]` on the three, stubs
+  matched to it. [py][ready]
+  Carded as "Give the parser iterator classes one name in stubs and
+  runtime". Landed another way, and for six classes: the iterators of
+  `lines()`, `tagged()` and `marlin.klv.packets()`, new in 0.4.0, had
+  the same two names. Each of the six offers only `__iter__` and
+  `__next__`, so the stubs return a `collections.abc.Iterator` of what
+  is yielded and declare no class for it, as typeshed does for such an
+  iterator; one name in both would have kept a class that nothing but
+  the name test reads. The runtime classes take a Python name, that of
+  what they yield (`RawSentenceIterator`, `LineIterator`,
+  `Nmea0183MessageIterator`, `AisMessageIterator`,
+  `TaggedAisMessageIterator`, `PacketIterator`), and stay unexported. A
+  test holds every top-level class of a public stub to the runtime
+  module, which stubtest does not do for a private name, and another
+  that no class of the extension carries the name of its Rust struct.
+  The changelog entry is under Fixed. No ADR and no glossary entry.
 - [x] Name each value in a Python repr by its property **DONE 2026-12-15**
   A binding class's `__repr__` named its values with names that match
   neither the properties nor each other: `lat`, `lon` and `sog` in the

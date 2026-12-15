@@ -170,13 +170,6 @@ commit that closes them.
   then reword. Only the four module headers are clear misuses today, so this
   may need no more than those four lines. Found during the py-field-once review
   review. [docs][draft]
-- [ ] Give the parser iterator classes one name in stubs and runtime
-  The public stubs declare `_AisIterator`, `_NmeaIterator` and
-  `_EnvelopeIterator` as what `__iter__` returns. At runtime the classes are
-  `PyAisIterator`, `PyNmeaIterator` and `PyEnvelopeIterator`: the `#[pyclass]`
-  attributes set no Python name. The stub names are absent at runtime, so
-  nothing checks them. Fix: `#[pyclass(name = ...)]` on the three, stubs
-  matched to it. [py][ready]
 - [ ] Give the supported sentence and message lists one source
   The NMEA sentence list (GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN, PRDID)
   is written out by hand in about twelve places and the AIS type list in about

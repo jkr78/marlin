@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+from collections.abc import Iterator
 from typing import Literal, final
 
 from .. import MarlinError
@@ -268,17 +269,12 @@ class Packet:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
-@final
-class _PacketIterator:
-    def __iter__(self) -> _PacketIterator: ...
-    def __next__(self) -> Packet: ...
-
 # The 16-byte key every MISB ST 0601 UAS Datalink Local Set packet starts with.
 UAS_LS_KEY: bytes
 
 def decode(data: bytes) -> St0601: ...
 def encode(set: St0601) -> bytes: ...
-def packets(data: bytes, *, strict: bool = False) -> _PacketIterator:
+def packets(data: bytes, *, strict: bool = False) -> Iterator[Packet]:
     """Split a buffer into its packets: the step before `decode`, which
     takes exactly one. A PES payload or a file of recorded metadata holds
     several back to back. Iterate the result for each `Packet`, in the

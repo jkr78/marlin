@@ -10,6 +10,7 @@ types with one nested variant class each per Rust variant (ADR-0009).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import TracebackType
 from typing import Literal, Union, final
 
@@ -958,16 +959,6 @@ class TaggedAisMessage:
         block run."""
 
 @final
-class _AisIterator:
-    def __iter__(self) -> _AisIterator: ...
-    def __next__(self) -> AisMessage: ...
-
-@final
-class _AisTaggedIterator:
-    def __iter__(self) -> _AisTaggedIterator: ...
-    def __next__(self) -> TaggedAisMessage: ...
-
-@final
 class AisParser:
     """AIS parser with multi-fragment reassembly and selectable clock
     source.
@@ -1057,13 +1048,13 @@ class AisParser:
         `GroupDiscardedError`, once for each open group that is discarded,
         with the lines the group held. `next_message()` ignores `g:` and
         decodes every sentence."""
-    def tagged(self, strict: bool = ...) -> _AisTaggedIterator:
+    def tagged(self, strict: bool = ...) -> Iterator[TaggedAisMessage]:
         """Iterate over the tagged messages, as `iter()` does over the
         messages. Lenient iteration, the default, skips a `MarlinError` and
         raises any other exception. Strict iteration (`strict=True`) raises
         the `MarlinError` too."""
-    def __iter__(self) -> _AisIterator: ...
-    def iter(self, strict: bool = ...) -> _AisIterator:
+    def __iter__(self) -> Iterator[AisMessage]: ...
+    def iter(self, strict: bool = ...) -> Iterator[AisMessage]:
         """Iterate over the messages. Lenient iteration, the default and what
         `for msg in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the

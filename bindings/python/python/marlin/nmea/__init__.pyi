@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import TracebackType
 from typing import Literal, Union, final
 
@@ -457,11 +458,6 @@ class DecodeOptions:
     def with_prdid_dialect(self, dialect: PrdidDialect) -> DecodeOptions: ...
 
 @final
-class _NmeaIterator:
-    def __iter__(self) -> _NmeaIterator: ...
-    def __next__(self) -> Nmea0183Message: ...
-
-@final
 class Nmea0183Parser:
     """Typed NMEA 0183 parser: wraps a sentence source and yields typed
     messages. Built with `streaming()` or `one_shot()`; both take
@@ -484,8 +480,8 @@ class Nmea0183Parser:
     ) -> Nmea0183Parser: ...
     def feed(self, data: bytes) -> None: ...
     def next_message(self) -> Nmea0183Message | None: ...
-    def __iter__(self) -> _NmeaIterator: ...
-    def iter(self, strict: bool = ...) -> _NmeaIterator:
+    def __iter__(self) -> Iterator[Nmea0183Message]: ...
+    def iter(self, strict: bool = ...) -> Iterator[Nmea0183Message]:
         """Iterate over the messages. Lenient iteration, the default and what
         `for msg in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the

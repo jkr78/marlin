@@ -67,6 +67,11 @@ def stub_alias_members(stub: ast.Module) -> dict[str, set[str]]:
     return aliases
 
 
+def stub_classes(stub: ast.Module) -> list[str]:
+    """The name of each class a stub declares at its top level."""
+    return [node.name for node in stub.body if isinstance(node, ast.ClassDef)]
+
+
 def stub_nested_class_docstrings(stub: ast.Module) -> dict[str, str | None]:
     """Map each class nested in a stub class to its docstring, if any.
 
@@ -112,6 +117,16 @@ def test_stub_all_matches_runtime_all(module_name: str) -> None:
     module = importlib.import_module(module_name)
 
     assert set(stub_all(parse_stub(module_name))) == set(module.__all__)
+
+
+@pytest.mark.parametrize("module_name", STUBBED_MODULES)
+def test_the_runtime_has_every_class_a_stub_declares(module_name: str) -> None:
+    # stubtest says nothing about a private class that a stub declares and
+    # the runtime lacks, so nothing else holds such a class to the runtime.
+    module = importlib.import_module(module_name)
+
+    for name in stub_classes(parse_stub(module_name)):
+        assert isinstance(getattr(module, name, None), type), name
 
 
 @pytest.mark.parametrize("module_name", STUBBED_MODULES)

@@ -364,6 +364,25 @@ impl PyRawSentence {
             raw: s.raw.to_vec(),
         }
     }
+
+    /// Reconstruct a borrowed `RawSentence<'_>` that borrows from `self`.
+    /// Used by the `decode_*` pyfunctions in `nmea.rs` to hand the owned
+    /// Python copy back to the Rust decoders as a `&RawSentence<'_>`.
+    ///
+    /// The returned view's lifetime is tied to `&self`, so the caller must
+    /// consume it before the `PyRawSentence` is dropped.
+    pub(crate) fn to_rust(&self) -> PyResult<RawSentence<'_>> {
+        let mut sentence = RawSentence::new(
+            &self.raw,
+            self.start_delimiter,
+            self.talker,
+            &self.sentence_type,
+            self.fields.iter().map(Vec::as_slice).collect(),
+        );
+        sentence.tag_blocks = self.tag_blocks.to_rust()?;
+        sentence.checksum_ok = self.checksum_ok;
+        Ok(sentence)
+    }
 }
 
 #[pymethods]
@@ -509,12 +528,12 @@ impl PyOneShotParser {
         )
     }
 
-    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyEnvelopeIterator>> {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyRawSentenceIterator>> {
         // PyO3 0.27 idiom: `impl From<PyRef<T>> for Py<T>` lets us consume
         // the borrow directly into an owned handle. `Infallible`, no `?`.
         let py = slf.py();
         let parser: Py<Self> = slf.into();
-        Py::new(py, PyEnvelopeIterator::new_oneshot(parser, false))
+        Py::new(py, PyRawSentenceIterator::new_oneshot(parser, false))
     }
 
     /// Iterate over the sentences. Lenient iteration, the default and what
@@ -522,10 +541,10 @@ impl PyOneShotParser {
     /// other exception. Strict iteration (`strict=True`) raises the
     /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
-    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyEnvelopeIterator>> {
+    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyRawSentenceIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
-        Py::new(py, PyEnvelopeIterator::new_oneshot(parser, strict))
+        Py::new(py, PyRawSentenceIterator::new_oneshot(parser, strict))
     }
 
     fn __enter__(slf: Py<Self>) -> Py<Self> {
@@ -609,10 +628,10 @@ impl PyStreamingParser {
         )
     }
 
-    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyEnvelopeIterator>> {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyRawSentenceIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
-        Py::new(py, PyEnvelopeIterator::new_streaming(parser, false))
+        Py::new(py, PyRawSentenceIterator::new_streaming(parser, false))
     }
 
     /// Iterate over the sentences. Lenient iteration, the default and what
@@ -620,10 +639,10 @@ impl PyStreamingParser {
     /// other exception. Strict iteration (`strict=True`) raises the
     /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
-    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyEnvelopeIterator>> {
+    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyRawSentenceIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
-        Py::new(py, PyEnvelopeIterator::new_streaming(parser, strict))
+        Py::new(py, PyRawSentenceIterator::new_streaming(parser, strict))
     }
 
     fn __enter__(slf: Py<Self>) -> Py<Self> {
@@ -643,18 +662,13 @@ impl PyStreamingParser {
 }
 
 /// The iterator a parser's `iter()` and a `for` loop over it return.
-#[pyclass(module = "marlin.envelope")]
-pub struct PyEnvelopeIterator {
+#[pyclass(name = "RawSentenceIterator", module = "marlin.envelope")]
+pub struct PyRawSentenceIterator {
     source: ParserRef,
     strict: bool,
 }
 
-enum ParserRef {
-    OneShot(Py<PyOneShotParser>),
-    Streaming(Py<PyStreamingParser>),
-}
-
-impl PyEnvelopeIterator {
+impl PyRawSentenceIterator {
     fn new_oneshot(p: Py<PyOneShotParser>, strict: bool) -> Self {
         Self {
             source: ParserRef::OneShot(p),
@@ -671,7 +685,7 @@ impl PyEnvelopeIterator {
 }
 
 #[pymethods]
-impl PyEnvelopeIterator {
+impl PyRawSentenceIterator {
     fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
@@ -685,7 +699,7 @@ impl PyEnvelopeIterator {
 }
 
 /// The iterator a parser's `lines()` returns.
-#[pyclass(module = "marlin.envelope")]
+#[pyclass(name = "LineIterator", module = "marlin.envelope")]
 pub struct PyLineIterator {
     source: ParserRef,
     strict: bool,
@@ -705,25 +719,9 @@ impl PyLineIterator {
     }
 }
 
-impl PyRawSentence {
-    /// Reconstruct a borrowed `RawSentence<'_>` that borrows from `self`.
-    /// Used by the `decode_*` pyfunctions in `nmea.rs` to hand the owned
-    /// Python copy back to the Rust decoders as a `&RawSentence<'_>`.
-    ///
-    /// The returned view's lifetime is tied to `&self`, so the caller must
-    /// consume it before the `PyRawSentence` is dropped.
-    pub(crate) fn to_rust(&self) -> PyResult<RawSentence<'_>> {
-        let mut sentence = RawSentence::new(
-            &self.raw,
-            self.start_delimiter,
-            self.talker,
-            &self.sentence_type,
-            self.fields.iter().map(Vec::as_slice).collect(),
-        );
-        sentence.tag_blocks = self.tag_blocks.to_rust()?;
-        sentence.checksum_ok = self.checksum_ok;
-        Ok(sentence)
-    }
+enum ParserRef {
+    OneShot(Py<PyOneShotParser>),
+    Streaming(Py<PyStreamingParser>),
 }
 
 /// An owned `(code, value)` pair as the two slices `fields_tuple` takes.
@@ -1299,7 +1297,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyLineIterator>()?;
     m.add_class::<PyOneShotParser>()?;
     m.add_class::<PyStreamingParser>()?;
-    m.add_class::<PyEnvelopeIterator>()?;
+    m.add_class::<PyRawSentenceIterator>()?;
     m.add_class::<PyGrouping>()?;
     m.add_class::<PyTagBlockGroup>()?;
     m.add_class::<PyDiscardedGroup>()?;
