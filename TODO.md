@@ -7,6 +7,23 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Give the Python message classes equality
+  A message class is frozen and has no `==`, so two decoded messages
+  that hold the same values compare unequal, by identity:
+  `Gga(b"GP") == Gga(b"GP")` is `False`. A caller compares the dataclass
+  mirrors instead. `Unknown`, `Dimensions`, `Eta`, `UtcTime` and the
+  envelope classes do compare by value. Decide first whether a message
+  is hashable too: its fields hold floats, and some hold a nested
+  class. [py][draft]
+- [ ] Decide how an f32 field reads in Python
+  A Rust `f32` field reaches Python widened to a double, so a decoded
+  12.3 kn reads `12.300000190734863`: `== 12.3` is false, and every
+  repr and JSON dump carries the digits. Measured 2026-12-15 on
+  `speed_over_ground_kn`. Either convert through the shortest decimal
+  that names the `f32`, which gives `12.3`, or leave it as numpy does
+  for a `float32`. May not need doing: the value is exact for the `f32`
+  the decoder holds, and a caller who compares floats uses a tolerance.
+  [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,
@@ -59,14 +76,6 @@ commit that closes them.
   runtime, or hold the two equal by a test. May not need doing where a
   stub is short on purpose; the four error classes need a docstring
   either way. [py][draft]
-- [ ] Make the Python repr labels match the field names
-  A binding class's `__repr__` labels its values with names that match
-  neither the fields nor each other: `lat`, `lon` and `sog` in the AIS
-  position reports, `sog_kn` and `cog_true` in `Rmc`, `course_true` in
-  `Vtg`, `heading_magnetic` in `Hdg`, `roll` and `pitch` in `Psxn`, while
-  `Hdt` prints `heading_true_deg`. Label each value with its field name,
-  as ADR-0014 names them. Changes text a caller may log or compare, so
-  it is a Changed entry. [py][draft]
 - [ ] Replace lint allows with expect and a reason
   A lint is suppressed with `#[allow(...)]` and a comment for the reason,
   104 times in `crates/` and 28 in the Python bindings (2026-12-12).
