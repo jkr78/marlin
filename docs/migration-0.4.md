@@ -1067,7 +1067,11 @@ the NMEA 0183 message classes with `Unknown`, `Psxn` and `Prdid`, and
 millisecond=123)` and `UtcDate(day=1, month=2, year_yy=26)`. Code that
 compares or parses the text of a `repr()` reads the properties instead,
 or compares the dataclass mirrors: the text is for a person to read and
-may change in any release.
+may change in any release. A `marlin.envelope.RawSentence` still prints
+a summary, with each value as Python prints it and its fields counted:
+`RawSentence(talker=b'GP', sentence_type='GGA', 14 fields,
+checksum_ok=True)`, where it printed `talker=b"GP"`, `fields=14` and
+`checksum_ok=true`.
 
 `Psxn.roll_deg` and `pitch_deg` change with the Rust fields, in both
 cases above: with the character `1` in the string of a `PsxnLayout`, an

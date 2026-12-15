@@ -443,6 +443,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   printed `UtcDate(01-02-26)`. The text of a `repr()` is for a person
   to read and may change in any release; read data through the
   properties or a dataclass mirror.
+- `repr()` of a `marlin.envelope.RawSentence` prints each value as
+  Python prints it (`talker=b'GP'`, `checksum_ok=True`) and says
+  `14 fields` where it printed `fields=14`: the property `fields` is the
+  tuple, not its length. It still prints a summary and not every
+  property.
 - An unsupported variant raises `RuntimeError`. It raised `ValueError`,
   and in two places it was read as something else: a `Prdid` whose
   `PrdidRaw` body has no fields, and `AisVersion.FUTURE`. It is a bug in

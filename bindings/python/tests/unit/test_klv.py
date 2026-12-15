@@ -554,4 +554,4 @@ def test_packet_repr_names_the_offset_the_key_and_the_length() -> None:
 
     (packet,) = packets(wire)
 
-    assert repr(packet) == f"Packet(offset=0, key={UAS_LS_KEY.hex()}, {len(wire)} bytes)"
+    assert repr(packet) == f"Packet(offset=0, key {UAS_LS_KEY.hex()}, {len(wire)} bytes)"

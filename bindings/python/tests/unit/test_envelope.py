@@ -146,6 +146,28 @@ def test_parse_raises_on_bad_input():
     assert ei.value.variant == "missing_start_delimiter"
 
 
+def test_raw_sentence_repr_prints_python_values_and_counts_its_fields() -> None:
+    one_field = b"GPHDT,12.5"
+
+    assert repr(parse(GGA)) == (
+        "RawSentence(talker=b'GP', sentence_type='GGA', 14 fields, checksum_ok=True)"
+    )
+    # A proprietary sentence has no talker.
+    assert repr(parse(PSXN)) == (
+        "RawSentence(talker=None, sentence_type='PSXN', 5 fields, checksum_ok=True)"
+    )
+    assert repr(parse(b"$" + one_field + b"*%02X" % _xor(one_field))) == (
+        "RawSentence(talker=b'GP', sentence_type='HDT', 1 field, checksum_ok=True)"
+    )
+
+
+def test_tag_block_repr_prints_its_content_as_python_prints_bytes() -> None:
+    run = parse(_tag_block(b"c:1") + GGA).tag_blocks
+
+    assert repr(run[0]) == "TagBlock(content=b'c:1', checksum_ok=True)"
+    assert repr(run) == f"TagBlocks(1 TAG block, {run.bytes!r})"
+
+
 def test_tag_blocks_holds_the_tag_block_before_the_sentence() -> None:
     # A TAG block `\\...*hh\\` is stripped from `raw` and is the one TAG
     # block of the sentence's run.

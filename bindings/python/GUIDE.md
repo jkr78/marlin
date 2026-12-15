@@ -657,7 +657,10 @@ loggers, or anything else that reads plain Python dataclasses.
 `repr()` of a message prints every property under the property's own
 name: `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. The text
 is for a person to read, in a log or a debugger, and may change in any
-release. Code reads the properties, or a mirror.
+release. Code reads the properties, or a mirror. The classes that hold
+bytes or lines as sent (`RawSentence`, `TagBlock`, `TagBlocks`, `TagBlockGroup`,
+`DiscardedGroup`, `marlin.klv.Packet`) print a summary:
+`RawSentence(talker=b'GP', sentence_type='GGA', 14 fields, checksum_ok=True)`.
 
 ---
 

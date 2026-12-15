@@ -247,8 +247,10 @@ impl PyPacket {
             // Writing to a `String` cannot fail.
             let _ = write!(key, "{byte:02x}");
         }
+        // The key in hex is not what the property `key` returns, so it
+        // stands with no `key=` before it, as the length does.
         format!(
-            "Packet(offset={}, key={key}, {} bytes)",
+            "Packet(offset={}, key {key}, {} bytes)",
             self.offset,
             self.bytes.len()
         )

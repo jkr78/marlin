@@ -241,6 +241,12 @@ pub(crate) fn repr_properties<T>(obj: &Bound<'_, T>, names: &[&str]) -> PyResult
     Ok(text)
 }
 
+/// A value as Python's `repr()` prints it, for a `__repr__` that is
+/// built in Rust.
+pub(crate) fn repr_value<'py>(py: Python<'py>, value: impl IntoPyObject<'py>) -> PyResult<String> {
+    Ok(value.into_bound_py_any(py)?.repr()?.to_string())
+}
+
 /// A constructor argument for a field-state attribute: absent or `None`
 /// is `NotAvailable`, a `FieldState` passes through, a bare value is
 /// `Value`; the payload is extracted to `T` and the extraction error is

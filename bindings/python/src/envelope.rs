@@ -14,7 +14,7 @@ use marlin_nmea_envelope::{
 };
 
 use crate::errors::{envelope_err, envelope_group_err, MarlinError};
-use crate::field::{name_and_document_variants, unsupported_variant};
+use crate::field::{name_and_document_variants, repr_value, unsupported_variant};
 
 pub(crate) const DEFAULT_MAX_SIZE: usize = 65_536;
 
@@ -160,12 +160,12 @@ impl PyTagBlock {
         grouping_answer(py, self.grouping.clone())
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "TagBlock(content=b\"{}\", checksum_ok={})",
-            self.content.escape_ascii(),
-            if self.checksum_ok { "True" } else { "False" }
-        )
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "TagBlock(content={}, checksum_ok={})",
+            repr_value(py, PyBytes::new(py, &self.content))?,
+            repr_value(py, self.checksum_ok)?,
+        ))
     }
 }
 
@@ -326,13 +326,12 @@ impl PyTagBlocks {
         grouping_answer(py, self.to_rust()?.grouping())
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "TagBlocks({} TAG block{}, b\"{}\")",
-            self.tag_blocks.len(),
-            if self.tag_blocks.len() == 1 { "" } else { "s" },
-            self.run.escape_ascii()
-        )
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "TagBlocks({}, {})",
+            count_of(self.tag_blocks.len(), "TAG block"),
+            repr_value(py, PyBytes::new(py, &self.run))?,
+        ))
     }
 }
 
@@ -409,18 +408,14 @@ impl PyRawSentence {
         PyBytes::new(py, &self.raw)
     }
 
-    fn __repr__(&self) -> String {
-        let talker_repr = match self.talker {
-            Some(t) => format!("b{:?}", core::str::from_utf8(&t).unwrap_or("??")),
-            None => "None".to_string(),
-        };
-        format!(
-            "RawSentence(talker={}, sentence_type={:?}, fields={}, checksum_ok={})",
-            talker_repr,
-            self.sentence_type,
-            self.fields.len(),
-            self.checksum_ok
-        )
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "RawSentence(talker={}, sentence_type={}, {}, checksum_ok={})",
+            repr_value(py, self.talker.map(|t| PyBytes::new(py, &t)))?,
+            repr_value(py, self.sentence_type.as_str())?,
+            count_of(self.fields.len(), "field"),
+            repr_value(py, self.checksum_ok)?,
+        ))
     }
 
     /// Dict view of all fields — useful for JSON serialization and tests.
@@ -897,9 +892,10 @@ fn lines_tuple<'py, 'a>(
     PyTuple::new(py, lines)
 }
 
-/// `"1 line"` or `"<n> lines"`, for a `repr`.
-fn line_count(lines: usize) -> String {
-    format!("{lines} line{}", if lines == 1 { "" } else { "s" })
+/// A count and its noun, `"1 field"` or `"14 fields"`, for a `repr` that
+/// says how many of a thing an object holds and does not print them.
+fn count_of(count: usize, noun: &str) -> String {
+    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
 }
 
 /// A complete TAG block group: its lines, in the order sent, and what
@@ -977,7 +973,7 @@ impl PyTagBlockGroup {
         format!(
             "TagBlockGroup(code={}, {})",
             self.inner.code(),
-            line_count(self.inner.len())
+            count_of(self.inner.len(), "line")
         )
     }
 }
@@ -1056,7 +1052,7 @@ impl PyDiscardedGroup {
             "DiscardedGroup(cause='{}', code={}, {})",
             self.cause_name()?,
             self.inner.code(),
-            line_count(self.inner.len())
+            count_of(self.inner.len(), "line")
         ))
     }
 }
