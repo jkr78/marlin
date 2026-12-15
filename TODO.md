@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Type Prdid.variant as a Literal in the Python stub and mirror
+  `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
+  `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,
+  in the stub and in the `Prdid` of `marlin.dataclasses`. A type checker
+  holds nothing about it, where it holds the `variant` of every error
+  class. Decide whether the two share one alias, as `Kind` is shared,
+  and what holds the strings to the binding: the test of the error
+  classes reads annotated attributes and this one is a property. It
+  changes a public type, so it needs a changelog entry. [py][draft]
 - [ ] Raise KLV decode failures as a KlvDecodeError class
   `marlin.klv.decode` and `precision_timestamp_us` raise `KlvError`, the
   base class of `KlvEncodeError` and `KlvSplitError`. So the stub types
