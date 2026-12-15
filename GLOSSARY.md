@@ -78,8 +78,8 @@ A **TAG block group** whose lines have not all arrived.
 _Avoid_: partial (an AIS message), pending group, incomplete group
 
 **Talker**:
-The two-letter source identifier that opens a standard sentence; a
-proprietary `$P…` sentence has none.
+The two-letter code that opens a standard sentence and names the kind of
+device that sent it; a proprietary `$P…` sentence has none.
 _Avoid_: talker ID, source id, sender (a **sender** is a device)
 
 **Fragment**:
@@ -141,25 +141,34 @@ sequence error
 **Receiver**:
 The device that hears AIS transmissions and writes them out as sentences,
 giving each multi-sentence message its sequential id.
-_Avoid_: station (a station transmits), source (a **TAG block field**)
+_Avoid_: station (a station transmits), source (a **sentence source**,
+or a **TAG block field**)
 
 **Sender**:
 The device that wrote the bytes spoken of. Of a **wire field**, the one
 that encoded it. Of a **line**, a device that wrote TAG blocks of it:
 a **receiver**, or a relay, which adds its own after those it was sent.
 The sender of the `g:` fields counts its own **group codes**.
-_Avoid_: source (a **TAG block field**), station for the sender of a
-line (a station transmits)
+_Avoid_: source (a **sentence source**, or a **TAG block field**),
+station for the sender of a line (a station transmits)
+
+**Sentence source**:
+What is fed bytes and yields **sentences**, or **lines**, in one of the two
+**source modes**; a **typed parser** wraps one. "Source" for short where no
+device can be meant.
+_Avoid_: framer, envelope parser as the name of one **sentence source**
+(it names the whole envelope layer)
 
 **Frame**:
-The bytes a caller hands a **one-shot** parser as one unit, delimited by the
-transport or by the caller: a UDP datagram, or one line of a line-delimited
-source.
+The bytes a caller hands a **one-shot** source as one unit, delimited by the
+transport or by the caller: a UDP datagram, or one line of line-delimited
+input.
 _Avoid_: datagram (one kind of frame), line (one kind of frame), packet
 
 **Source mode**:
-Whether a parser takes one **frame** at a time or buffers a byte stream;
-chosen when the parser is built. The modes are one-shot and streaming.
+Whether a **sentence source** takes one **frame** at a time or buffers a
+byte stream; chosen when the source is built. The modes are one-shot and
+streaming.
 _Avoid_: parser mode, runtime mode, dispatch mode
 
 **One-shot**:
@@ -171,14 +180,19 @@ _Avoid_: single-shot, datagram mode, oneshot
 **Streaming**:
 The source mode for byte streams such as TCP or serial, and for datagrams
 that carry more than one sentence: feeds carry any number of whole or
-partial sentences and the parser finds the boundaries.
+partial sentences and the source finds the boundaries.
 _Avoid_: buffered mode, stream mode
 
 **Checksum policy**:
-What a source demands of a **sentence**'s checksum before it yields the
-sentence: that it is there and matches, or that it matches when it is
-there. Chosen when the source is built.
+What a **sentence source** demands of a **sentence**'s checksum before it
+yields the sentence: that it is there and matches, or that it matches when
+it is there. Chosen when the source is built.
 _Avoid_: strict, lenient (those words name iteration), relaxed, lax
+
+**Typed parser**:
+What wraps a **sentence source** and yields decoded messages in place of
+**sentences**.
+_Avoid_: parser wrapper
 
 **Own ship**:
 The receiver's own AIS transmissions, framed as `!AIVDO`.
