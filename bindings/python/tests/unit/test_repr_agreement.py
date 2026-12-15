@@ -122,6 +122,7 @@ def instances() -> list[object]:
     return [
         dimensions,
         ais.Eta(month=2, day=1, hour=9, minute=27),
+        ais.ManufacturerId(mnemonic_code="SMT", unit_model_code=1),
         ais.PositionReportA(
             mmsi=257000002,
             navigation_status=ais.NavStatus.MOORED,
@@ -154,6 +155,7 @@ def instances() -> list[object]:
         static_24a,
         ais.StaticDataB24B(
             mmsi=257000008,
+            manufacturer_id=ais.ManufacturerId(mnemonic_code="SMT", unit_serial_number=479239),
             call_sign="LAXY",
             extent=ais.Type24BExtent.MothershipMmsi(257000009),
         ),

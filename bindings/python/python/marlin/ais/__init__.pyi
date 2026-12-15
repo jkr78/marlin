@@ -397,6 +397,34 @@ class Eta:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
+@final
+class ManufacturerId:
+    """Manufacturer ID of a Type 24 Part B: the 42-bit identification
+    field as edition 4 of ITU-R M.1371 and later define it.
+
+    `mnemonic_code` is up to three characters, not available on
+    all-padding. `unit_model_code` (1 to 15) and `unit_serial_number` are
+    each not available on 0. `StaticDataB24B.vendor_id` reads the same
+    bits as the seven characters of text a station of edition 2 or 3
+    sends; from such a station the model code and the serial number here
+    are the bits of its last four characters.
+    """
+
+    def __new__(
+        cls,
+        mnemonic_code: FieldState[str] | str | None = ...,
+        unit_model_code: FieldState[int] | int | None = ...,
+        unit_serial_number: FieldState[int] | int | None = ...,
+    ) -> ManufacturerId: ...
+    @property
+    def mnemonic_code(self) -> FieldState[str]: ...
+    @property
+    def unit_model_code(self) -> FieldState[int]: ...
+    @property
+    def unit_serial_number(self) -> FieldState[int]: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
 # The three sum types below are not `@final`: their variant classes derive
 # from them. `@disjoint_base` is what stubtest requires of a PyO3 base.
 @disjoint_base
@@ -860,13 +888,17 @@ class StaticDataB24B:
     """Class B static data Part B (Type 24 Part B). `extent` is a
     `Type24BExtent`: dimensions for every ordinary MMSI, the mother ship's
     MMSI for an auxiliary craft; it defaults to dimensions with every
-    member not available. `vdes_capabilities` is plain."""
+    member not available. `vendor_id` and `manufacturer_id` are two
+    readings of one 42-bit field: seven characters of text, and a
+    `ManufacturerId`, which defaults to every member not available.
+    `vdes_capabilities` is plain."""
 
     def __new__(
         cls,
         mmsi: int = ...,
         ship_type: FieldState[ShipType] | ShipType | None = ...,
         vendor_id: FieldState[str] | str | None = ...,
+        manufacturer_id: ManufacturerId | None = ...,
         call_sign: FieldState[str] | str | None = ...,
         extent: Type24BExtent | None = ...,
         epfd: FieldState[EpfdType] | EpfdType | None = ...,
@@ -878,6 +910,8 @@ class StaticDataB24B:
     def ship_type(self) -> FieldState[ShipType]: ...
     @property
     def vendor_id(self) -> FieldState[str]: ...
+    @property
+    def manufacturer_id(self) -> ManufacturerId: ...
     @property
     def call_sign(self) -> FieldState[str]: ...
     @property
@@ -1098,6 +1132,7 @@ __all__ = [
     "GroupDiscardedError",
     "HazardCategory",
     "ManoeuvreIndicator",
+    "ManufacturerId",
     "NavStatus",
     "Other",
     "PositionReportA",

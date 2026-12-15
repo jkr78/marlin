@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Split the Type 24 Part B vendor ID into its three parts **DONE 2026-12-15**
+  `StaticDataB24B::vendor_id` reads all 42 bits as seven 6-bit
+  characters. ITU-R M.1371 defines the first 18 bits as three
+  characters, the manufacturer's ID, then a 4-bit unit model code and
+  a 20-bit unit serial number, so the last four characters of the
+  string are not text. The doc comment says so and leaves the split to
+  the caller. Decide the shape, what the all-zero field reads as, and
+  whether `vendor_id` stays beside the parts. Breaking, and the Python
+  bindings mirror it. [ais][draft]
+  Landed as a second reading beside the first (ADR-0025).
+  `StaticDataB24B::manufacturer_id` is a `ManufacturerId` with
+  `mnemonic_code`, `unit_model_code` and `unit_serial_number`, each a
+  field state. `vendor_id` stays, unchanged: the premise above was half
+  right. Editions 2 and 3 define the field as seven characters of text
+  and edition 4 split it, stations of both kinds are on the air, and a
+  Type 24 does not say which it comes from, so the last four characters
+  are text from one station and two numbers from the next. Both
+  readings are decoded every time and the crate does not judge between
+  them. The three open points: the shape is a closed struct of three
+  wire fields; an all-zero field reads as every member not available,
+  and so do unit model code 0 and unit serial number 0 alone; and
+  `vendor_id` stays. Not breaking in Rust. In Python `manufacturer_id`
+  stands after `vendor_id`, which moves the positional arguments after
+  it. The tests read five sentences recorded off the air.
 - [x] Bound the unfinished attempt, not the streaming buffer **DONE 2026-12-15**
   `Streaming`'s maximum bounds the buffer, so a feed larger than it loses
   its own front: `feed(whole_file)` keeps the last `max_size` bytes, and

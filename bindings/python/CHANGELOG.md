@@ -66,6 +66,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   exchange system a station declares it supports, in the last two bits
   of Type 24 Part B, which were spare before edition 6. The keyword
   defaults to `VdesCapabilities.AIS_ONLY`.
+- `marlin.ais.ManufacturerId` and the attribute
+  `StaticDataB24B.manufacturer_id`: the 42-bit identification field of
+  Type 24 Part B read as edition 4 of ITU-R M.1371 and later define it.
+  Its attributes are `mnemonic_code` (`FieldState[str]`, up to three
+  characters), `unit_model_code` (`FieldState[int]`, 1 to 15) and
+  `unit_serial_number` (`FieldState[int]`), the last two not available
+  on 0. The class is frozen and hashable, compares by value, and each
+  keyword takes `FieldState[T] | T | None` and defaults to
+  `FieldState.NotAvailable()`. `vendor_id` is unchanged and reads the
+  same bits as the seven characters of text a station of edition 2 or
+  3 sends; both are decoded every time, and nothing in the message
+  says which the station meant. `marlin.dataclasses.ManufacturerId` is
+  the dataclass mirror.
 - `AidToNavigationReport.label` (`FieldState[str]`): the text a Type 21
   report asks to be shown in place of the name. Edition 6 makes a name
   extension that starts with `@@@` a label; the attribute holds what
@@ -291,15 +304,16 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   extension is appended, the `@` padding of a name shorter than 20
   characters is dropped: `NORTH CARDINAL` with the extension `LB1` is
   `NORTH CARDINALLB1`, where it was `NORTH CARDINAL@@@@@@LB1`.
-- Two of the three new keywords stand inside a signature, where the
+- Three of the four new keywords stand inside a signature, where the
   Rust fields stand, so positional arguments after them move by one:
   `transmit_power` stands before `raim` in `PositionReportA` and
   before `class_b_cs_flag` in `PositionReportB`, its place on the
-  wire, and `label` after `name` in `AidToNavigationReport`.
-  `vdes_capabilities` is the last keyword of `StaticDataB24B`. A
-  positional call past that point raises `TypeError`; a call by
-  keyword is unchanged. The dataclass mirrors gain the fields in the
-  same places.
+  wire, `label` after `name` in `AidToNavigationReport`, and
+  `manufacturer_id` after `vendor_id` in `StaticDataB24B`, which moves
+  a positional `call_sign`, `extent` or `epfd`. `vdes_capabilities` is
+  the last keyword of `StaticDataB24B`. A positional call past one of
+  those points raises `TypeError`; a call by keyword is unchanged. The
+  dataclass mirrors gain the fields in the same places.
 - `marlin.ais.StaticAndVoyageA()` defaults `ais_version` to
   `AisVersion.ITU1371V1`, the wire code 0, as the other plain keywords
   default to theirs. It defaulted to code 3. A call that passes

@@ -45,6 +45,9 @@ sanitizers = "sanitizers"
 sart = "sart"
 # A 20-character name in the AIS tests ends in "NAM".
 nam = "nam"
+# The first three characters of the vendor ID "TRUEHDG", which a
+# recorded Type 24 Part B carries.
+tru = "tru"
 
 [type.md]
 extend-ignore-re = [

@@ -93,6 +93,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   exchange system a station declares it supports, in the last two bits
   of Type 24 Part B, which were spare before edition 6. A station
   built to an earlier edition reads as `AisOnly`.
+- `ManufacturerId` (re-exported from the crate root) and the field
+  `StaticDataB24B::manufacturer_id`: the 42-bit identification field of
+  Type 24 Part B read as edition 4 of ITU-R M.1371 and later define it
+  (Table 78 of edition 6). Its members are `mnemonic_code`
+  (`FieldState<String>`, up to three characters, not available on
+  all-padding), `unit_model_code` (`FieldState<u8>`, 1 to 15) and
+  `unit_serial_number` (`FieldState<u32>`), the last two not available
+  on 0. `vendor_id` is unchanged and reads the same bits as the seven
+  characters of text a station of edition 2 or 3 sends. A Type 24 does
+  not say which edition its station follows, so both readings are
+  decoded every time and the crate does not judge between them: a
+  station that sends `TRUEHDG` has the mnemonic code `TRU`, model code
+  1 and serial number 295175, and one that sends `SMT`, 1 and 479239
+  has the vendor ID `SMTE5@G` (ADR-0025).
 - `AidToNavigationReport::label` (`FieldState<String>`): the text a
   Type 21 report asks to be shown in place of the name. Edition 6 of
   ITU-R M.1371 makes a name extension that starts with `@@@` a label;

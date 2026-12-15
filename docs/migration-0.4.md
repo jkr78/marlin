@@ -57,6 +57,9 @@ renamed; see
 Edition 6 turns spare bits into two fields, which marlin-ais decodes;
 see
 [Transmit power and VDES capabilities](#transmit-power-and-vdes-capabilities).
+Type 24 Part B gains a second reading of its identification field;
+see
+[Type 24 Part B has a manufacturer ID](#type-24-part-b-has-a-manufacturer-id).
 A KLV tag that occurs twice in one set no longer decodes to its last
 value; see
 [A repeated KLV tag is invalid](#a-repeated-klv-tag-is-invalid).
@@ -468,7 +471,8 @@ without a breaking release (ADR-0013):
 | `marlin-nmea-0183` | `GgaData`, `RmcData`, `VtgData`, `HdtData`, `HdgData`, `GllData`, `TtmData`, `TllData`, `PsxnData`, `PrdidPitchRollHeading`, `PrdidRollPitchHeading`, `PsxnLayout`, `ParseUtcTimeError`, `ParseUtcDateError` |
 
 `UtcTime`, `UtcDate`, `Dimensions`, `Eta` and `RawCode` are unchanged.
-`TagBlock` is new in 0.4.0 and marked from the start.
+`TagBlock` is new in 0.4.0 and marked from the start; `ManufacturerId`
+is new and closed, as `Eta` is.
 
 Outside the crate that defines it, such a struct no longer compiles as a
 struct literal, with or without `..base`, and a pattern on it needs
@@ -875,6 +879,39 @@ station says nothing about its power, and the message does not say
 which edition the station follows: only Type 5 carries the AIS version
 indicator.
 
+## Type 24 Part B has a manufacturer ID
+
+Nothing here breaks a Rust caller; the field is new, and `vendor_id`
+is unchanged.
+
+The 42-bit field that `vendor_id` reads as seven characters is defined
+two ways. Editions 2 and 3 of ITU-R M.1371 make it text. Edition 4 and
+later keep the first three characters and make the rest two numbers.
+`StaticDataB24B::manufacturer_id` is that second reading, a
+`ManufacturerId`:
+
+| Member | Wire | States |
+|---|---|---|
+| `mnemonic_code: FieldState<String>` | 18 bits, three characters | not available on all-padding |
+| `unit_model_code: FieldState<u8>` | 4 bits | not available on 0, a value on 1 to 15 |
+| `unit_serial_number: FieldState<u32>` | 20 bits | not available on 0 |
+
+A Type 24 does not say which edition its station follows, and stations
+of both kinds are on the air, so both readings are decoded every time
+and the crate does not judge between them (ADR-0025):
+
+| Station sends | `vendor_id` | `mnemonic_code` | `unit_model_code` | `unit_serial_number` |
+|---|---|---|---|---|
+| text `TRUEHDG` | `TRUEHDG` | `TRU` | 1 | 295175 |
+| `SMT`, 1, 479239 | `SMTE5@G` | `SMT` | 1 | 479239 |
+| `RAY` alone | `RAY` | `RAY` | not available | not available |
+| nothing | not available | not available | not available | not available |
+
+In the first row the two numbers are the bits of `EHDG`, and every
+unit of that maker shows the same pair. A client that shows one
+identification has to choose; a serial number that many stations share
+is the sign of a station that sends text.
+
 ## A repeated KLV tag is invalid
 
 ST 0601 lets a local set carry each scaled tag and Tag 65 once
@@ -1199,6 +1236,13 @@ keyword inside the signature, where the Rust field stands, so a
 positional argument after it moves by one: `transmit_power` stands
 before `raim` and before `class_b_cs_flag`, and `label` after `name`.
 Pass those arguments by keyword.
+
+`StaticDataB24B` also gains `manufacturer_id` (a
+`marlin.ais.ManufacturerId`, default every member not available), as in
+[Type 24 Part B has a manufacturer ID](#type-24-part-b-has-a-manufacturer-id).
+It stands after `vendor_id`, so a positional `call_sign`, `extent` or
+`epfd` moves by one; pass them by keyword. The dataclass mirror gains
+the field in the same place.
 
 Four names of `marlin.ais` are spelled as ITU-R M.1371 spells them, as
 in Rust: `ManoeuvreIndicator` for `ManeuverIndicator`,

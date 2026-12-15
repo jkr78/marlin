@@ -5,7 +5,11 @@ stations built to several of them are on the air at once. Edition 6
 (02/2026) replaced edition 5 (2014), under which marlin-ais was written.
 From 0.4.0 the crate reads every message against edition 6, whatever
 edition the station that sent it was built to. It has no mode per
-edition and no option to read a field as an earlier edition did.
+edition and no option to read a field as an earlier edition did. One
+field is read a second time as editions 2 and 3 defined it, the vendor
+ID of Type 24 Part B, whose bits edition 4 gave a second meaning while
+they were in use
+([ADR-0025](0025-the-vendor-id-of-type-24-part-b-is-read-both-ways.md)).
 
 A receiver cannot do otherwise for most traffic. Only Type 5 carries the
 AIS version indicator, so a position report, a Class B report, an

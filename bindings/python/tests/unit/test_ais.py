@@ -21,6 +21,7 @@ from marlin.ais import (
     ExtendedPositionReportB,
     HazardCategory,
     ManoeuvreIndicator,
+    ManufacturerId,
     NavStatus,
     Other,
     PositioningStatus,
@@ -62,6 +63,7 @@ from .ais_vectors import (
     AIVDM_TYPE21_LABEL,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
     AIVDM_TYPE24B_EDITION_6,
+    AIVDM_TYPE24B_MANUFACTURER_ID,
     AIVDM_TYPE24B_SHIP_TYPE_100,
     aivdm,
     tag_block,
@@ -210,7 +212,7 @@ def test_ais_version_values() -> None:
     assert not hasattr(AisVersion, "FUTURE")
 
 
-# ---------- Dimensions and Eta ----------
+# ---------- Dimensions, Eta and ManufacturerId ----------
 
 
 def test_dimensions_fields_are_field_states() -> None:
@@ -279,6 +281,32 @@ def test_eta_eq_hash() -> None:
     assert a == b
     assert hash(a) == hash(b)
     assert Eta(month=FieldState.Invalid(13)) != Eta()
+
+
+def test_manufacturer_id_fields_are_field_states() -> None:
+    m = ManufacturerId(mnemonic_code="SMT", unit_model_code=1, unit_serial_number=479239)
+    assert m.mnemonic_code == FieldState.Value("SMT")
+    assert m.unit_model_code == FieldState.Value(1)
+    assert m.unit_serial_number == FieldState.Value(479239)
+    assert repr(m) == (
+        "ManufacturerId(mnemonic_code=FieldState.Value('SMT'), "
+        "unit_model_code=FieldState.Value(1), unit_serial_number=FieldState.Value(479239))"
+    )
+
+
+def test_manufacturer_id_default_to_not_available() -> None:
+    m = ManufacturerId()
+    assert m.mnemonic_code == FieldState.NotAvailable()
+    assert m.unit_model_code == FieldState.NotAvailable()
+    assert m.unit_serial_number == FieldState.NotAvailable()
+
+
+def test_manufacturer_id_eq_hash() -> None:
+    a = ManufacturerId(mnemonic_code="SMT", unit_model_code=1, unit_serial_number=479239)
+    b = ManufacturerId(mnemonic_code="SMT", unit_model_code=1, unit_serial_number=479239)
+    assert a == b
+    assert hash(a) == hash(b)
+    assert ManufacturerId(mnemonic_code="SMT") != ManufacturerId()
 
 
 # ---------- the three sum types ----------
@@ -827,6 +855,7 @@ def test_static_data_b24b_shape() -> None:
         mmsi=222333444,
         ship_type=ShipType(37),
         vendor_id="VND1",
+        manufacturer_id=ManufacturerId(mnemonic_code="VND", unit_model_code=12),
         call_sign="CS1",
         extent=Type24BExtent.Dimensions(Dimensions(to_bow_m=12)),
         epfd=EpfdType.GALILEO,
@@ -834,6 +863,7 @@ def test_static_data_b24b_shape() -> None:
     assert s.mmsi == 222333444
     assert s.ship_type == FieldState.Value(ShipType(37))
     assert s.vendor_id == FieldState.Value("VND1")
+    assert s.manufacturer_id == ManufacturerId(mnemonic_code="VND", unit_model_code=12)
     assert s.call_sign == FieldState.Value("CS1")
     assert isinstance(s.extent, Type24BExtent.Dimensions)
     assert s.extent.dimensions.to_bow_m == FieldState.Value(12)
@@ -847,11 +877,23 @@ def test_static_data_b24b_shape() -> None:
     assert not hasattr(s, "mothership_mmsi")
 
 
+def test_static_data_b24b_takes_manufacturer_id_after_vendor_id() -> None:
+    # The keywords stand in wire order, so a positional call puts the
+    # manufacturer ID between the vendor ID and the call sign.
+    manufacturer_id = ManufacturerId(mnemonic_code="SMT")
+    s = StaticDataB24B(1, ShipType(37), "SMT", manufacturer_id, "CS1")
+    assert s.vendor_id == FieldState.Value("SMT")
+    assert s.manufacturer_id == manufacturer_id
+    assert s.call_sign == FieldState.Value("CS1")
+
+
 def test_static_data_b24b_defaults() -> None:
     # The extent defaults to dimensions with every member not available,
     # as a Rust message always carries one of the two variants.
     s = StaticDataB24B()
     assert s.extent == Type24BExtent.Dimensions(Dimensions())
+    assert s.vendor_id == FieldState.NotAvailable()
+    assert s.manufacturer_id == ManufacturerId()
     assert s.ship_type == FieldState.NotAvailable()
     assert s.epfd == FieldState.NotAvailable()
 
@@ -1169,6 +1211,22 @@ def test_static_and_voyage_a_gpsd_vector() -> None:
     assert body.dte == FieldState.Value(True)
 
 
+def test_static_data_b24b_reads_the_identification_field_both_ways() -> None:
+    # One 42-bit field, two readings (ADR-0025). This station sends the
+    # three fields of a manufacturer ID, so the last four characters of
+    # its vendor ID are the bits of two numbers.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE24B_MANUFACTURER_ID)
+    msgs = list(p)
+    assert len(msgs) == 1
+    body = msgs[0].body
+    assert isinstance(body, StaticDataB24B)
+    assert body.manufacturer_id == ManufacturerId(
+        mnemonic_code="SMT", unit_model_code=1, unit_serial_number=479239
+    )
+    assert body.vendor_id == FieldState.Value("SMTE5@G")
+
+
 def test_static_data_b24b_mothership_mmsi() -> None:
     # An auxiliary-craft MMSI (98MIDxxxx) carries the mother ship's MMSI
     # in the 30 bits that otherwise hold dimensions (ADR-0002); the extent
@@ -1182,6 +1240,9 @@ def test_static_data_b24b_mothership_mmsi() -> None:
     assert body.mmsi == 987654321
     assert body.ship_type == FieldState.Value(ShipType(37))
     assert body.vendor_id == FieldState.Value("VND1234")
+    assert body.manufacturer_id == ManufacturerId(
+        mnemonic_code="VND", unit_model_code=12, unit_serial_number=470260
+    )
     assert body.call_sign == FieldState.Value("CS001")
     assert body.extent == Type24BExtent.MothershipMmsi(211000123)
     assert body.epfd == FieldState.Value(EpfdType.GPS)

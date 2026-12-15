@@ -515,6 +515,27 @@ def test_ais_extended_position_report_b_mirrors_the_ship_type_as_its_code() -> N
     assert dc.ship_type == Value(37)
 
 
+def test_ais_static_data_b24b_manufacturer_id_round_trip() -> None:
+    from marlin.ais import ManufacturerId, StaticDataB24B
+    from marlin.dataclasses import to_dataclass
+
+    msg = StaticDataB24B(
+        mmsi=1,
+        vendor_id="SMTE5@G",
+        manufacturer_id=ManufacturerId(mnemonic_code="SMT", unit_model_code=1),
+    )
+    dc = to_dataclass(msg)
+    assert isinstance(dc, marlin.dataclasses.StaticDataB24B)
+    assert dc.vendor_id == Value("SMTE5@G")
+    assert dc.manufacturer_id == marlin.dataclasses.ManufacturerId(
+        mnemonic_code=Value("SMT"),
+        unit_model_code=Value(1),
+        unit_serial_number=NotAvailable(),
+    )
+    # The value type converts alone too.
+    assert to_dataclass(msg.manufacturer_id) == dc.manufacturer_id
+
+
 def test_ais_static_data_b24b_dimensions_extent_round_trip() -> None:
     from marlin.ais import Dimensions, StaticDataB24B, Type24BExtent as RtExtent
     from marlin.dataclasses import to_dataclass

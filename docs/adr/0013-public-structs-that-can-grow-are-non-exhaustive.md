@@ -16,8 +16,8 @@ but every one except Type 24 Part A skips spare or reserved bits that a
 revision can assign, and the eight are marked as one group. The two unit
 structs that are parse errors are marked too, so they can carry a cause
 later, as the error enums can. A closed value type is not marked: `UtcTime`,
-`UtcDate`, `Dimensions`, `Eta` and `RawCode` are complete by what they
-are, and a caller has reason to build one or to take one apart. The
+`UtcDate`, `Dimensions`, `Eta`, `ManufacturerId` and `RawCode` are
+complete by what they are, and a caller has reason to build one or to take one apart. The
 enums already followed this rule: the ones a client matches exhaustively
 (`FieldState`, `Invalid`, `Kind`) are not marked.
 

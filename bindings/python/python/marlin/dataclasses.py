@@ -144,6 +144,19 @@ class Eta:
 
 
 @dataclass(frozen=True)
+class ManufacturerId:
+    """Dataclass mirror of marlin.ais.ManufacturerId.
+
+    `mnemonic_code` is a `FieldState[str]`; `unit_model_code` and
+    `unit_serial_number` are each a `FieldState[int]`.
+    """
+
+    mnemonic_code: FieldState[str]
+    unit_model_code: FieldState[int]
+    unit_serial_number: FieldState[int]
+
+
+@dataclass(frozen=True)
 class Dimensions:
     """Dataclass mirror of marlin.ais.Dimensions.
 
@@ -634,7 +647,8 @@ class StaticDataB24B:
     """Dataclass mirror of marlin.ais.StaticDataB24B (Type 24 Part B).
 
     `extent` is the `Type24BExtent` variant mirror: dimensions, or the
-    mother ship's MMSI for an auxiliary craft (MMSI `98MIDxxxx`). The
+    mother ship's MMSI for an auxiliary craft (MMSI `98MIDxxxx`).
+    `manufacturer_id` reads the bits of `vendor_id` a second time. The
     `epfd` payload and `vdes_capabilities` are int (wire codes), and the
     `ship_type` payload is the int Table 51 code of the `ShipType`.
     """
@@ -642,6 +656,7 @@ class StaticDataB24B:
     mmsi: int
     ship_type: FieldState[int]
     vendor_id: FieldState[str]
+    manufacturer_id: ManufacturerId
     call_sign: FieldState[str]
     extent: Union[Type24BExtent.Dimensions, Type24BExtent.MothershipMmsi]
     epfd: FieldState[int]
@@ -705,7 +720,7 @@ def to_dataclass(msg: object) -> object:
       ``Vtg``, ``Psxn``, ``Prdid``, ``Unknown``
     - AIS: ``AisMessage`` (the wrapper) or any body variant directly
     - A value type nested in one of those, such as ``UtcTime``,
-      ``Dimensions`` or ``Eta``
+      ``Dimensions``, ``Eta`` or ``ManufacturerId``
     - A field state: any ``marlin.field.FieldState`` variant
 
     Raises ``TypeError`` for anything else, enum members and a ``ShipType``
@@ -811,6 +826,7 @@ __all__ = [
     "Hdg",
     "Hdt",
     "Invalid",
+    "ManufacturerId",
     "NmeaMessage",
     "NotAvailable",
     "Other",
