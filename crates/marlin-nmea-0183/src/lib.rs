@@ -30,7 +30,7 @@
 //!   [`PrdidData::Raw`]). Select a dialect via
 //!   [`DecodeOptions::with_prdid_dialect`].
 //!
-//! The talker ID is preserved as metadata on each typed struct rather
+//! The talker is preserved as metadata on each typed struct rather
 //! than dispatched on; `$GPGGA`, `$INGGA`, `$GNGGA` all decode to
 //! [`GgaData`] with different `talker` values.
 //!
@@ -256,7 +256,7 @@ use marlin_nmea_envelope::RawSentence as Raw;
 ///
 /// Dispatch is on
 /// [`sentence_type`](marlin_nmea_envelope::RawSentence::sentence_type)
-/// alone — the talker ID is preserved on each typed struct but not used
+/// alone — the talker is preserved on each typed struct but not used
 /// for routing. `$GPGGA`, `$INGGA`, `$GNGGA` all land in
 /// [`Nmea0183Message::Gga`] with distinct `talker` values.
 ///

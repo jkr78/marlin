@@ -16,7 +16,7 @@ use crate::Nmea0183DecodeError;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct HdgData {
-    /// Two-byte talker ID (e.g. `Some(*b"HC")` for a magnetic compass).
+    /// Two-byte talker (e.g. `Some(*b"HC")` for a magnetic compass).
     pub talker: Option<[u8; 2]>,
     /// Magnetic sensor heading in degrees.
     pub heading_magnetic_deg: FieldState<f32>,

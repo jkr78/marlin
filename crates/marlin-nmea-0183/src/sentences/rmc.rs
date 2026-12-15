@@ -24,7 +24,7 @@ use super::{DataStatus, UtcDate, UtcTime, VtgMode};
 
 /// Decoded fields of an `$__RMC` sentence.
 ///
-/// The talker ID is preserved — `$GPRMC`, `$GNRMC`, `$INRMC` all decode
+/// The talker is preserved — `$GPRMC`, `$GNRMC`, `$INRMC` all decode
 /// to `RmcData` with distinct [`talker`](Self::talker) values.
 ///
 /// An empty NMEA field is not available. The [`status`](Self::status)
@@ -35,7 +35,7 @@ use super::{DataStatus, UtcDate, UtcTime, VtgMode};
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct RmcData {
-    /// Two-byte talker ID (e.g. `Some(*b"GP")`). `None` is not expected
+    /// Two-byte talker (e.g. `Some(*b"GP")`). `None` is not expected
     /// here — RMC is not proprietary — but the field shape matches
     /// [`RawSentence::talker`].
     pub talker: Option<[u8; 2]>,

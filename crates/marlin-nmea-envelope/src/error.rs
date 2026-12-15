@@ -73,13 +73,13 @@ pub enum EnvelopeError {
     #[error("sentence type contains invalid UTF-8")]
     InvalidUtf8InSentenceType,
 
-    /// The talker ID was shorter than the two bytes the NMEA 0183 standard
+    /// The talker was shorter than the two bytes the NMEA 0183 standard
     /// requires.
     ///
     /// Proprietary sentences starting with `$P` are a single exception to the
     /// two-byte-talker rule and are recognized by the parser; other short
     /// prefixes produce this error.
-    #[error("talker ID is shorter than 2 bytes")]
+    #[error("talker is shorter than 2 bytes")]
     TalkerTooShort,
 
     /// A TAG block (`\...*hh\`) is malformed or unclosed, or something

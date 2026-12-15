@@ -21,7 +21,7 @@ use crate::Nmea0183DecodeError;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct VtgData {
-    /// Two-byte talker ID (e.g. `Some(*b"GP")`). `None` would only
+    /// Two-byte talker (e.g. `Some(*b"GP")`). `None` would only
     /// appear for proprietary sentences — VTG is never proprietary —
     /// but the field is `Option` to match
     /// [`RawSentence::talker`]'s shape.

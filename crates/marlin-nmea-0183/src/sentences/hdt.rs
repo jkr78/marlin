@@ -14,7 +14,7 @@ use crate::Nmea0183DecodeError;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct HdtData {
-    /// Two-byte talker ID (e.g. `Some(*b"IN")` for an INS,
+    /// Two-byte talker (e.g. `Some(*b"IN")` for an INS,
     /// `Some(*b"HE")` for a heading sensor).
     pub talker: Option<[u8; 2]>,
     /// True heading in degrees (0..360).
