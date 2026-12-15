@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from typing import Literal, final
 
 from .. import MarlinError
-from ..field import FieldState
+from ..field import FieldState, Kind
 
 class KlvError(MarlinError):
     """A KLV decode failed for a fault, a structural defect of the packet:
@@ -36,9 +36,22 @@ class KlvError(MarlinError):
     packet.
     """
 
-    # `str`, not a `Literal` of the nine: `KlvEncodeError` and
-    # `KlvSplitError` are each a `KlvError` and carry tags of their own.
-    variant: str
+    # The strings of `decode` and those of the two subclasses:
+    # `KlvEncodeError` and `KlvSplitError` are each a `KlvError`.
+    variant: Literal[
+        "bad_checksum",
+        "bad_key",
+        "bad_timestamp",
+        "item_overrun",
+        "length_overflow",
+        "missing_checksum",
+        "repeated_tag",
+        "trailing_bytes",
+        "truncated",
+        "unencodable",
+        "out_of_range",
+        "not_a_key",
+    ]
 
 class KlvEncodeError(KlvError):
     """A KLV encode failed: `tag` is in a field state the wire cannot carry
@@ -46,11 +59,11 @@ class KlvEncodeError(KlvError):
     `"at_least"`), or holds a value outside the tag's range or NaN
     (`variant` `"out_of_range"`, `kind` `None`)."""
 
-    # Narrows the base `str`: the attribute is set once by the raising code and
+    # Narrows the base: the attribute is set once by the raising code and
     # never reassigned, so the invariance pyright guards against cannot bite.
     variant: Literal["unencodable", "out_of_range"]  # pyright: ignore[reportIncompatibleVariableOverride]
     tag: int
-    kind: str | None
+    kind: Kind | None
 
 class KlvSplitError(KlvError):
     """Bytes of a buffer that `marlin.klv.packets` could not frame as a
@@ -71,7 +84,7 @@ class KlvSplitError(KlvError):
     iterating on finds after its key may be bytes of its value.
     """
 
-    # Narrows the base `str`, as `KlvEncodeError.variant` does.
+    # Narrows the base, as `KlvEncodeError.variant` does.
     variant: Literal["not_a_key", "truncated", "length_overflow"]  # pyright: ignore[reportIncompatibleVariableOverride]
     offset: int
     count: int

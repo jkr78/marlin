@@ -438,6 +438,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Changed
 
+- The `marlin.klv` stub types `KlvError.variant` as a `Literal` of the
+  strings a KLV error can carry, where it said `str`: those of `decode`,
+  of `KlvEncodeError` and of `KlvSplitError`. It types
+  `KlvEncodeError.kind` as `marlin.field.Kind | None`, where it said
+  `str | None`. A type checker in strict mode now reports a comparison
+  of either with a string outside its `Literal`. Nothing changes at
+  runtime.
 - `repr()` of a message class prints every property, each under the
   property's own name and as Python prints its value:
   `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. It
