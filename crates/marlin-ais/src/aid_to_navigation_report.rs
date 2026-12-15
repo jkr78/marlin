@@ -861,9 +861,9 @@ mod tests {
         }
     }
 
-    /// gpsd `test/sample.aivdm` T21-1 (BSD-2-Clause) through the
-    /// streaming parser: two fragments, 346 bits (fill 2 where 4 would
-    /// byte-align). Values from its `.chk` file: aid 20, name
+    /// gpsd `test/sample.aivdm` T21-1 (BSD-2-Clause) through a typed
+    /// parser over a streaming source: two fragments, 346 bits (fill 2
+    /// where 4 would byte-align). Values from its `.chk` file: aid 20, name
     /// `CHINA ROSE MURPHY EXPRESS ALERT` (20 + 12 characters, the
     /// extension ending in `@`), 122.698592°W 47.920618°N, dims
     /// 5/5/5/5, EPFD GPS, second 50, status 165.

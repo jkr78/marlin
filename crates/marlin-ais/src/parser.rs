@@ -1,4 +1,4 @@
-//! AIS parser wrapper — typed `feed` / `next_message` over any
+//! The AIS typed parser — `feed` / `next_message` over any
 //! [`SentenceSource`].
 //!
 //! This is the AIS-layer analogue of `marlin_nmea_0183::Nmea0183Parser`.
@@ -44,7 +44,7 @@ use crate::{
 };
 
 // ---------------------------------------------------------------------------
-// Generic wrapper
+// Typed parser
 // ---------------------------------------------------------------------------
 
 /// Typed AIS parser wrapping any envelope-level [`SentenceSource`].
@@ -125,13 +125,13 @@ impl<P> AisFragmentParser<P> {
         }
     }
 
-    /// Borrow the underlying envelope parser.
+    /// Borrow the source this parser wraps.
     #[must_use]
     pub fn inner(&self) -> &P {
         &self.inner
     }
 
-    /// Mutably borrow the underlying envelope parser.
+    /// Mutably borrow the source this parser wraps.
     pub fn inner_mut(&mut self) -> &mut P {
         &mut self.inner
     }
@@ -176,7 +176,7 @@ impl<P> AisFragmentParser<P> {
         self.group_assembler.tick(now_ms);
     }
 
-    /// Unwrap back to the underlying envelope parser. The reassembler
+    /// Unwrap back to the source this parser wraps. The reassembler
     /// and the TAG block group assembler are dropped with any partials
     /// and open groups they hold, with no discard record, and so is
     /// what a complete group had still to give to
@@ -188,7 +188,7 @@ impl<P> AisFragmentParser<P> {
 }
 
 impl<P: SentenceSource> AisFragmentParser<P> {
-    /// Push raw bytes into the underlying envelope parser.
+    /// Push raw bytes into the source this parser wraps.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.inner.feed(bytes);
     }
@@ -205,11 +205,11 @@ where
     /// - `Some(Ok(message))` — envelope parsed, fragments reassembled,
     ///   typed decode succeeded.
     /// - `Some(Err(AisError::Envelope(_)))` — envelope-level failure
-    ///   (checksum, framing). The underlying parser has advanced past
-    ///   the bad bytes.
-    /// - `Some(Err(AisError::NotAnAisSentence))` — a non-AIS sentence
-    ///   (e.g. `$GPGGA`) leaked through the envelope parser. Callers
-    ///   that mix AIS and NMEA on the same channel should run a
+    ///   (checksum, framing). The source has advanced past the bad
+    ///   bytes.
+    /// - `Some(Err(AisError::NotAnAisSentence))` — the source yielded a
+    ///   non-AIS sentence (e.g. `$GPGGA`). Callers that mix AIS and NMEA
+    ///   on the same channel should run a
     ///   `marlin_nmea_0183::Nmea0183Parser` alongside this one, or strip
     ///   non-AIS traffic before feeding here.
     /// - `Some(Err(AisError::ReassemblyOutOfOrder))` — the fragment

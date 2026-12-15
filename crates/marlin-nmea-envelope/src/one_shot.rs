@@ -1,13 +1,13 @@
-//! Single-sentence parser for framed transports.
+//! The one-shot sentence source, for framed transports.
 
 use alloc::vec::Vec;
 
 use crate::{parser, ChecksumPolicy, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
 
-/// One-sentence-per-frame NMEA envelope parser.
+/// The one-shot sentence source: one NMEA 0183 sentence for each frame.
 ///
 /// A frame is the unit the transport or the caller delimits: a UDP
-/// datagram, or one line of a line-delimited source. Each frame is
+/// datagram, or one line of line-delimited input. Each frame is
 /// expected to hold one NMEA 0183 sentence, with or without a terminator.
 ///
 /// A pull ends the frame (ADR-0012).
@@ -54,13 +54,13 @@ pub struct OneShot {
 }
 
 impl OneShot {
-    /// Create a parser with a small default initial capacity.
+    /// Create a source with a small default initial capacity.
     #[must_use]
     pub fn new() -> Self {
         Self::with_capacity(256)
     }
 
-    /// Create a parser with a specified initial buffer capacity. Useful
+    /// Create a source with a specified initial buffer capacity. Useful
     /// when the caller knows the typical sentence size and wants to avoid
     /// early reallocations.
     #[must_use]
@@ -224,7 +224,7 @@ mod tests {
     use crate::{ChecksumPolicy, Streaming};
 
     /// Feeds a whole tagged frame and asserts that it parses with its own
-    /// TAG block: nothing of the frame before it is left in the parser.
+    /// TAG block: nothing of the frame before it is left in the source.
     fn assert_next_frame_parses(parser: &mut OneShot) {
         parser.feed(&build_with_tag(b"c:1577836801", b"INHDT,100.0,T"));
         let s = parser.next_sentence().unwrap().unwrap();
