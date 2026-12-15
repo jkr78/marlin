@@ -364,6 +364,25 @@ impl PyRawSentence {
             raw: s.raw.to_vec(),
         }
     }
+
+    /// Reconstruct a borrowed `RawSentence<'_>` that borrows from `self`.
+    /// Used by the `decode_*` pyfunctions in `nmea.rs` to hand the owned
+    /// Python copy back to the Rust decoders as a `&RawSentence<'_>`.
+    ///
+    /// The returned view's lifetime is tied to `&self`, so the caller must
+    /// consume it before the `PyRawSentence` is dropped.
+    pub(crate) fn to_rust(&self) -> PyResult<RawSentence<'_>> {
+        let mut sentence = RawSentence::new(
+            &self.raw,
+            self.start_delimiter,
+            self.talker,
+            &self.sentence_type,
+            self.fields.iter().map(Vec::as_slice).collect(),
+        );
+        sentence.tag_blocks = self.tag_blocks.to_rust()?;
+        sentence.checksum_ok = self.checksum_ok;
+        Ok(sentence)
+    }
 }
 
 #[pymethods]
@@ -649,11 +668,6 @@ pub struct PyRawSentenceIterator {
     strict: bool,
 }
 
-enum ParserRef {
-    OneShot(Py<PyOneShotParser>),
-    Streaming(Py<PyStreamingParser>),
-}
-
 impl PyRawSentenceIterator {
     fn new_oneshot(p: Py<PyOneShotParser>, strict: bool) -> Self {
         Self {
@@ -705,25 +719,9 @@ impl PyLineIterator {
     }
 }
 
-impl PyRawSentence {
-    /// Reconstruct a borrowed `RawSentence<'_>` that borrows from `self`.
-    /// Used by the `decode_*` pyfunctions in `nmea.rs` to hand the owned
-    /// Python copy back to the Rust decoders as a `&RawSentence<'_>`.
-    ///
-    /// The returned view's lifetime is tied to `&self`, so the caller must
-    /// consume it before the `PyRawSentence` is dropped.
-    pub(crate) fn to_rust(&self) -> PyResult<RawSentence<'_>> {
-        let mut sentence = RawSentence::new(
-            &self.raw,
-            self.start_delimiter,
-            self.talker,
-            &self.sentence_type,
-            self.fields.iter().map(Vec::as_slice).collect(),
-        );
-        sentence.tag_blocks = self.tag_blocks.to_rust()?;
-        sentence.checksum_ok = self.checksum_ok;
-        Ok(sentence)
-    }
+enum ParserRef {
+    OneShot(Py<PyOneShotParser>),
+    Streaming(Py<PyStreamingParser>),
 }
 
 /// An owned `(code, value)` pair as the two slices `fields_tuple` takes.
