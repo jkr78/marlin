@@ -1071,7 +1071,9 @@ may change in any release. A `marlin.envelope.RawSentence` still prints
 a summary, with each value as Python prints it and its fields counted:
 `RawSentence(talker=b'GP', sentence_type='GGA', 14 fields,
 checksum_ok=True)`, where it printed `talker=b"GP"`, `fields=14` and
-`checksum_ok=true`.
+`checksum_ok=true`. A `PsxnLayout` prints `PsxnLayout('rph')`, where it
+printed `PsxnLayout("rph")`, alone and in the `repr()` of a
+`DecodeOptions`.
 
 `Psxn.roll_deg` and `pitch_deg` change with the Rust fields, in both
 cases above: with the character `1` in the string of a `PsxnLayout`, an

@@ -37,7 +37,7 @@ use marlin_nmea_envelope::Parser;
 use crate::envelope::{pull_next, PyChecksumPolicy, PyRawSentence, DEFAULT_MAX_SIZE};
 use crate::errors::{decode_err, envelope_err};
 use crate::field::{
-    enum_state, field_arg, repr_properties, to_py, unsupported_variant, PyFieldState,
+    enum_state, field_arg, repr_properties, repr_value, to_py, unsupported_variant, PyFieldState,
 };
 
 // ---------- Enums ----------
@@ -1391,7 +1391,7 @@ impl PyPsxnLayout {
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
-    fn __repr__(&self) -> String {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         // Reconstruct the legacy layout string from the `slots` array and
         // the degrees flag.
         let mut layout_str = String::with_capacity(7);
@@ -1410,12 +1410,11 @@ impl PyPsxnLayout {
             layout_str.push(ch);
         }
         // Trim trailing 'x' characters for readability ("rph", not "rphxxx").
-        let trimmed = layout_str.trim_end_matches('x');
+        layout_str.truncate(layout_str.trim_end_matches('x').len());
         if self.inner.angles_in_degrees {
-            format!("PsxnLayout(\"{trimmed}1\")")
-        } else {
-            format!("PsxnLayout(\"{trimmed}\")")
+            layout_str.push('1');
         }
+        Ok(format!("PsxnLayout({})", repr_value(py, layout_str)?))
     }
 }
 
@@ -1447,14 +1446,16 @@ impl PyDecodeOptions {
         }
     }
 
-    fn __repr__(&self) -> String {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         let layout_repr = PyPsxnLayout {
             inner: self.inner.psxn_layout,
         }
-        .__repr__();
+        .__repr__(py)?;
         // The Rust variant's own name, so no variant is shown as another.
         let dialect = self.inner.prdid_dialect;
-        format!("DecodeOptions(psxn_layout={layout_repr}, prdid_dialect={dialect:?})")
+        Ok(format!(
+            "DecodeOptions(psxn_layout={layout_repr}, prdid_dialect={dialect:?})"
+        ))
     }
 }
 

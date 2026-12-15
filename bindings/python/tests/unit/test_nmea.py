@@ -237,7 +237,7 @@ def test_decode_options_repr_names_each_dialect() -> None:
     def shown(dialect: PrdidDialect) -> str:
         return repr(DecodeOptions().with_prdid_dialect(dialect))
 
-    layout = 'psxn_layout=PsxnLayout("rph")'
+    layout = "psxn_layout=PsxnLayout('rph')"
     assert shown(PrdidDialect.UNKNOWN) == (
         f"DecodeOptions({layout}, prdid_dialect=Unknown)"
     )
@@ -253,11 +253,11 @@ def test_psxn_layout_repr_drops_trailing_ignored_fields() -> None:
     # One character per wire field: r, p, h, s (roll, sine-encoded),
     # q (pitch, sine-encoded) and x (ignored). A trailing 1 is the
     # degrees flag.
-    assert repr(PsxnLayout.from_str("rphx")) == 'PsxnLayout("rph")'
-    assert repr(PsxnLayout.from_str("rphx1")) == 'PsxnLayout("rph1")'
-    assert repr(PsxnLayout.from_str("xxsqh")) == 'PsxnLayout("xxsqh")'
-    assert repr(PsxnLayout.from_str("rpxh")) == 'PsxnLayout("rpxh")'
-    assert repr(PsxnLayout.from_str("x")) == 'PsxnLayout("")'
+    assert repr(PsxnLayout.from_str("rphx")) == "PsxnLayout('rph')"
+    assert repr(PsxnLayout.from_str("rphx1")) == "PsxnLayout('rph1')"
+    assert repr(PsxnLayout.from_str("xxsqh")) == "PsxnLayout('xxsqh')"
+    assert repr(PsxnLayout.from_str("rpxh")) == "PsxnLayout('rpxh')"
+    assert repr(PsxnLayout.from_str("x")) == "PsxnLayout('')"
 
 
 def test_psxn_fields() -> None:

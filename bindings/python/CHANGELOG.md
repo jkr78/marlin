@@ -448,6 +448,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `14 fields` where it printed `fields=14`: the property `fields` is the
   tuple, not its length. It still prints a summary and not every
   property.
+- `repr()` of a `marlin.nmea.PsxnLayout` prints its string as Python
+  prints it, `PsxnLayout('rph')`, where it printed `PsxnLayout("rph")`,
+  and the `repr()` of a `DecodeOptions` shows the layout the same way.
 - An unsupported variant raises `RuntimeError`. It raised `ValueError`,
   and in two places it was read as something else: a `Prdid` whose
   `PrdidRaw` body has no fields, and `AisVersion.FUTURE`. It is a bug in
