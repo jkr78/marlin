@@ -40,7 +40,8 @@ What is decided beside that:
   streaming it is a CR or an LF and nothing else: a `$`, a `!` or a
   backslash before any `*` is `MissingChecksumDelimiter` under both
   values, because the next sentence began before this one ended. With
-  no line end yet, a streaming source waits, within its buffer limit.
+  no line end yet, a streaming source waits, within its maximum line
+  length (ADR-0024).
 - The policy is the source's: `OneShot`, `Streaming` and `Parser` each
   take it, and it does not change after the source is built. The typed
   parsers take a source and have no setter of their own, and a decoded

@@ -17,6 +17,12 @@ def _xor(b: bytes) -> int:
     return acc
 
 
+def _sentence_of(length: int) -> bytes:
+    # A sentence of exactly `length` bytes, with no line end after it.
+    body = b"GPGGA," + b"1" * (length - 10)
+    return b"$" + body + b"*%02X" % _xor(body)
+
+
 def _tag_block(tag: bytes) -> bytes:
     # A TAG block with a valid checksum and no sentence after it.
     return b"\\" + tag + b"*%02X\\" % _xor(tag)
@@ -601,15 +607,46 @@ def test_one_shot_iteration_over_a_truncated_frame() -> None:
     assert [s.sentence_type for s in p] == ["GGA"]
 
 
-def test_buffer_overflow_surfaces_variant():
-    # Streaming buffer cap at 64 bytes; a 200-byte flood with no sentence
-    # terminator forces the internal buffer to overflow, which the parser
-    # reports on the next next_sentence() as BufferOverflow.
-    p = StreamingParser(max_size=64)
-    p.feed(b"$" + b"?" * 200)
-    with pytest.raises(EnvelopeError) as ei:
+def test_a_line_past_the_maximum_line_length_surfaces_its_variant() -> None:
+    # A `$` begins a sentence, and 400 bytes follow with nothing to end
+    # it: the line cannot end within 128 bytes.
+    p = StreamingParser(max_line_len=128)
+    p.feed(b"$" + b"?" * 400)
+    with pytest.raises(EnvelopeError, match="maximum line length of 128 bytes") as ei:
         next(iter(p.iter(strict=True)))
-    assert ei.value.variant == "buffer_overflow"
+    assert ei.value.variant == "line_too_long"
+
+    # The rest of the line is skipped, and the parser scans on.
+    p.feed(GGA)
+    assert [s.sentence_type for s in p.iter(strict=True)] == ["GGA"]
+
+
+def test_the_default_maximum_line_length_is_4096_bytes() -> None:
+    longest = _sentence_of(4096)
+    p = StreamingParser()
+    p.feed(longest)
+    assert [s.raw for s in p.iter(strict=True)] == [longest]
+
+    p = StreamingParser()
+    p.feed(_sentence_of(4097))
+    with pytest.raises(EnvelopeError, match="maximum line length of 4096 bytes") as ei:
+        next(iter(p.iter(strict=True)))
+    assert ei.value.variant == "line_too_long"
+
+
+def test_a_feed_many_times_the_maximum_line_length_yields_every_sentence() -> None:
+    # Lenient iteration, which would skip an error: none of the feed is
+    # lost, whatever its size.
+    stream = GGA * 2000
+    assert len(stream) > 1000 * 128
+    p = StreamingParser(max_line_len=128)
+    p.feed(stream)
+    assert sum(1 for _ in p) == 2000
+
+
+def test_streaming_parser_takes_the_maximum_line_length_by_keyword_alone() -> None:
+    with pytest.raises(TypeError, match="takes 0 positional arguments but 1 was given"):
+        StreamingParser(4096)  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize(

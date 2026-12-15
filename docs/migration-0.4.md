@@ -10,6 +10,9 @@ are the "Discard", "Replacement", "Timeout" and "Eviction" entries of
 It also changes what `marlin_nmea_envelope::Streaming` does with a
 sentence that never finishes; see
 [`Streaming` and unfinished sentences](#streaming-and-unfinished-sentences).
+`Streaming` also bounds the line where it bounded its buffer, which
+removes two constructors, a constant and an error variant; see
+[`Streaming` bounds the line, not the buffer](#streaming-bounds-the-line-not-the-buffer).
 `OneShot` no longer lets a frame with no whole sentence cost the next
 one; see
 [`OneShot` and frames with no whole sentence](#oneshot-and-frames-with-no-whole-sentence).
@@ -194,6 +197,54 @@ calls it after pulling every sentence, where it had to build a new
 `Streaming`. It returns the number of unconsumed bytes it dropped: a
 count above zero then means the datagram ended inside a sentence or a
 TAG block, or with a whole TAG block that nothing follows.
+
+## `Streaming` bounds the line, not the buffer
+
+`marlin_nmea_envelope::Streaming` no longer has a maximum buffer size
+(ADR-0024). In 0.3 a feed that passed the maximum, 64 KiB unless set,
+together with the unconsumed bytes dropped the oldest of them and
+queued `EnvelopeError::BufferOverflow`. In 0.4 `feed` keeps every byte,
+and the maximum is a maximum line length: a sentence or a TAG block run
+that has not ended within it yields one `EnvelopeError::LineTooLong`,
+and scanning resumes at the first byte past the maximum. A line is
+counted from its first byte to its last, without the line end. The
+default is `DEFAULT_MAX_LINE_LEN`, 4096 bytes. When the first byte past
+the maximum falls inside a TAG block, what follows is read as a stream
+that starts inside a TAG block is: a `MalformedTagBlock`, then the
+sentence with no TAG block.
+
+| 0.3                                  | 0.4                                                   |
+| ------------------------------------ | ----------------------------------------------------- |
+| `Streaming::with_capacity(n)`        | `Streaming::new().with_max_line_len(n)`               |
+| `Parser::streaming_with_capacity(n)` | `Parser::from(Streaming::new().with_max_line_len(n))` |
+| `DEFAULT_MAX_BUFFER_SIZE` (65536)    | `DEFAULT_MAX_LINE_LEN` (4096)                         |
+| `EnvelopeError::BufferOverflow`      | `EnvelopeError::LineTooLong { max_line_len }`         |
+
+The number means something else now: the longest line, not the bytes
+held. A caller that set a buffer size to fit its reads needs no number
+at all.
+
+```rust
+// 0.3: a buffer large enough for the reads
+let mut source = Streaming::with_capacity(1024 * 1024);
+
+// 0.4: no feed is too large
+let mut source = Streaming::new();
+```
+
+What a caller sees at run time:
+
+| Input                                                                  | 0.3                                             | 0.4                                        |
+| ---------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ |
+| One feed larger than the maximum, such as a file read in one call      | `BufferOverflow`, then the sentences of its end | every sentence                             |
+| Feeds near half the maximum, with a pull after each                    | a `BufferOverflow` at times, with nothing lost  | every sentence, no error                   |
+| A flood of bytes that begin no sentence and no TAG block, never pulled | `BufferOverflow`                                | nothing: the next pull skips them          |
+| A line longer than 4096 bytes that the buffer held                     | yielded                                         | `LineTooLong`, until the maximum is raised |
+| Feeds with no pull between them                                        | the maximum is held, the rest dropped           | all of it is held                          |
+
+`BufferOverflow` said that bytes were lost. Nothing reports that in 0.4,
+because no byte is lost: `LineTooLong` says that one line ran too long,
+and it comes however the stream was split into feeds.
 
 ## `OneShot` and frames with no whole sentence
 
@@ -994,6 +1045,23 @@ closed TAG block with no sentence directly after it, when it is
 malformed or junk follows it, which 0.3 skipped; and on a sentence with
 a reserved byte in a field, or with a `$`, `!`, CR or LF in its TAG
 block's content, which 0.3 yielded.
+
+`StreamingParser`, `AisParser.streaming()` and
+`Nmea0183Parser.streaming()` take `max_line_len` where they took
+`max_size`: the maximum line length in bytes, 4096 unless given, as in
+[`Streaming` bounds the line, not the buffer](#streaming-bounds-the-line-not-the-buffer).
+It is keyword-only, so a positional `max_size` raises `TypeError`, as
+the keyword `max_size` does. `EnvelopeError.variant` is
+`"line_too_long"` for a line past the maximum, and `"buffer_overflow"`
+is gone. `feed` keeps every byte:
+
+```python
+# 0.3 yielded the sentences of the last 64 KiB; 0.4 yields them all
+parser = StreamingParser()
+parser.feed(path.read_bytes())
+for sentence in parser:
+    ...
+```
 
 `OneShotParser.next_sentence()` raises `EnvelopeError` for a frame with
 a truncated sentence and at most one TAG block, where it returned

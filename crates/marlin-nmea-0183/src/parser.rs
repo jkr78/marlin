@@ -16,7 +16,7 @@ use crate::{decode_with, DecodeOptions, Nmea0183DecodeError, Nmea0183Message};
 ///
 /// The two variants distinguish **where** the failure happened:
 ///
-/// - [`Self::Envelope`] — framing, checksum, TAG block, buffer overflow.
+/// - [`Self::Envelope`] — framing, checksum, TAG block, line length.
 ///   The sentence bytes are malformed at the NMEA 0183 envelope layer.
 /// - [`Self::Decode`] — the envelope parsed cleanly, but the sentence
 ///   has fewer fields than its typed decoder's floor. A field's value

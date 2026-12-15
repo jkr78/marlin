@@ -222,8 +222,8 @@ def test_group_timeout_ms_is_the_age_limit_of_an_open_group(source_mode: str) ->
 @pytest.mark.parametrize("source_mode", ["one_shot", "streaming"])
 def test_the_group_arguments_are_keyword_only(source_mode: str) -> None:
     constructor = getattr(AisParser, source_mode)
-    # One more positional argument than the constructor took before.
-    arguments = (None, None, 1) if source_mode == "one_shot" else (None, None, 65_536, 1)
+    # One more positional argument than the constructor takes.
+    arguments = (None, None, 1)
 
     with pytest.raises(TypeError, match="positional argument"):
         constructor(*arguments)

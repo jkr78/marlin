@@ -1375,6 +1375,19 @@ def test_ais_lenient_iteration_skips_a_reassembly_error() -> None:
     assert [m.type_tag for m in p] == ["type1"]
 
 
+def test_ais_streaming_takes_the_maximum_line_length_by_keyword_alone() -> None:
+    p = AisParser.streaming(max_line_len=16)
+    p.feed(AIVDM_TYPE1)
+    with pytest.raises(AisError, match="maximum line length of 16 bytes") as ei:
+        p.next_message()
+    cause = ei.value.__cause__
+    assert isinstance(cause, EnvelopeError)
+    assert cause.variant == "line_too_long"
+
+    with pytest.raises(TypeError, match="takes from 0 to 2 positional arguments"):
+        AisParser.streaming(None, None, 4096)  # type: ignore[call-arg]
+
+
 def test_ais_envelope_failure_is_an_ais_error_caused_by_the_envelope_error() -> None:
     # A sentence the envelope rejects raises an `AisError` whose
     # `__cause__` is the `EnvelopeError`, `variant` included.

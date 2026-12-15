@@ -183,9 +183,9 @@
 //! # Feature flags
 //!
 //! - `tracing` *(off by default)* — emits `tracing` events for discarded
-//!   garbage, skipped TAG blocks, cleared bytes, buffer overflows, and
-//!   TAG block checksum mismatches. Add a subscriber in the host
-//!   application to see them.
+//!   garbage, skipped TAG blocks, cleared bytes, lines past the maximum
+//!   line length, and TAG block checksum mismatches. Add a subscriber in
+//!   the host application to see them.
 //!
 //! # Architectural commitments
 //!
@@ -228,7 +228,7 @@ pub use line::Line;
 pub use one_shot::OneShot;
 pub use sentence::RawSentence;
 pub use source::{LineSource, SentenceSource};
-pub use streaming::{Streaming, DEFAULT_MAX_BUFFER_SIZE};
+pub use streaming::{Streaming, DEFAULT_MAX_LINE_LEN};
 pub use tag_block::{TagBlock, TagBlocks};
 
 /// A [`SentenceSource`] whose source mode is chosen at runtime.
@@ -278,18 +278,13 @@ impl Parser {
         Self::OneShot(OneShot::with_capacity(cap))
     }
 
-    /// Construct a [`Parser::Streaming`] with the default maximum buffer
-    /// size ([`DEFAULT_MAX_BUFFER_SIZE`]).
+    /// Construct a [`Parser::Streaming`] with the default maximum line
+    /// length ([`DEFAULT_MAX_LINE_LEN`]). For another maximum, build the
+    /// source with [`Streaming::with_max_line_len`] and convert it:
+    /// `Parser::from(Streaming::new().with_max_line_len(n))`.
     #[must_use]
     pub fn streaming() -> Self {
         Self::Streaming(Streaming::new())
-    }
-
-    /// Construct a [`Parser::Streaming`] with a caller-specified maximum
-    /// buffer size. See [`Streaming::with_capacity`].
-    #[must_use]
-    pub fn streaming_with_capacity(max_size: usize) -> Self {
-        Self::Streaming(Streaming::with_capacity(max_size))
     }
 
     /// Set the checksum policy of the active source, which is
@@ -456,13 +451,14 @@ mod parser_enum_tests {
     }
 
     #[test]
-    fn parser_enum_streaming_with_capacity_honors_max_size() {
-        let mut parser = Parser::streaming_with_capacity(64);
-        parser.feed(&[b'?'; 200]);
-        match parser.next_sentence().unwrap() {
-            Err(crate::EnvelopeError::BufferOverflow) => {}
-            other => panic!("expected BufferOverflow, got {other:?}"),
-        }
+    fn parser_enum_from_a_streaming_source_keeps_its_maximum_line_length() {
+        let mut parser = Parser::from(Streaming::new().with_max_line_len(16));
+        parser.feed(b"$");
+        parser.feed(&[b'?'; 64]);
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(crate::EnvelopeError::LineTooLong { max_line_len: 16 }))
+        );
     }
 
     #[test]
@@ -555,7 +551,7 @@ mod parser_enum_tests {
     fn parser_enum_from_concrete_sources() {
         assert!(matches!(Parser::from(OneShot::new()), Parser::OneShot(_)));
         assert!(matches!(
-            Parser::from(Streaming::with_capacity(16)),
+            Parser::from(Streaming::new()),
             Parser::Streaming(_)
         ));
     }

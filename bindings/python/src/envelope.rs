@@ -10,13 +10,11 @@ use marlin_nmea_envelope::{
     parse as rust_parse, parse_line as rust_parse_line, ChecksumPolicy, DiscardedGroup,
     EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line, OneShot,
     RawSentence, Streaming, TagBlock, TagBlockGroup, TagBlockGroupAssembler, TagBlocks,
-    DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
+    DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_LINE_LEN, DEFAULT_MAX_OPEN_GROUPS,
 };
 
 use crate::errors::{envelope_err, envelope_group_err, MarlinError};
 use crate::field::{name_and_document_variants, repr_value, unsupported_variant};
-
-pub(crate) const DEFAULT_MAX_SIZE: usize = 65_536;
 
 /// The checksum policy of a parser: what the parser demands of a
 /// sentence's checksum before it yields the sentence. Passed as the
@@ -565,6 +563,11 @@ impl PyOneShotParser {
 
 /// The streaming sentence source: designed for byte-stream transports.
 ///
+/// `max_line_len`, keyword-only, is the maximum line length in bytes,
+/// 4096 unless given. A line that runs past it is an `EnvelopeError`
+/// whose `variant` is `"line_too_long"`, and the parser scans on.
+/// `feed` keeps every byte it is given, so no feed is too large.
+///
 /// `checksum` is the checksum policy: `ChecksumPolicy.REQUIRED` unless
 /// given.
 #[pyclass(name = "StreamingParser", module = "marlin.envelope")]
@@ -575,10 +578,16 @@ pub struct PyStreamingParser {
 #[pymethods]
 impl PyStreamingParser {
     #[new]
-    #[pyo3(signature = (max_size = DEFAULT_MAX_SIZE, *, checksum = PyChecksumPolicy::Required))]
-    fn new(max_size: usize, checksum: PyChecksumPolicy) -> Self {
+    #[pyo3(signature = (
+        *,
+        max_line_len = DEFAULT_MAX_LINE_LEN,
+        checksum = PyChecksumPolicy::Required,
+    ))]
+    fn new(max_line_len: usize, checksum: PyChecksumPolicy) -> Self {
         Self {
-            inner: Streaming::with_capacity(max_size).with_checksum_policy(checksum.into()),
+            inner: Streaming::new()
+                .with_max_line_len(max_line_len)
+                .with_checksum_policy(checksum.into()),
         }
     }
 

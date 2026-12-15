@@ -62,8 +62,8 @@ def _encode_a_value_outside_the_range() -> None:
     encode(s)
 
 
-def _overflow_a_streaming_buffer() -> None:
-    p = StreamingParser(max_size=64)
+def _feed_a_line_past_the_maximum() -> None:
+    p = StreamingParser(max_line_len=64)
     p.feed(b"$" + b"?" * 200)
     next(iter(p.iter(strict=True)))
 
@@ -116,7 +116,7 @@ ROWS: list[tuple[type[VariantError], str, Callable[[], object]]] = [
     ),
     (EnvelopeError, "talker_too_short", lambda: parse(_sentence(b"X,f"))),
     (EnvelopeError, "malformed_tag_block", lambda: parse(b"\\no_close_backslash")),
-    (EnvelopeError, "buffer_overflow", _overflow_a_streaming_buffer),
+    (EnvelopeError, "line_too_long", _feed_a_line_past_the_maximum),
     # A `g:` field with two numbers where it takes three.
     (
         EnvelopeGroupError,

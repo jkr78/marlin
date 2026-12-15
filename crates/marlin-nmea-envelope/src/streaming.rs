@@ -5,30 +5,30 @@ use core::ops::Range;
 
 use crate::{parser, ChecksumPolicy, EnvelopeError, Line, LineSource, RawSentence, SentenceSource};
 
-/// Default maximum buffer size (64 KiB).
-pub const DEFAULT_MAX_BUFFER_SIZE: usize = 64 * 1024;
+/// Default maximum line length (4096 bytes).
+pub const DEFAULT_MAX_LINE_LEN: usize = 4096;
 
-/// Compaction trigger: when `cursor` passes `max_size / COMPACT_DIVISOR`,
-/// the next [`feed`](Streaming::feed) drains consumed bytes. Setting
-/// this to `2` means "compact when the cursor is past half of max size";
-/// higher values (e.g. `4`) compact sooner at the cost of more memcpy work.
-/// A feed that would pass `max_size` drains them wherever the cursor is.
+/// Compaction trigger: when the consumed bytes are more than
+/// `1 / COMPACT_DIVISOR` of the buffer, the next
+/// [`feed`](Streaming::feed) drains them. Setting this to `2` means
+/// "compact when more than half the buffer is consumed", so a compaction
+/// moves fewer bytes than it releases; higher values (e.g. `4`) compact
+/// sooner at the cost of more memcpy work.
 const COMPACT_DIVISOR: usize = 2;
 
-/// Initial capacity used when `max_size` exceeds what most sentences need.
-/// Starting at 4 KiB avoids reserving the full 64 KiB up front when most
-/// feeds are tiny.
-const INITIAL_CAPACITY_HINT: usize = 4096;
+/// Initial capacity of the buffer. A caller that pulls after every feed
+/// holds about one feed, so 4 KiB serves most of them with no growth.
+const INITIAL_CAPACITY: usize = 4096;
 
 /// The streaming sentence source, for byte-stream transports.
 ///
 /// Maintains an internal buffer, scans it for sentence boundaries (start
 /// delimiter + `*hh` ± optional terminator), and yields sentences as they
 /// complete. Garbage bytes before a sentence start (or a buffer with no
-/// start delimiter at all) are discarded. When the read cursor passes
-/// roughly half of the configured maximum buffer size, the buffer is
-/// compacted on the next `feed` — this keeps memory bounded without
-/// moving the buffer on every call.
+/// start delimiter at all) are skipped. The buffer holds every byte fed
+/// until a pull has stepped past it; [`feed`](Self::feed) releases the
+/// consumed bytes once they are more than half of the buffer, so it
+/// does not move the buffer on every call.
 ///
 /// # Unfinished sentences
 ///
@@ -96,24 +96,31 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// `MalformedTagBlock` may hold only the end of the run it was sent
 /// with.
 ///
-/// # Buffer overflow
+/// # Maximum line length
 ///
-/// A byte is consumed once a pull has stepped past it: it was yielded in
-/// a line, reported in a fault, or skipped. Consumed bytes are released
-/// when their room is needed, and that raises no error. When the
-/// unconsumed bytes and the bytes of a [`feed`](Self::feed) together pass
-/// the maximum buffer size, unconsumed bytes are dropped, the oldest
-/// first and those of the feed itself once the buffer holds none, and
-/// one [`EnvelopeError::BufferOverflow`] is queued for the next pull.
-/// Scanning then continues with the bytes kept.
+/// A line is at most [`max_line_len`](Self::max_line_len) bytes long,
+/// counted from its first byte, which is the first backslash of its TAG
+/// block run or else the sentence's start byte, to its last. The line
+/// end is not counted. An attempt that has not ended within that many
+/// bytes yields one [`EnvelopeError::LineTooLong`], whether or not the
+/// rest of it has arrived, and scanning resumes at the first byte past
+/// the maximum. The rest of the line is skipped there as the bytes
+/// between lines are, up to the next `$`, `!` or `\`. When that byte is
+/// the backslash that closes a TAG block of the line, what follows is
+/// read as a stream that starts inside a TAG block is.
 ///
-/// A caller that pulls until `None` after every feed leaves one
-/// unfinished attempt unconsumed at most. For that caller the error says
-/// that this attempt and the feed after it passed the maximum together:
-/// with feeds of at most `n` bytes, that an attempt ran longer than the
-/// maximum less `n` with no byte to end it. A caller that feeds more
-/// than once between pulls gets it for bytes the buffer had no room to
-/// hold, whatever they are.
+/// Bytes that begin no attempt are not counted, however many they are.
+///
+/// The maximum bounds a line and nothing else. [`feed`](Self::feed)
+/// keeps every byte it is given, so what a stream yields does not depend
+/// on how it is split into feeds, nor on when the pulls come. A byte is
+/// consumed once a pull has stepped past it: it was yielded in a line,
+/// reported in a fault, or skipped. The buffer holds the unconsumed
+/// bytes, and the consumed ones until a feed releases them, which are
+/// never more than the unconsumed were at that feed. For a caller that
+/// pulls until `None` after every feed, the unconsumed bytes are one
+/// unfinished attempt and one feed at most; a caller that feeds without
+/// pulling holds all it has fed.
 ///
 /// The shared nom parser core is reused from the same implementation
 /// used by [`OneShot`](crate::OneShot) — there is one parser in this
@@ -127,37 +134,33 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 pub struct Streaming {
     buf: Vec<u8>,
     cursor: usize,
-    max_size: usize,
-    /// Set when a feed call dropped unconsumed bytes to stay under
-    /// `max_size`. The next pull consumes it and yields
-    /// [`EnvelopeError::BufferOverflow`] before resuming normal scanning.
-    pending_overflow: bool,
+    max_line_len: usize,
     checksum_policy: ChecksumPolicy,
 }
 
 impl Streaming {
-    /// Create a source with the default 64 KiB maximum buffer size.
+    /// Create a source with the default maximum line length,
+    /// [`DEFAULT_MAX_LINE_LEN`].
     #[must_use]
     pub fn new() -> Self {
-        Self::with_capacity(DEFAULT_MAX_BUFFER_SIZE)
-    }
-
-    /// Create a source with a specified maximum buffer size.
-    ///
-    /// The initial allocation is `max_size` or 4 KiB, whichever is
-    /// smaller; the buffer grows on demand and will not exceed `max_size`.
-    /// A feed whose bytes pass `max_size` together with the unconsumed
-    /// ones is a [buffer overflow](Self#buffer-overflow).
-    #[must_use]
-    pub fn with_capacity(max_size: usize) -> Self {
-        let initial = core::cmp::min(max_size, INITIAL_CAPACITY_HINT);
         Self {
-            buf: Vec::with_capacity(initial),
+            buf: Vec::with_capacity(INITIAL_CAPACITY),
             cursor: 0,
-            max_size,
-            pending_overflow: false,
+            max_line_len: DEFAULT_MAX_LINE_LEN,
             checksum_policy: ChecksumPolicy::default(),
         }
+    }
+
+    /// Set the [maximum line length](Self#maximum-line-length), which is
+    /// [`DEFAULT_MAX_LINE_LEN`] unless set here. It holds for every line
+    /// after.
+    ///
+    /// `usize::MAX` sets no maximum. A maximum shorter than the lines of
+    /// the stream makes each of them an [`EnvelopeError::LineTooLong`].
+    #[must_use]
+    pub fn with_max_line_len(mut self, max_line_len: usize) -> Self {
+        self.max_line_len = max_line_len;
+        self
     }
 
     /// Set the checksum policy, which is [`ChecksumPolicy::Required`]
@@ -168,50 +171,26 @@ impl Streaming {
         self
     }
 
+    /// The [maximum line length](Self#maximum-line-length) of this
+    /// source, in bytes.
+    #[must_use]
+    pub fn max_line_len(&self) -> usize {
+        self.max_line_len
+    }
+
     /// Append bytes to the buffer, for the next pull to scan.
     ///
-    /// Performs no I/O and never panics. The buffer grows on demand up
-    /// to the maximum size (see [`with_capacity`](Self::with_capacity)).
-    /// A feed whose bytes pass the maximum together with the unconsumed
-    /// ones is a [buffer overflow](Self#buffer-overflow): unconsumed
-    /// bytes are dropped and an [`EnvelopeError::BufferOverflow`] is
-    /// queued for the next pull.
+    /// Performs no I/O and never panics. Every byte is kept until a pull
+    /// has stepped past it, so the buffer grows by what is fed and not
+    /// yet pulled. No feed is too large, and none raises an error: a
+    /// line that runs past the
+    /// [maximum line length](Self#maximum-line-length) is the pull's to
+    /// report.
     pub fn feed(&mut self, bytes: &[u8]) {
-        let needs_room = self.buf.len().saturating_add(bytes.len()) > self.max_size;
-        if needs_room || self.cursor > self.max_size.saturating_div(COMPACT_DIVISOR) {
-            // Consumed bytes go first, and losing them is no overflow.
+        if self.cursor > self.buf.len().saturating_div(COMPACT_DIVISOR) {
             self.compact();
         }
-        let combined = self.buf.len().saturating_add(bytes.len());
-        if combined <= self.max_size {
-            self.buf.extend_from_slice(bytes);
-            return;
-        }
-
-        // Overflow path. The compaction above left the cursor at 0, so
-        // every buffered byte is unconsumed. Drop the oldest (buf first,
-        // then the front of `bytes`) so the post-feed size equals
-        // max_size exactly.
-        self.pending_overflow = true;
-        let mut to_drop = combined.saturating_sub(self.max_size);
-
-        let from_buf = core::cmp::min(to_drop, self.buf.len());
-        if from_buf > 0 {
-            self.buf.drain(..from_buf);
-        }
-        to_drop = to_drop.saturating_sub(from_buf);
-
-        let bytes_tail_start = core::cmp::min(to_drop, bytes.len());
-        let tail = bytes.get(bytes_tail_start..).unwrap_or(&[]);
-        self.buf.extend_from_slice(tail);
-
-        #[cfg(feature = "tracing")]
-        tracing::warn!(
-            dropped_from_buf = from_buf,
-            dropped_from_feed = bytes_tail_start,
-            max_size = self.max_size,
-            "streaming buffer overflowed; oldest unconsumed bytes dropped"
-        );
+        self.buf.extend_from_slice(bytes);
     }
 
     /// Pull the next sentence out of the buffer.
@@ -219,9 +198,9 @@ impl Streaming {
     /// - `Some(Ok(sentence))`: a well-formed sentence, with its TAG
     ///   block run.
     /// - `Some(Err(e))`: a malformed or unverifiable sentence, a
-    ///   malformed TAG block, or a queued
-    ///   [`EnvelopeError::BufferOverflow`]; the scan has advanced past it
-    ///   and is ready to continue.
+    ///   malformed TAG block, or a line past the
+    ///   [maximum line length](Self#maximum-line-length); the scan has
+    ///   advanced past it and is ready to continue.
     /// - `None`: nothing to yield until more bytes are fed. The buffer
     ///   holds no sentence, or the start of one that has not finished.
     ///
@@ -244,10 +223,9 @@ impl Streaming {
         }
     }
 
-    /// Discard every buffered byte and any queued
-    /// [`EnvelopeError::BufferOverflow`], keeping the allocation and the
-    /// maximum buffer size. Returns how many bytes it dropped that
-    /// [`next_sentence`](Self::next_sentence) had not consumed.
+    /// Drop every buffered byte, keeping the allocation, the maximum line
+    /// length and the checksum policy. Returns how many bytes it dropped
+    /// that [`next_sentence`](Self::next_sentence) had not consumed.
     ///
     /// For a caller that feeds one datagram at a time: after pulling every
     /// sentence, `clear` drops what is left, so a truncated datagram never
@@ -259,8 +237,8 @@ impl Streaming {
     /// another TAG block arrives, the scanner cannot tell which of them
     /// it stands before.
     /// A count of zero does not show the datagram was whole: an attempt
-    /// that a line end cut was already yielded as an error, and one that
-    /// lost its start to a buffer overflow is not counted.
+    /// that a line end cut was already yielded as an error, and so was
+    /// one that ran past the maximum line length.
     /// Under [`ChecksumPolicy::Optional`] a last sentence with no
     /// checksum and no line end after it is an unfinished attempt too,
     /// discarded and counted here. A caller whose datagrams end without
@@ -276,7 +254,6 @@ impl Streaming {
         let dropped = self.buf.len().saturating_sub(self.cursor);
         self.buf.clear();
         self.cursor = 0;
-        self.pending_overflow = false;
 
         #[cfg(feature = "tracing")]
         if dropped > 0 {
@@ -312,12 +289,12 @@ impl Streaming {
     /// holds neither yet. The answer borrows nothing, so a caller can skip
     /// a line and step again.
     fn advance(&mut self) -> Option<Result<Found, EnvelopeError>> {
-        if self.pending_overflow {
-            self.pending_overflow = false;
-            return Some(Err(EnvelopeError::BufferOverflow));
-        }
-
-        match scan(&self.buf, self.cursor, self.checksum_policy) {
+        match scan(
+            &self.buf,
+            self.cursor,
+            self.checksum_policy,
+            self.max_line_len,
+        ) {
             ScanResult::NoneYet => {
                 #[cfg(feature = "tracing")]
                 {
@@ -346,9 +323,26 @@ impl Streaming {
                 self.cursor = resume_at;
                 Some(Err(error))
             }
-            ScanResult::Line { found, consume_end } => {
+            ScanResult::TooLong { start } => {
+                trace_garbage_before(start.saturating_sub(self.cursor));
+                // A maximum of 0 would leave the cursor on the byte that
+                // began the attempt, and every pull would report it again.
+                let skipped = core::cmp::max(self.max_line_len, 1);
+                self.cursor = start.saturating_add(skipped);
+
+                #[cfg(feature = "tracing")]
+                tracing::warn!(
+                    max_line_len = self.max_line_len,
+                    "line ran past the maximum line length; scanning resumes past the maximum"
+                );
+
+                Some(Err(EnvelopeError::LineTooLong {
+                    max_line_len: self.max_line_len,
+                }))
+            }
+            ScanResult::Line(found) => {
                 trace_garbage_before(found.span().start.saturating_sub(self.cursor));
-                self.cursor = consume_end;
+                self.cursor = past_line_end(&self.buf, found.span().end);
                 Some(Ok(found))
             }
         }
@@ -358,12 +352,11 @@ impl Streaming {
         if self.cursor == 0 {
             return;
         }
-        // drain is O(n) in the tail length. For a compaction at the
-        // half-max threshold the tail is shorter than what it releases,
-        // so the amortized cost per byte of throughput stays O(1). A feed
-        // that needs the room compacts below the threshold and moves the
-        // whole unconsumed tail, O(max_size) at worst, as the overflow
-        // path's drain did for the same feed.
+        // drain is O(n) in the tail length. The caller compacts when more
+        // than half the buffer is consumed, so the tail is shorter than
+        // what the drain releases and the amortized cost per byte of
+        // throughput stays O(1). A buffer that is consumed whole has no
+        // tail to move.
         self.buf.drain(..self.cursor);
         self.cursor = 0;
     }
@@ -436,9 +429,13 @@ enum ScanResult {
         resume_at: usize,
         error: EnvelopeError,
     },
-    /// A whole line stands in the buffer. `consume_end` extends past the
+    /// A whole line stands in the buffer. The caller consumes it and the
     /// line end after it, if one is there.
-    Line { found: Found, consume_end: usize },
+    Line(Found),
+    /// The attempt that began at `start` did not end within the maximum
+    /// line length. The caller yields the error and scans again from the
+    /// first byte past the maximum.
+    TooLong { start: usize },
 }
 
 /// Whether `byte` ends an unfinished attempt. NMEA 0183 reserves all five,
@@ -460,12 +457,39 @@ fn find_stop(buf: &[u8], from: usize, wanted: u8) -> Option<usize> {
     Some(from.saturating_add(offset))
 }
 
-fn scan(buf: &[u8], from: usize, policy: ChecksumPolicy) -> ScanResult {
+/// Find the next attempt at or after `from` and say how it ends, reading
+/// no more of it than a line may hold.
+///
+/// The attempt is read through a window of `max_line_len` bytes and one
+/// more: the byte after the longest line, which says whether a TAG block
+/// run of that length is lone. An attempt the window does not end is too
+/// long, and so is a line that takes the whole window. Bytes past the
+/// window are never read, so the answer is the same whether the rest of
+/// the attempt has arrived or not.
+fn scan(buf: &[u8], from: usize, policy: ChecksumPolicy, max_line_len: usize) -> ScanResult {
     let tail = buf.get(from..).unwrap_or(&[]);
     let Some(offset) = tail.iter().position(|&b| matches!(b, b'\\' | b'$' | b'!')) else {
         return ScanResult::NoneYet;
     };
     let start = from.saturating_add(offset);
+    let window_end = core::cmp::min(
+        buf.len(),
+        start.saturating_add(max_line_len).saturating_add(1),
+    );
+    let window = buf.get(..window_end).unwrap_or(&[]);
+    let window_is_full = window_end.saturating_sub(start) > max_line_len;
+    match scan_attempt(window, start, policy) {
+        ScanResult::NeedMore { .. } if window_is_full => ScanResult::TooLong { start },
+        ScanResult::Line(found) if found.span().len() > max_line_len => {
+            ScanResult::TooLong { start }
+        }
+        result => result,
+    }
+}
+
+/// Say how the attempt that begins at `start`, with a `$`, `!` or `\`,
+/// ends in `buf`.
+fn scan_attempt(buf: &[u8], start: usize, policy: ChecksumPolicy) -> ScanResult {
     let abandoned = |resume_at, error| ScanResult::Abandoned {
         start,
         resume_at,
@@ -496,10 +520,7 @@ fn scan(buf: &[u8], from: usize, policy: ChecksumPolicy) -> ScanResult {
             Some(&b'\\') if well_formed => {}
             // A line end: the run has no sentence, which is valid.
             Some(&b'\r' | &b'\n') if well_formed => {
-                return ScanResult::Line {
-                    found: Found::LoneRun(start..after),
-                    consume_end: past_line_end(buf, after),
-                };
+                return ScanResult::Line(Found::LoneRun(start..after));
             }
             // Two backslashes with nothing between them, then content:
             // the first has no TAG block of its own, because the stream
@@ -533,10 +554,7 @@ fn scan(buf: &[u8], from: usize, policy: ChecksumPolicy) -> ScanResult {
             ChecksumPolicy::Optional => true,
         };
         if at_line_end && ends_at_a_line_end {
-            return ScanResult::Line {
-                found: Found::Sentence(start..body_stop),
-                consume_end: past_line_end(buf, body_stop),
-            };
+            return ScanResult::Line(Found::Sentence(start..body_stop));
         }
         return abandoned(body_stop, EnvelopeError::MissingChecksumDelimiter);
     }
@@ -555,10 +573,7 @@ fn scan(buf: &[u8], from: usize, policy: ChecksumPolicy) -> ScanResult {
         }
     }
 
-    ScanResult::Line {
-        found: Found::Sentence(start..body_end),
-        consume_end: past_line_end(buf, body_end),
-    }
+    ScanResult::Line(Found::Sentence(start..body_end))
 }
 
 /// The index after one line end (CRLF, CR or LF) at `at`; `at` itself
@@ -599,7 +614,7 @@ fn trace_garbage_before(bytes: usize) {
     clippy::panic
 )]
 mod tests {
-    use alloc::{borrow::ToOwned, vec::Vec};
+    use alloc::{borrow::ToOwned, string::String, vec::Vec};
 
     use super::*;
     use crate::testing::{
@@ -988,20 +1003,21 @@ mod tests {
     }
 
     #[test]
-    fn streaming_with_an_optional_checksum_waits_for_a_line_end_within_the_buffer_limit() {
-        let mut parser =
-            Streaming::with_capacity(16).with_checksum_policy(ChecksumPolicy::Optional);
+    fn streaming_with_an_optional_checksum_waits_for_a_line_end_within_the_maximum() {
+        let mut parser = Streaming::new()
+            .with_max_line_len(16)
+            .with_checksum_policy(ChecksumPolicy::Optional);
 
         // A sentence with no checksum and no line end yet.
         parser.feed(b"$GPGGA,1,2,3");
         assert!(parser.next_sentence().is_none());
 
-        // It never ends, and the buffer limit holds.
+        // It never ends, and the maximum line length holds.
         parser.feed(b",4,5,6,7,8,9");
-        assert!(matches!(
+        assert_eq!(
             parser.next_sentence(),
-            Some(Err(EnvelopeError::BufferOverflow))
-        ));
+            Some(Err(EnvelopeError::LineTooLong { max_line_len: 16 }))
+        );
     }
 
     #[test]
@@ -1049,273 +1065,461 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Buffer overflow
+    // Maximum line length
     // -----------------------------------------------------------------
 
-    #[test]
-    fn streaming_yields_overflow_and_recovers() {
-        let sentence = build_sentence(b"GPGGA,1,2,3");
-        // Max size small enough that a big flood overflows, but still
-        // big enough to contain one sentence afterwards.
-        let max = 64;
-        assert!(sentence.len() <= max);
+    /// The next value below `bound` of a fixed pseudo-random sequence.
+    fn next_below(state: &mut u32, bound: usize) -> usize {
+        *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        usize::try_from(*state >> 16).unwrap() % bound
+    }
 
-        let mut parser = Streaming::with_capacity(max);
-        // Feed 200 bytes of garbage — forces overflow.
-        let garbage = [b'?'; 200];
-        parser.feed(&garbage);
-
-        // First call: the queued overflow error.
-        match parser.next_sentence().unwrap() {
-            Err(EnvelopeError::BufferOverflow) => {}
-            other => panic!("expected BufferOverflow, got {other:?}"),
+    /// Every result a pull until `None` yields, as text, so that the
+    /// results of two sources compare.
+    fn pull_all(parser: &mut Streaming) -> Vec<String> {
+        let mut results = Vec::new();
+        while let Some(result) = parser.next_line() {
+            results.push(alloc::format!("{result:?}"));
         }
-
-        // After the overflow, the surviving buffer is just more garbage
-        // (no '$' ever fed), so next call yields None.
-        assert!(parser.next_sentence().is_none());
-
-        // Feed a clean sentence — parser should recover.
-        parser.feed(&sentence);
-        let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.sentence_type, "GGA");
+        results
     }
 
     #[test]
-    fn streaming_overflow_preserves_last_bytes_and_yields_recent_sentence() {
-        // When the overflow drop crosses into the feed itself, only the
-        // last `max_size` bytes survive. Arrange for the last bytes to
-        // contain a complete sentence.
-        let sentence = build_sentence(b"GPGGA,x,y,z");
-        let pre_garbage = [b'?'; 300];
-        let combined = concat(&[&pre_garbage, &sentence]);
-        let max = sentence.len().saturating_add(8); // a bit more than the sentence
-
-        let mut parser = Streaming::with_capacity(max);
-        parser.feed(&combined);
-
-        // First the overflow signal.
-        match parser.next_sentence().unwrap() {
-            Err(EnvelopeError::BufferOverflow) => {}
-            other => panic!("expected BufferOverflow, got {other:?}"),
-        }
-        // Then the sentence the tail contained.
-        let s = parser.next_sentence().unwrap().unwrap();
-        assert_eq!(s.sentence_type, "GGA");
+    fn streaming_maximum_line_length_is_the_default_unless_set() {
+        assert_eq!(DEFAULT_MAX_LINE_LEN, 4096);
+        assert_eq!(Streaming::new().max_line_len(), DEFAULT_MAX_LINE_LEN);
+        assert_eq!(Streaming::default().max_line_len(), DEFAULT_MAX_LINE_LEN);
+        assert_eq!(Streaming::new().with_max_line_len(7).max_line_len(), 7);
     }
 
     #[test]
-    fn streaming_feed_that_fills_the_buffer_exactly_does_not_overflow() {
+    fn streaming_yields_a_sentence_as_long_as_the_maximum_and_reports_a_longer_one() {
         let sentence = build_sentence(b"GPGGA,1,2,3");
-        let mut parser = Streaming::with_capacity(sentence.len());
-        parser.feed(&sentence);
+        let stream = concat(&[&sentence, b"\r\n"]);
+
+        // The line end is not counted.
+        let mut parser = Streaming::new().with_max_line_len(sentence.len());
+        parser.feed(&stream);
         assert_eq!(
             parser.next_sentence().unwrap().unwrap().sentence_type,
             "GGA"
         );
         assert!(parser.next_sentence().is_none());
-    }
 
-    #[test]
-    fn streaming_overflow_drops_the_oldest_bytes_down_to_the_maximum_size() {
-        let sentence = build_sentence(b"INHDT,100.0,T");
-        let max = sentence.len() + 4;
-        let mut parser = Streaming::with_capacity(max);
-        parser.feed(&[b'?'; 10]);
-        // 10 buffered + 30 + the sentence: both the buffer and the front of
-        // this feed are dropped; the last `max` bytes hold the whole sentence.
-        parser.feed(&concat(&[&[b'?'; 30], &sentence]));
-
+        let max_line_len = sentence.len() - 1;
+        let mut parser = Streaming::new().with_max_line_len(max_line_len);
+        parser.feed(&stream);
         assert_eq!(
             parser.next_sentence(),
-            Some(Err(EnvelopeError::BufferOverflow))
-        );
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "HDT"
+            Some(Err(EnvelopeError::LineTooLong { max_line_len }))
         );
         assert!(parser.next_sentence().is_none());
-
-        // The buffer never holds more than its maximum size.
-        let mut parser = Streaming::with_capacity(16);
-        parser.feed(&[b'?'; 64]);
-        assert_eq!(parser.clear(), 16);
     }
 
     #[test]
-    fn streaming_overflow_keeps_the_buffered_bytes_it_need_not_drop() {
-        let dropped = build_sentence(b"GPGGA,1,2,3");
-        let kept = build_sentence(b"INHDT,100.0,T");
-        let max = dropped.len() + kept.len() + 4;
-        let mut parser = Streaming::with_capacity(max);
-        parser.feed(&concat(&[&dropped, &kept]));
-        // Over the maximum by the first sentence's length: exactly that
-        // sentence goes, and the one behind it stays whole.
-        let unfinished = concat(&[b"$", &[b'?'; 64][..dropped.len() + 3]]);
-        parser.feed(&unfinished);
+    fn streaming_default_maximum_takes_a_sentence_of_4096_bytes_and_no_longer() {
+        // `$`, the body, `*` and two digits: four bytes beside the body.
+        let fields = alloc::vec![b'1'; DEFAULT_MAX_LINE_LEN];
+        let longest = build_sentence(&concat(&[b"GPGGA,", &fields[..DEFAULT_MAX_LINE_LEN - 10]]));
+        assert_eq!(longest.len(), DEFAULT_MAX_LINE_LEN);
+        let mut parser = Streaming::new();
+        parser.feed(&longest);
+        assert_eq!(parser.next_sentence().unwrap().unwrap().raw, longest);
 
+        let too_long = build_sentence(&concat(&[b"GPGGA,", &fields[..DEFAULT_MAX_LINE_LEN - 9]]));
+        let mut parser = Streaming::new();
+        parser.feed(&too_long);
         assert_eq!(
             parser.next_sentence(),
-            Some(Err(EnvelopeError::BufferOverflow))
+            Some(Err(EnvelopeError::LineTooLong {
+                max_line_len: DEFAULT_MAX_LINE_LEN
+            }))
         );
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "HDT"
-        );
-        assert!(parser.next_sentence().is_none());
-        // The feed opens an attempt, so its bytes stay unconsumed: none
-        // of them was dropped in place of an older one.
-        assert_eq!(parser.clear(), unfinished.len());
     }
 
     #[test]
-    fn streaming_feed_past_the_maximum_releases_consumed_bytes_without_an_overflow() {
-        let pulled = build_sentence(b"GPGGA,1,2,3");
-        let next = build_sentence(b"INHDT,100.0,T");
-        // The pulled sentence leaves the cursor at half the maximum, which
-        // is short of the compaction trigger, and the two sentences
-        // together pass the maximum.
-        let max = pulled.len() * 2;
-        assert!(pulled.len() + next.len() > max);
-        let mut parser = Streaming::with_capacity(max);
-        parser.feed(&pulled);
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "GGA"
-        );
+    fn streaming_counts_a_line_from_the_first_backslash_of_its_tag_block_run() {
+        let line = build_with_tag(b"s:r1", b"GPGGA,1,2,3");
 
-        parser.feed(&next);
+        let mut parser = Streaming::new().with_max_line_len(line.len());
+        parser.feed(&line);
+        let sentence = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(contents(sentence.tag_blocks), [b"s:r1".as_slice()]);
 
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "HDT"
-        );
-        assert!(parser.next_sentence().is_none());
-    }
-
-    #[test]
-    fn streaming_overflow_behind_consumed_bytes_drops_only_the_unconsumed_bytes_it_must() {
-        let pulled = build_sentence(b"GPGGA,1,2,3");
-        let dropped = build_sentence(b"GPGLL,1,2");
-        let kept = build_sentence(b"INHDT,100.0,T");
-        let max = pulled.len() + dropped.len() + kept.len();
-        let mut parser = Streaming::with_capacity(max);
-        parser.feed(&pulled);
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "GGA"
-        );
-        // Two sentences that no pull steps past before the next feed.
-        parser.feed(&concat(&[&dropped, &kept]));
-        // With the pulled sentence released, the unconsumed bytes and this
-        // feed pass the maximum by the length of the older sentence.
-        let unfinished = concat(&[b"$", &[b'?'; 64][..max - kept.len() - 1]]);
-        parser.feed(&unfinished);
-
+        // The sentence alone is within this maximum. The line is not.
+        let max_line_len = line.len() - 1;
+        assert!(build_sentence(b"GPGGA,1,2,3").len() < max_line_len);
+        let mut parser = Streaming::new().with_max_line_len(max_line_len);
+        parser.feed(&line);
         assert_eq!(
             parser.next_sentence(),
-            Some(Err(EnvelopeError::BufferOverflow))
-        );
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "HDT"
+            Some(Err(EnvelopeError::LineTooLong { max_line_len }))
         );
         assert!(parser.next_sentence().is_none());
-        assert_eq!(parser.clear(), unfinished.len());
     }
 
     #[test]
-    fn streaming_overflows_when_the_unconsumed_and_the_new_bytes_pass_the_maximum() {
-        let pulled = build_sentence(b"GPGGA,1,2,3");
-        let unfinished = b"$????";
-        let max = pulled.len() * 2;
-        let fits = max - unfinished.len();
+    fn streaming_yields_a_lone_run_as_long_as_the_maximum_and_reports_a_longer_one() {
+        let run = closed_tag_block(b"s:r1");
+        let stream = concat(&[&run, b"\r\n"]);
 
-        // Consumed bytes are not counted: the unconsumed and the new bytes
-        // fill the buffer exactly.
-        let mut parser = Streaming::with_capacity(max);
-        parser.feed(&concat(&[&pulled, unfinished]));
-        assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "GGA"
-        );
-        assert!(parser.next_sentence().is_none());
-        parser.feed(&[b'?'; 64][..fits]);
-        assert!(parser.next_sentence().is_none());
-        assert_eq!(parser.clear(), max);
+        let mut parser = Streaming::new().with_max_line_len(run.len());
+        parser.feed(&stream);
+        assert!(matches!(parser.next_line(), Some(Ok(Line::TagBlocks(_)))));
+        assert!(parser.next_line().is_none());
 
-        // One byte more, and the oldest unconsumed byte is dropped: the
-        // `$`, so what is left opens no attempt and the pull skips it.
-        let mut parser = Streaming::with_capacity(max);
-        parser.feed(&concat(&[&pulled, unfinished]));
+        let max_line_len = run.len() - 1;
+        let mut parser = Streaming::new().with_max_line_len(max_line_len);
+        parser.feed(&stream);
         assert_eq!(
-            parser.next_sentence().unwrap().unwrap().sentence_type,
-            "GGA"
+            parser.next_line().unwrap().unwrap_err(),
+            EnvelopeError::LineTooLong { max_line_len }
         );
+    }
+
+    #[test]
+    fn streaming_reports_an_unfinished_line_once_when_it_passes_the_maximum() {
+        let mut parser = Streaming::new().with_max_line_len(16);
+        parser.feed(b"$GPGGA,1,2,3,4,5");
         assert!(parser.next_sentence().is_none());
-        parser.feed(&[b'?'; 64][..=fits]);
+
+        // The seventeenth byte: the line cannot end within the maximum,
+        // whatever follows.
+        parser.feed(b",");
         assert_eq!(
             parser.next_sentence(),
-            Some(Err(EnvelopeError::BufferOverflow))
+            Some(Err(EnvelopeError::LineTooLong { max_line_len: 16 }))
         );
+        assert!(parser.next_sentence().is_none());
+
+        // The rest of the line is skipped, with no second error.
+        parser.feed(b"6,7,8*00\r\n");
         assert!(parser.next_sentence().is_none());
         assert_eq!(parser.clear(), 0);
     }
 
     #[test]
-    fn streaming_never_overflows_when_every_feed_is_pulled_dry_and_fits_beside_a_sentence() {
-        let max = 256;
-        for sentence_len in (20..=100).step_by(4) {
-            let fields = [b'1'; 100];
-            let sentence = build_sentence(&concat(&[b"GPGGA,", &fields[..sentence_len - 10]]));
-            assert_eq!(sentence.len(), sentence_len);
-            let terminated = concat(&[&sentence, b"\r\n"]);
-            // Long enough to fill the buffer several times over.
-            let count = 8 * max / terminated.len();
-            let stream = terminated.repeat(count);
+    fn streaming_yields_the_sentence_after_a_line_past_the_maximum() {
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        let too_long = concat(&[b"$", &[b'x'; 40]]);
 
-            // After a full pull less than one sentence is unconsumed, so a
-            // feed that fits beside a whole one and its line end never
-            // passes the maximum.
-            for feed_len in 1..=max - terminated.len() {
-                let mut parser = Streaming::with_capacity(max);
-                let mut sentences = 0;
-                let mut errors = 0;
-                for feed in stream.chunks(feed_len) {
-                    parser.feed(feed);
-                    while let Some(result) = parser.next_sentence() {
-                        match result {
-                            Ok(_) => sentences += 1,
-                            Err(_) => errors += 1,
-                        }
-                    }
-                }
-                assert_eq!(
-                    (sentences, errors),
-                    (count, 0),
-                    "sentences of {sentence_len} bytes in feeds of {feed_len}"
-                );
-            }
+        for between in [b"".as_slice(), b"\r\n"] {
+            let mut parser = Streaming::new().with_max_line_len(32);
+            parser.feed(&concat(&[&too_long, between, &sentence]));
+
+            assert_eq!(
+                parser.next_sentence(),
+                Some(Err(EnvelopeError::LineTooLong { max_line_len: 32 }))
+            );
+            assert_eq!(
+                parser.next_sentence().unwrap().unwrap().sentence_type,
+                "GGA",
+                "with {between:?} between"
+            );
+            assert!(parser.next_sentence().is_none());
         }
     }
 
+    #[test]
+    fn streaming_reads_on_from_inside_a_tag_block_that_ran_past_the_maximum() {
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        let stream = concat(&[b"\\s:", &[b'x'; 40], b"*00\\", &sentence]);
+        let mut parser = Streaming::new().with_max_line_len(32);
+        parser.feed(&stream);
+
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::LineTooLong { max_line_len: 32 }))
+        );
+        // The backslash that closed the TAG block begins an attempt, as
+        // in a stream that starts inside a TAG block.
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::MalformedTagBlock))
+        );
+        let sentence = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(sentence.sentence_type, "GGA");
+        assert!(sentence.tag_blocks.is_empty());
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_never_reports_bytes_that_begin_no_attempt() {
+        let mut parser = Streaming::new().with_max_line_len(16);
+        parser.feed(&[b'?'; 200]);
+
+        assert!(parser.next_sentence().is_none());
+        // The pull stepped past them all.
+        assert_eq!(parser.clear(), 0);
+
+        parser.feed(&[b'?'; 200]);
+        parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+    }
+
+    #[test]
+    fn streaming_yields_every_sentence_of_a_feed_many_times_the_maximum() {
+        let line = build_with_terminator(b"GPGGA,1,2,3", b"\r\n");
+        let stream = line.repeat(500);
+        let max_line_len = 2 * line.len();
+        assert!(stream.len() > 100 * max_line_len);
+        let mut parser = Streaming::new().with_max_line_len(max_line_len);
+
+        parser.feed(&stream);
+
+        let mut sentences = 0;
+        while let Some(result) = parser.next_sentence() {
+            assert!(result.is_ok());
+            sentences += 1;
+        }
+        assert_eq!(sentences, 500);
+    }
+
+    #[test]
+    fn streaming_keeps_every_byte_fed_before_the_first_pull() {
+        let line = build_with_terminator(b"GPGGA,1,2,3", b"\r\n");
+        let mut parser = Streaming::new().with_max_line_len(2 * line.len());
+
+        for _ in 0..500 {
+            parser.feed(&line);
+        }
+
+        let mut sentences = 0;
+        while let Some(result) = parser.next_sentence() {
+            assert!(result.is_ok());
+            sentences += 1;
+        }
+        assert_eq!(sentences, 500);
+    }
+
+    #[test]
+    fn streaming_with_a_maximum_of_usize_max_has_no_maximum() {
+        let fields = alloc::vec![b'1'; 100_000];
+        let sentence = build_sentence(&concat(&[b"GPGGA,", &fields]));
+        let mut parser = Streaming::new().with_max_line_len(usize::MAX);
+
+        parser.feed(&sentence);
+
+        assert_eq!(parser.next_sentence().unwrap().unwrap().raw, sentence);
+    }
+
+    #[test]
+    fn streaming_with_a_maximum_of_zero_reports_each_start_byte_and_scans_on() {
+        let mut parser = Streaming::new().with_max_line_len(0);
+        parser.feed(b"$GP!AI");
+
+        for _ in 0..2 {
+            assert_eq!(
+                parser.next_sentence(),
+                Some(Err(EnvelopeError::LineTooLong { max_line_len: 0 }))
+            );
+        }
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_resumes_at_the_first_byte_past_the_maximum() {
+        // A TAG block of exactly the maximum, so the first byte past it
+        // is the start byte of the sentence, which is within the maximum
+        // on its own.
+        let tag_block = closed_tag_block(b"s:receiver-1");
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        let stream = concat(&[&tag_block, &sentence]);
+        let max_line_len = tag_block.len();
+        assert!(sentence.len() <= max_line_len);
+        let mut parser = Streaming::new().with_max_line_len(max_line_len);
+        parser.feed(&stream);
+
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::LineTooLong { max_line_len }))
+        );
+        let sentence = parser.next_sentence().unwrap().unwrap();
+        assert_eq!(sentence.sentence_type, "GGA");
+        assert!(sentence.tag_blocks.is_empty());
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_reports_an_attempt_of_the_maximum_by_the_byte_that_ends_it() {
+        // Sixteen bytes and then a byte that ends the attempt: it ended
+        // within the maximum, so the fault is the missing `*`.
+        for ending in [b"\r".as_slice(), b"$"] {
+            let mut parser = Streaming::new().with_max_line_len(16);
+            parser.feed(&concat(&[b"$GPGGA,1,2,3,4,5", ending]));
+            assert_eq!(
+                parser.next_sentence(),
+                Some(Err(EnvelopeError::MissingChecksumDelimiter)),
+                "ended by {ending:?}"
+            );
+        }
+
+        // One byte more before the ending byte, and it did not.
+        let mut parser = Streaming::new().with_max_line_len(16);
+        parser.feed(b"$GPGGA,1,2,3,4,5,\r");
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::LineTooLong { max_line_len: 16 }))
+        );
+    }
+
+    #[test]
+    fn streaming_consumes_the_whole_line_end_after_a_line_of_the_maximum() {
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        let mut parser = Streaming::new().with_max_line_len(sentence.len());
+        parser.feed(&concat(&[&sentence, b"\r\n"]));
+
+        assert!(parser.next_sentence().unwrap().is_ok());
+
+        // The LF stands past the bytes the scanner reads an attempt in.
+        assert_eq!(parser.clear(), 0);
+    }
+
+    #[test]
+    fn streaming_yields_the_same_however_a_stream_is_split_into_feeds() {
+        const FRAMING_BYTES: &[u8] = b"$!\\*\r\n,Ag:1F0";
+        // 15 and 24 bytes, so the maximums below fall on both sides of each.
+        let sentence = build_sentence(b"GPGGA,1,2,3");
+        let tagged = build_with_tag(b"s:r1", b"GPGGA,1,2,3");
+        let mut state = 0x2545_F491_u32;
+        let mut too_long = 0;
+        let mut lines = 0;
+
+        for _ in 0..4_000 {
+            let max_line_len = [1, 4, 16, 23, 24, 40, 64][next_below(&mut state, 7)];
+            let mut stream = Vec::new();
+            for _ in 0..next_below(&mut state, 12) {
+                match next_below(&mut state, 5) {
+                    0 => stream.extend_from_slice(&sentence),
+                    1 => stream.extend_from_slice(&tagged),
+                    2 => stream.extend_from_slice(b"\r\n"),
+                    _ => {
+                        // Mostly bytes that end nothing, so attempts run long.
+                        for _ in 0..next_below(&mut state, 40) {
+                            let byte = if next_below(&mut state, 10) < 7 {
+                                b'x'
+                            } else {
+                                FRAMING_BYTES[next_below(&mut state, FRAMING_BYTES.len())]
+                            };
+                            stream.push(byte);
+                        }
+                    }
+                }
+            }
+
+            for policy in [ChecksumPolicy::Required, ChecksumPolicy::Optional] {
+                let source = || {
+                    Streaming::new()
+                        .with_max_line_len(max_line_len)
+                        .with_checksum_policy(policy)
+                };
+                let mut whole = source();
+                whole.feed(&stream);
+                let mut fed_whole = Vec::new();
+                while let Some(result) = whole.next_line() {
+                    match &result {
+                        Ok(_) => lines += 1,
+                        Err(EnvelopeError::LineTooLong { .. }) => too_long += 1,
+                        Err(_) => {}
+                    }
+                    fed_whole.push(alloc::format!("{result:?}"));
+                }
+
+                let mut split = source();
+                let mut fed_split = Vec::new();
+                let mut rest = stream.as_slice();
+                while !rest.is_empty() {
+                    let feed_len = core::cmp::min(rest.len(), 1 + next_below(&mut state, 9));
+                    let (feed, after) = rest.split_at(feed_len);
+                    split.feed(feed);
+                    // Not after every feed: a pull then sees several at once.
+                    if next_below(&mut state, 4) != 0 {
+                        fed_split.extend(pull_all(&mut split));
+                    }
+                    rest = after;
+                }
+                fed_split.extend(pull_all(&mut split));
+
+                let shown = String::from_utf8_lossy(&stream);
+                assert_eq!(
+                    fed_split, fed_whole,
+                    "maximum {max_line_len}, {policy:?}, stream {shown:?}"
+                );
+                assert_eq!(
+                    split.clear(),
+                    whole.clear(),
+                    "unconsumed bytes: maximum {max_line_len}, {policy:?}, stream {shown:?}"
+                );
+            }
+        }
+
+        // The sweep says little unless both outcomes are common in it.
+        assert!(too_long > 1_000, "{too_long} lines past the maximum");
+        assert!(lines > 1_000, "{lines} lines");
+    }
+
     // -----------------------------------------------------------------
-    // Steady-state compaction (verify memory stays bounded)
+    // Compaction
     // -----------------------------------------------------------------
 
     #[test]
-    fn streaming_stays_bounded_across_many_sentences() {
-        let max = 256;
-        let mut parser = Streaming::with_capacity(max);
-        let sentence = build_sentence(b"GPGGA,1,2,3");
-        // Feed enough to dwarf max_size several times over, consuming as
-        // we go. No overflow error should ever fire, because compaction
-        // keeps the buffer small.
-        for _ in 0..200 {
-            parser.feed(&sentence);
-            let s = parser.next_sentence().unwrap().unwrap();
-            assert_eq!(s.sentence_type, "GGA");
+    fn streaming_holds_about_one_feed_for_a_caller_that_pulls_after_each() {
+        let line = build_with_terminator(b"GPGGA,1,2,3", b"\r\n");
+        let stream = line.repeat(200);
+        // Five bytes more than a line, so most feeds end inside a sentence
+        // and leave an unfinished attempt behind.
+        let feed_len = line.len() + 5;
+        let mut parser = Streaming::new();
+        let mut sentences = 0;
+
+        for feed in stream.chunks(feed_len) {
+            parser.feed(feed);
+            while let Some(result) = parser.next_sentence() {
+                assert!(result.is_ok());
+                sentences += 1;
+            }
+            assert!(
+                parser.buf.len() <= feed_len + 2 * line.len(),
+                "the buffer holds {} bytes",
+                parser.buf.len()
+            );
         }
+
+        assert_eq!(sentences, 200);
+        assert_eq!(parser.buf.capacity(), INITIAL_CAPACITY);
+    }
+
+    #[test]
+    fn streaming_feed_keeps_consumed_bytes_until_they_are_over_half_the_buffer() {
+        let line = build_with_terminator(b"GPGGA,1,2,3", b"\r\n");
+        let mut parser = Streaming::new();
+        parser.feed(&line.repeat(4));
+        assert!(parser.next_sentence().unwrap().is_ok());
+        assert!(parser.next_sentence().unwrap().is_ok());
+
+        // Half the buffer is consumed, which is not more than half.
+        parser.feed(&line);
+        assert_eq!(parser.buf.len(), 5 * line.len());
+
+        // Three lines of five: the next feed releases them.
+        assert!(parser.next_sentence().unwrap().is_ok());
+        parser.feed(&line);
+        assert_eq!(parser.buf.len(), 3 * line.len());
+    }
+
+    #[test]
+    fn streaming_feed_releases_a_buffer_that_is_consumed_whole() {
+        let mut parser = Streaming::new();
+        parser.feed(&build_sentence(b"GPGGA,1,2,3"));
+        assert!(parser.next_sentence().unwrap().is_ok());
+        assert!(parser.next_sentence().is_none());
+
+        parser.feed(b"$GP");
+
+        assert_eq!(parser.buf, b"$GP");
     }
 
     // -----------------------------------------------------------------
@@ -1417,16 +1621,17 @@ mod tests {
     }
 
     #[test]
-    fn streaming_clear_keeps_the_maximum_buffer_size() {
-        let mut parser = Streaming::with_capacity(16);
+    fn streaming_clear_keeps_the_maximum_line_length() {
+        let mut parser = Streaming::new().with_max_line_len(16);
         parser.feed(b"$GP");
         parser.clear();
 
+        parser.feed(b"$");
         parser.feed(&[b'?'; 64]);
 
         assert_eq!(
             parser.next_sentence(),
-            Some(Err(EnvelopeError::BufferOverflow))
+            Some(Err(EnvelopeError::LineTooLong { max_line_len: 16 }))
         );
     }
 
@@ -1434,16 +1639,6 @@ mod tests {
     fn streaming_clear_drops_sentences_not_yet_pulled() {
         let mut parser = Streaming::new();
         parser.feed(&build_sentence(b"GPGGA,1,2,3"));
-
-        parser.clear();
-
-        assert!(parser.next_sentence().is_none());
-    }
-
-    #[test]
-    fn streaming_clear_drops_a_queued_overflow() {
-        let mut parser = Streaming::with_capacity(16);
-        parser.feed(&[b'?'; 64]);
 
         parser.clear();
 
@@ -2565,13 +2760,14 @@ mod tests {
     }
 
     #[test]
-    fn streaming_next_line_reports_a_buffer_overflow_as_next_sentence_does() {
-        let mut parser = Streaming::with_capacity(64);
-        parser.feed(&[b'?'; 200]);
+    fn streaming_next_line_reports_a_line_past_the_maximum_as_next_sentence_does() {
+        let mut parser = Streaming::new().with_max_line_len(16);
+        parser.feed(b"$");
+        parser.feed(&[b'?'; 64]);
 
         assert_eq!(
             parser.next_line().unwrap().unwrap_err(),
-            EnvelopeError::BufferOverflow
+            EnvelopeError::LineTooLong { max_line_len: 16 }
         );
     }
 }

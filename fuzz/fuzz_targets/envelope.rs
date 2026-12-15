@@ -8,10 +8,11 @@
 //!   as [`EnvelopeError`] variants;
 //! - after [`Streaming::clear`], the parser yields what a new one yields
 //!   for the same bytes: nothing fed before the clear shows after it,
-//!   whether or not the sentences were pulled first, and with a buffer
-//!   small enough that the bytes before the clear can overflow it;
-//! - a stream that fits the buffer yields the same results, and leaves
-//!   the same bytes unconsumed, whether it is fed whole or in two parts;
+//!   whether or not the sentences were pulled first, and with a maximum
+//!   line length small enough that lines before the clear pass it;
+//! - a stream yields the same results, and leaves the same bytes
+//!   unconsumed, whether it is fed whole or in two parts, under the
+//!   default maximum line length and under a small one;
 //! - `next_sentence` yields what `next_line` yields, less the lone TAG
 //!   block runs, and leaves the same bytes unconsumed;
 //! - a TAG block run a parser yields reads back from its own bytes, and
@@ -49,12 +50,12 @@
 use libfuzzer_sys::fuzz_target;
 use marlin_nmea_envelope::{
     parse, parse_line, ChecksumPolicy, EnvelopeError, Line, OneShot, RawSentence, Streaming,
-    TagBlocks, DEFAULT_MAX_BUFFER_SIZE,
+    TagBlocks, DEFAULT_MAX_LINE_LEN,
 };
 
-/// Maximum buffer size for the `clear` comparison: small, so that the
-/// bytes before the clear often overflow it while those after do not.
-const SMALL_BUFFER: usize = 16;
+/// A maximum line length that lines of the input often pass: the
+/// shortest sentence with a talker is 11 bytes.
+const SMALL_MAX_LINE_LEN: usize = 16;
 
 /// Both checksum policies, for the contracts that hold under either.
 const POLICIES: [ChecksumPolicy; 2] = [ChecksumPolicy::Required, ChecksumPolicy::Optional];
@@ -77,18 +78,18 @@ fuzz_target!(|data: &[u8]| {
     parser.feed(tail);
     drain(&mut parser);
 
-    // An uneven split: when the longer part overflows the buffer and the
-    // shorter does not, a queued overflow that outlived the clear shows.
+    // An uneven split, under a small maximum line length: a line past
+    // the maximum that the clear cut would show in what follows.
     let (before, after) = data.split_at(data.len() - data.len() / 4);
     for pull_first in [true, false] {
-        let mut cleared = Streaming::with_capacity(SMALL_BUFFER);
+        let mut cleared = Streaming::new().with_max_line_len(SMALL_MAX_LINE_LEN);
         cleared.feed(before);
         if pull_first {
             drain(&mut cleared);
         }
         cleared.clear();
         cleared.feed(after);
-        let mut fresh = Streaming::with_capacity(SMALL_BUFFER);
+        let mut fresh = Streaming::new().with_max_line_len(SMALL_MAX_LINE_LEN);
         fresh.feed(after);
         assert_eq!(
             results(&mut cleared),
@@ -97,27 +98,31 @@ fuzz_target!(|data: &[u8]| {
         );
     }
 
-    // Fed whole or in the two parts above, a stream yields the same. A
-    // stream longer than the buffer overflows at a place that depends on
-    // the split, so it is left out.
-    if data.len() <= DEFAULT_MAX_BUFFER_SIZE {
+    // Fed whole or in the two parts above, a stream yields the same,
+    // whatever its length and whatever the maximum line length.
+    for max_line_len in [DEFAULT_MAX_LINE_LEN, SMALL_MAX_LINE_LEN] {
         for policy in POLICIES {
-            let mut whole = Streaming::new().with_checksum_policy(policy);
+            let source = || {
+                Streaming::new()
+                    .with_max_line_len(max_line_len)
+                    .with_checksum_policy(policy)
+            };
+            let mut whole = source();
             whole.feed(data);
             let fed_whole = results(&mut whole);
-            let mut split = Streaming::new().with_checksum_policy(policy);
+            let mut split = source();
             split.feed(head);
             let mut fed_in_two = results(&mut split);
             split.feed(tail);
             fed_in_two.extend(results(&mut split));
             assert_eq!(
                 fed_in_two, fed_whole,
-                "the results depend on how the stream is split ({policy:?})"
+                "the results depend on how the stream is split ({policy:?}, maximum {max_line_len})"
             );
             assert_eq!(
                 split.clear(),
                 whole.clear(),
-                "the unconsumed bytes depend on how the stream is split ({policy:?})"
+                "the unconsumed bytes depend on how the stream is split ({policy:?}, maximum {max_line_len})"
             );
         }
     }
@@ -243,9 +248,8 @@ fuzz_target!(|data: &[u8]| {
 
     // With the checksum optional, a stream yields what it yields with
     // the checksum required, result by result, except where the latter
-    // reports a sentence with no `*`. A stream longer than the buffer is
-    // left out, as above.
-    if data.len() <= DEFAULT_MAX_BUFFER_SIZE {
+    // reports a sentence with no `*`.
+    {
         let mut required = Streaming::new();
         required.feed(data);
         let mut optional = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);

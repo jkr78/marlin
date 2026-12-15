@@ -180,7 +180,7 @@ _Avoid_: single-shot, datagram mode, oneshot
 **Streaming**:
 The source mode for byte streams such as TCP or serial, and for datagrams
 that carry more than one sentence: feeds carry any number of whole or
-partial sentences and the source finds the boundaries.
+unfinished sentences and the source finds the boundaries.
 _Avoid_: buffered mode, stream mode
 
 **Unconsumed bytes**:
@@ -188,12 +188,19 @@ The bytes a **streaming** source was fed that no pull has yet stepped
 past: not yielded, not reported in a fault, not skipped.
 _Avoid_: pending bytes, buffered bytes (some of those are consumed)
 
-**Buffer overflow**:
-A **streaming** source dropping **unconsumed bytes** because they and a
-new feed pass its maximum buffer size. The oldest go first. Releasing
-consumed bytes is not one.
-_Avoid_: discard (a **partial** or an **open group** is discarded),
-overrun
+**Attempt**:
+The bytes a **streaming** source reads as one **line** that has begun:
+from a `$`, a `!` or a backslash to the byte that completes the line or
+ends it short. It is unfinished while no such byte has arrived.
+_Avoid_: partial (a **partial** is an AIS message in reassembly),
+candidate
+
+**Maximum line length**:
+The most bytes a **streaming** source lets a **line** run, from its first
+byte to its last, the line end not counted. An **attempt** that has not
+ended within it is a **message failure**, however the stream is split
+into feeds. It bounds a line, never the bytes a source holds.
+_Avoid_: buffer size, maximum buffer size, capacity
 
 **Checksum policy**:
 What a **sentence source** demands of a **sentence**'s checksum before it
@@ -305,7 +312,8 @@ Tag 2 or does not end with Tag 1, a KLV **packet** has an item that runs
 past the end its **outer length** declares or has bytes after that end, a
 **fragment** arrived **out of order**, a **partial** was discarded, a
 **line** cannot join its **TAG block group**, an **open group** was
-discarded, or a **buffer overflow**. A field's value never causes one.
+discarded, or a **line** ran past the **maximum line length**. A field's
+value never causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Fault**:

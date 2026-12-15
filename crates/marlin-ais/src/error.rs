@@ -18,8 +18,8 @@
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AisError {
-    /// Envelope-level failure (framing, checksum, TAG block, buffer
-    /// overflow) forwarded from [`marlin_nmea_envelope::EnvelopeError`].
+    /// Envelope-level failure (framing, checksum, TAG block, line
+    /// length) forwarded from [`marlin_nmea_envelope::EnvelopeError`].
     #[error("envelope error: {0}")]
     Envelope(#[from] marlin_nmea_envelope::EnvelopeError),
 

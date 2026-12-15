@@ -31,10 +31,11 @@ use marlin_ais::{
     DEFAULT_MAX_PARTIALS,
 };
 use marlin_nmea_envelope::{
-    Parser, TagBlockGroupAssembler, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
+    Parser, Streaming, TagBlockGroupAssembler, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_LINE_LEN,
+    DEFAULT_MAX_OPEN_GROUPS,
 };
 
-use crate::envelope::{pull_next, PyChecksumPolicy, PyTagBlocks, DEFAULT_MAX_SIZE};
+use crate::envelope::{pull_next, PyChecksumPolicy, PyTagBlocks};
 use crate::errors::ais_err;
 use crate::field::{
     enum_state, field_arg, name_and_document_variants, repr_properties, to_py, unsupported_variant,
@@ -2873,6 +2874,10 @@ fn build_group_assembler(
 /// `marlin.envelope.ChecksumPolicy.REQUIRED` unless given. It holds for
 /// both pulls.
 ///
+/// `max_line_len`, keyword-only and taken by `streaming()` alone, is the
+/// maximum line length in bytes, as for
+/// `marlin.envelope.StreamingParser`.
+///
 /// The clock modes:
 /// - no age limit set: the clock is never advanced.
 /// - an age limit set, `clock="auto"` (default): reads
@@ -2925,8 +2930,8 @@ impl PyAisParser {
     #[pyo3(signature = (
         timeout_ms = None,
         clock = None,
-        max_size = DEFAULT_MAX_SIZE,
         *,
+        max_line_len = DEFAULT_MAX_LINE_LEN,
         max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
         max_group_lines = DEFAULT_MAX_GROUP_LINES,
         group_timeout_ms = None,
@@ -2935,14 +2940,15 @@ impl PyAisParser {
     fn streaming(
         timeout_ms: Option<u64>,
         clock: Option<&str>,
-        max_size: usize,
+        max_line_len: usize,
         max_open_groups: usize,
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,
         checksum: PyChecksumPolicy,
     ) -> PyResult<Self> {
         Self::build(
-            Parser::streaming_with_capacity(max_size).with_checksum_policy(checksum.into()),
+            Parser::from(Streaming::new().with_max_line_len(max_line_len))
+                .with_checksum_policy(checksum.into()),
             timeout_ms,
             clock,
             max_open_groups,

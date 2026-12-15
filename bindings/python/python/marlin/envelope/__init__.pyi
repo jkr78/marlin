@@ -20,7 +20,7 @@ class EnvelopeError(MarlinError):
         "invalid_utf8_in_sentence_type",
         "talker_too_short",
         "malformed_tag_block",
-        "buffer_overflow",
+        "line_too_long",
     ]
 
 class EnvelopeGroupError(MarlinError):
@@ -237,11 +237,16 @@ class OneShotParser:
 class StreamingParser:
     """The streaming sentence source: designed for byte-stream transports.
 
+    `max_line_len`, keyword-only, is the maximum line length in bytes,
+    4096 unless given. A line that runs past it is an `EnvelopeError`
+    whose `variant` is `"line_too_long"`, and the parser scans on.
+    `feed` keeps every byte it is given, so no feed is too large.
+
     `checksum` is the checksum policy: `ChecksumPolicy.REQUIRED` unless
     given."""
 
     def __new__(
-        cls, max_size: int = ..., *, checksum: ChecksumPolicy = ...
+        cls, *, max_line_len: int = ..., checksum: ChecksumPolicy = ...
     ) -> StreamingParser: ...
     def feed(self, data: bytes) -> None: ...
     def clear(self) -> int: ...

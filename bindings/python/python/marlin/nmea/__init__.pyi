@@ -463,7 +463,9 @@ class Nmea0183Parser:
     messages. Built with `streaming()` or `one_shot()`; both take
     `DecodeOptions`, and the keyword argument `checksum`, the checksum
     policy of the parser, which is
-    `marlin.envelope.ChecksumPolicy.REQUIRED` unless given."""
+    `marlin.envelope.ChecksumPolicy.REQUIRED` unless given. `streaming()`
+    takes the keyword argument `max_line_len` too: the maximum line
+    length in bytes, as for `marlin.envelope.StreamingParser`."""
 
     @staticmethod
     def one_shot(
@@ -474,8 +476,8 @@ class Nmea0183Parser:
     @staticmethod
     def streaming(
         options: DecodeOptions | None = ...,
-        max_size: int = ...,
         *,
+        max_line_len: int = ...,
         checksum: ChecksumPolicy = ...,
     ) -> Nmea0183Parser: ...
     def feed(self, data: bytes) -> None: ...

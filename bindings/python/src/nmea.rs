@@ -32,9 +32,9 @@ use marlin_nmea_0183::{
     TargetStatus as RustTargetStatus, TllData, TtmData, UtcDate as RustUtcDate,
     UtcTime as RustUtcTime, VtgData, VtgMode as RustVtgMode,
 };
-use marlin_nmea_envelope::Parser;
+use marlin_nmea_envelope::{Parser, Streaming, DEFAULT_MAX_LINE_LEN};
 
-use crate::envelope::{pull_next, PyChecksumPolicy, PyRawSentence, DEFAULT_MAX_SIZE};
+use crate::envelope::{pull_next, PyChecksumPolicy, PyRawSentence};
 use crate::errors::{decode_err, envelope_err};
 use crate::field::{
     enum_state, field_arg, repr_properties, repr_value, to_py, unsupported_variant, PyFieldState,
@@ -1805,7 +1805,9 @@ fn normalize_talker(talker: Option<&[u8]>) -> PyResult<Option<[u8; 2]>> {
 /// messages. Built with `streaming()` or `one_shot()`; both take
 /// `DecodeOptions`, and the keyword argument `checksum`, the checksum
 /// policy of the parser, which is
-/// `marlin.envelope.ChecksumPolicy.REQUIRED` unless given.
+/// `marlin.envelope.ChecksumPolicy.REQUIRED` unless given. `streaming()`
+/// takes the keyword argument `max_line_len` too: the maximum line
+/// length in bytes, as for `marlin.envelope.StreamingParser`.
 #[pyclass(name = "Nmea0183Parser", module = "marlin.nmea")]
 pub struct PyNmea0183Parser {
     inner: RustNmea0183<Parser>,
@@ -1826,18 +1828,18 @@ impl PyNmea0183Parser {
     #[staticmethod]
     #[pyo3(signature = (
         options = None,
-        max_size = DEFAULT_MAX_SIZE,
         *,
+        max_line_len = DEFAULT_MAX_LINE_LEN,
         checksum = PyChecksumPolicy::Required,
     ))]
     fn streaming(
         options: Option<PyDecodeOptions>,
-        max_size: usize,
+        max_line_len: usize,
         checksum: PyChecksumPolicy,
     ) -> Self {
         let opts = options.map(|o| o.inner).unwrap_or_default();
-        let source =
-            Parser::streaming_with_capacity(max_size).with_checksum_policy(checksum.into());
+        let source = Parser::from(Streaming::new().with_max_line_len(max_line_len))
+            .with_checksum_policy(checksum.into());
         Self {
             inner: RustNmea0183::with_options(source, opts),
         }

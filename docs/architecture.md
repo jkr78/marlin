@@ -251,8 +251,8 @@ bytes → OneShot | Streaming → Line → RawSentence, or a lone TAG block run
 
 - `one_shot`, `streaming` — the two sources. `OneShot` takes one frame
   for each pull; `Streaming` buffers a byte stream and scans it for
-  lines. Each has `feed`, `next_sentence` and `next_line` as inherent
-  methods; its `SentenceSource` impl calls the first two and its
+  lines, none longer than its maximum line length (ADR-0024). Each has
+  `feed`, `next_sentence` and `next_line` as inherent methods; its `SentenceSource` impl calls the first two and its
   `LineSource` impl the third, for code that is generic over the
   source.
 - `source` — the two traits, `SentenceSource` and `LineSource`, that
