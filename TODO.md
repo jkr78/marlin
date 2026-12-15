@@ -7,26 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Bound the unfinished attempt, not the streaming buffer
-  `Streaming`'s maximum bounds the buffer, so a feed larger than it loses
-  its own front: `feed(whole_file)` keeps the last `max_size` bytes, and
-  lenient iteration in Python skips the one `BufferOverflow`. What a long
-  stream yields depends on how it is split. The usual shape for a line
-  protocol caps the line, as tokio-util's `LinesCodec` does with a
-  maximum length: `feed` keeps every byte, and an attempt past the limit
-  yields one error and is skipped. Decide before 0.4.0 ships, since it
-  changes what `max_size` means: the bound for a caller that never
-  pulls, the error's name, and whether it carries a count of the bytes
-  given up. [envelope][draft]
-- [ ] Reset the streaming buffer when every byte is consumed
-  `Streaming::feed` compacts once the cursor passes half the maximum, or
-  when a feed needs the room. A caller that pulls after every feed
-  leaves little unconsumed, yet the buffer grows to about half the
-  maximum before the first compaction: some 32 KiB walked where the
-  4 KiB first allocation would do. Clearing the buffer at the start of a
-  feed when the cursor stands at its end costs no copy. The gain is a
-  guess, since the crate has no benchmark: measure first.
-  [envelope][draft]
 - [ ] Type Prdid.variant as a Literal in the Python stub and mirror
   `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
   `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,
@@ -114,15 +94,14 @@ commit that closes them.
   since an unfulfilled expect is a warning there. No behaviour changes.
   [crates][draft]
 - [ ] Remember how far Streaming scanned an unfinished attempt
-  `Streaming::next_sentence` scans an unfinished sentence or TAG block from
-  its first byte on every pull, so the work is quadratic in the attempt's
-  length when the bytes arrive in small feeds. Measured 2026-12-12 with
-  64 KiB of one unfinished sentence and a pull after each feed: 1.2 s in
-  1-byte feeds, 81 ms in 16-byte feeds, 1.3 ms in 1 KiB feeds. A sender
-  that trickles bytes can make a reader that pulls per read spend that. A
-  line end closes the attempt, so the cost grows with the bytes between
-  line ends, and a feed whose line ends are a sentence apart is not
-  affected. Not new in 0.4. Fix: keep the scan position with the attempt
+  `Streaming` scans an unfinished attempt from its first byte on every
+  pull, so the work is quadratic in the attempt's length when the bytes
+  arrive in small feeds. The maximum line length bounds it: an attempt
+  that never ends, fed a byte at a time with a pull after each, costs
+  3.5 ms at the default 4096 bytes and 0.86 s at 64 KiB (2026-12-15). So
+  the caller that pays has raised the maximum far and reads a few bytes
+  at a time, and a sender that trickles bytes can make it pay. A line
+  end closes the attempt. Fix: keep the scan position with the attempt
   and resume from it. [envelope][ready]
 - [ ] Build the lib crates for a target without std in CI
   Four of the five lib crates declare `#![no_std]` and do not build without

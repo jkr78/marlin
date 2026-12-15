@@ -3,6 +3,50 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Bound the unfinished attempt, not the streaming buffer **DONE 2026-12-15**
+  `Streaming`'s maximum bounds the buffer, so a feed larger than it loses
+  its own front: `feed(whole_file)` keeps the last `max_size` bytes, and
+  lenient iteration in Python skips the one `BufferOverflow`. What a long
+  stream yields depends on how it is split. The usual shape for a line
+  protocol caps the line, as tokio-util's `LinesCodec` does with a
+  maximum length: `feed` keeps every byte, and an attempt past the limit
+  yields one error and is skipped. Decide before 0.4.0 ships, since it
+  changes what `max_size` means: the bound for a caller that never
+  pulls, the error's name, and whether it carries a count of the bytes
+  given up. [envelope][draft]
+  Landed as a maximum line length (ADR-0024):
+  `Streaming::new().with_max_line_len(n)`, 4096 bytes unless set. `feed`
+  keeps every byte. An attempt that has not ended within the maximum
+  yields one `LineTooLong`, whether it stands whole in the buffer or
+  not, and scanning resumes at the first byte past the maximum, so the
+  yield no longer depends on the split. `Streaming::with_capacity`,
+  `Parser::streaming_with_capacity`, `DEFAULT_MAX_BUFFER_SIZE` and
+  `BufferOverflow` are removed, and the Python parsers take a
+  keyword-only `max_line_len`. The three open points: nothing bounds a
+  caller that never pulls, which holds all it has fed; the error is
+  `LineTooLong`; it carries the maximum and no count, since the length
+  of the line is not known when it is raised. Not done: a second bound
+  on the buffer, and a maximum for `OneShot` or `parse`, where the
+  caller delimits the frame. The capture that showed the loss, 837 of
+  9,047 sentences when fed whole, yields all of them.
+- [x] Reset the streaming buffer when every byte is consumed **DONE 2026-12-15**
+  `Streaming::feed` compacts once the cursor passes half the maximum, or
+  when a feed needs the room. A caller that pulls after every feed
+  leaves little unconsumed, yet the buffer grows to about half the
+  maximum before the first compaction: some 32 KiB walked where the
+  4 KiB first allocation would do. Clearing the buffer at the start of a
+  feed when the cursor stands at its end costs no copy. The gain is a
+  guess, since the crate has no benchmark: measure first.
+  [envelope][draft]
+  Landed with the maximum line length (ADR-0024), which took away the
+  maximum the trigger measured against. `feed` releases the consumed
+  bytes when they are more than half of the buffer, and a buffer that
+  is consumed whole is cleared with no copy. Measured on a capture of
+  709,858 bytes with a pull after every feed. In 128-byte reads the
+  buffer peaks at 326 bytes in a 4 KiB allocation, where it peaked at
+  33 KiB in 64 KiB; 172,974 bytes are moved where 669 were. In 4 KiB
+  reads it peaks at 4,196 bytes in 8 KiB, with 6,261 bytes moved where
+  498 were. The crate still has no benchmark.
 - [x] Queue BufferOverflow only when unconsumed bytes are dropped **DONE 2026-12-15**
   `Streaming::feed` queues `BufferOverflow` whenever the buffer and the new
   bytes exceed the maximum, also when every byte it then drops was already
