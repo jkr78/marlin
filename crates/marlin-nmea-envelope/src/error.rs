@@ -107,12 +107,16 @@ pub enum EnvelopeError {
     #[error("TAG block is malformed, unclosed, or has junk next to it")]
     MalformedTagBlock,
 
-    /// In `Streaming` mode: the internal buffer reached its configured
-    /// maximum size without producing a complete sentence.
+    /// In `Streaming` mode: a feed and the bytes no pull had consumed
+    /// passed the maximum buffer size together, and some of those bytes
+    /// were dropped. The source continues with the bytes it kept.
     ///
-    /// The source discards the oldest buffered bytes to make room and
-    /// continues. Callers may treat this as a data-quality signal from the
-    /// upstream feed.
+    /// Bytes a pull has stepped past are released without this error.
+    /// [`Streaming`](crate::Streaming#buffer-overflow) says which bytes
+    /// are dropped. For a caller that pulls until `None` after every
+    /// feed the error is a data-quality signal about the input, a
+    /// sentence or a TAG block run that ran too long, and the same
+    /// section says how long.
     #[error("streaming buffer overflowed its configured maximum size")]
     BufferOverflow,
 }

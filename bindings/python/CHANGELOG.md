@@ -191,6 +191,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A streaming parser (`StreamingParser`, `AisParser.streaming`,
+  `Nmea0183Parser.streaming`) reported `"buffer_overflow"` when nothing
+  was lost: every byte dropped to make room had already been pulled
+  past. It is the `variant` of an `EnvelopeError`, which an `AisParser`
+  raises as the cause of an `AisError`; strict iteration raises it and
+  lenient iteration skips it. It showed on good input when each
+  `feed` was near half of `max_size`, such as 32 KiB reads at the
+  default 64 KiB. The error now comes only when bytes that no pull had
+  stepped past are dropped: when those bytes and the bytes of a `feed`
+  together pass `max_size`.
 - Lenient iteration (`for msg in parser`, or `parser.iter()` without
   `strict=True`) skips a `MarlinError` and raises any other exception.
   It used to skip every exception: an `AisParser` on the automatic

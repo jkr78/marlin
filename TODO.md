@@ -7,6 +7,26 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Bound the unfinished attempt, not the streaming buffer
+  `Streaming`'s maximum bounds the buffer, so a feed larger than it loses
+  its own front: `feed(whole_file)` keeps the last `max_size` bytes, and
+  lenient iteration in Python skips the one `BufferOverflow`. What a long
+  stream yields depends on how it is split. The usual shape for a line
+  protocol caps the line, as tokio-util's `LinesCodec` does with a
+  maximum length: `feed` keeps every byte, and an attempt past the limit
+  yields one error and is skipped. Decide before 0.4.0 ships, since it
+  changes what `max_size` means: the bound for a caller that never
+  pulls, the error's name, and whether it carries a count of the bytes
+  given up. [envelope][draft]
+- [ ] Reset the streaming buffer when every byte is consumed
+  `Streaming::feed` compacts once the cursor passes half the maximum, or
+  when a feed needs the room. A caller that pulls after every feed
+  leaves little unconsumed, yet the buffer grows to about half the
+  maximum before the first compaction: some 32 KiB walked where the
+  4 KiB first allocation would do. Clearing the buffer at the start of a
+  feed when the cursor stands at its end costs no copy. The gain is a
+  guess, since the crate has no benchmark: measure first.
+  [envelope][draft]
 - [ ] Type Prdid.variant as a Literal in the Python stub and mirror
   `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
   `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,
@@ -104,17 +124,6 @@ commit that closes them.
   line ends, and a feed whose line ends are a sentence apart is not
   affected. Not new in 0.4. Fix: keep the scan position with the attempt
   and resume from it. [envelope][ready]
-- [ ] Queue BufferOverflow only when unconsumed bytes are dropped
-  `Streaming::feed` queues `BufferOverflow` whenever the buffer and the new
-  bytes exceed the maximum, also when every byte it then drops was already
-  consumed: the cursor had not passed half the maximum, so nothing was
-  compacted first. No sentence is lost, yet the caller gets an error its
-  doc calls a data-quality signal. Seen 2026-12-11 with feeds of about half
-  the maximum: 7 errors over 30,000 good sentences of 40 bytes with their
-  CRLF, fed in 32,768-byte chunks at the default 64 KiB. In 0.3.0 too. Fix:
-  compact before the overflow path, and queue the error only when
-  unconsumed bytes go. No test feeds an overflow with consumed bytes in
-  the buffer: write them with the fix. [envelope][ready]
 - [ ] Build the lib crates for a target without std in CI
   Four of the five lib crates declare `#![no_std]` and do not build without
   std (`thumbv7em-none-eabihf`, 2026-12-10; `marlin-field` builds). Two

@@ -183,6 +183,18 @@ that carry more than one sentence: feeds carry any number of whole or
 partial sentences and the source finds the boundaries.
 _Avoid_: buffered mode, stream mode
 
+**Unconsumed bytes**:
+The bytes a **streaming** source was fed that no pull has yet stepped
+past: not yielded, not reported in a fault, not skipped.
+_Avoid_: pending bytes, buffered bytes (some of those are consumed)
+
+**Buffer overflow**:
+A **streaming** source dropping **unconsumed bytes** because they and a
+new feed pass its maximum buffer size. The oldest go first. Releasing
+consumed bytes is not one.
+_Avoid_: discard (a **partial** or an **open group** is discarded),
+overrun
+
 **Checksum policy**:
 What a **sentence source** demands of a **sentence**'s checksum before it
 yields the sentence: that it is there and matches, or that it matches when
@@ -293,8 +305,7 @@ Tag 2 or does not end with Tag 1, a KLV **packet** has an item that runs
 past the end its **outer length** declares or has bytes after that end, a
 **fragment** arrived **out of order**, a **partial** was discarded, a
 **line** cannot join its **TAG block group**, an **open group** was
-discarded, or the streaming buffer overflowed. A field's value never
-causes one.
+discarded, or a **buffer overflow**. A field's value never causes one.
 _Avoid_: decode error (the Rust type), rejection, drop
 
 **Fault**:

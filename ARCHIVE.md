@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Queue BufferOverflow only when unconsumed bytes are dropped **DONE 2026-12-15**
+  `Streaming::feed` queues `BufferOverflow` whenever the buffer and the new
+  bytes exceed the maximum, also when every byte it then drops was already
+  consumed: the cursor had not passed half the maximum, so nothing was
+  compacted first. No sentence is lost, yet the caller gets an error its
+  doc calls a data-quality signal. Seen 2026-12-11 with feeds of about half
+  the maximum: 7 errors over 30,000 good sentences of 40 bytes with their
+  CRLF, fed in 32,768-byte chunks at the default 64 KiB. In 0.3.0 too. Fix:
+  compact before the overflow path, and queue the error only when
+  unconsumed bytes go. No test feeds an overflow with consumed bytes in
+  the buffer: write them with the fix. [envelope][ready]
+  Landed as carded: a feed that needs the room releases the consumed
+  bytes first, wherever the cursor stands, and takes the overflow path
+  only if the unconsumed and the new bytes still pass the maximum. A
+  byte is consumed once a pull has stepped past it, so bytes fed and
+  never pulled still overflow. The band was wider than half the
+  maximum: feeds of 100 bytes at a maximum of 256 showed it too. Four
+  tests hold the rule, one of them a sweep over sentence lengths and
+  feed sizes with a pull after every feed. The error's doc no longer
+  calls it a signal about the feed in every case; the rule is stated
+  once, in the `Streaming` docs, and `GLOSSARY.md` has **Buffer
+  overflow** and **Unconsumed bytes**. No 0.3.x release carries it. A
+  feed larger than the maximum still loses its own front; the card
+  "Bound the unfinished attempt, not the streaming buffer" holds that.
 - [x] Type KlvError.variant as a Literal in the Python stub **DONE 2026-12-15**
   `KlvError.variant` is `str`, and the nine decode strings are listed
   only in the class docstring, once in the stub and once in the binding.
