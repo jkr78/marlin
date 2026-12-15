@@ -468,7 +468,7 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 | `position_report_b` | 18 | `PositionReportB` | §A7-3.16, Table 68 |
 | `extended_position_report_b` | 19 | `ExtendedPositionReportB` | §A7-3.17, Table 69 |
 | `aid_to_navigation_report` | 21 | `AidToNavigationReport`, `AtonType` | §A7-3.19, Tables 71 and 72 |
-| `static_data_b` | 24 | `StaticDataB24A`, `StaticDataB24B`, `VdesCapabilities` | §A7-3.22, Tables 76 and 77 |
+| `static_data_b` | 24 | `StaticDataB24A`, `StaticDataB24B`, `ManufacturerId`, `VdesCapabilities` | §A7-3.22, Tables 76 to 78 |
 
 Any other message type becomes `AisMessageBody::Other { msg_type,
 raw_payload, total_bits }`, so a caller can decode it with `BitReader`.
@@ -536,6 +536,19 @@ floors cover the bit. Types 1/2/3 stay at 168 bits, the one departure
 from gpsd, so `radio_status` never lies partly past the payload.
 
 See [ADR-0008](adr/0008-decoded-fields-carry-a-field-state.md).
+
+### Type 24 Part B vendor ID and manufacturer ID
+
+The 42-bit field after the ship type identifies the unit, and the
+editions define it two ways. Editions 2 and 3 make it seven characters
+of text, the vendor ID. Edition 4 and later keep three characters, the
+manufacturer's mnemonic code, and make the rest a unit model code and a
+unit serial number. Stations of both kinds are on the air and the
+message does not say which it comes from, so `StaticDataB24B` carries
+`vendor_id` and `manufacturer_id`, both decoded every time, and the
+crate does not judge between them. It is the one field read against
+more than edition 6. See
+[ADR-0025](adr/0025-the-vendor-id-of-type-24-part-b-is-read-both-ways.md).
 
 ### Type 24 Part B extent
 

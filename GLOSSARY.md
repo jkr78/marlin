@@ -404,6 +404,17 @@ The two halves of the Type 24 static data report, sent as separate messages,
 often minutes apart.
 _Avoid_: fragment, 24A/24B in prose (fine in identifiers)
 
+**Vendor ID**:
+The seven characters of text that editions 2 and 3 put in the 42-bit
+identification field of **Part B**.
+_Avoid_: vendor string, manufacturer ID (for this reading)
+
+**Manufacturer ID**:
+The same 42 bits as edition 4 and later read them: a three-character
+mnemonic code of the manufacturer, a unit model code and a unit serial
+number. A station does not say which reading it sends.
+_Avoid_: vendor ID (for this reading), vendor identification
+
 **Auxiliary craft**:
 A craft tied to a mother ship, MMSI `98MIDxxxx`. Its Part B extent carries
 the mother ship's MMSI instead of dimensions.

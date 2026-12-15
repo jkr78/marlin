@@ -45,6 +45,12 @@ pub(crate) mod sentinel {
     pub const SHIP_TYPE_NOT_AVAILABLE: u8 = 0;
     /// IMO number "not available".
     pub const IMO_NOT_AVAILABLE: u32 = 0;
+    /// Unit model code "not available": the code Table 78 does not use,
+    /// and the model code's share of an all-`@` field.
+    pub const UNIT_MODEL_CODE_NOT_AVAILABLE: u8 = 0;
+    /// Unit serial number "not available": the serial number's share of
+    /// an all-`@` field.
+    pub const UNIT_SERIAL_NUMBER_NOT_AVAILABLE: u32 = 0;
     /// ETA month "not available".
     pub const ETA_MONTH_NOT_AVAILABLE: u8 = 0;
     /// ETA day "not available".

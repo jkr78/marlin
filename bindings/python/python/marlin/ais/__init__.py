@@ -26,6 +26,7 @@ VdesCapabilities = _core.ais.VdesCapabilities
 # Value types
 Dimensions = _core.ais.Dimensions
 Eta = _core.ais.Eta
+ManufacturerId = _core.ais.ManufacturerId
 ShipType = _core.ais.ShipType
 
 # Sum types in field position (ADR-0009), one variant class per Rust
@@ -92,6 +93,7 @@ __all__ = [
     "GroupDiscardedError",
     "HazardCategory",
     "ManoeuvreIndicator",
+    "ManufacturerId",
     "NavStatus",
     "Other",
     "PositionReportA",

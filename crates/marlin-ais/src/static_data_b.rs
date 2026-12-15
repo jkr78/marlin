@@ -2,7 +2,9 @@
 //!
 //! Per ITU-R M.1371-6 §A7-3.22, Type 24 splits into two separate AIS
 //! messages (not multi-sentence fragments): Part A carries the
-//! vessel name, Part B carries ship type, vendor ID, call sign,
+//! vessel name, Part B carries ship type, the identification field
+//! (read as a vendor ID and as a manufacturer ID, see
+//! [`ManufacturerId`]), call sign,
 //! dimensions (or a mother-ship MMSI, see [`Type24BExtent`]), EPFD
 //! type and VDES capabilities. The two parts share an MMSI but may
 //! arrive minutes apart.
@@ -16,7 +18,8 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    is_auxiliary_craft_mmsi, read_dimensions, read_epfd, trim_ais_string, Dimensions, EpfdType,
+    is_auxiliary_craft_mmsi, read_dimensions, read_epfd, sentinel, trim_ais_string, whole_u8,
+    Dimensions, EpfdType, Partition,
 };
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, ShipType};
@@ -29,9 +32,34 @@ pub const STATIC_DATA_B_24A_BITS: usize = 160;
 
 /// Spec-canonical bit count for Type 24 Part B (ITU-R M.1371-6
 /// §A7-3.22, Table 77):
-/// 40-bit header + 8 `ship_type` + 42 `vendor_id` + 42 `callsign` +
-/// 30 `dimensions` + 4 `EPFD` + 2 `vdes_capabilities` = **168**.
+/// 40-bit header + 8 `ship_type` + 42 `vendor_id` (the bits of
+/// `manufacturer_id` too) + 42 `callsign` + 30 `dimensions` + 4 `EPFD` +
+/// 2 `vdes_capabilities` = **168**.
 pub const STATIC_DATA_B_24B_BITS: usize = 168;
+
+/// Characters in the vendor ID.
+const VENDOR_ID_CHARS: usize = 7;
+
+/// Characters in the mnemonic code of a manufacturer ID.
+const MNEMONIC_CODE_CHARS: usize = 3;
+
+/// Unit model code, 4 bits: 0 not available, 1..=15 a value. Table 78
+/// does not use 0, which is what a station with no model code sends.
+const UNIT_MODEL_CODE: Partition<u8> = Partition {
+    not_available: sentinel::UNIT_MODEL_CODE_NOT_AVAILABLE as i64,
+    over_range: None,
+    defined: 1..=15,
+    scale: whole_u8,
+};
+
+/// Unit serial number, 20 bits: 0 not available, every other code a
+/// value.
+const UNIT_SERIAL_NUMBER: Partition<u32> = Partition {
+    not_available: sentinel::UNIT_SERIAL_NUMBER_NOT_AVAILABLE as i64,
+    over_range: None,
+    defined: 1..=(1 << 20) - 1,
+    scale: serial_number,
+};
 
 /// Decoded Type 24 Part A — vessel name only.
 #[derive(Debug, Clone, PartialEq)]
@@ -99,8 +127,48 @@ impl VdesCapabilities {
     }
 }
 
-/// Decoded Type 24 Part B — ship type, vendor, call sign, extent
-/// (dimensions or mother-ship MMSI), EPFD type and VDES capabilities.
+/// The 42-bit identification field of Type 24 Part B as edition 4 of
+/// ITU-R M.1371 and every edition after it define it (ITU-R M.1371-6
+/// Table 78): one field state per member, each member its own wire
+/// field.
+///
+/// Editions 2 and 3 defined the same 42 bits as seven characters of
+/// text, which [`StaticDataB24B::vendor_id`] reads. Stations of both
+/// kinds are on the air and a Type 24 does not say which edition its
+/// sender follows, so the crate decodes the bits both ways every time
+/// and does not judge which reading the station meant (ADR-0025).
+///
+/// From a station that sends text, `mnemonic_code` is the first three
+/// characters of its vendor ID, and `unit_model_code` and
+/// `unit_serial_number` are the bits of the last four read as numbers:
+/// every unit that sends `TRUEHDG` shows model code 1 and serial number
+/// 295175. A serial number that many stations share is the sign of
+/// such a station.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::exhaustive_structs)] // three wire fields that fill their 42 bits
+pub struct ManufacturerId {
+    /// Mnemonic code of the manufacturer (up to 3 characters), which
+    /// Table 78 asks to be the manufacturer's NMEA mnemonic code. The
+    /// crate does not check it against a register. Not available on
+    /// all-padding.
+    pub mnemonic_code: FieldState<String>,
+    /// Unit model code: 1 for a manufacturer's first model, counted up
+    /// with each new model and back to 1 after 15. Not available on
+    /// `0`, which Table 78 does not use and a station with no model
+    /// code sends.
+    pub unit_model_code: FieldState<u8>,
+    /// Unit serial number (20 bits). Binary where the manufacturer's
+    /// serial number is all digits; otherwise coded as the
+    /// manufacturer's manual says. Not available on `0`, the serial
+    /// number's share of the all-`@` field that editions 2 to 5 gave as
+    /// not available; no edition gives the serial number a not-available
+    /// code of its own.
+    pub unit_serial_number: FieldState<u32>,
+}
+
+/// Decoded Type 24 Part B — ship type, vendor ID and manufacturer ID,
+/// call sign, extent (dimensions or mother-ship MMSI), EPFD type and
+/// VDES capabilities.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct StaticDataB24B {
@@ -110,13 +178,18 @@ pub struct StaticDataB24B {
     /// code the table reserves keeps the ship category of its group.
     /// Not available on `0`; invalid, with the raw code, on 100..=255.
     pub ship_type: FieldState<ShipType>,
-    /// Vendor ID (up to 7 characters), which edition 6 calls the
-    /// manufacturer ID. Not available on all-padding, as edition 5
-    /// defined it; edition 6 states no not-available value. Per
-    /// ITU-R M.1371-6 §A7-3.22, Table 78 this is a composite of a
-    /// 3-char manufacturer ID, 4-bit unit-model code, and 20-bit serial
-    /// number; we surface the entire 7-char string and let callers split.
+    /// Vendor ID (up to 7 characters): the 42-bit identification field
+    /// read as text, which is how editions 2 and 3 defined it and how
+    /// their stations send it (`TRUEHDG`, `GARMIN`). Not available on
+    /// all-padding, as editions 2 to 5 stated it; edition 6 states no
+    /// not-available value. From a station of edition 4 or
+    /// later only the first three characters are text; see
+    /// [`manufacturer_id`](Self::manufacturer_id).
     pub vendor_id: FieldState<String>,
+    /// Manufacturer ID: the same 42 bits as `vendor_id`, read as
+    /// edition 4 and later define them. See [`ManufacturerId`] for how
+    /// the two readings stand to each other.
+    pub manufacturer_id: ManufacturerId,
     /// Call sign (up to 7 characters). Not available on all-padding.
     pub call_sign: FieldState<String>,
     /// Vessel dimensions, or the mother ship's MMSI for an auxiliary
@@ -226,7 +299,15 @@ pub fn decode_static_data_b_24b(
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _part = r.u(2); // part number (should be 1)
     let ship_type = read_ship_type(&mut r);
-    let vendor_id = trim_ais_string(r.string(7));
+    // One 42-bit field, read both ways (ADR-0025): `text_reader` reads
+    // it again from the same bit as seven characters.
+    let mut text_reader = r.clone();
+    let manufacturer_id = ManufacturerId {
+        mnemonic_code: trim_ais_string(r.string(MNEMONIC_CODE_CHARS)),
+        unit_model_code: UNIT_MODEL_CODE.read(r.u(4)),
+        unit_serial_number: UNIT_SERIAL_NUMBER.read(r.u(20)),
+    };
+    let vendor_id = trim_ais_string(text_reader.string(VENDOR_ID_CHARS));
     let call_sign = trim_ais_string(r.string(7));
     let extent = if is_auxiliary_craft_mmsi(mmsi) {
         Type24BExtent::MothershipMmsi((r.u(30) & 0xFFFF_FFFF) as u32)
@@ -239,11 +320,18 @@ pub fn decode_static_data_b_24b(
         mmsi,
         ship_type,
         vendor_id,
+        manufacturer_id,
         call_sign,
         extent,
         epfd,
         vdes_capabilities,
     })
+}
+
+/// A 20-bit unit serial number as `u32`. Partitioned to the 20-bit
+/// range, so the fallback is unreachable.
+fn serial_number(raw: i64) -> u32 {
+    u32::try_from(raw).unwrap_or(u32::MAX)
 }
 
 // ---------------------------------------------------------------------------
@@ -259,7 +347,10 @@ pub fn decode_static_data_b_24b(
 )]
 mod tests {
     use super::*;
-    use crate::testing::{armor_encode, ship_type, text, undefined, write_ais_str, BitWriter};
+    use crate::testing::{
+        armor_encode, parse_raw, ship_type, text, undefined, write_ais_str, BitWriter,
+    };
+    use crate::AisMessageBody;
 
     fn build_part_a(mmsi: u32, name: &[u8]) -> (alloc::vec::Vec<u8>, usize) {
         let mut w = BitWriter::new();
@@ -281,13 +372,26 @@ mod tests {
             | u64::from(starboard)
     }
 
+    /// The 42-bit identification field, written one of the two ways a
+    /// station sends it.
+    enum Identification {
+        /// Seven characters of text, as editions 2 and 3 define the field.
+        Text(&'static [u8]),
+        /// The three fields of Table 78.
+        Parts {
+            mnemonic: &'static [u8],
+            model: u8,
+            serial: u32,
+        },
+    }
+
     /// Every Table 77 field a test may want to vary. `extent_bits` is the
     /// raw 30-bit field: dimensions via [`dimension_bits`] or a
     /// mother-ship MMSI verbatim.
     struct Fields {
         mmsi: u32,
         ship_type: u8,
-        vendor: &'static [u8],
+        identification: Identification,
         callsign: &'static [u8],
         extent_bits: u64,
         epfd: u8,
@@ -299,7 +403,7 @@ mod tests {
             Self {
                 mmsi: 123_456_789,
                 ship_type: 37,
-                vendor: b"VND1234",
+                identification: Identification::Text(b"VND1234"),
                 callsign: b"CS001",
                 extent_bits: dimension_bits(30, 10, 5, 3),
                 epfd: 0,
@@ -315,7 +419,18 @@ mod tests {
         w.u(30, u64::from(f.mmsi));
         w.u(2, 1); // part B
         w.u(8, u64::from(f.ship_type));
-        write_ais_str(&mut w, f.vendor, 7);
+        match f.identification {
+            Identification::Text(vendor) => write_ais_str(&mut w, vendor, VENDOR_ID_CHARS),
+            Identification::Parts {
+                mnemonic,
+                model,
+                serial,
+            } => {
+                write_ais_str(&mut w, mnemonic, MNEMONIC_CODE_CHARS);
+                w.u(4, u64::from(model));
+                w.u(20, u64::from(serial));
+            }
+        }
         write_ais_str(&mut w, f.callsign, 7);
         w.u(30, f.extent_bits);
         w.u(4, u64::from(f.epfd));
@@ -326,6 +441,15 @@ mod tests {
     fn decode_b(f: &Fields) -> StaticDataB24B {
         let (bits, total) = build_part_b(f);
         decode_static_data_b_24b(&bits, total).unwrap()
+    }
+
+    /// The Part B of a whole sentence recorded off the air, through the
+    /// envelope, the armor and the dispatch on the message type.
+    fn decode_recorded(sentence: &[u8]) -> StaticDataB24B {
+        match crate::decode(&parse_raw(sentence)).unwrap().body {
+            AisMessageBody::Type24B(part_b) => part_b,
+            other => panic!("expected Type24B, got {other:?}"),
+        }
     }
 
     #[test]
@@ -342,6 +466,16 @@ mod tests {
         assert_eq!(msg.mmsi, 123_456_789);
         assert_eq!(msg.ship_type, ship_type(37));
         assert_eq!(msg.vendor_id, text("VND1234"));
+        // The same 42 bits: three characters, then the bits of "1234" as
+        // a 4-bit and a 20-bit number.
+        assert_eq!(
+            msg.manufacturer_id,
+            ManufacturerId {
+                mnemonic_code: text("VND"),
+                unit_model_code: FieldState::Value(12),
+                unit_serial_number: FieldState::Value(470_260),
+            }
+        );
         assert_eq!(msg.call_sign, text("CS001"));
         assert_eq!(
             msg.extent,
@@ -359,7 +493,7 @@ mod tests {
     fn part_b_every_not_available_code_decodes_to_not_available() {
         let msg = decode_b(&Fields {
             ship_type: 0,
-            vendor: b"",
+            identification: Identification::Text(b""),
             callsign: b"",
             extent_bits: 0,
             epfd: 0,
@@ -367,6 +501,14 @@ mod tests {
         });
         assert_eq!(msg.ship_type, FieldState::NotAvailable);
         assert_eq!(msg.vendor_id, FieldState::NotAvailable);
+        assert_eq!(
+            msg.manufacturer_id,
+            ManufacturerId {
+                mnemonic_code: FieldState::NotAvailable,
+                unit_model_code: FieldState::NotAvailable,
+                unit_serial_number: FieldState::NotAvailable,
+            }
+        );
         assert_eq!(msg.call_sign, FieldState::NotAvailable);
         assert_eq!(
             msg.extent,
@@ -400,6 +542,145 @@ mod tests {
                 ..Fields::default()
             });
             assert_eq!(msg.ship_type, expected, "raw {raw}");
+        }
+    }
+
+    #[test]
+    fn part_b_unit_model_code_rows() {
+        for (raw, expected) in [
+            (0, FieldState::NotAvailable), // the code Table 78 does not use
+            (1, FieldState::Value(1)),
+            (15, FieldState::Value(15)),
+        ] {
+            let msg = decode_b(&Fields {
+                identification: Identification::Parts {
+                    mnemonic: b"SMT",
+                    model: raw,
+                    serial: 1,
+                },
+                ..Fields::default()
+            });
+            assert_eq!(msg.manufacturer_id.unit_model_code, expected, "raw {raw}");
+            // Its neighbours on the wire are read apart from it.
+            assert_eq!(msg.manufacturer_id.mnemonic_code, text("SMT"));
+            assert_eq!(msg.manufacturer_id.unit_serial_number, FieldState::Value(1));
+        }
+    }
+
+    #[test]
+    fn part_b_unit_serial_number_rows() {
+        for (raw, expected) in [
+            (0, FieldState::NotAvailable),
+            (1, FieldState::Value(1)),
+            (1_048_575, FieldState::Value(1_048_575)), // all 20 bits set
+        ] {
+            let msg = decode_b(&Fields {
+                identification: Identification::Parts {
+                    mnemonic: b"SMT",
+                    model: 1,
+                    serial: raw,
+                },
+                ..Fields::default()
+            });
+            assert_eq!(
+                msg.manufacturer_id.unit_serial_number, expected,
+                "raw {raw}"
+            );
+            assert_eq!(msg.manufacturer_id.unit_model_code, FieldState::Value(1));
+        }
+    }
+
+    /// A mnemonic code is trimmed like every AIS string, and its three
+    /// characters are read apart from the model code that follows them.
+    #[test]
+    fn part_b_mnemonic_code_rows() {
+        for (wire, expected) in [
+            (&b"SMT"[..], text("SMT")),
+            (b"SM@", text("SM")),
+            (b"S  ", text("S")),
+            (b"3SN", text("3SN")), // NMEA assigns codes with a digit
+            (b"@@@", FieldState::NotAvailable),
+            (b"   ", FieldState::NotAvailable),
+        ] {
+            let msg = decode_b(&Fields {
+                identification: Identification::Parts {
+                    mnemonic: wire,
+                    model: 1,
+                    serial: 1,
+                },
+                ..Fields::default()
+            });
+            assert_eq!(msg.manufacturer_id.mnemonic_code, expected, "wire {wire:?}");
+            assert_eq!(msg.manufacturer_id.unit_model_code, FieldState::Value(1));
+            assert_eq!(msg.manufacturer_id.unit_serial_number, FieldState::Value(1));
+        }
+    }
+
+    /// The crate reads the 42 bits both ways and does not judge
+    /// (ADR-0025). These sentences were recorded off the air. The first
+    /// two stations send seven characters of text, as editions 2 and 3
+    /// define the field, so their model code and serial number are the
+    /// bits of the last four characters. The third sends the three
+    /// fields of edition 4 and later, so the last four characters of
+    /// its vendor ID are the bits of two numbers. The fourth sends the
+    /// mnemonic code alone and the fifth nothing.
+    ///
+    /// The first and the fifth are from gpsd
+    /// `test/daemon/ais-nmea-type6-fid55.log` and the third from its
+    /// `test/daemon/ais-raw-messages.log` (BSD-2-Clause), the second
+    /// from libais `test/test_data.py` (Apache-2.0) and the fourth from
+    /// pyais `tests/nmea-sample` (MIT).
+    #[test]
+    fn part_b_recorded_sentences_read_both_ways() {
+        for (sentence, vendor_id, mnemonic_code, unit_model_code, unit_serial_number) in [
+            (
+                &b"!AIVDM,1,1,,A,H3`hB<4TDBE5847@5plil010<320,0*56"[..],
+                text("TRUEHDG"),
+                text("TRU"),
+                FieldState::Value(1),
+                FieldState::Value(295_175),
+            ),
+            (
+                b"!AIVDM,1,1,,B,H3pro:4q3?=1B0000000000P7220,0*59",
+                text("COMAR"),
+                text("COM"),
+                FieldState::NotAvailable,
+                FieldState::Value(335_872),
+            ),
+            (
+                b"!AIVDM,1,1,,B,H5O<UmTUC=D5m07G4=qplq0p8440,0*6D",
+                text("SMTE5@G"),
+                text("SMT"),
+                FieldState::Value(1),
+                FieldState::Value(479_239),
+            ),
+            (
+                b"!AIVDM,1,1,,A,H7P<1>4UB1I0000F=Aqpoo2P2220,0*3A",
+                text("RAY"),
+                text("RAY"),
+                FieldState::NotAvailable,
+                FieldState::NotAvailable,
+            ),
+            (
+                b"!AIVDM,1,1,,B,H3n5gB4U0000000<5pqni01H2320,0*34",
+                FieldState::NotAvailable,
+                FieldState::NotAvailable,
+                FieldState::NotAvailable,
+                FieldState::NotAvailable,
+            ),
+        ] {
+            let msg = decode_recorded(sentence);
+            let at = core::str::from_utf8(sentence).unwrap();
+            assert_eq!(msg.vendor_id, vendor_id, "{at}");
+            assert_eq!(
+                msg.manufacturer_id,
+                ManufacturerId {
+                    mnemonic_code,
+                    unit_model_code,
+                    unit_serial_number,
+                },
+                "{at}"
+            );
         }
     }
 
@@ -562,7 +843,7 @@ mod tests {
         let (bits, total) = build_part_b(&Fields {
             mmsi: 1,
             ship_type: 70,
-            vendor: b"V",
+            identification: Identification::Text(b"V"),
             callsign: b"C",
             extent_bits: dimension_bits(1, 1, 1, 1),
             epfd: 0,

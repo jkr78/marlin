@@ -1,9 +1,10 @@
 //! Python wrappers for `marlin-ais`.
 //!
 //! The data primitives (int-backed enums, the `ShipType` / `Dimensions` /
-//! `Eta` value types and the three sum types `RateOfTurn`, `Timestamp` and
-//! `Type24BExtent`) come first, then the typed message classes, the
-//! `AisMessage` wrapper, the `BitReader` primitive and the parser. Every
+//! `Eta` / `ManufacturerId` value types and the three sum types
+//! `RateOfTurn`, `Timestamp` and `Type24BExtent`) come first, then the
+//! typed message classes, the `AisMessage` wrapper, the `BitReader`
+//! primitive and the parser. Every
 //! field the Rust decoder carries as a `FieldState<T>` is a
 //! `marlin.field.FieldState` attribute here, converted through
 //! `crate::field::{to_py, field_arg}`; a sum type in field position is a
@@ -20,10 +21,11 @@ use marlin_ais::{
     EpfdType as RustEpfdType, Eta as RustEta,
     ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
     HazardCategory as RustHazardCategory, ManoeuvreIndicator as RustManoeuvreIndicator,
-    NavStatus as RustNavStatus, PositionReportA as RustPositionReportA,
-    PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
-    RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
-    ShipCategory as RustShipCategory, ShipSubtype as RustShipSubtype, ShipType as RustShipType,
+    ManufacturerId as RustManufacturerId, NavStatus as RustNavStatus,
+    PositionReportA as RustPositionReportA, PositionReportB as RustPositionReportB,
+    PositioningStatus as RustPositioningStatus, RateOfTurn as RustRateOfTurn,
+    SarAircraftPositionReport as RustSarAircraftPositionReport, ShipCategory as RustShipCategory,
+    ShipSubtype as RustShipSubtype, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
     TransmitPower as RustTransmitPower, TurnDirection as RustTurnDirection,
@@ -1002,6 +1004,92 @@ impl From<RustEta> for PyEta {
             day: e.day,
             hour: e.hour,
             minute: e.minute,
+        }
+    }
+}
+
+// ---------- ManufacturerId ----------
+
+/// Manufacturer ID of a Type 24 Part B (binding class for
+/// `ManufacturerId`): the 42-bit identification field as edition 4 of
+/// ITU-R M.1371 and later define it. `mnemonic_code` is a
+/// `marlin.field.FieldState[str]` of up to three characters, not
+/// available on all-padding. `unit_model_code` (1 to 15) and
+/// `unit_serial_number` are `FieldState[int]`, each not available on `0`.
+///
+/// `StaticDataB24B.vendor_id` reads the same bits as the seven
+/// characters of text that a station of edition 2 or 3 sends. From such
+/// a station the model code and the serial number here are the bits of
+/// its last four characters, and nothing in the message says which
+/// reading the station meant.
+///
+/// The constructor accepts `FieldState[T] | T | None` per attribute,
+/// coerces a bare value to `FieldState.Value` and `None` to
+/// `FieldState.NotAvailable()`, and defaults every attribute to
+/// `FieldState.NotAvailable()`.
+#[pyclass(name = "ManufacturerId", frozen, eq, hash, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyManufacturerId {
+    mnemonic_code: FieldState<String>,
+    unit_model_code: FieldState<u8>,
+    unit_serial_number: FieldState<u32>,
+}
+
+#[pymethods]
+impl PyManufacturerId {
+    #[new]
+    #[pyo3(signature = (mnemonic_code = None, unit_model_code = None, unit_serial_number = None))]
+    fn new(
+        mnemonic_code: Option<&Bound<'_, PyAny>>,
+        unit_model_code: Option<&Bound<'_, PyAny>>,
+        unit_serial_number: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            mnemonic_code: field_arg(mnemonic_code)?,
+            unit_model_code: field_arg(unit_model_code)?,
+            unit_serial_number: field_arg(unit_serial_number)?,
+        })
+    }
+
+    #[getter]
+    fn mnemonic_code(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.mnemonic_code.clone())
+    }
+    #[getter]
+    fn unit_model_code(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.unit_model_code)
+    }
+    #[getter]
+    fn unit_serial_number(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.unit_serial_number)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &["mnemonic_code", "unit_model_code", "unit_serial_number"],
+        )
+    }
+}
+
+impl PyManufacturerId {
+    /// Every member not available: the Python default for a Part B built
+    /// without a manufacturer ID.
+    fn all_not_available() -> Self {
+        Self {
+            mnemonic_code: FieldState::NotAvailable,
+            unit_model_code: FieldState::NotAvailable,
+            unit_serial_number: FieldState::NotAvailable,
+        }
+    }
+}
+
+impl From<RustManufacturerId> for PyManufacturerId {
+    fn from(m: RustManufacturerId) -> Self {
+        Self {
+            mnemonic_code: m.mnemonic_code,
+            unit_model_code: m.unit_model_code,
+            unit_serial_number: m.unit_serial_number,
         }
     }
 }
@@ -2369,13 +2457,17 @@ impl From<RustStaticDataB24A> for PyStaticDataB24A {
 ///
 /// `extent` is a `Type24BExtent`: `Type24BExtent.Dimensions(dimensions)`
 /// for every ordinary MMSI, `Type24BExtent.MothershipMmsi(mmsi)` for an
-/// auxiliary craft (`98MIDxxxx`, ADR-0002). Every other attribute the
-/// wire can leave without a value is a `marlin.field.FieldState`. The
-/// constructor accepts `FieldState[T] | T | None` per field-state
-/// attribute and defaults every such keyword to
-/// `FieldState.NotAvailable()`; `extent` defaults to dimensions with
-/// every member not available. `vdes_capabilities` is plain and
-/// defaults to `VdesCapabilities.AIS_ONLY`, the wire code 0.
+/// auxiliary craft (`98MIDxxxx`, ADR-0002). `vendor_id` and
+/// `manufacturer_id` are two readings of one 42-bit field (ADR-0025):
+/// seven characters of text, and the `ManufacturerId` of three members.
+/// Every other attribute the wire can leave without a value is a
+/// `marlin.field.FieldState`. The constructor accepts
+/// `FieldState[T] | T | None` per field-state attribute and defaults
+/// every such keyword to `FieldState.NotAvailable()`; `manufacturer_id`
+/// defaults to a `ManufacturerId` with every member not available, and
+/// `extent` to dimensions with every member not available.
+/// `vdes_capabilities` is plain and defaults to
+/// `VdesCapabilities.AIS_ONLY`, the wire code 0.
 #[pyclass(name = "StaticDataB24B", frozen, module = "marlin.ais")]
 #[derive(Clone, Debug)]
 pub struct PyStaticDataB24B {
@@ -2383,6 +2475,8 @@ pub struct PyStaticDataB24B {
     mmsi: u32,
     ship_type: FieldState<PyShipType>,
     vendor_id: FieldState<String>,
+    #[pyo3(get)]
+    manufacturer_id: PyManufacturerId,
     call_sign: FieldState<String>,
     #[pyo3(get)]
     extent: PyType24BExtent,
@@ -2394,10 +2488,12 @@ pub struct PyStaticDataB24B {
 #[pymethods]
 impl PyStaticDataB24B {
     #[new]
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         mmsi = 0,
         ship_type = None,
         vendor_id = None,
+        manufacturer_id = None,
         call_sign = None,
         extent = None,
         epfd = None,
@@ -2407,6 +2503,7 @@ impl PyStaticDataB24B {
         mmsi: u32,
         ship_type: Option<&Bound<'_, PyAny>>,
         vendor_id: Option<&Bound<'_, PyAny>>,
+        manufacturer_id: Option<PyManufacturerId>,
         call_sign: Option<&Bound<'_, PyAny>>,
         extent: Option<PyType24BExtent>,
         epfd: Option<&Bound<'_, PyAny>>,
@@ -2416,6 +2513,7 @@ impl PyStaticDataB24B {
             mmsi,
             ship_type: field_arg(ship_type)?,
             vendor_id: field_arg(vendor_id)?,
+            manufacturer_id: manufacturer_id.unwrap_or_else(PyManufacturerId::all_not_available),
             call_sign: field_arg(call_sign)?,
             extent: extent.unwrap_or_else(|| PyType24BExtent::Dimensions {
                 dimensions: PyDimensions::all_not_available(),
@@ -2449,6 +2547,7 @@ impl PyStaticDataB24B {
                 "mmsi",
                 "ship_type",
                 "vendor_id",
+                "manufacturer_id",
                 "call_sign",
                 "extent",
                 "epfd",
@@ -2466,6 +2565,7 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
             mmsi: d.mmsi,
             ship_type: d.ship_type.map(PyShipType),
             vendor_id: d.vendor_id,
+            manufacturer_id: d.manufacturer_id.into(),
             call_sign: d.call_sign,
             extent: d.extent.into(),
             epfd: enum_state(d.epfd)?,
@@ -3198,6 +3298,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyShipType>()?;
     m.add_class::<PyDimensions>()?;
     m.add_class::<PyEta>()?;
+    m.add_class::<PyManufacturerId>()?;
     // Sum types in field position, their variant classes named after
     // their variants:
     m.add_class::<PyRateOfTurn>()?;

@@ -82,8 +82,8 @@ Typed decoders for these ITU-R M.1371 message types:
   and virtual flags)
 - **Type 24 part A** — Class B static data: vessel name
 - **Type 24 part B** — Class B static data: callsign, ship type,
-  vendor ID, dimensions (or mother-ship MMSI for an auxiliary craft),
-  EPFD, VDES capabilities
+  vendor ID and manufacturer ID (two readings of one field), dimensions
+  (or mother-ship MMSI for an auxiliary craft), EPFD, VDES capabilities
 
 Multi-fragment messages reassemble across `!AIVDM` line pairs. Other
 types surface as `Other` carrying the raw bit buffer for downstream

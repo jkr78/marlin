@@ -98,6 +98,13 @@ AIVDM_TYPE5_FRAG2 = b"!AIVDM,2,2,3,A,1CQWBDhH888888888880,2*4D\r\n"
 # SOG 42 kn, 6.27884°W 58.144°N, COG 154.5°, second 15, DTE 1, radio 0x8270.
 AIVDM_TYPE9_GPSD_T9_2 = b"!AIVDM,1,1,,B,91b55wi;hbOS@OdQAC062Ch2089h,0*30\r\n"
 
+# Type 24 Part B recorded off the air, from the gpsd regression log
+# test/daemon/ais-raw-messages.log (BSD-2-Clause). Its 42-bit
+# identification field holds the three fields of a manufacturer ID
+# (mnemonic code "SMT", unit model code 1, unit serial number 479239),
+# which read as seven characters give "SMTE5@G".
+AIVDM_TYPE24B_MANUFACTURER_ID = b"!AIVDM,1,1,,B,H5O<UmTUC=D5m07G4=qplq0p8440,0*6D\r\n"
+
 # Synthetic Type 24 Part B from auxiliary-craft MMSI 987654321 (ship type
 # 37, vendor "VND1234", call sign "CS001", EPFD GPS) whose 30 extent bits
 # hold the mother-ship MMSI 211000123. Pinned by the Rust BitWriter test
