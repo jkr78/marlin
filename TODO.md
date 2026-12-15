@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Make the Python examples report checksum failures truthfully
+  `examples/live_ais_dashboard.py` says its envelope parser counts
+  checksum failures. It iterates leniently, which skips each failure,
+  so its `bad` count never leaves 0. `parse_log_file.py` and
+  `parse_stdin.py` print "BAD" when `checksum_ok` is false: with the
+  default checksum policy that never runs, and under
+  `ChecksumPolicy.OPTIONAL` false means the sentence had no checksum.
+  Count failures in the dashboard by pulling with `next_sentence()`
+  and catching `EnvelopeError`; in the other two, drop the column or
+  print the three states. The smoke tests in `test_examples.py` hold
+  the output. [py][ready]
 - [ ] Split the Type 24 Part B vendor ID into its three parts
   `StaticDataB24B::vendor_id` reads all 42 bits as seven 6-bit
   characters. ITU-R M.1371 defines the first 18 bits as three
