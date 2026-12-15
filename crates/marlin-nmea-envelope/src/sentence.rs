@@ -4,16 +4,17 @@ use alloc::vec::Vec;
 
 use crate::TagBlocks;
 
-/// A single NMEA 0183 sentence, borrowed from the parser's internal buffer.
+/// A single NMEA 0183 sentence, borrowed from the buffer it was read from.
 ///
-/// `RawSentence` is zero-copy: every slice field borrows from memory owned
-/// by the parser. The lifetime `'a` ties a `RawSentence` to the
+/// `RawSentence` is zero-copy: every slice field borrows from that
+/// buffer. For a sentence that a sentence source yields, the buffer is
+/// the source's own: the lifetime `'a` ties the `RawSentence` to the
 /// `&mut self` borrow of the call that produced it, so exactly one
-/// `RawSentence` can exist at a time per parser. To keep a sentence's
+/// `RawSentence` can exist at a time per source. To keep a sentence's
 /// contents across another `feed` or `next_sentence` call, copy the needed
 /// fields into owned data before proceeding.
 ///
-/// A parser is the usual source of one. To build one from parts held
+/// One usually comes from a sentence source. To build one from parts held
 /// elsewhere, such as an owned copy, call [`RawSentence::new`] and assign
 /// the fields it does not take.
 ///
@@ -27,12 +28,13 @@ use crate::TagBlocks;
 ///   the body when the sentence has no checksum) with any terminator
 ///   already stripped.
 /// - `talker` is `Some([_, _])` for standard sentences — two bytes
-///   identifying the source (e.g. `GP`, `IN`, `AI`); they are ASCII in
-///   conforming input, which the parser does not check. For **proprietary**
-///   sentences beginning with `$P` (e.g. `$PSXN`, `$PRDID`, `$PGRMT`),
-///   `talker` is `None` and the full address including the leading `P`
-///   lives in `sentence_type`. Proprietary sentences have no standardized
-///   talker/type split, so `Option` makes the distinction explicit.
+///   naming the kind of device that sent it (e.g. `GP`, `IN`, `AI`),
+///   ASCII in conforming input, which the parser does not check. For
+///   **proprietary** sentences beginning with `$P` (e.g. `$PSXN`,
+///   `$PRDID`, `$PGRMT`), `talker` is `None` and the full address
+///   including the leading `P` lives in `sentence_type`. Proprietary
+///   sentences have no standardized talker/type split, so `Option` makes
+///   the distinction explicit.
 /// - `sentence_type` is a valid UTF-8 `&str` (in practice always ASCII).
 ///   For standard sentences it's what follows the 2-byte talker up to
 ///   the first comma, or to the end of the body when the sentence has
@@ -106,7 +108,7 @@ pub struct RawSentence<'a> {
 
 impl<'a> RawSentence<'a> {
     /// A sentence made of the given parts, with an empty TAG block run
-    /// and `checksum_ok` set, as a parser returns one that had no TAG
+    /// and `checksum_ok` set, as a source yields one that had no TAG
     /// block.
     ///
     /// Nothing is checked: the caller keeps `talker`, `sentence_type` and

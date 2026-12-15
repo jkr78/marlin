@@ -1,4 +1,4 @@
-//! Buffered parser for byte-stream transports (TCP, serial).
+//! The streaming sentence source, for byte-stream transports (TCP, serial).
 
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -19,7 +19,7 @@ const COMPACT_DIVISOR: usize = 2;
 /// feeds are tiny.
 const INITIAL_CAPACITY_HINT: usize = 4096;
 
-/// Streaming NMEA envelope parser for byte-stream transports.
+/// The streaming sentence source, for byte-stream transports.
 ///
 /// Maintains an internal buffer, scans it for sentence boundaries (start
 /// delimiter + `*hh` ± optional terminator), and yields sentences as they
@@ -122,13 +122,13 @@ pub struct Streaming {
 }
 
 impl Streaming {
-    /// Create a parser with the default 64 KiB maximum buffer size.
+    /// Create a source with the default 64 KiB maximum buffer size.
     #[must_use]
     pub fn new() -> Self {
         Self::with_capacity(DEFAULT_MAX_BUFFER_SIZE)
     }
 
-    /// Create a parser with a specified maximum buffer size.
+    /// Create a source with a specified maximum buffer size.
     ///
     /// The initial allocation is `max_size` or 4 KiB, whichever is
     /// smaller; the buffer grows on demand and will not exceed `max_size`.
@@ -251,7 +251,7 @@ impl Streaming {
     /// Called before every sentence is pulled, `clear` discards the
     /// sentences not yet pulled too, and counts their bytes.
     ///
-    /// Only bytes are discarded. A typed parser that wraps this one keeps
+    /// Only bytes are discarded. A typed parser that wraps this source keeps
     /// its own state: an AIS reassembler keeps its partials, since a
     /// multi-sentence message may span datagrams.
     pub fn clear(&mut self) -> usize {

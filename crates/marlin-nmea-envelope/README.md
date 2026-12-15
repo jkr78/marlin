@@ -115,7 +115,7 @@ while let Some(Ok(s)) = parser.next_sentence() { ... }
 - **One parser core** shared by both modes.
 - **`complete` nom parsers** only — no `Err::Incomplete` propagation.
 - **Zero-copy** borrows: a `RawSentence` borrows its bytes from the
-  parser's internal buffer, or from the slice given to `parse`. The list
+  source's internal buffer, or from the slice given to `parse`. The list
   of its fields is a `Vec`, allocated for each sentence that has fields.
 - **TAG block checksum mismatches are advisory**, not fatal (ADR-0006).
 - **Panic-free** on all inputs; verified by cargo-fuzz.

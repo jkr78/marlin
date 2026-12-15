@@ -110,7 +110,7 @@ pub enum EnvelopeError {
     /// In `Streaming` mode: the internal buffer reached its configured
     /// maximum size without producing a complete sentence.
     ///
-    /// The parser discards the oldest buffered bytes to make room and
+    /// The source discards the oldest buffered bytes to make room and
     /// continues. Callers may treat this as a data-quality signal from the
     /// upstream feed.
     #[error("streaming buffer overflowed its configured maximum size")]

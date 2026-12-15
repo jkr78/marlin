@@ -193,7 +193,7 @@
 //! - One parser core shared by both modes.
 //! - `complete` nom parsers only — no `Err::Incomplete` propagation.
 //! - Zero-copy borrows: a [`RawSentence`] borrows its bytes from the
-//!   parser's internal buffer, or from the slice given to [`parse`]. The
+//!   source's internal buffer, or from the slice given to [`parse`]. The
 //!   list of its fields is a `Vec`, allocated for each sentence that has
 //!   fields.
 //! - TAG block checksum mismatches are advisory, not fatal (ADR-0006).
@@ -258,9 +258,9 @@ pub use tag_block::{TagBlock, TagBlocks};
 /// ```
 #[derive(Debug)]
 pub enum Parser {
-    /// Single-sentence parser. See [`OneShot`].
+    /// The one-shot source. See [`OneShot`].
     OneShot(OneShot),
-    /// Buffered stream parser. See [`Streaming`].
+    /// The streaming source. See [`Streaming`].
     Streaming(Streaming),
 }
 
@@ -378,7 +378,7 @@ impl LineSource for Parser {
 /// - An optional trailing terminator (`\r\n`, `\n`, or `\r`).
 ///
 /// The returned [`RawSentence`] borrows directly from `bytes` — no
-/// copy, no parser state. This is useful for typed decoders in higher
+/// copy, no source. This is useful for typed decoders in higher
 /// crates that have already obtained bytes via their own means and
 /// just want the envelope's framing guarantees.
 ///

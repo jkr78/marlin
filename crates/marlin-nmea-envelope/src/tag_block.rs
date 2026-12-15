@@ -5,7 +5,7 @@ use crate::{parser::decode_hex_byte, EnvelopeError, EnvelopeGroupError, Grouping
 /// One NMEA 4.10 TAG block, borrowed from the same buffer as the
 /// [`TagBlocks`] that yields it.
 ///
-/// A [`TagBlocks`] is the only source of one. A caller that holds an
+/// One comes only from a [`TagBlocks`]. A caller that holds an
 /// owned copy of a sentence keeps the bytes of its run and reads them
 /// again with [`TagBlocks::parse`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -102,8 +102,8 @@ impl<'a> TagBlock<'a> {
 /// checksum matched is [`TagBlock::checksum_ok`]; a mismatch never
 /// rejects anything (ADR-0006).
 ///
-/// A parser is the usual source of one; [`TagBlocks::parse`] reads one
-/// from bytes held elsewhere.
+/// One usually comes from a sentence source; [`TagBlocks::parse`] reads
+/// one from bytes held elsewhere.
 ///
 /// Two runs are equal when they were sent as the same bytes: the `*hh`
 /// of each TAG block counts, in the case it was sent in.

@@ -1,6 +1,6 @@
-//! Typed-message parser wrapper — ergonomic layer over the envelope.
+//! The NMEA 0183 typed parser — ergonomic layer over the envelope.
 //!
-//! The envelope crate's parsers emit [`RawSentence`] values; this
+//! The envelope crate's sentence sources yield [`RawSentence`] values; this
 //! module wraps them so callers get typed [`Nmea0183Message`] values
 //! directly, one `feed` / `next_message` loop instead of two.
 
@@ -38,15 +38,15 @@ pub enum Nmea0183Error {
 }
 
 // ---------------------------------------------------------------------------
-// Generic parser wrapper
+// Typed parser
 // ---------------------------------------------------------------------------
 
-/// Typed-message parser built on top of any envelope-level
+/// Typed NMEA 0183 parser built on top of any envelope-level
 /// [`SentenceSource`] that produces [`RawSentence`] values.
 ///
-/// This wrapper:
+/// This parser:
 ///
-/// - Owns an envelope parser (`OneShot`, `Streaming`, or `Parser`, which
+/// - Owns a sentence source (`OneShot`, `Streaming`, or `Parser`, which
 ///   is either).
 /// - Carries [`DecodeOptions`] for ambiguous sentences (PSXN, PRDID).
 /// - Exposes the same `feed` / `next_message` shape at every layer.
@@ -114,20 +114,20 @@ impl<P> Nmea0183Parser<P> {
         self.options = options;
     }
 
-    /// Borrow the underlying envelope parser. Useful for diagnostics
+    /// Borrow the source this parser wraps. Useful for diagnostics
     /// or if a caller wants to temporarily drop to the envelope layer.
     #[must_use]
     pub fn inner(&self) -> &P {
         &self.inner
     }
 
-    /// Mutably borrow the underlying envelope parser.
+    /// Mutably borrow the source this parser wraps.
     pub fn inner_mut(&mut self) -> &mut P {
         &mut self.inner
     }
 
-    /// Unwrap back to the underlying envelope parser. Drops the
-    /// decode options along with the wrapper.
+    /// Unwrap back to the source this parser wraps. Drops the
+    /// decode options along with the parser.
     #[must_use]
     pub fn into_inner(self) -> P {
         self.inner
@@ -135,7 +135,7 @@ impl<P> Nmea0183Parser<P> {
 }
 
 impl<P: SentenceSource> Nmea0183Parser<P> {
-    /// Push raw bytes into the underlying envelope parser.
+    /// Push raw bytes into the source this parser wraps.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.inner.feed(bytes);
     }
@@ -155,7 +155,7 @@ where
     /// - `Some(Ok(message))` — envelope parsed and typed decode
     ///   succeeded.
     /// - `Some(Err(Nmea0183Error::Envelope(_)))` — envelope parsing
-    ///   failed (bad checksum, malformed framing, etc.). The parser
+    ///   failed (bad checksum, malformed framing, etc.). The source
     ///   has advanced past the offending bytes and is ready to
     ///   continue.
     /// - `Some(Err(Nmea0183Error::Decode(_)))` — envelope succeeded

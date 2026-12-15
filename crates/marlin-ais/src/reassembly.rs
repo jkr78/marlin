@@ -378,7 +378,7 @@ impl AisReassembler {
     }
 
     /// Pop the oldest queued discard record, an
-    /// [`AisError::ReassemblyDiscarded`]. The parser wrapper calls this
+    /// [`AisError::ReassemblyDiscarded`]. The typed parser calls this
     /// between fragments so discards surface in order.
     pub fn take_pending_error(&mut self) -> Option<AisError> {
         self.pending_discards
@@ -613,8 +613,8 @@ mod tests {
         frame
     }
 
-    /// Feed the sentence that `frame` holds, as the parser wrapper
-    /// does: through the envelope and the wrapper parser.
+    /// Feed the sentence that `frame` holds, as the typed parser
+    /// does: through the envelope and the AIVDM wrapper parser.
     fn feed_frame(
         r: &mut AisReassembler,
         frame: &[u8],

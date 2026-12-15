@@ -30,10 +30,10 @@ const AIVDM_MIN_FIELDS: usize = 6;
 /// Fields extracted from an AIVDM/AIVDO wrapper.
 ///
 /// Zero-copy: `payload` borrows from the [`RawSentence`], which in turn
-/// borrows from the parser's buffer. Copy the payload out if you need
-/// to retain it across further parser calls.
+/// borrows from the buffer it was read from. Copy the payload out if you
+/// need to retain it across further calls on a sentence source.
 ///
-/// [`parse_aivdm_wrapper`] is the usual source of one. To feed
+/// One usually comes from [`parse_aivdm_wrapper`]. To feed
 /// [`AisReassembler`](crate::AisReassembler) without a sentence, call
 /// [`AivdmHeader::new`] and assign the fields it does not take.
 #[derive(Debug, Clone, PartialEq, Eq)]
