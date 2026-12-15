@@ -11,7 +11,8 @@ pub const DEFAULT_MAX_BUFFER_SIZE: usize = 64 * 1024;
 /// Compaction trigger: when `cursor` passes `max_size / COMPACT_DIVISOR`,
 /// the next [`feed`](Streaming::feed) drains consumed bytes. Setting
 /// this to `2` means "compact when the cursor is past half of max size";
-/// lower values (e.g. `4`) compact sooner at the cost of more memcpy work.
+/// higher values (e.g. `4`) compact sooner at the cost of more memcpy work.
+/// A feed that would pass `max_size` drains them wherever the cursor is.
 const COMPACT_DIVISOR: usize = 2;
 
 /// Initial capacity used when `max_size` exceeds what most sentences need.
@@ -95,11 +96,24 @@ const INITIAL_CAPACITY_HINT: usize = 4096;
 /// `MalformedTagBlock` may hold only the end of the run it was sent
 /// with.
 ///
-/// If a [`feed`](Self::feed) call would push the buffer past
-/// the configured maximum size, the oldest bytes are discarded to make
-/// room for the new bytes and an [`EnvelopeError::BufferOverflow`] is queued
-/// for the next [`next_sentence`](Self::next_sentence) call.
-/// Parsing then continues normally.
+/// # Buffer overflow
+///
+/// A byte is consumed once a pull has stepped past it: it was yielded in
+/// a line, reported in a fault, or skipped. Consumed bytes are released
+/// when their room is needed, and that raises no error. When the
+/// unconsumed bytes and the bytes of a [`feed`](Self::feed) together pass
+/// the maximum buffer size, unconsumed bytes are dropped, the oldest
+/// first and those of the feed itself once the buffer holds none, and
+/// one [`EnvelopeError::BufferOverflow`] is queued for the next pull.
+/// Scanning then continues with the bytes kept.
+///
+/// A caller that pulls until `None` after every feed leaves one
+/// unfinished attempt unconsumed at most. For that caller the error says
+/// that this attempt and the feed after it passed the maximum together:
+/// with feeds of at most `n` bytes, that an attempt ran longer than the
+/// maximum less `n` with no byte to end it. A caller that feeds more
+/// than once between pulls gets it for bytes the buffer had no room to
+/// hold, whatever they are.
 ///
 /// The shared nom parser core is reused from the same implementation
 /// used by [`OneShot`](crate::OneShot) — there is one parser in this
@@ -114,8 +128,8 @@ pub struct Streaming {
     buf: Vec<u8>,
     cursor: usize,
     max_size: usize,
-    /// Set when a feed call dropped bytes to stay under `max_size`. The
-    /// next `next_sentence` consumes it and yields
+    /// Set when a feed call dropped unconsumed bytes to stay under
+    /// `max_size`. The next pull consumes it and yields
     /// [`EnvelopeError::BufferOverflow`] before resuming normal scanning.
     pending_overflow: bool,
     checksum_policy: ChecksumPolicy,
@@ -132,9 +146,8 @@ impl Streaming {
     ///
     /// The initial allocation is `max_size` or 4 KiB, whichever is
     /// smaller; the buffer grows on demand and will not exceed `max_size`.
-    /// If a feed would push the buffer over `max_size`, the oldest bytes
-    /// are dropped and an [`EnvelopeError::BufferOverflow`] is emitted on
-    /// the next [`next_sentence`](Self::next_sentence).
+    /// A feed whose bytes pass `max_size` together with the unconsumed
+    /// ones is a [buffer overflow](Self#buffer-overflow).
     #[must_use]
     pub fn with_capacity(max_size: usize) -> Self {
         let initial = core::cmp::min(max_size, INITIAL_CAPACITY_HINT);
@@ -159,10 +172,14 @@ impl Streaming {
     ///
     /// Performs no I/O and never panics. The buffer grows on demand up
     /// to the maximum size (see [`with_capacity`](Self::with_capacity)).
-    /// A feed that would pass it drops the oldest bytes and queues an
-    /// [`EnvelopeError::BufferOverflow`] for the next pull.
+    /// A feed whose bytes pass the maximum together with the unconsumed
+    /// ones is a [buffer overflow](Self#buffer-overflow): unconsumed
+    /// bytes are dropped and an [`EnvelopeError::BufferOverflow`] is
+    /// queued for the next pull.
     pub fn feed(&mut self, bytes: &[u8]) {
-        if self.cursor > self.max_size.saturating_div(COMPACT_DIVISOR) {
+        let needs_room = self.buf.len().saturating_add(bytes.len()) > self.max_size;
+        if needs_room || self.cursor > self.max_size.saturating_div(COMPACT_DIVISOR) {
+            // Consumed bytes go first, and losing them is no overflow.
             self.compact();
         }
         let combined = self.buf.len().saturating_add(bytes.len());
@@ -171,15 +188,16 @@ impl Streaming {
             return;
         }
 
-        // Overflow path: drop the oldest bytes (buf first, then the front
-        // of `bytes`) so the post-feed size equals max_size exactly.
+        // Overflow path. The compaction above left the cursor at 0, so
+        // every buffered byte is unconsumed. Drop the oldest (buf first,
+        // then the front of `bytes`) so the post-feed size equals
+        // max_size exactly.
         self.pending_overflow = true;
         let mut to_drop = combined.saturating_sub(self.max_size);
 
         let from_buf = core::cmp::min(to_drop, self.buf.len());
         if from_buf > 0 {
             self.buf.drain(..from_buf);
-            self.cursor = self.cursor.saturating_sub(from_buf);
         }
         to_drop = to_drop.saturating_sub(from_buf);
 
@@ -192,7 +210,7 @@ impl Streaming {
             dropped_from_buf = from_buf,
             dropped_from_feed = bytes_tail_start,
             max_size = self.max_size,
-            "streaming buffer overflowed; oldest bytes discarded"
+            "streaming buffer overflowed; oldest unconsumed bytes dropped"
         );
     }
 
@@ -340,8 +358,12 @@ impl Streaming {
         if self.cursor == 0 {
             return;
         }
-        // drain is O(n) in the tail length; with the half-max threshold,
-        // amortized cost per byte of throughput stays O(1).
+        // drain is O(n) in the tail length. For a compaction at the
+        // half-max threshold the tail is shorter than what it releases,
+        // so the amortized cost per byte of throughput stays O(1). A feed
+        // that needs the room compacts below the threshold and moves the
+        // whole unconsumed tail, O(max_size) at worst, as the overflow
+        // path's drain did for the same feed.
         self.buf.drain(..self.cursor);
         self.cursor = 0;
     }
@@ -1144,6 +1166,137 @@ mod tests {
         // The feed opens an attempt, so its bytes stay unconsumed: none
         // of them was dropped in place of an older one.
         assert_eq!(parser.clear(), unfinished.len());
+    }
+
+    #[test]
+    fn streaming_feed_past_the_maximum_releases_consumed_bytes_without_an_overflow() {
+        let pulled = build_sentence(b"GPGGA,1,2,3");
+        let next = build_sentence(b"INHDT,100.0,T");
+        // The pulled sentence leaves the cursor at half the maximum, which
+        // is short of the compaction trigger, and the two sentences
+        // together pass the maximum.
+        let max = pulled.len() * 2;
+        assert!(pulled.len() + next.len() > max);
+        let mut parser = Streaming::with_capacity(max);
+        parser.feed(&pulled);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+
+        parser.feed(&next);
+
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "HDT"
+        );
+        assert!(parser.next_sentence().is_none());
+    }
+
+    #[test]
+    fn streaming_overflow_behind_consumed_bytes_drops_only_the_unconsumed_bytes_it_must() {
+        let pulled = build_sentence(b"GPGGA,1,2,3");
+        let dropped = build_sentence(b"GPGLL,1,2");
+        let kept = build_sentence(b"INHDT,100.0,T");
+        let max = pulled.len() + dropped.len() + kept.len();
+        let mut parser = Streaming::with_capacity(max);
+        parser.feed(&pulled);
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+        // Two sentences that no pull steps past before the next feed.
+        parser.feed(&concat(&[&dropped, &kept]));
+        // With the pulled sentence released, the unconsumed bytes and this
+        // feed pass the maximum by the length of the older sentence.
+        let unfinished = concat(&[b"$", &[b'?'; 64][..max - kept.len() - 1]]);
+        parser.feed(&unfinished);
+
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::BufferOverflow))
+        );
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "HDT"
+        );
+        assert!(parser.next_sentence().is_none());
+        assert_eq!(parser.clear(), unfinished.len());
+    }
+
+    #[test]
+    fn streaming_overflows_when_the_unconsumed_and_the_new_bytes_pass_the_maximum() {
+        let pulled = build_sentence(b"GPGGA,1,2,3");
+        let unfinished = b"$????";
+        let max = pulled.len() * 2;
+        let fits = max - unfinished.len();
+
+        // Consumed bytes are not counted: the unconsumed and the new bytes
+        // fill the buffer exactly.
+        let mut parser = Streaming::with_capacity(max);
+        parser.feed(&concat(&[&pulled, unfinished]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+        assert!(parser.next_sentence().is_none());
+        parser.feed(&[b'?'; 64][..fits]);
+        assert!(parser.next_sentence().is_none());
+        assert_eq!(parser.clear(), max);
+
+        // One byte more, and the oldest unconsumed byte is dropped: the
+        // `$`, so what is left opens no attempt and the pull skips it.
+        let mut parser = Streaming::with_capacity(max);
+        parser.feed(&concat(&[&pulled, unfinished]));
+        assert_eq!(
+            parser.next_sentence().unwrap().unwrap().sentence_type,
+            "GGA"
+        );
+        assert!(parser.next_sentence().is_none());
+        parser.feed(&[b'?'; 64][..=fits]);
+        assert_eq!(
+            parser.next_sentence(),
+            Some(Err(EnvelopeError::BufferOverflow))
+        );
+        assert!(parser.next_sentence().is_none());
+        assert_eq!(parser.clear(), 0);
+    }
+
+    #[test]
+    fn streaming_never_overflows_when_every_feed_is_pulled_dry_and_fits_beside_a_sentence() {
+        let max = 256;
+        for sentence_len in (20..=100).step_by(4) {
+            let fields = [b'1'; 100];
+            let sentence = build_sentence(&concat(&[b"GPGGA,", &fields[..sentence_len - 10]]));
+            assert_eq!(sentence.len(), sentence_len);
+            let terminated = concat(&[&sentence, b"\r\n"]);
+            // Long enough to fill the buffer several times over.
+            let count = 8 * max / terminated.len();
+            let stream = terminated.repeat(count);
+
+            // After a full pull less than one sentence is unconsumed, so a
+            // feed that fits beside a whole one and its line end never
+            // passes the maximum.
+            for feed_len in 1..=max - terminated.len() {
+                let mut parser = Streaming::with_capacity(max);
+                let mut sentences = 0;
+                let mut errors = 0;
+                for feed in stream.chunks(feed_len) {
+                    parser.feed(feed);
+                    while let Some(result) = parser.next_sentence() {
+                        match result {
+                            Ok(_) => sentences += 1,
+                            Err(_) => errors += 1,
+                        }
+                    }
+                }
+                assert_eq!(
+                    (sentences, errors),
+                    (count, 0),
+                    "sentences of {sentence_len} bytes in feeds of {feed_len}"
+                );
+            }
+        }
     }
 
     // -----------------------------------------------------------------

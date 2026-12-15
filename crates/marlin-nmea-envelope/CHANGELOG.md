@@ -240,8 +240,24 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   sentence was yielded with it or lost to `MalformedTagBlock`. A blank
   frame and a frame of one well-formed TAG block yield `None` as before,
   and their bytes are now released.
+- `Streaming::feed` queued a `BufferOverflow` when every byte it
+  dropped had already been pulled past, so nothing was lost. A feed
+  that passed the maximum buffer size took the overflow path whenever
+  the consumed bytes had not passed half the maximum. A caller that
+  pulled every sentence after each feed got the error on good input
+  when its feeds were near half the maximum, such as 32 KiB reads at
+  the default 64 KiB. Consumed bytes are now released first, and the
+  error is queued only when the unconsumed bytes and the new bytes
+  together pass the maximum, which is when unconsumed bytes are
+  dropped. A caller that counts `BufferOverflow` sees fewer of them.
 - The `EnvelopeError::BufferOverflow` doc said the parser discards up to
-  the next start delimiter. It discards the oldest buffered bytes.
+  the next start delimiter, and that the error is a signal about the
+  upstream feed. It drops the oldest unconsumed bytes, and it is such a
+  signal only for a caller that pulls after every feed: there it says
+  that an unfinished sentence or TAG block run and the feed after it
+  passed the maximum together. A caller that feeds more between pulls
+  than the buffer holds gets it for good input. The `Streaming` docs
+  have a section on it.
 - The crate docs and the README said there is no allocation on the
   sentence hot path. `RawSentence::fields` is a `Vec`, allocated for
   each sentence that has fields; the bytes of the sentence are borrowed.
