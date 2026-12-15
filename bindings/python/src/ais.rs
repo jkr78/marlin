@@ -37,7 +37,7 @@ use marlin_nmea_envelope::{
 use crate::envelope::{pull_next, PyChecksumPolicy, PyTagBlocks, DEFAULT_MAX_SIZE};
 use crate::errors::ais_err;
 use crate::field::{
-    enum_state, field_arg, name_and_document_variants, repr_state, to_py, unsupported_variant,
+    enum_state, field_arg, name_and_document_variants, repr_properties, to_py, unsupported_variant,
     PyFieldState,
 };
 
@@ -887,14 +887,11 @@ impl PyDimensions {
         to_py(py, self.to_starboard_m)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Dimensions(to_bow_m={}, to_stern_m={}, to_port_m={}, to_starboard_m={})",
-            repr_state(py, self.to_bow_m)?,
-            repr_state(py, self.to_stern_m)?,
-            repr_state(py, self.to_port_m)?,
-            repr_state(py, self.to_starboard_m)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &["to_bow_m", "to_stern_m", "to_port_m", "to_starboard_m"],
+        )
     }
 }
 
@@ -979,14 +976,8 @@ impl PyEta {
         to_py(py, self.minute)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "Eta(month={}, day={}, hour={}, minute={})",
-            repr_state(py, self.month)?,
-            repr_state(py, self.day)?,
-            repr_state(py, self.hour)?,
-            repr_state(py, self.minute)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["month", "day", "hour", "minute"])
     }
 }
 
@@ -1248,7 +1239,11 @@ impl PyType24BExtent {
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         let payload = match self {
-            Self::Dimensions { dimensions } => dimensions.__repr__(py)?,
+            Self::Dimensions { dimensions } => dimensions
+                .clone()
+                .into_bound_py_any(py)?
+                .repr()?
+                .to_string(),
             Self::MothershipMmsi { mmsi } => mmsi.to_string(),
         };
         Ok(format!("Type24BExtent.{}({payload})", self.variant_name()))
@@ -1416,14 +1411,26 @@ impl PyPositionReportA {
         to_py(py, self.special_manoeuvre)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "PositionReportA(mmsi={}, lat={}, lon={}, sog={})",
-            self.mmsi,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-            repr_state(py, self.speed_over_ground_kn)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "mmsi",
+                "navigation_status",
+                "rate_of_turn",
+                "speed_over_ground_kn",
+                "position_accuracy",
+                "longitude_deg",
+                "latitude_deg",
+                "course_over_ground_deg",
+                "true_heading_deg",
+                "timestamp",
+                "special_manoeuvre",
+                "transmit_power",
+                "raim",
+                "radio_status",
+            ],
+        )
     }
 }
 
@@ -1565,13 +1572,24 @@ impl PyStaticAndVoyageA {
         to_py(py, self.dte)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "StaticAndVoyageA(mmsi={}, vessel_name={}, destination={})",
-            self.mmsi,
-            repr_state(py, self.vessel_name.clone())?,
-            repr_state(py, self.destination.clone())?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "mmsi",
+                "ais_version",
+                "imo_number",
+                "call_sign",
+                "vessel_name",
+                "ship_type",
+                "dimensions",
+                "epfd",
+                "eta",
+                "draught_m",
+                "destination",
+                "dte",
+            ],
+        )
     }
 }
 
@@ -1713,14 +1731,25 @@ impl PySarAircraftPositionReport {
         to_py(py, self.timestamp.clone())
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "SarAircraftPositionReport(mmsi={}, altitude_m={}, lat={}, lon={})",
-            self.mmsi,
-            repr_state(py, self.altitude_m)?,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "mmsi",
+                "altitude_m",
+                "speed_over_ground_kn",
+                "position_accuracy",
+                "longitude_deg",
+                "latitude_deg",
+                "course_over_ground_deg",
+                "timestamp",
+                "altitude_sensor",
+                "dte",
+                "assigned_flag",
+                "raim",
+                "radio_status",
+            ],
+        )
     }
 }
 
@@ -1878,14 +1907,29 @@ impl PyPositionReportB {
         to_py(py, self.timestamp.clone())
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "PositionReportB(mmsi={}, lat={}, lon={}, sog={})",
-            self.mmsi,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-            repr_state(py, self.speed_over_ground_kn)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "mmsi",
+                "speed_over_ground_kn",
+                "position_accuracy",
+                "longitude_deg",
+                "latitude_deg",
+                "course_over_ground_deg",
+                "true_heading_deg",
+                "timestamp",
+                "transmit_power",
+                "class_b_cs_flag",
+                "class_b_display_flag",
+                "class_b_dsc_flag",
+                "class_b_band_flag",
+                "class_b_message22_flag",
+                "assigned_flag",
+                "raim",
+                "radio_status",
+            ],
+        )
     }
 }
 
@@ -2048,14 +2092,27 @@ impl PyExtendedPositionReportB {
         to_py(py, self.epfd)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "ExtendedPositionReportB(mmsi={}, vessel_name={}, lat={}, lon={})",
-            self.mmsi,
-            repr_state(py, self.vessel_name.clone())?,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "mmsi",
+                "speed_over_ground_kn",
+                "position_accuracy",
+                "longitude_deg",
+                "latitude_deg",
+                "course_over_ground_deg",
+                "true_heading_deg",
+                "timestamp",
+                "vessel_name",
+                "ship_type",
+                "dimensions",
+                "epfd",
+                "raim",
+                "dte",
+                "assigned_flag",
+            ],
+        )
     }
 }
 
@@ -2213,15 +2270,27 @@ impl PyAidToNavigationReport {
         to_py(py, self.timestamp.clone())
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "AidToNavigationReport(mmsi={}, aton_type={:?}, name={}, lat={}, lon={})",
-            self.mmsi,
-            self.aton_type,
-            repr_state(py, self.name.clone())?,
-            repr_state(py, self.latitude_deg)?,
-            repr_state(py, self.longitude_deg)?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "mmsi",
+                "aton_type",
+                "name",
+                "label",
+                "position_accuracy",
+                "longitude_deg",
+                "latitude_deg",
+                "dimensions",
+                "epfd",
+                "timestamp",
+                "off_position",
+                "aton_status",
+                "raim",
+                "virtual_aton",
+                "assigned_flag",
+            ],
+        )
     }
 }
 
@@ -2279,12 +2348,8 @@ impl PyStaticDataB24A {
         to_py(py, self.vessel_name.clone())
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "StaticDataB24A(mmsi={}, vessel_name={})",
-            self.mmsi,
-            repr_state(py, self.vessel_name.clone())?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["mmsi", "vessel_name"])
     }
 }
 
@@ -2376,13 +2441,19 @@ impl PyStaticDataB24B {
         to_py(py, self.epfd)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "StaticDataB24B(mmsi={}, call_sign={}, vendor_id={})",
-            self.mmsi,
-            repr_state(py, self.call_sign.clone())?,
-            repr_state(py, self.vendor_id.clone())?,
-        ))
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &[
+                "mmsi",
+                "ship_type",
+                "vendor_id",
+                "call_sign",
+                "extent",
+                "epfd",
+                "vdes_capabilities",
+            ],
+        )
     }
 }
 
@@ -2435,13 +2506,8 @@ impl PyOther {
         PyBytes::new(py, &self.raw_payload)
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "Other(msg_type={}, total_bits={}, raw_payload_len={})",
-            self.msg_type,
-            self.total_bits,
-            self.raw_payload.len(),
-        )
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["msg_type", "raw_payload", "total_bits"])
     }
 }
 
@@ -2538,10 +2604,10 @@ impl PyAisMessage {
         self.body.clone_ref(py)
     }
 
-    fn __repr__(&self) -> String {
-        format!(
-            "AisMessage(type_tag={:?}, is_own_ship={}, repeat_indicator={})",
-            self.type_tag, self.is_own_ship, self.repeat_indicator,
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(
+            slf,
+            &["is_own_ship", "type_tag", "body", "repeat_indicator"],
         )
     }
 }

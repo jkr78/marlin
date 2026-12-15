@@ -393,7 +393,7 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `true_heading` on the first three. The property, the constructor
   keyword and the field of the dataclass mirror take the new name, and
   with the mirror the key of `dataclasses.asdict()` and the names in
-  the mirror's `repr()`. `repr()` of the binding classes is unchanged.
+  the mirror's `repr()`.
 - The scaled properties of `marlin.klv.St0601` end in a short token for
   their unit: the fourteen in `_degrees` end in `_deg`
   (`sensor_latitude_deg`) and the five in `_meters` end in `_m`
@@ -411,8 +411,7 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   mirror. `tcpa_min` replaces `tcpa` on `Ttm`: the property and the
   field of the mirror. With a mirror's field, the key of
   `dataclasses.asdict()` and the name in the mirror's `repr()` change
-  too. `repr()` of the `Vtg` binding class labels the speed `speed_kn=`,
-  where it printed `speed_knots=`.
+  too.
 - `Psxn.roll_deg` and `pitch_deg` hold degrees under every
   `PsxnLayout`. The layout character `1` says the sensor sends its
   direct roll and pitch data fields in degrees, and they are taken as
@@ -430,6 +429,20 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Changed
 
+- `repr()` of a message class prints every property, each under the
+  property's own name and as Python prints its value:
+  `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. It
+  printed a few of them, some under a name no property has (`lat`,
+  `lon`, `sog`, `cog_true`) and some as Rust prints the value (`true`,
+  `b"HE"`). The classes are the AIS message classes with `Other` and
+  `AisMessage`, the NMEA 0183 message classes with `Unknown`, `Psxn` and
+  `Prdid`, and `marlin.klv.St0601`. `PrdidPitchRollHeading`,
+  `PrdidRollPitchHeading` and `PrdidRaw` print the same way, where they
+  had no `repr()` of their own. `UtcTime` and `UtcDate` print their
+  properties by name: `UtcDate(day=1, month=2, year_yy=26)`, where it
+  printed `UtcDate(01-02-26)`. The text of a `repr()` is for a person
+  to read and may change in any release; read data through the
+  properties or a dataclass mirror.
 - An unsupported variant raises `RuntimeError`. It raised `ValueError`,
   and in two places it was read as something else: a `Prdid` whose
   `PrdidRaw` body has no fields, and `AisVersion.FUTURE`. It is a bug in

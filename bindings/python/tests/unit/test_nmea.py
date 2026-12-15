@@ -132,12 +132,9 @@ def test_enum_payload_must_be_the_field_enum() -> None:
         Gga(talker=b"GP", fix_quality=VtgMode.AUTONOMOUS)  # type: ignore[arg-type]
 
 
-def test_message_repr_prints_the_field_state_form() -> None:
-    g = Gga(talker=b"GP", fix_quality=GgaFixQuality.GPS_FIX, latitude_deg=48.5)
-    assert repr(g) == (
-        'Gga(talker=b"GP", fix_quality=FieldState.Value(GgaFixQuality.GPS_FIX),'
-        " lat=FieldState.Value(48.5), lon=FieldState.NotAvailable())"
-    )
+def test_hdt_repr_names_each_value_by_its_property() -> None:
+    h = Hdt(talker=b"HE", heading_true_deg=12.5)
+    assert repr(h) == "Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))"
 
 
 def test_gga_fix_quality_int_compat() -> None:
@@ -192,11 +189,6 @@ def test_vtg_constructs_and_reads() -> None:
     assert v.mode == FieldState.Value(VtgMode.AUTONOMOUS)
     assert v.course_magnetic_deg == FieldState.NotAvailable()
     assert v.speed_kn.value == pytest.approx(5.5)
-
-
-def test_vtg_repr_labels_the_speed_with_its_field_name() -> None:
-    v = Vtg(talker=b"GP", speed_kn=5.5)
-    assert "speed_kn=FieldState.Value(5.5)" in repr(v)
 
 
 def test_hdt_constructs_and_reads() -> None:
@@ -322,7 +314,11 @@ def test_utc_time_repr_and_fields() -> None:
     assert t.minute == 27
     assert t.second == 50
     assert t.millisecond == 123
-    assert repr(t) == "UtcTime(09:27:50.123)"
+    assert repr(t) == "UtcTime(hour=9, minute=27, second=50, millisecond=123)"
+
+
+def test_utc_date_repr_names_the_day_the_month_and_the_year() -> None:
+    assert repr(UtcDate(1, 2, 26)) == "UtcDate(day=1, month=2, year_yy=26)"
 
 
 def test_streaming_parser_yields_gga() -> None:

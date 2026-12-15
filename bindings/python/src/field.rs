@@ -219,13 +219,26 @@ pub(crate) fn from_py<'py, T: FromPyObjectOwned<'py>>(
     })
 }
 
-/// The `repr` of a decoded `FieldState<T>` as its Python class shows it,
-/// for the message `__repr__`s.
-pub(crate) fn repr_state<'py, T: IntoPyObject<'py>>(
-    py: Python<'py>,
-    state: FieldState<T>,
-) -> PyResult<String> {
-    to_py(py, state)?.__repr__(py)
+/// The `repr` of a binding class that prints every property:
+/// `Class(name=value, ...)`, the names in the order given.
+///
+/// Each value is read through Python and printed with its own `repr`, so
+/// what a name shows is what the property of that name returns. A name
+/// that is no property of the class raises `AttributeError`.
+pub(crate) fn repr_properties<T>(obj: &Bound<'_, T>, names: &[&str]) -> PyResult<String> {
+    let obj = obj.as_any();
+    let mut text = obj.get_type().qualname()?.to_string();
+    text.push('(');
+    for (position, name) in names.iter().enumerate() {
+        if position > 0 {
+            text.push_str(", ");
+        }
+        text.push_str(name);
+        text.push('=');
+        text.push_str(&obj.getattr(*name)?.repr()?.to_string());
+    }
+    text.push(')');
+    Ok(text)
 }
 
 /// A constructor argument for a field-state attribute: absent or `None`

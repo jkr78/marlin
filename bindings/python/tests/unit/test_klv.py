@@ -296,10 +296,13 @@ def test_unknown_tag_round_trips() -> None:
     assert encode(got) == packet  # unknown tags preserved byte-exact
 
 
-def test_repr_prints_the_version_state() -> None:
-    assert repr(St0601(timestamp_us=7, version=11)) == (
-        "St0601(timestamp_us=7, version=FieldState.Value(11))"
+def test_repr_starts_with_the_timestamp_and_the_version_and_ends_with_unknown() -> None:
+    text = repr(St0601(timestamp_us=7, version=11))
+
+    assert text.startswith(
+        "St0601(timestamp_us=7, version=FieldState.Value(11), platform_heading_deg="
     )
+    assert text.endswith(", unknown=[])")
 
 
 def test_uas_ls_key_frames_encoded_output() -> None:

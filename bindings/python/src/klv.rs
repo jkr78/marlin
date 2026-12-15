@@ -10,7 +10,7 @@ use marlin_klv::KlvSplitError as RustKlvSplitError;
 use marlin_klv::St0601 as RustSt0601;
 
 use crate::errors::{klv_encode_err, klv_err, klv_split_err, MarlinError};
-use crate::field::{field_arg, from_py, repr_state, to_py, PyFieldState};
+use crate::field::{field_arg, from_py, repr_properties, to_py, PyFieldState};
 
 /// The length of a key.
 const KEY_LEN: usize = marlin_klv::UAS_LS_KEY.len();
@@ -98,12 +98,10 @@ macro_rules! st0601_methods {
                     .collect()
             }
 
-            fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-                Ok(format!(
-                    "St0601(timestamp_us={}, version={})",
-                    self.inner.timestamp_us,
-                    repr_state(py, self.inner.version)?,
-                ))
+            fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+                repr_properties(slf,
+                    &["timestamp_us", "version", $(stringify!($field)),+, "unknown"],
+                )
             }
         }
     };

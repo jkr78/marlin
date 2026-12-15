@@ -448,14 +448,6 @@ def test_position_report_a_rejects_a_wrong_typed_payload() -> None:
         PositionReportA(timestamp=40)  # type: ignore[arg-type]
 
 
-def test_position_report_a_repr_prints_the_variant_form() -> None:
-    p = PositionReportA(mmsi=1, latitude_deg=48.5, speed_over_ground_kn=FieldState.AtLeast(102.5))
-    assert repr(p) == (
-        "PositionReportA(mmsi=1, lat=FieldState.Value(48.5), "
-        "lon=FieldState.NotAvailable(), sog=FieldState.AtLeast(102.5))"
-    )
-
-
 def test_ship_category_values() -> None:
     # The int value is the lowest Table 51 code of the ship category.
     assert int(ShipCategory.SPECIAL_PURPOSE) == 1
@@ -825,6 +817,11 @@ def test_static_data_b24a_shape() -> None:
     assert StaticDataB24A().vessel_name == FieldState.NotAvailable()
 
 
+def test_static_data_b24a_repr_names_each_value_by_its_property() -> None:
+    s = StaticDataB24A(mmsi=1, vessel_name="EVER GIVEN")
+    assert repr(s) == "StaticDataB24A(mmsi=1, vessel_name=FieldState.Value('EVER GIVEN'))"
+
+
 def test_static_data_b24b_shape() -> None:
     s = StaticDataB24B(
         mmsi=222333444,
@@ -902,12 +899,15 @@ def test_ais_message_repr() -> None:
     msg = AisMessage(
         is_own_ship=True,
         type_tag="type1",
-        body=PositionReportA(mmsi=1),
+        body=StaticDataB24A(mmsi=1),
     )
-    # Pin the exact format: `{:?}` on String gives quoted, `{}` on bool gives
-    # lowercase `true`/`false`. A substring check would silently accept a
-    # regression that drops either the label or the quotes.
-    assert repr(msg) == 'AisMessage(type_tag="type1", is_own_ship=true, repeat_indicator=0)'
+    # The whole text: the body is printed in full, and each value as Python
+    # prints it (`True`, `'type1'`).
+    assert repr(msg) == (
+        "AisMessage(is_own_ship=True, type_tag='type1', "
+        "body=StaticDataB24A(mmsi=1, vessel_name=FieldState.NotAvailable()), "
+        "repeat_indicator=0)"
+    )
 
 
 def test_ais_message_repeat_indicator_defaults_to_zero() -> None:

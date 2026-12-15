@@ -1047,10 +1047,27 @@ dataclass mirror where the class has one, and with the mirror the key
 of `dataclasses.asdict()`.
 `marlin.klv.precision_timestamp_us` and the `unit` of a
 `marlin.klv.TagInfo` change as in Rust.
-`repr()` of a `marlin.nmea.Vtg` labels its speed `speed_kn=`, and
-`repr()` of a `TagInfo` shows the new unit; no other binding class's
-`repr()` changes with these names. A dataclass mirror's `repr()` is the
-generated one: it prints the field names and follows them.
+`repr()` of a `TagInfo` shows the new unit. A dataclass mirror's
+`repr()` is the generated one: it prints the field names and follows
+them.
+
+`repr()` of a message class prints every property, each under the
+property's own name and as Python prints its value. It printed a few of
+them, some under a name no property has:
+
+```text
+0.3  Hdg(talker=b"HC", heading_magnetic=FieldState.Value(98.5), deviation=FieldState.NotAvailable(), variation=FieldState.Value(-12.5))
+0.4  Hdg(talker=b'HC', heading_magnetic_deg=FieldState.Value(98.5), deviation_deg=FieldState.NotAvailable(), variation_deg=FieldState.Value(-12.5))
+```
+
+That holds for the AIS message classes with `Other` and `AisMessage`,
+the NMEA 0183 message classes with `Unknown`, `Psxn` and `Prdid`, and
+`marlin.klv.St0601`, whose `repr()` now has all 23 properties.
+`UtcTime` and `UtcDate` print `UtcTime(hour=9, minute=27, second=50,
+millisecond=123)` and `UtcDate(day=1, month=2, year_yy=26)`. Code that
+compares or parses the text of a `repr()` reads the properties instead,
+or compares the dataclass mirrors: the text is for a person to read and
+may change in any release.
 
 `Psxn.roll_deg` and `pitch_deg` change with the Rust fields, in both
 cases above: with the character `1` in the string of a `PsxnLayout`, an
