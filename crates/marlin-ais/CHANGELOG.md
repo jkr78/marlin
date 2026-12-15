@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ChecksumPolicy` is re-exported from the crate root, beside the
+  sentence sources. A crate that depends on `marlin-ais` alone can
+  build a source that yields a sentence with no checksum,
+  `OneShot::new().with_checksum_policy(ChecksumPolicy::Optional)`, and
+  give it to `AisFragmentParser`, which then decodes such a sentence on
+  both pulls. The parser has no checksum policy of its own, and a
+  decoded message carries no checksum status (ADR-0023). See the
+  `marlin-nmea-envelope` changelog.
 - `AisFragmentParser::next_tagged_message` and `TaggedAisMessage`
   (re-exported from the crate root): a second pull that yields each
   message as a tagged message, with the TAG blocks of the lines that

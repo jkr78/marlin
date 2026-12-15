@@ -22,9 +22,10 @@ use crate::TagBlocks;
 /// The parser guarantees, before constructing a `RawSentence`:
 ///
 /// - `start_delimiter` is either `b'$'` or `b'!'`.
-/// - `raw` is the complete sentence body (from the `$`/`!` to the last hex
-///   digit of the checksum, inclusive of both) with any terminator already
-///   stripped.
+/// - `raw` is the complete sentence (from the `$`/`!` to the last hex
+///   digit of the checksum, inclusive of both, or to the last byte of
+///   the body when the sentence has no checksum) with any terminator
+///   already stripped.
 /// - `talker` is `Some([_, _])` for standard sentences — two bytes
 ///   identifying the source (e.g. `GP`, `IN`, `AI`); they are ASCII in
 ///   conforming input, which the parser does not check. For **proprietary**
@@ -34,21 +35,24 @@ use crate::TagBlocks;
 ///   talker/type split, so `Option` makes the distinction explicit.
 /// - `sentence_type` is a valid UTF-8 `&str` (in practice always ASCII).
 ///   For standard sentences it's what follows the 2-byte talker up to
-///   the first comma, or up to the `*` when the sentence has no field
-///   (e.g. `"GGA"`, `"VDM"`); its length is not checked, so it is empty
+///   the first comma, or to the end of the body when the sentence has
+///   no field (e.g. `"GGA"`, `"VDM"`); its length is not checked, so it
+///   is empty
 ///   for a sentence that has only a talker. For proprietary sentences
 ///   it's the whole address including `P` (e.g. `"PSXN"`, `"PRDID"`).
 /// - `fields` contains one element per comma-separated field of the payload;
 ///   **empty fields are preserved as empty slices**. Many NMEA sentences
 ///   use empty fields to mean "no data available" and this distinction is
 ///   essential downstream.
-/// - `checksum_ok` is `true` iff the XOR of all bytes strictly between the
-///   start delimiter and `*` equals the value expressed by the two hex
-///   digits after `*`. A sentence whose checksum failed is returned as an
-///   [`EnvelopeError::ChecksumMismatch`][mismatch], not as a
-///   `RawSentence` with `checksum_ok = false` — the field exists only for
-///   future relaxation (e.g. a "lax" mode that accepts bad checksums with a
-///   warning).
+/// - `checksum_ok` is `true` when the sentence has a checksum: the XOR
+///   of all bytes strictly between the start delimiter and `*` then
+///   equals the value expressed by the two hex digits after `*`. It is
+///   `false` when the sentence has no checksum, which only a source
+///   whose checksum policy is
+///   [`ChecksumPolicy::Optional`](crate::ChecksumPolicy::Optional)
+///   yields. A sentence whose checksum failed is never a `RawSentence`:
+///   it is returned as an [`EnvelopeError::ChecksumMismatch`][mismatch]
+///   under either policy.
 /// - `tag_blocks` holds every NMEA 4.10 TAG block `\<content>*hh\` that
 ///   stood directly before the sentence, in the order sent, and is empty
 ///   when there was none. A TAG block whose own checksum mismatches does
@@ -65,8 +69,9 @@ pub struct RawSentence<'a> {
     /// sentence had none.
     pub tag_blocks: TagBlocks<'a>,
 
-    /// The sentence body from the start delimiter up to and including the
-    /// final checksum hex digit, with any terminator stripped.
+    /// The sentence from the start delimiter up to and including the
+    /// final checksum hex digit, with any terminator stripped. For a
+    /// sentence with no checksum it ends at the last byte of the body.
     pub raw: &'a [u8],
 
     /// `b'$'` for data sentences, `b'!'` for encapsulation sentences
@@ -81,8 +86,9 @@ pub struct RawSentence<'a> {
     pub talker: Option<[u8; 2]>,
 
     /// The sentence type tag. For standard sentences, what follows the
-    /// talker up to the first comma, or up to the `*` when the sentence
-    /// has no field (e.g. `"GGA"`, `"VDM"`); its length is not checked.
+    /// talker up to the first comma, or to the end of the body when the
+    /// sentence has no field (e.g. `"GGA"`, `"VDM"`); its length is not
+    /// checked.
     /// For proprietary `$P...` sentences, the full address including the
     /// leading `P` (e.g. `"PSXN"`, `"PRDID"`). Always ASCII in practice.
     pub sentence_type: &'a str,
@@ -91,8 +97,10 @@ pub struct RawSentence<'a> {
     /// slices**.
     pub fields: Vec<&'a [u8]>,
 
-    /// Result of the XOR checksum verification. Always `true` for sentences
-    /// returned as `Ok`; reserved for future "lax" modes.
+    /// Whether the sentence has a checksum, which then matched. `false`
+    /// for a sentence with no checksum, which a source yields only when
+    /// its checksum policy is
+    /// [`ChecksumPolicy::Optional`](crate::ChecksumPolicy::Optional).
     pub checksum_ok: bool,
 }
 

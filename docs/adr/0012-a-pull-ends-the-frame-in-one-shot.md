@@ -56,11 +56,15 @@ blocks and no sentence, `MalformedTagBlock` before, yields `None`.
 
 When `OneShot` answers, it answers as `parse` does for the same bytes,
 because it takes its answer from the same parser; a frame with no
-sentence in it is the one input on which they differ, since `parse` must
-return a `Result` and says `MissingStartDelimiter`. `OneShot` keeps one
-check of its own, for TAG blocks alone. So that `OneShot` keeps the
+sentence in it is the one input on which they differ under the default
+checksum policy, since `parse` must return a `Result` and says
+`MissingStartDelimiter`. `OneShot` keeps one check of its own, for TAG
+blocks alone. So that `OneShot` keeps the
 answer it gave for junk after a TAG block, `MalformedTagBlock`, which is
 also `Streaming`'s, `parse` now reports it that way and no longer as
 `MissingStartDelimiter`. A sentence sent with no checksum is now a frame
-`OneShot` answers for, with `MissingChecksumDelimiter`, which a relaxed
-checksum policy can later turn into a sentence.
+`OneShot` answers for: with `MissingChecksumDelimiter`, or with the
+sentence when the checksum policy of the `OneShot` is `Optional`
+(ADR-0023). Under that policy the two differ on that frame too, and
+on one with a line end before its `*`, of which `OneShot` takes the
+first line: `parse` takes no policy and requires the checksum.

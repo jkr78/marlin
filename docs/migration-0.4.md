@@ -228,12 +228,13 @@ are joined into one frame, as before.
 
 ## `parse` and TAG blocks
 
-`parse` answers as `OneShot` does for the same bytes, with one
-exception: for input with no sentence in it, blank or holding only
-well-formed TAG blocks, `parse` returns `MissingStartDelimiter` where
-`OneShot` yields `None`. `parse` returns `MalformedTagBlock` for a TAG
-block with something other than a sentence or another well-formed TAG
-block after it, where it returned `MissingStartDelimiter`.
+`parse` answers as a `OneShot` with the default checksum policy does for
+the same bytes, with one exception: for input with no sentence in it,
+blank or holding only well-formed TAG blocks, `parse` returns
+`MissingStartDelimiter` where `OneShot` yields `None`. `parse` returns
+`MalformedTagBlock` for a TAG block with something other than a sentence
+or another well-formed TAG block after it, where it returned
+`MissingStartDelimiter`.
 
 `OneShot` and `parse` now accept several TAG blocks before one sentence
 and return the sentence with all of them, as `Streaming` does.

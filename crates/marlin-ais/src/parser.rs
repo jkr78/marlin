@@ -540,8 +540,8 @@ mod tests {
     use alloc::vec::Vec;
 
     use marlin_nmea_envelope::{
-        DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, OneShot, Parser,
-        Streaming, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
+        ChecksumPolicy, DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause,
+        OneShot, Parser, Streaming, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
     };
 
     use super::*;
@@ -1248,6 +1248,48 @@ mod tests {
             assert_eq!(tagged.tag_blocks().source(), Some(b"r1".as_slice()));
             assert_eq!(tagged.tag_blocks().unix_time(), Some(100));
         }
+    }
+
+    #[test]
+    fn a_source_with_an_optional_checksum_gives_the_parser_sentences_that_have_none() {
+        // The checksum policy is the source's: the parser has none. The
+        // two fragments are sent with no checksum, in one group.
+        let without_checksum =
+            |sentence: Vec<u8>| sentence[..sentence.len() - b"*hh".len()].to_vec();
+        let first = tagged_frame(
+            &[b"g:1-2-7,s:r1,c:100"],
+            &without_checksum(build_aivdm(2, 1, Some(3), Some(b'A'), TYPE5_FRAG_A, 0)),
+        );
+        let second = tagged_frame(
+            &[b"g:2-2-7"],
+            &without_checksum(build_aivdm(2, 2, Some(3), Some(b'A'), TYPE5_FRAG_B, 2)),
+        );
+        let bytes = stream(&[&first, &second]);
+        let source = || Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+
+        let mut by_message = AisFragmentParser::new(source());
+        by_message.feed(&bytes);
+        let message = by_message.next_message().unwrap().unwrap();
+        assert!(matches!(message.body, AisMessageBody::Type5(_)));
+
+        let mut by_tagged_message = AisFragmentParser::new(source());
+        by_tagged_message.feed(&bytes);
+        let tagged = by_tagged_message.next_tagged_message().unwrap().unwrap();
+        assert!(matches!(tagged.message.body, AisMessageBody::Type5(_)));
+        assert_eq!(tagged.tag_blocks().source(), Some(b"r1".as_slice()));
+
+        // With the checksum required, each is an error of the envelope.
+        let mut required = AisFragmentParser::new(Streaming::new());
+        required.feed(&bytes);
+        for _fragment in [&first, &second] {
+            assert!(matches!(
+                required.next_message(),
+                Some(Err(AisError::Envelope(
+                    EnvelopeError::MissingChecksumDelimiter
+                )))
+            ));
+        }
+        assert!(required.next_message().is_none());
     }
 
     #[test]

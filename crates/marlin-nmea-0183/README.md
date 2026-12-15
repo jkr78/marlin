@@ -61,6 +61,14 @@ let options = DecodeOptions::default()
 let mut parser = Nmea0183Parser::with_options(source, options);
 ```
 
+By default a source requires a checksum on every sentence. For a
+device that sends none, build the source with
+`with_checksum_policy(ChecksumPolicy::Optional)`; `ChecksumPolicy` is
+re-exported too. The checksum policy is the source's: this crate has
+none of its own, and a typed message does not say whether its sentence
+had a checksum. `Nmea0183Message::Unknown` hands back the
+`RawSentence`, whose `checksum_ok` says it.
+
 ## What this crate adds over the envelope
 
 - **Typed structs** (`GgaData`, `VtgData`, …) whose fields are

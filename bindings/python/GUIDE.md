@@ -32,6 +32,52 @@ with open("capture.nmea", "rb") as f:
 Call `feed()` to push more bytes, then iterate again. One parser handles
 the whole input source.
 
+### A device that sends no checksum
+
+A parser requires a checksum on every sentence: one with none is an
+`EnvelopeError` with the variant `"missing_checksum_delimiter"`, which
+an `AisParser` raises as the cause of an `AisError`. Some devices send
+none. For such a device, build the parser with the checksum policy
+`ChecksumPolicy.OPTIONAL`:
+
+```python
+from marlin.envelope import ChecksumPolicy, StreamingParser
+
+parser = StreamingParser(checksum=ChecksumPolicy.OPTIONAL)
+parser.feed(b"$GPGGA,123519\r\n$GPGGA,123519*77\r\n")
+
+for sentence in parser:
+    print(sentence.sentence_type, sentence.checksum_ok)  # GGA False, GGA True
+```
+
+`checksum_ok` is `False` for a sentence that has no checksum. A checksum
+that is there must still match, and a wrong one is an error under either
+policy. Three things follow from a sentence having no `*` to end it:
+
+- A streaming parser yields it when its line end arrives, a CR or an LF.
+  When the next sentence follows it with no line end between them, it is
+  not yielded and is `"missing_checksum_delimiter"`. When the stream
+  ends with no line end after it, it is not yielded either: feed a line
+  end after the last bytes of such a stream. The `marlin.aio` helpers
+  end at the end of the stream without it.
+- A one-shot parser takes the first line of the frame, or all of a frame
+  that has no line end.
+- A sentence that was cut short before its `*` is yielded: by a
+  streaming parser when its line end still arrived, by a one-shot
+  parser always. A typed parser refuses it when too few fields are
+  left, and cannot tell when the cut fell later.
+
+`AisParser.one_shot`, `AisParser.streaming`, `Nmea0183Parser.one_shot`
+and `Nmea0183Parser.streaming` take the same keyword argument.
+`marlin.envelope.parse` and `parse_line` take none and require the
+checksum.
+
+The checksum policy says what a parser yields. Lenient and strict
+iteration say what happens to a failure, and the two are chosen apart:
+`parser.iter(strict=True)` on a parser built with
+`ChecksumPolicy.OPTIONAL` yields a sentence with no checksum and raises
+for one whose checksum is wrong.
+
 ### TAG blocks and lines
 
 A sentence carries every NMEA 4.10 TAG block that stood directly before

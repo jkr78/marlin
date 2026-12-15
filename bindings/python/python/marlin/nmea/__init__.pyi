@@ -8,7 +8,7 @@ from typing import Literal, Union, final
 from typing_extensions import TypeAlias
 
 from .. import MarlinError
-from ..envelope import RawSentence
+from ..envelope import ChecksumPolicy, RawSentence
 from ..field import FieldState
 
 class DecodeError(MarlinError):
@@ -463,12 +463,24 @@ class _NmeaIterator:
 
 @final
 class Nmea0183Parser:
+    """Typed NMEA 0183 parser: wraps an envelope parser and yields typed
+    messages. Built with `streaming()` or `one_shot()`; both take
+    `DecodeOptions`, and the keyword argument `checksum`, the checksum
+    policy of the parser, which is
+    `marlin.envelope.ChecksumPolicy.REQUIRED` unless given."""
+
     @staticmethod
-    def one_shot(options: DecodeOptions | None = ...) -> Nmea0183Parser: ...
+    def one_shot(
+        options: DecodeOptions | None = ...,
+        *,
+        checksum: ChecksumPolicy = ...,
+    ) -> Nmea0183Parser: ...
     @staticmethod
     def streaming(
         options: DecodeOptions | None = ...,
         max_size: int = ...,
+        *,
+        checksum: ChecksumPolicy = ...,
     ) -> Nmea0183Parser: ...
     def feed(self, data: bytes) -> None: ...
     def next_message(self) -> Nmea0183Message | None: ...

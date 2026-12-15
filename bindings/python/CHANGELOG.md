@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `marlin.envelope.ChecksumPolicy`, the checksum policy of a parser,
+  with `REQUIRED` and `OPTIONAL`, and a keyword-only argument `checksum`
+  on `OneShotParser`, `StreamingParser`, `AisParser.one_shot`,
+  `AisParser.streaming`, `Nmea0183Parser.one_shot` and
+  `Nmea0183Parser.streaming`. A parser built with
+  `checksum=ChecksumPolicy.OPTIONAL` yields a sentence that has no
+  checksum, with `checksum_ok` `False`. Such a sentence raised
+  `EnvelopeError` with the variant `"missing_checksum_delimiter"`, from
+  an `AisParser` as the cause of an `AisError`. It ends at a line end,
+  and in a one-shot parser at the end of the frame too. A checksum that
+  is there must match under either checksum policy.
+  `ChecksumPolicy.REQUIRED` is the default, and a parser built without
+  the argument answers as it did. `parse` and `parse_line` take no
+  checksum policy and require the checksum.
 - `AisParser.next_tagged_message()` and `AisParser.tagged(strict=False)`
   yield each message as a `marlin.ais.TaggedAisMessage`: `message`, the
   `AisMessage`, and `tag_blocks`, a `marlin.envelope.TagBlocks` with the

@@ -35,6 +35,25 @@
 //! the reserved bytes) and in what they do with junk and with input that
 //! holds no sentence.
 //!
+//! # Checksum policy
+//!
+//! A source requires a checksum on every sentence unless it is built
+//! with [`ChecksumPolicy::Optional`], for a device that sends none.
+//! Such a source yields a sentence that has no checksum, with
+//! [`RawSentence::checksum_ok`] `false`; a checksum that is there must
+//! match all the same. [`parse`] and [`parse_line`] take no policy and
+//! require the checksum.
+//!
+//! ```
+//! use marlin_nmea_envelope::{ChecksumPolicy, Streaming};
+//!
+//! let mut parser = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+//! parser.feed(b"$GPGGA,123519\r\n$GPGGA,123519*77\r\n");
+//!
+//! assert!(!parser.next_sentence().unwrap().unwrap().checksum_ok);
+//! assert!(parser.next_sentence().unwrap().unwrap().checksum_ok);
+//! ```
+//!
 //! # TAG blocks and lines
 //!
 //! A sentence is yielded with its TAG block run, every TAG block that
@@ -183,6 +202,7 @@
 
 extern crate alloc;
 
+mod checksum_policy;
 mod error;
 mod group;
 mod grouping;
@@ -197,6 +217,7 @@ mod tag_block;
 #[cfg(test)]
 pub(crate) mod testing;
 
+pub use checksum_policy::ChecksumPolicy;
 pub use error::{EnvelopeError, EnvelopeGroupError};
 pub use group::{
     DiscardedGroup, GroupDiscardCause, Grouped, TagBlockGroup, TagBlockGroupAssembler,
@@ -209,53 +230,6 @@ pub use sentence::RawSentence;
 pub use source::{LineSource, SentenceSource};
 pub use streaming::{Streaming, DEFAULT_MAX_BUFFER_SIZE};
 pub use tag_block::{TagBlock, TagBlocks};
-
-/// Parse a single complete NMEA 0183 sentence from a byte slice.
-///
-/// This is a lightweight alternative to [`OneShot`] when the caller has
-/// a pre-framed byte slice in hand (e.g. one UDP datagram, or a slice
-/// extracted from a log file). It accepts:
-///
-/// - Optional TAG blocks before the sentence (`\...*hh\`), one or
-///   several. The sentence is returned with all of them.
-/// - Either `$` or `!` as the sentence start.
-/// - An optional trailing terminator (`\r\n`, `\n`, or `\r`).
-///
-/// The returned [`RawSentence`] borrows directly from `bytes` — no
-/// copy, no parser state. This is useful for typed decoders in higher
-/// crates that have already obtained bytes via their own means and
-/// just want the envelope's framing guarantees.
-///
-/// # Errors
-///
-/// Any envelope-level failure — missing start delimiter, missing `*`,
-/// bad hex digits, checksum mismatch, malformed TAG block — surfaces
-/// as [`EnvelopeError`]. Input with no sentence in it, blank or holding
-/// only well-formed TAG blocks, is
-/// [`EnvelopeError::MissingStartDelimiter`]; it is the one input
-/// [`OneShot`] answers differently, with `None`. [`parse_line`] returns
-/// the TAG blocks of such input.
-pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
-    let stripped = parser::strip_terminator(bytes);
-    parser::parse_sentence(stripped)
-}
-
-/// Parse one line from a byte slice: a sentence, as [`parse`] reads it, or
-/// a lone TAG block run.
-///
-/// NMEA 0183 4.10 (7.4.3) allows TAG blocks with no sentence after them.
-/// [`parse`] has no sentence to return for such input; this returns the
-/// TAG blocks as [`Line::TagBlocks`]. One trailing terminator (`\r\n`,
-/// `\n`, or `\r`) is stripped, as [`parse`] strips it.
-///
-/// # Errors
-///
-/// For input that is not a lone TAG block run, the [`EnvelopeError`]
-/// that [`parse`] gives for the same bytes. Blank input is
-/// [`EnvelopeError::MissingStartDelimiter`].
-pub fn parse_line(bytes: &[u8]) -> Result<Line<'_>, EnvelopeError> {
-    parser::parse_line(parser::strip_terminator(bytes))
-}
 
 /// A [`SentenceSource`] whose source mode is chosen at runtime.
 ///
@@ -316,6 +290,16 @@ impl Parser {
     #[must_use]
     pub fn streaming_with_capacity(max_size: usize) -> Self {
         Self::Streaming(Streaming::with_capacity(max_size))
+    }
+
+    /// Set the checksum policy of the active source, which is
+    /// [`ChecksumPolicy::Required`] unless set here.
+    #[must_use]
+    pub fn with_checksum_policy(self, policy: ChecksumPolicy) -> Self {
+        match self {
+            Self::OneShot(p) => Self::OneShot(p.with_checksum_policy(policy)),
+            Self::Streaming(p) => Self::Streaming(p.with_checksum_policy(policy)),
+        }
     }
 
     /// Push raw bytes into the active source. See [`OneShot::feed`] and
@@ -382,6 +366,55 @@ impl LineSource for Parser {
     }
 }
 
+/// Parse a single complete NMEA 0183 sentence from a byte slice.
+///
+/// This is a lightweight alternative to [`OneShot`] when the caller has
+/// a pre-framed byte slice in hand (e.g. one UDP datagram, or a slice
+/// extracted from a log file). It accepts:
+///
+/// - Optional TAG blocks before the sentence (`\...*hh\`), one or
+///   several. The sentence is returned with all of them.
+/// - Either `$` or `!` as the sentence start.
+/// - An optional trailing terminator (`\r\n`, `\n`, or `\r`).
+///
+/// The returned [`RawSentence`] borrows directly from `bytes` — no
+/// copy, no parser state. This is useful for typed decoders in higher
+/// crates that have already obtained bytes via their own means and
+/// just want the envelope's framing guarantees.
+///
+/// # Errors
+///
+/// Any envelope-level failure — missing start delimiter, missing `*`,
+/// bad hex digits, checksum mismatch, malformed TAG block — surfaces
+/// as [`EnvelopeError`]. Input with no sentence in it, blank or holding
+/// only well-formed TAG blocks, is
+/// [`EnvelopeError::MissingStartDelimiter`]; it is the one input a
+/// [`OneShot`] with the default checksum policy answers differently,
+/// with `None`. [`parse_line`] returns the TAG blocks of such input.
+///
+/// The checksum is required: this function takes no [`ChecksumPolicy`].
+pub fn parse(bytes: &[u8]) -> Result<RawSentence<'_>, EnvelopeError> {
+    let stripped = parser::strip_terminator(bytes);
+    parser::parse_sentence(stripped, ChecksumPolicy::Required)
+}
+
+/// Parse one line from a byte slice: a sentence, as [`parse`] reads it, or
+/// a lone TAG block run.
+///
+/// NMEA 0183 4.10 (7.4.3) allows TAG blocks with no sentence after them.
+/// [`parse`] has no sentence to return for such input; this returns the
+/// TAG blocks as [`Line::TagBlocks`]. One trailing terminator (`\r\n`,
+/// `\n`, or `\r`) is stripped, as [`parse`] strips it.
+///
+/// # Errors
+///
+/// For input that is not a lone TAG block run, the [`EnvelopeError`]
+/// that [`parse`] gives for the same bytes. Blank input is
+/// [`EnvelopeError::MissingStartDelimiter`].
+pub fn parse_line(bytes: &[u8]) -> Result<Line<'_>, EnvelopeError> {
+    parser::parse_line(parser::strip_terminator(bytes), ChecksumPolicy::Required)
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -390,7 +423,7 @@ impl LineSource for Parser {
     clippy::panic
 )]
 mod parser_enum_tests {
-    use super::{Line, OneShot, Parser, SentenceSource, Streaming};
+    use super::{ChecksumPolicy, EnvelopeError, Line, OneShot, Parser, SentenceSource, Streaming};
     use crate::testing::{build_sentence, build_with_tag, closed_tag_block, concat};
 
     #[test]
@@ -497,6 +530,24 @@ mod parser_enum_tests {
             };
             assert_eq!(sentence.sentence_type, "GGA");
             assert_eq!(sentence.tag_blocks.source(), Some(b"r1".as_slice()));
+        }
+    }
+
+    #[test]
+    fn parser_enum_passes_the_checksum_policy_to_its_source_in_both_modes() {
+        for mode in [Parser::one_shot, Parser::streaming] {
+            let mut required = mode();
+            required.feed(b"$GPGGA,1\r\n");
+            assert_eq!(
+                required.next_sentence(),
+                Some(Err(EnvelopeError::MissingChecksumDelimiter))
+            );
+
+            let mut optional = mode().with_checksum_policy(ChecksumPolicy::Optional);
+            optional.feed(b"$GPGGA,1\r\n");
+            let sentence = optional.next_sentence().unwrap().unwrap();
+            assert_eq!(sentence.raw, b"$GPGGA,1");
+            assert!(!sentence.checksum_ok);
         }
     }
 
@@ -811,6 +862,18 @@ mod parse_tests {
         closed_tag_block, closed_tag_block_with_bad_checksum, concat, contents, xor_checksum,
         MALFORMED_TAG_BLOCKS,
     };
+
+    #[test]
+    fn parse_and_parse_line_require_the_checksum() {
+        assert_eq!(
+            parse(b"$GPGGA,1\r\n"),
+            Err(EnvelopeError::MissingChecksumDelimiter)
+        );
+        assert_eq!(
+            parse_line(b"$GPGGA,1\r\n"),
+            Err(EnvelopeError::MissingChecksumDelimiter)
+        );
+    }
 
     #[test]
     fn parse_reads_a_sentence_with_its_tag_block() {

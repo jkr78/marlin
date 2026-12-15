@@ -24,7 +24,20 @@
 //!   or it holds only well-formed TAG blocks;
 //! - feeds made before a pull are one frame, and a frame gets one answer;
 //! - a frame never costs the next one: a good frame fed after any bytes
-//!   parses as it does alone.
+//!   parses as it does alone;
+//! - a [`Streaming`] whose checksum policy is
+//!   [`ChecksumPolicy::Optional`] answers as one that requires the
+//!   checksum, result by result and leaving the same bytes unconsumed,
+//!   except where that one reports a sentence with no `*`;
+//! - a [`OneShot`] with that policy answers for a frame when one that
+//!   requires the checksum does, never with a missing `*`, and a sentence
+//!   it yields with a checksum is the one [`parse`] reads;
+//! - a sentence yielded with `checksum_ok` `false` has no `*` and no
+//!   line end in it, and in one-shot it is the first line of the frame
+//!   after the TAG block run; one yielded with it `true` ends in `*` and
+//!   two hex digits;
+//! - the contracts on a split stream and on the two pulls hold under
+//!   either policy.
 //!
 //! Run:
 //! ```sh
@@ -35,12 +48,16 @@
 
 use libfuzzer_sys::fuzz_target;
 use marlin_nmea_envelope::{
-    parse, parse_line, EnvelopeError, Line, OneShot, Streaming, TagBlocks, DEFAULT_MAX_BUFFER_SIZE,
+    parse, parse_line, ChecksumPolicy, EnvelopeError, Line, OneShot, RawSentence, Streaming,
+    TagBlocks, DEFAULT_MAX_BUFFER_SIZE,
 };
 
 /// Maximum buffer size for the `clear` comparison: small, so that the
 /// bytes before the clear often overflow it while those after do not.
 const SMALL_BUFFER: usize = 16;
+
+/// Both checksum policies, for the contracts that hold under either.
+const POLICIES: [ChecksumPolicy; 2] = [ChecksumPolicy::Required, ChecksumPolicy::Optional];
 
 /// A whole frame, fed to [`OneShot`] after the fuzzed one. It has no TAG
 /// block, so one left over from the frame before would show.
@@ -84,56 +101,61 @@ fuzz_target!(|data: &[u8]| {
     // stream longer than the buffer overflows at a place that depends on
     // the split, so it is left out.
     if data.len() <= DEFAULT_MAX_BUFFER_SIZE {
-        let mut whole = Streaming::new();
-        whole.feed(data);
-        let fed_whole = results(&mut whole);
-        let mut split = Streaming::new();
-        split.feed(head);
-        let mut fed_in_two = results(&mut split);
-        split.feed(tail);
-        fed_in_two.extend(results(&mut split));
-        assert_eq!(
-            fed_in_two, fed_whole,
-            "the results depend on how the stream is split"
-        );
-        assert_eq!(
-            split.clear(),
-            whole.clear(),
-            "the unconsumed bytes depend on how the stream is split"
-        );
+        for policy in POLICIES {
+            let mut whole = Streaming::new().with_checksum_policy(policy);
+            whole.feed(data);
+            let fed_whole = results(&mut whole);
+            let mut split = Streaming::new().with_checksum_policy(policy);
+            split.feed(head);
+            let mut fed_in_two = results(&mut split);
+            split.feed(tail);
+            fed_in_two.extend(results(&mut split));
+            assert_eq!(
+                fed_in_two, fed_whole,
+                "the results depend on how the stream is split ({policy:?})"
+            );
+            assert_eq!(
+                split.clear(),
+                whole.clear(),
+                "the unconsumed bytes depend on how the stream is split ({policy:?})"
+            );
+        }
     }
 
     // Pulled as lines, a stream yields the same sentences and errors,
     // with the lone TAG block runs between them.
-    let mut by_sentence = Streaming::new();
-    by_sentence.feed(data);
-    let sentences = results(&mut by_sentence);
-    let mut by_line = Streaming::new();
-    by_line.feed(data);
-    let mut sentences_of_lines = Vec::new();
-    while let Some(answer) = by_line.next_line() {
-        match answer {
-            Ok(Line::TagBlocks(run)) => {
-                assert!(!run.is_empty(), "a lone TAG block run is empty");
-                check_run(run);
+    for policy in POLICIES {
+        let mut by_sentence = Streaming::new().with_checksum_policy(policy);
+        by_sentence.feed(data);
+        let sentences = results(&mut by_sentence);
+        let mut by_line = Streaming::new().with_checksum_policy(policy);
+        by_line.feed(data);
+        let mut sentences_of_lines = Vec::new();
+        while let Some(answer) = by_line.next_line() {
+            match answer {
+                Ok(Line::TagBlocks(run)) => {
+                    assert!(!run.is_empty(), "a lone TAG block run is empty");
+                    check_run(run);
+                }
+                Ok(Line::Sentence(sentence)) => {
+                    check_run(sentence.tag_blocks);
+                    check_checksum_status(&sentence);
+                    sentences_of_lines.push(format!("{:?}", Ok::<_, EnvelopeError>(sentence)));
+                }
+                Ok(_) => unreachable!("a line is a sentence or a lone TAG block run"),
+                Err(error) => sentences_of_lines.push(format!("{:?}", Err::<(), _>(error))),
             }
-            Ok(Line::Sentence(sentence)) => {
-                check_run(sentence.tag_blocks);
-                sentences_of_lines.push(format!("{:?}", Ok::<_, EnvelopeError>(sentence)));
-            }
-            Ok(_) => unreachable!("a line is a sentence or a lone TAG block run"),
-            Err(error) => sentences_of_lines.push(format!("{:?}", Err::<(), _>(error))),
         }
+        assert_eq!(
+            sentences_of_lines, sentences,
+            "next_sentence differs from next_line without the lone TAG block runs ({policy:?})"
+        );
+        assert_eq!(
+            by_line.clear(),
+            by_sentence.clear(),
+            "the unconsumed bytes depend on which pull was used ({policy:?})"
+        );
     }
-    assert_eq!(
-        sentences_of_lines, sentences,
-        "next_sentence differs from next_line without the lone TAG block runs"
-    );
-    assert_eq!(
-        by_line.clear(),
-        by_sentence.clear(),
-        "the unconsumed bytes depend on which pull was used"
-    );
 
     // `parse_line` answers as `parse` does, except for a lone TAG block
     // run, which is valid and holds no sentence for `parse` to return.
@@ -218,7 +240,124 @@ fuzz_target!(|data: &[u8]| {
         "a frame cost the one after it"
     );
     assert!(parse(GOOD_FRAME).is_ok(), "the good frame is not good");
+
+    // With the checksum optional, a stream yields what it yields with
+    // the checksum required, result by result, except where the latter
+    // reports a sentence with no `*`. A stream longer than the buffer is
+    // left out, as above.
+    if data.len() <= DEFAULT_MAX_BUFFER_SIZE {
+        let mut required = Streaming::new();
+        required.feed(data);
+        let mut optional = Streaming::new().with_checksum_policy(ChecksumPolicy::Optional);
+        optional.feed(data);
+        loop {
+            let with_required = required.next_sentence();
+            let with_optional = optional.next_sentence();
+            if let Some(Ok(sentence)) = &with_optional {
+                check_run(sentence.tag_blocks);
+                check_checksum_status(sentence);
+            }
+            let no_star = with_required == Some(Err(EnvelopeError::MissingChecksumDelimiter));
+            let (Some(with_required), Some(with_optional)) = (&with_required, &with_optional)
+            else {
+                assert_eq!(
+                    with_required, with_optional,
+                    "one policy yields more results than the other"
+                );
+                break;
+            };
+            if no_star {
+                // The sentence, an error of its own, or the same error
+                // when a start byte and no line end cut it short.
+                assert!(
+                    !matches!(with_optional, Ok(sentence) if sentence.checksum_ok),
+                    "a sentence with no `*` was yielded as one with a checksum"
+                );
+            } else {
+                assert_eq!(
+                    with_optional, with_required,
+                    "the policies differ on a result that is not a missing `*`"
+                );
+            }
+        }
+        assert_eq!(
+            optional.clear(),
+            required.clear(),
+            "the unconsumed bytes depend on the checksum policy"
+        );
+    }
+
+    // In one-shot the frame gets an answer under one policy when it does
+    // under the other, and the answers differ only for a sentence with
+    // no checksum.
+    let mut optional = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+    optional.feed(data);
+    match optional.next_sentence() {
+        Some(Ok(sentence)) => {
+            assert!(!no_sentence, "a frame with no sentence yielded one");
+            check_run(sentence.tag_blocks);
+            check_checksum_status(&sentence);
+            // A sentence with a checksum is the one `parse` reads. One
+            // with none is the first line of the frame after the TAG
+            // block run, which `parse` reads on from when a `*` stands
+            // after its line end.
+            if sentence.checksum_ok {
+                assert_eq!(Ok(sentence), parse(data));
+            } else {
+                let after_run = &data[sentence.tag_blocks.as_bytes().len()..];
+                assert_eq!(
+                    Some(sentence.raw),
+                    after_run.split(|b| matches!(b, b'\r' | b'\n')).next(),
+                    "a sentence with no checksum is not the first line of its frame"
+                );
+            }
+        }
+        Some(Err(error)) => {
+            assert!(!no_sentence, "a frame with no sentence yielded an error");
+            assert_ne!(
+                error,
+                EnvelopeError::MissingChecksumDelimiter,
+                "one-shot with an optional checksum reported a missing `*`"
+            );
+            assert!(
+                parse(data) == Err(error.clone())
+                    || matches!(
+                        error,
+                        EnvelopeError::TalkerTooShort | EnvelopeError::InvalidUtf8InSentenceType
+                    ),
+                "an optional checksum changed an error that is not about the checksum"
+            );
+        }
+        None => assert!(
+            no_sentence,
+            "one-shot with an optional checksum yielded nothing for a sentence or a fault"
+        ),
+    }
+    assert!(
+        optional.next_sentence().is_none(),
+        "a frame was answered twice with an optional checksum"
+    );
 });
+
+/// A sentence with a checksum ends in `*` and two hex digits. One with
+/// none is marked so and holds neither a `*` nor a line end.
+fn check_checksum_status(sentence: &RawSentence<'_>) {
+    if sentence.checksum_ok {
+        assert!(
+            matches!(sentence.raw, [.., b'*', high, low]
+                if high.is_ascii_hexdigit() && low.is_ascii_hexdigit()),
+            "a sentence with a checksum does not end in `*` and two hex digits"
+        );
+    } else {
+        assert!(
+            !sentence
+                .raw
+                .iter()
+                .any(|b| matches!(b, b'*' | b'\r' | b'\n')),
+            "a sentence with no checksum holds a `*` or a line end"
+        );
+    }
+}
 
 /// `data` without one trailing terminator (CRLF, LF or CR), which is what
 /// the envelope strips from a frame.

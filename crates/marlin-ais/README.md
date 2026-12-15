@@ -80,6 +80,13 @@ let reassembler = AisReassembler::with_timeout_ms(16, 30_000);
 let mut parser = AisFragmentParser::with_reassembler(source, reassembler);
 ```
 
+By default a source requires a checksum on every sentence. For a
+device that sends none, build the source with
+`with_checksum_policy(ChecksumPolicy::Optional)`; `ChecksumPolicy` is
+re-exported too. The checksum policy is the source's: this crate has
+none of its own, and a decoded message does not say whether its
+sentences had a checksum.
+
 A feed that puts an NMEA 4.10 TAG block before its sentences says
 there which receiver heard a message (`s:`) and when (`c:`).
 `next_tagged_message` takes the place of `next_message` and yields

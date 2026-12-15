@@ -4,8 +4,8 @@
 //! [`marlin-nmea-envelope`](marlin_nmea_envelope).
 //!
 //! The envelope crate produces [`RawSentence`] values — verified framing,
-//! checksum-checked, fields split as byte slices. This crate turns those
-//! into typed Rust structs:
+//! the checksum checked as the source's checksum policy asks, fields
+//! split as byte slices. This crate turns those into typed Rust structs:
 //!
 //! ```text
 //!  bytes → marlin_nmea_envelope → RawSentence → marlin_nmea_0183 → Nmea0183Message
@@ -64,15 +64,15 @@
 //! The envelope types a caller handles are re-exported, so a crate that
 //! depends on `marlin-nmea-0183` alone can name them: the sentence
 //! sources and the [`SentenceSource`] and [`LineSource`] traits that
-//! generic code bounds on,
+//! generic code bounds on, the [`ChecksumPolicy`] a source is built with,
 //! [`RawSentence`] with its [`TagBlocks`], the [`Grouping`] and the
 //! [`EnvelopeGroupError`] of their `grouping`, and [`EnvelopeError`],
 //! which [`Nmea0183Error::Envelope`] carries.
 //!
 //! ```
 //! use marlin_nmea_0183::{
-//!     EnvelopeError, EnvelopeGroupError, Grouping, LineSource, Nmea0183Error, Nmea0183Parser,
-//!     OneShot, SentenceSource, TagBlocks,
+//!     ChecksumPolicy, EnvelopeError, EnvelopeGroupError, Grouping, LineSource, Nmea0183Error,
+//!     Nmea0183Message, Nmea0183Parser, OneShot, SentenceSource, TagBlocks,
 //! };
 //!
 //! // `SentenceSource` and `LineSource` are imported above only to show
@@ -96,6 +96,18 @@
 //! assert!(matches!(
 //!     parser.next_message(),
 //!     Some(Err(Nmea0183Error::Envelope(EnvelopeError::MissingChecksumDelimiter)))
+//! ));
+//!
+//! // The checksum policy is the source's: this crate has none of its
+//! // own. A source whose checksum policy is `Optional` yields a
+//! // sentence that was sent with no checksum, and the parser decodes
+//! // it.
+//! let source = OneShot::new().with_checksum_policy(ChecksumPolicy::Optional);
+//! let mut parser = Nmea0183Parser::new(source);
+//! parser.feed(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+//! assert!(matches!(
+//!     parser.next_message(),
+//!     Some(Ok(Nmea0183Message::Gga(_)))
 //! ));
 //! ```
 //!
@@ -224,16 +236,17 @@ pub use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
 // Re-export the envelope types a caller needs alongside this crate:
 // the sentence sources `Nmea0183Parser` wraps (`Parser` for a source
-// mode chosen at runtime) and the traits that generic code bounds on,
+// mode chosen at runtime), the `ChecksumPolicy` a source is built with,
+// the traits that generic code bounds on,
 // `RawSentence` for pattern-matching `Nmea0183Message::Unknown` with the
 // types of its `tag_blocks`, `Grouping` and `EnvelopeGroupError` for
 // their `grouping`, `Line` for the `next_line` of the sources, the
 // TAG block group assembler with what it returns, and the
 // error `Nmea0183Error::Envelope` carries.
 pub use marlin_nmea_envelope::{
-    DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped, Grouping, Line,
-    LineSource, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock, TagBlockGroup,
-    TagBlockGroupAssembler, TagBlocks,
+    ChecksumPolicy, DiscardedGroup, EnvelopeError, EnvelopeGroupError, GroupDiscardCause, Grouped,
+    Grouping, Line, LineSource, OneShot, Parser, RawSentence, SentenceSource, Streaming, TagBlock,
+    TagBlockGroup, TagBlockGroupAssembler, TagBlocks,
 };
 
 use marlin_nmea_envelope::RawSentence as Raw;
@@ -317,8 +330,8 @@ pub fn decode_with<'a>(
 ///     .with_psxn_layout("rphx1".parse::<PsxnLayout>().unwrap());
 /// ```
 ///
-/// `#[non_exhaustive]` so future knobs (PRDID dialect, checksum
-/// policy, etc.) can land in minor versions without a breaking change.
+/// `#[non_exhaustive]` so that an option can be added in a minor
+/// version without a breaking change.
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct DecodeOptions {

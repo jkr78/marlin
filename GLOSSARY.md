@@ -13,7 +13,8 @@ The 6-bit ASCII packing of an AIS payload inside a sentence.
 _Avoid_: sixbit, 6-bit encoding
 
 **Sentence**:
-One NMEA 0183 sentence, from `$` or `!` to the checksum.
+One NMEA 0183 sentence, from `$` or `!` to the checksum, or to its last
+character when it carries no checksum.
 _Avoid_: line (a **line** may hold no sentence), record, packet
 
 **TAG block**:
@@ -172,6 +173,12 @@ The source mode for byte streams such as TCP or serial, and for datagrams
 that carry more than one sentence: feeds carry any number of whole or
 partial sentences and the parser finds the boundaries.
 _Avoid_: buffered mode, stream mode
+
+**Checksum policy**:
+What a source demands of a **sentence**'s checksum before it yields the
+sentence: that it is there and matches, or that it matches when it is
+there. Chosen when the source is built.
+_Avoid_: strict, lenient (those words name iteration), relaxed, lax
 
 **Own ship**:
 The receiver's own AIS transmissions, framed as `!AIVDO`.

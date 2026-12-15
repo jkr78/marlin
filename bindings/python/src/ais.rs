@@ -34,7 +34,7 @@ use marlin_nmea_envelope::{
     Parser, TagBlockGroupAssembler, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_OPEN_GROUPS,
 };
 
-use crate::envelope::{pull_next, PyTagBlocks, DEFAULT_MAX_SIZE};
+use crate::envelope::{pull_next, PyChecksumPolicy, PyTagBlocks, DEFAULT_MAX_SIZE};
 use crate::errors::ais_err;
 use crate::field::{
     enum_state, field_arg, name_and_document_variants, repr_state, to_py, unsupported_variant,
@@ -2803,6 +2803,10 @@ fn build_group_assembler(
 /// `marlin.envelope.TagBlockGroupAssembler`. The three group arguments
 /// are keyword-only and matter to the tagged pull alone.
 ///
+/// `checksum`, keyword-only, is the checksum policy of the parser:
+/// `marlin.envelope.ChecksumPolicy.REQUIRED` unless given. It holds for
+/// both pulls.
+///
 /// The clock modes:
 /// - no age limit set: the clock is never advanced.
 /// - an age limit set, `clock="auto"` (default): reads
@@ -2831,6 +2835,7 @@ impl PyAisParser {
         max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
         max_group_lines = DEFAULT_MAX_GROUP_LINES,
         group_timeout_ms = None,
+        checksum = PyChecksumPolicy::Required,
     ))]
     fn one_shot(
         timeout_ms: Option<u64>,
@@ -2838,9 +2843,10 @@ impl PyAisParser {
         max_open_groups: usize,
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,
+        checksum: PyChecksumPolicy,
     ) -> PyResult<Self> {
         Self::build(
-            Parser::one_shot(),
+            Parser::one_shot().with_checksum_policy(checksum.into()),
             timeout_ms,
             clock,
             max_open_groups,
@@ -2858,6 +2864,7 @@ impl PyAisParser {
         max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
         max_group_lines = DEFAULT_MAX_GROUP_LINES,
         group_timeout_ms = None,
+        checksum = PyChecksumPolicy::Required,
     ))]
     fn streaming(
         timeout_ms: Option<u64>,
@@ -2866,9 +2873,10 @@ impl PyAisParser {
         max_open_groups: usize,
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,
+        checksum: PyChecksumPolicy,
     ) -> PyResult<Self> {
         Self::build(
-            Parser::streaming_with_capacity(max_size),
+            Parser::streaming_with_capacity(max_size).with_checksum_policy(checksum.into()),
             timeout_ms,
             clock,
             max_open_groups,

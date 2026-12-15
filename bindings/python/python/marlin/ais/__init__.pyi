@@ -16,7 +16,7 @@ from typing import Literal, Union, final
 from typing_extensions import Self, TypeAlias, disjoint_base
 
 from .. import MarlinError
-from ..envelope import DiscardedGroup, TagBlocks
+from ..envelope import ChecksumPolicy, DiscardedGroup, TagBlocks
 from ..field import FieldState
 
 class AisError(MarlinError): ...
@@ -986,6 +986,10 @@ class AisParser:
     `marlin.envelope.TagBlockGroupAssembler`. The three group arguments
     are keyword-only and matter to the tagged pull alone.
 
+    `checksum`, keyword-only, is the checksum policy of the parser:
+    `marlin.envelope.ChecksumPolicy.REQUIRED` unless given. It holds for
+    both pulls.
+
     The clock modes:
     - no age limit set: the clock is never advanced.
     - an age limit set, `clock="auto"` (default): reads
@@ -1005,6 +1009,7 @@ class AisParser:
         max_open_groups: int = ...,
         max_group_lines: int = ...,
         group_timeout_ms: int | None = ...,
+        checksum: ChecksumPolicy = ...,
     ) -> AisParser: ...
     @staticmethod
     def streaming(
@@ -1015,6 +1020,7 @@ class AisParser:
         max_open_groups: int = ...,
         max_group_lines: int = ...,
         group_timeout_ms: int | None = ...,
+        checksum: ChecksumPolicy = ...,
     ) -> AisParser: ...
     def feed(self, data: bytes) -> None: ...
     def tick(self, now_ms: int) -> None:

@@ -46,6 +46,46 @@ class EnvelopeGroupError(MarlinError):
     max_lines: int | None
 
 @final
+class ChecksumPolicy:
+    """The checksum policy of a parser: what the parser demands of a
+    sentence's checksum before it yields the sentence. Passed as the
+    keyword argument `checksum` when a parser is built, and fixed for
+    its life.
+
+    `REQUIRED`, the default: a sentence must have a checksum. One with
+    none raises `EnvelopeError` with the variant
+    `"missing_checksum_delimiter"`.
+
+    `OPTIONAL`: a sentence may have no checksum, as some devices send
+    it. It is yielded with `checksum_ok` `False` and a `raw` that ends
+    at its last byte. Such a sentence ends at a line end: a one-shot
+    parser takes the first line of the frame, or all of a frame that
+    has no line end, and a streaming parser yields the sentence when a
+    CR or an LF arrives. In a stream, a `$`, `!` or backslash that
+    arrives before the line end still raises
+    `"missing_checksum_delimiter"`: a sentence with no checksum is not
+    yielded when the next sentence follows it with no line end between
+    them, or when the stream ends with no line end after it.
+
+    Under both, a checksum that is there must match
+    (`"checksum_mismatch"`), `*00` as any other, and a `*` must be
+    followed by two hex digits (`"invalid_checksum_digits"`). The
+    checksum of a TAG block rejects nothing under either: see
+    `TagBlock.checksum_ok`.
+
+    The variants named here are those of `EnvelopeError`. An `AisParser`
+    raises an `AisError` whose cause is that `EnvelopeError`.
+
+    The policy says what a parser yields. Lenient and strict iteration
+    say what happens to a failure, and are chosen apart from it."""
+
+    REQUIRED: ChecksumPolicy
+    OPTIONAL: ChecksumPolicy
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class Grouping:
     """The value of a `g:` field: where a line stands in its TAG block
     group. `line` is the number of the line within the group, counted from
@@ -170,7 +210,14 @@ class _LineIterator:
 
 @final
 class OneShotParser:
-    def __new__(cls) -> OneShotParser: ...
+    """One-shot envelope parser, for framed transports such as UDP
+    datagrams. A frame is the bytes fed before a call to `next_sentence`,
+    and holds one sentence.
+
+    `checksum` is the checksum policy: `ChecksumPolicy.REQUIRED` unless
+    given."""
+
+    def __new__(cls, *, checksum: ChecksumPolicy = ...) -> OneShotParser: ...
     def feed(self, data: bytes) -> None: ...
     def next_sentence(self) -> RawSentence | None: ...
     def next_line(self) -> Line | None:
@@ -198,7 +245,14 @@ class OneShotParser:
 
 @final
 class StreamingParser:
-    def __new__(cls, max_size: int = ...) -> StreamingParser: ...
+    """Streaming envelope parser: designed for byte-stream transports.
+
+    `checksum` is the checksum policy: `ChecksumPolicy.REQUIRED` unless
+    given."""
+
+    def __new__(
+        cls, max_size: int = ..., *, checksum: ChecksumPolicy = ...
+    ) -> StreamingParser: ...
     def feed(self, data: bytes) -> None: ...
     def clear(self) -> int: ...
     def next_sentence(self) -> RawSentence | None: ...
@@ -396,6 +450,7 @@ __all__ = [
     "EnvelopeError",
     "EnvelopeGroupError",
     "Line",
+    "ChecksumPolicy",
     "RawSentence",
     "TagBlock",
     "TagBlocks",

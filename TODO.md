@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Make the Python examples report checksum failures truthfully
+  `examples/live_ais_dashboard.py` says its envelope parser counts
+  checksum failures. It iterates leniently, which skips each failure,
+  so its `bad` count never leaves 0. `parse_log_file.py` and
+  `parse_stdin.py` print "BAD" when `checksum_ok` is false: with the
+  default checksum policy that never runs, and under
+  `ChecksumPolicy.OPTIONAL` false means the sentence had no checksum.
+  Count failures in the dashboard by pulling with `next_sentence()`
+  and catching `EnvelopeError`; in the other two, drop the column or
+  print the three states. The smoke tests in `test_examples.py` hold
+  the output. [py][ready]
 - [ ] Split the Type 24 Part B vendor ID into its three parts
   `StaticDataB24B::vendor_id` reads all 42 bits as seven 6-bit
   characters. ITU-R M.1371 defines the first 18 bits as three
@@ -99,17 +110,6 @@ commit that closes them.
   `just fuzz-release` runs the eleven targets one after another, eleven
   hours of wall time, though each needs one CPU-hour. The 0.3.0 run and the run of
   2026-12-10 were started side by side by hand. [ci][draft]
-- [ ] Add a checksum policy to the envelope Parser
-  The parser is strict. Legacy devices send `*00` for "checksum disabled" or
-  omit the checksum. Decided 2026-10-07: the knob lives on
-  `marlin_nmea_envelope::Parser` only, strict by default; a relaxed parser
-  yields a mismatching or unverifiable sentence as `Ok(RawSentence)` with
-  `checksum_ok = false`. The typed crates never re-check and carry no knob;
-  KLV `decode` never gets one. Still to pick: whether `*00` reads as
-  unverified only under the relaxed policy or always; and whether strict
-  rejects what NMEA 0183 4.10 calls an error and the envelope accepts: a
-  TAG block checksum mismatch (7.5, ADR-0006) and a second `s:` in one TAG
-  block (7.9.6). Matters at TCMS integration. [envelope][ready]
 - [ ] Add golden fixtures from real AIS feeds
   Today's AIS vectors are synthetic or gpsd's. Wanted: at least five real
   captures per message type, the source of each documented, and a check of

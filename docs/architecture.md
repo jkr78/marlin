@@ -239,9 +239,9 @@ taking a `Vec<u8>`.
 ## marlin-nmea-envelope
 
 `#![no_std]` + `alloc` crate that frames NMEA 0183 input: it finds the
-sentences, checks the checksum, splits the fields and reads the NMEA
-4.10 TAG blocks. It decodes no sentence type and depends on no other
-`marlin` crate.
+sentences, checks the checksum as the checksum policy of the source
+asks, splits the fields and reads the NMEA 4.10 TAG blocks. It decodes
+no sentence type and depends on no other `marlin` crate.
 
 ```text
 bytes → OneShot | Streaming → Line → RawSentence, or a lone TAG block run
@@ -255,7 +255,15 @@ bytes → OneShot | Streaming → Line → RawSentence, or a lone TAG block run
   methods; its `SentenceSource` impl calls the first two and its
   `LineSource` impl the third, for code that is generic over the
   source.
+- `source` — the two traits, `SentenceSource` and `LineSource`, that
+  code generic over the source bounds on.
 - `parser` — the one parser core both sources call for a line.
+- `checksum_policy` — `ChecksumPolicy`, what a source demands of a
+  sentence's checksum: `Required`, the default, or `Optional`, which
+  yields a sentence that has no checksum and marks it so. A checksum
+  that is there must match under both. A source takes the policy when
+  it is built; `parse` and `parse_line` take none and require the
+  checksum (ADR-0023).
 - `lib` — `Parser`, the enum of the two sources for a source mode
   chosen at runtime (ADR-0005), which implements both traits as they
   do, and the `parse` and `parse_line` functions for one frame held
@@ -299,8 +307,10 @@ another line. The decision and the options turned down are
 
 `#![no_std]` + `alloc` crate of typed decoders for standard and
 proprietary NMEA 0183 sentences. It sits on `marlin-nmea-envelope`,
-which frames the sentence, checks the checksum and splits the fields;
-it does not depend on `marlin-ais`.
+which frames the sentence, checks the checksum as the checksum policy
+of the source asks and splits the fields; it does not depend on
+`marlin-ais`. The crate has no checksum policy of its own: the caller
+sets it on the source the parser wraps (ADR-0023).
 
 ```text
 bytes → marlin-nmea-envelope → RawSentence → decode → Nmea0183Message
@@ -397,8 +407,10 @@ say how to read them, so the crate refuses to guess.
 
 `#![no_std]` + `alloc` crate that decodes AIS messages carried in
 `!AIVDM` / `!AIVDO` sentences. It sits on `marlin-nmea-envelope`, which
-frames the sentence and checks the checksum. It does not depend on
-`marlin-nmea-0183`.
+frames the sentence and checks the checksum as the checksum policy of
+the source asks. The crate has no checksum policy of its own: the
+caller sets it on the source the parser wraps (ADR-0023). It does not
+depend on `marlin-nmea-0183`.
 
 ```text
 bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
