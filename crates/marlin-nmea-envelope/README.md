@@ -107,7 +107,7 @@ while let Some(Ok(s)) = parser.next_sentence() { ... }
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
-| `tracing` | off | Emits `tracing` events for discarded garbage, skipped TAG blocks, cleared bytes, buffer overflows, and TAG block checksum mismatches. Add a subscriber in the host application to see them. |
+| `tracing` | off | Emits `tracing` events for discarded garbage, skipped TAG blocks, cleared bytes, lines past the maximum line length, and TAG block checksum mismatches. Add a subscriber in the host application to see them. |
 
 ## Architectural commitments
 

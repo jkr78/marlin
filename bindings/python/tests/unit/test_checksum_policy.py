@@ -129,7 +129,7 @@ def test_the_checksum_policy_is_a_keyword_argument_of_an_envelope_parser() -> No
     with pytest.raises(TypeError, match="positional argument"):
         OneShotParser(ChecksumPolicy.OPTIONAL)  # type: ignore[call-arg]
     with pytest.raises(TypeError, match="positional argument"):
-        StreamingParser(4096, ChecksumPolicy.OPTIONAL)  # type: ignore[call-arg]
+        StreamingParser(ChecksumPolicy.OPTIONAL)  # type: ignore[call-arg, arg-type]
 
 
 @pytest.mark.parametrize("source_mode", SOURCE_MODES)
@@ -137,8 +137,8 @@ def test_the_checksum_policy_is_a_keyword_argument_of_a_typed_parser(
     source_mode: str,
 ) -> None:
     # One more positional argument than each constructor takes.
-    ais_arguments = (None, None) if source_mode == "one_shot" else (None, None, 65_536)
-    nmea_arguments = (None,) if source_mode == "one_shot" else (None, 65_536)
+    ais_arguments = (None, None)
+    nmea_arguments = (None,)
 
     with pytest.raises(TypeError, match="positional argument"):
         getattr(AisParser, source_mode)(*ais_arguments, ChecksumPolicy.OPTIONAL)

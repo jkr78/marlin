@@ -107,18 +107,19 @@ pub enum EnvelopeError {
     #[error("TAG block is malformed, unclosed, or has junk next to it")]
     MalformedTagBlock,
 
-    /// In `Streaming` mode: a feed and the bytes no pull had consumed
-    /// passed the maximum buffer size together, and some of those bytes
-    /// were dropped. The source continues with the bytes it kept.
+    /// In `Streaming` mode: a line ran past the maximum line length. A
+    /// sentence or a TAG block run that has not ended within that many
+    /// bytes yields this error once, and the source scans on.
     ///
-    /// Bytes a pull has stepped past are released without this error.
-    /// [`Streaming`](crate::Streaming#buffer-overflow) says which bytes
-    /// are dropped. For a caller that pulls until `None` after every
-    /// feed the error is a data-quality signal about the input, a
-    /// sentence or a TAG block run that ran too long, and the same
-    /// section says how long.
-    #[error("streaming buffer overflowed its configured maximum size")]
-    BufferOverflow,
+    /// [`Streaming`](crate::Streaming#maximum-line-length) says how a
+    /// line is measured and where scanning resumes. `OneShot` and `parse`
+    /// never yield it: a frame is as long as the caller makes it.
+    #[error("line ran past the maximum line length of {max_line_len} bytes")]
+    LineTooLong {
+        /// The maximum,
+        /// [`Streaming::max_line_len`](crate::Streaming::max_line_len).
+        max_line_len: usize,
+    },
 }
 
 /// The errors of a TAG block group: what reading a `g:` field and

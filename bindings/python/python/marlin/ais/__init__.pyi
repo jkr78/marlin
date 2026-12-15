@@ -981,6 +981,10 @@ class AisParser:
     `marlin.envelope.ChecksumPolicy.REQUIRED` unless given. It holds for
     both pulls.
 
+    `max_line_len`, keyword-only and taken by `streaming()` alone, is the
+    maximum line length in bytes, as for
+    `marlin.envelope.StreamingParser`.
+
     The clock modes:
     - no age limit set: the clock is never advanced.
     - an age limit set, `clock="auto"` (default): reads
@@ -1006,8 +1010,8 @@ class AisParser:
     def streaming(
         timeout_ms: int | None = ...,
         clock: ClockMode | None = ...,
-        max_size: int = ...,
         *,
+        max_line_len: int = ...,
         max_open_groups: int = ...,
         max_group_lines: int = ...,
         group_timeout_ms: int | None = ...,

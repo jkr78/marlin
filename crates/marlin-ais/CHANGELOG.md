@@ -223,6 +223,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   never finishes, and keeps the sentence after it: a stream that starts
   inside a TAG block, or a truncated sentence, no longer costs later
   sentences. See the `marlin-nmea-envelope` changelog.
+- A streaming parser yields `AisError::Envelope` with
+  `EnvelopeError::LineTooLong` for a sentence or a TAG block run longer
+  than the maximum line length of its source, 4096 bytes unless set,
+  and never with `BufferOverflow`, which is removed: a `Streaming`
+  bounds the line, not its buffer, and keeps every byte it is fed.
+  `Streaming::with_capacity(n)` is removed too. Build the source with
+  `Streaming::new()`, or with `Streaming::new().with_max_line_len(n)`
+  for another maximum. See the `marlin-nmea-envelope` changelog.
 - A one-shot parser yields `AisError::Envelope` for a frame with a
   truncated sentence and at most one TAG block, where it yielded
   nothing, and keeps the frame after it: a truncated sentence no longer

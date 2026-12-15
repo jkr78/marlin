@@ -194,13 +194,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A streaming parser (`StreamingParser`, `AisParser.streaming`,
   `Nmea0183Parser.streaming`) reported `"buffer_overflow"` when nothing
   was lost: every byte dropped to make room had already been pulled
-  past. It is the `variant` of an `EnvelopeError`, which an `AisParser`
-  raises as the cause of an `AisError`; strict iteration raises it and
-  lenient iteration skips it. It showed on good input when each
-  `feed` was near half of `max_size`, such as 32 KiB reads at the
-  default 64 KiB. The error now comes only when bytes that no pull had
-  stepped past are dropped: when those bytes and the bytes of a `feed`
-  together pass `max_size`.
+  past. It showed on good input when each `feed` was near half of
+  `max_size`, such as 32 KiB reads at the default 64 KiB. No `feed`
+  raises an error now: the maximum bounds a line; see Changed.
 - Lenient iteration (`for msg in parser`, or `parser.iter()` without
   `strict=True`) skips a `MarlinError` and raises any other exception.
   It used to skip every exception: an `AisParser` on the automatic
@@ -234,6 +230,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- A streaming parser bounds the line, not its buffer.
+  `marlin.envelope.StreamingParser`, `AisParser.streaming` and
+  `Nmea0183Parser.streaming` take `max_line_len` where they took
+  `max_size`: the maximum line length in bytes, 4096 unless given. It
+  is keyword-only, so a positional `max_size` raises `TypeError`, as
+  the keyword `max_size` does. `feed` keeps every byte it is given. In
+  0.3 a `feed` that passed `max_size` together with the unconsumed
+  bytes dropped the oldest of them: a file of 709,858 bytes and 9,047
+  sentences, passed to one `feed` under the default 64 KiB, yielded 837
+  sentences, and lenient iteration skipped the one error. It now yields
+  all of them, and what a stream yields no longer depends on how it is
+  split into feeds. A sentence or a TAG block run longer than
+  `max_line_len` bytes is an `EnvelopeError` whose `variant` is
+  `"line_too_long"`, and the parser scans on. Strict iteration raises
+  it and lenient iteration skips it; an `AisParser` raises an
+  `AisError` with it as the cause. `"buffer_overflow"` is gone from
+  `EnvelopeError.variant`. A caller that set `max_size` to fit its
+  reads drops the argument. A line longer than 4096 bytes, which 0.3
+  yielded under its default, is that error until `max_line_len` is
+  raised. A caller that feeds and never pulls holds all it has fed.
 - `marlin.ais.AisVersion.ITU1371V6` replaces `AisVersion.FUTURE`, which
   is removed: `AisVersion.FUTURE` raises `AttributeError`. It is code 3
   of the Type 5 AIS version indicator, which ITU-R M.1371-6 Table 50

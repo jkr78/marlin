@@ -107,7 +107,7 @@ fn envelope_variant(err: &RustEnvelopeError) -> Option<&'static str> {
         RustEnvelopeError::InvalidUtf8InSentenceType => "invalid_utf8_in_sentence_type",
         RustEnvelopeError::TalkerTooShort => "talker_too_short",
         RustEnvelopeError::MalformedTagBlock => "malformed_tag_block",
-        RustEnvelopeError::BufferOverflow => "buffer_overflow",
+        RustEnvelopeError::LineTooLong { .. } => "line_too_long",
         _ => return None,
     })
 }

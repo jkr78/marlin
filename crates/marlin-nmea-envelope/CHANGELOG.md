@@ -38,8 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `-D warnings` until the import is removed. Code that is generic over
   the source is unchanged. See
   [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
-- `Streaming::clear()` discards every buffered byte and any queued
-  `BufferOverflow`, keeping the allocation. A caller that feeds one
+- `Streaming::clear()` drops every buffered byte, keeping the
+  allocation. A caller that feeds one
   datagram at a time pulls every sentence and then clears, so a
   truncated datagram never joins the bytes of the next one. It returns
   the number of unconsumed bytes it dropped. When every sentence was
@@ -197,6 +197,34 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `ChecksumMismatch`. `OneShot` answered `MalformedTagBlock` for such a
   frame and `parse` `MissingStartDelimiter`.
 
+- `Streaming` bounds the line, not its buffer (ADR-0024). The maximum
+  buffer size is gone, and with it `Streaming::with_capacity`,
+  `Parser::streaming_with_capacity`, `DEFAULT_MAX_BUFFER_SIZE` and
+  `EnvelopeError::BufferOverflow`. `Streaming::feed` keeps every byte
+  it is given. In 0.3 a feed that passed the maximum together with the
+  unconsumed bytes dropped the oldest of them and queued the error: a
+  capture of 709,858 bytes and 9,047 sentences, fed whole under the
+  default 64 KiB, yielded 837 sentences and one `BufferOverflow`. It
+  now yields all of them. What a stream yields no longer depends on how
+  it is split into feeds.
+  `Streaming::new().with_max_line_len(n)` sets the maximum line length,
+  which is `DEFAULT_MAX_LINE_LEN`, 4096 bytes, unless set, and
+  `Streaming::max_line_len()` returns it. A sentence or a TAG block
+  run longer than the maximum yields
+  `EnvelopeError::LineTooLong { max_line_len }`, whether or not the
+  rest of it has arrived, and the source scans on. The `Streaming`
+  docs say how a line is counted and where scanning resumes, in the
+  section "Maximum line length". Bytes that begin no sentence and no
+  TAG block never raise it, however many they are; a flood of them fed
+  before a pull was `BufferOverflow`.
+  For a `Parser`, write
+  `Parser::from(Streaming::new().with_max_line_len(n))`. A caller that
+  set a buffer size to fit its reads drops the number: no feed is too
+  large. A line longer than 4096 bytes, which 0.3 yielded under its
+  default, is `LineTooLong` until the maximum is raised. A caller that
+  feeds and never pulls holds all it has fed, where 0.3 held the
+  maximum. See
+  [`docs/migration-0.4.md`](../../docs/migration-0.4.md#streaming-bounds-the-line-not-the-buffer).
 - `EnvelopeError::Truncated` is removed. `OneShot`, `Streaming` and
   `parse` never returned it, so a match arm that names it never ran.
   Code that names the variant no longer compiles: delete the arm.
@@ -241,23 +269,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   frame and a frame of one well-formed TAG block yield `None` as before,
   and their bytes are now released.
 - `Streaming::feed` queued a `BufferOverflow` when every byte it
-  dropped had already been pulled past, so nothing was lost. A feed
-  that passed the maximum buffer size took the overflow path whenever
-  the consumed bytes had not passed half the maximum. A caller that
-  pulled every sentence after each feed got the error on good input
-  when its feeds were near half the maximum, such as 32 KiB reads at
-  the default 64 KiB. Consumed bytes are now released first, and the
-  error is queued only when the unconsumed bytes and the new bytes
-  together pass the maximum, which is when unconsumed bytes are
-  dropped. A caller that counts `BufferOverflow` sees fewer of them.
-- The `EnvelopeError::BufferOverflow` doc said the parser discards up to
-  the next start delimiter, and that the error is a signal about the
-  upstream feed. It drops the oldest unconsumed bytes, and it is such a
-  signal only for a caller that pulls after every feed: there it says
-  that an unfinished sentence or TAG block run and the feed after it
-  passed the maximum together. A caller that feeds more between pulls
-  than the buffer holds gets it for good input. The `Streaming` docs
-  have a section on it.
+  dropped had already been pulled past, so nothing was lost. A caller
+  that pulled every sentence after each feed got the error on good
+  input when its feeds were near half the maximum buffer size, such as
+  32 KiB reads at the default 64 KiB. No feed raises an error now: the
+  maximum bounds a line; see Changed.
 - The crate docs and the README said there is no allocation on the
   sentence hot path. `RawSentence::fields` is a `Vec`, allocated for
   each sentence that has fields; the bytes of the sentence are borrowed.

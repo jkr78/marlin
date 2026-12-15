@@ -361,6 +361,17 @@ def test_streaming_parser_strict_iteration_raises() -> None:
     assert ei.value.variant == "checksum_mismatch"
 
 
+def test_streaming_parser_takes_the_maximum_line_length_by_keyword_alone() -> None:
+    p = Nmea0183Parser.streaming(max_line_len=16)
+    p.feed(GGA_SENTENCE)
+    with pytest.raises(EnvelopeError, match="maximum line length of 16 bytes") as ei:
+        p.next_message()
+    assert ei.value.variant == "line_too_long"
+
+    with pytest.raises(TypeError, match="takes from 0 to 1 positional arguments"):
+        Nmea0183Parser.streaming(None, 4096)  # type: ignore[call-arg]
+
+
 def test_streaming_parser_lenient_iteration_skips_a_marlin_error() -> None:
     p = Nmea0183Parser.streaming()
     p.feed(b"$GPGGA,badchecksum*FF\r\n")
