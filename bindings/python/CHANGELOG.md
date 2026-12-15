@@ -210,6 +210,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The docstring of the `marlin.field` stub showed a setter on an AIS
   property. Only `marlin.klv.St0601` has setters; the example now uses
   one of its properties.
+- The stubs type what `iter()` and a `for` loop over a parser return as
+  a `collections.abc.Iterator` of what it yields, such as
+  `Iterator[AisMessage]`. They named a class for it (`_AisIterator`,
+  `_NmeaIterator` or `_EnvelopeIterator`) that the runtime does not
+  have. The class of the iterator carries a Python name, that of what it
+  yields: `type(iter(parser)).__name__` reads `AisMessageIterator`,
+  `Nmea0183MessageIterator` or `RawSentenceIterator`, where it read
+  `PyAisIterator`, `PyNmeaIterator` or `PyEnvelopeIterator`. No public
+  module exports these classes.
 
 ### Changed (BREAKING)
 

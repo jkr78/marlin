@@ -258,7 +258,7 @@ impl PyPacket {
 }
 
 /// The iterator `packets` returns.
-#[pyclass(module = "marlin.klv")]
+#[pyclass(name = "PacketIterator", module = "marlin.klv")]
 pub struct PyPacketIterator {
     data: Py<PyBytes>,
     items: std::vec::IntoIter<Result<Span, RustKlvSplitError>>,

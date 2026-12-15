@@ -194,19 +194,9 @@ class RawSentence:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
-@final
-class _EnvelopeIterator:
-    def __iter__(self) -> _EnvelopeIterator: ...
-    def __next__(self) -> RawSentence: ...
-
 # What `next_line()`, `lines()` and `parse_line()` yield: a sentence, or a
 # lone TAG block run.
 Line: TypeAlias = Union[RawSentence, TagBlocks]
-
-@final
-class _LineIterator:
-    def __iter__(self) -> _LineIterator: ...
-    def __next__(self) -> Line: ...
 
 @final
 class OneShotParser:
@@ -224,13 +214,13 @@ class OneShotParser:
         """The next line: a sentence, or a `TagBlocks` for a lone TAG block
         run, which `next_sentence` does not return. `None` when there is
         nothing to yield."""
-    def lines(self, strict: bool = ...) -> _LineIterator:
+    def lines(self, strict: bool = ...) -> Iterator[Line]:
         """Iterate over the lines: each sentence, and each lone TAG block run
         as a `TagBlocks`. Lenient iteration, the default, skips a
         `MarlinError` and raises any other exception. Strict iteration
         (`strict=True`) raises the `MarlinError` too."""
-    def __iter__(self) -> _EnvelopeIterator: ...
-    def iter(self, strict: bool = ...) -> _EnvelopeIterator:
+    def __iter__(self) -> Iterator[RawSentence]: ...
+    def iter(self, strict: bool = ...) -> Iterator[RawSentence]:
         """Iterate over the sentences. Lenient iteration, the default and what
         `for sentence in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the
@@ -260,13 +250,13 @@ class StreamingParser:
         """The next line: a sentence, or a `TagBlocks` for a lone TAG block
         run, which `next_sentence` does not return. `None` when there is
         nothing to yield."""
-    def lines(self, strict: bool = ...) -> _LineIterator:
+    def lines(self, strict: bool = ...) -> Iterator[Line]:
         """Iterate over the lines: each sentence, and each lone TAG block run
         as a `TagBlocks`. Lenient iteration, the default, skips a
         `MarlinError` and raises any other exception. Strict iteration
         (`strict=True`) raises the `MarlinError` too."""
-    def __iter__(self) -> _EnvelopeIterator: ...
-    def iter(self, strict: bool = ...) -> _EnvelopeIterator:
+    def __iter__(self) -> Iterator[RawSentence]: ...
+    def iter(self, strict: bool = ...) -> Iterator[RawSentence]:
         """Iterate over the sentences. Lenient iteration, the default and what
         `for sentence in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the

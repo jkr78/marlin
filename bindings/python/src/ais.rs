@@ -2999,12 +2999,12 @@ impl PyAisParser {
         }
     }
 
-    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyAisIterator>> {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyAisMessageIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
         Py::new(
             py,
-            PyAisIterator {
+            PyAisMessageIterator {
                 parser,
                 strict: false,
             },
@@ -3016,10 +3016,10 @@ impl PyAisParser {
     /// other exception. Strict iteration (`strict=True`) raises the
     /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
-    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyAisIterator>> {
+    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyAisMessageIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
-        Py::new(py, PyAisIterator { parser, strict })
+        Py::new(py, PyAisMessageIterator { parser, strict })
     }
 
     /// Return the next decoded AIS message as a `TaggedAisMessage`, with
@@ -3059,10 +3059,10 @@ impl PyAisParser {
     /// raises any other exception. Strict iteration (`strict=True`) raises
     /// the `MarlinError` too.
     #[pyo3(signature = (strict = false))]
-    fn tagged(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyAisTaggedIterator>> {
+    fn tagged(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyTaggedAisMessageIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
-        Py::new(py, PyAisTaggedIterator { parser, strict })
+        Py::new(py, PyTaggedAisMessageIterator { parser, strict })
     }
 
     fn __enter__(slf: Py<Self>) -> Py<Self> {
@@ -3132,14 +3132,14 @@ impl PyAisParser {
 }
 
 /// The iterator a parser's `iter()` and a `for` loop over it return.
-#[pyclass(module = "marlin.ais")]
-pub struct PyAisIterator {
+#[pyclass(name = "AisMessageIterator", module = "marlin.ais")]
+pub struct PyAisMessageIterator {
     parser: Py<PyAisParser>,
     strict: bool,
 }
 
 #[pymethods]
-impl PyAisIterator {
+impl PyAisMessageIterator {
     fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
@@ -3152,14 +3152,14 @@ impl PyAisIterator {
 }
 
 /// The iterator a parser's `tagged()` returns.
-#[pyclass(module = "marlin.ais")]
-pub struct PyAisTaggedIterator {
+#[pyclass(name = "TaggedAisMessageIterator", module = "marlin.ais")]
+pub struct PyTaggedAisMessageIterator {
     parser: Py<PyAisParser>,
     strict: bool,
 }
 
 #[pymethods]
-impl PyAisTaggedIterator {
+impl PyTaggedAisMessageIterator {
     fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
@@ -3219,8 +3219,8 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyBitReader>()?;
     // Parser + iterator:
     m.add_class::<PyAisParser>()?;
-    m.add_class::<PyAisIterator>()?;
-    m.add_class::<PyAisTaggedIterator>()?;
+    m.add_class::<PyAisMessageIterator>()?;
+    m.add_class::<PyTaggedAisMessageIterator>()?;
     // What the tagged pull yields:
     m.add_class::<PyTaggedAisMessage>()?;
     parent.add_submodule(&m)?;

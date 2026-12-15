@@ -1867,12 +1867,12 @@ impl PyNmea0183Parser {
         }
     }
 
-    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyNmeaIterator>> {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyNmea0183MessageIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
         Py::new(
             py,
-            PyNmeaIterator {
+            PyNmea0183MessageIterator {
                 parser,
                 strict: false,
             },
@@ -1884,10 +1884,10 @@ impl PyNmea0183Parser {
     /// other exception. Strict iteration (`strict=True`) raises the
     /// `MarlinError` too.
     #[pyo3(signature = (strict = false))]
-    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyNmeaIterator>> {
+    fn iter(slf: PyRef<'_, Self>, strict: bool) -> PyResult<Py<PyNmea0183MessageIterator>> {
         let py = slf.py();
         let parser: Py<Self> = slf.into();
-        Py::new(py, PyNmeaIterator { parser, strict })
+        Py::new(py, PyNmea0183MessageIterator { parser, strict })
     }
 
     fn __enter__(slf: Py<Self>) -> Py<Self> {
@@ -1989,14 +1989,14 @@ fn convert_nmea_err(py: Python<'_>, e: Nmea0183Error) -> PyErr {
 }
 
 /// The iterator a parser's `iter()` and a `for` loop over it return.
-#[pyclass(module = "marlin.nmea")]
-pub struct PyNmeaIterator {
+#[pyclass(name = "Nmea0183MessageIterator", module = "marlin.nmea")]
+pub struct PyNmea0183MessageIterator {
     parser: Py<PyNmea0183Parser>,
     strict: bool,
 }
 
 #[pymethods]
-impl PyNmeaIterator {
+impl PyNmea0183MessageIterator {
     fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
@@ -2160,7 +2160,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyPrdid>()?;
     m.add_class::<PyUnknown>()?;
     m.add_class::<PyNmea0183Parser>()?;
-    m.add_class::<PyNmeaIterator>()?;
+    m.add_class::<PyNmea0183MessageIterator>()?;
     m.add_function(wrap_pyfunction!(py_decode, &m)?)?;
     m.add_function(wrap_pyfunction!(py_decode_with, &m)?)?;
     m.add_function(wrap_pyfunction!(py_decode_gga, &m)?)?;
