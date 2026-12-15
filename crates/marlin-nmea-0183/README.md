@@ -18,7 +18,7 @@ Typed decoders for NMEA 0183 sentences. Built on top of
 | `$PSXN` | ✅ done | Proprietary motion sentence; 6 data fields whose meaning is install-configured via [`PsxnLayout`]. Default `rphx` (roll, pitch, heave, ignored ×3). Supports TSS sine-encoded variants. |
 | `$PRDID` | ✅ done | Proprietary attitude; two dialects (`PitchRollHeading`, `RollPitchHeading`). Default dialect is `Unknown` → preserves raw fields. Select via [`DecodeOptions::with_prdid_dialect`]. |
 
-(`__` is the 2-byte talker ID — `GP`, `IN`, `GN`, etc. The decoder
+(`__` is the 2-byte talker — `GP`, `IN`, `GN`, etc. The decoder
 doesn't dispatch on talker; it's preserved as metadata.)
 
 ## Quickstart

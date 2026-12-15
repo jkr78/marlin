@@ -80,7 +80,7 @@ pub struct RawSentence<'a> {
     /// (AIVDM/AIVDO).
     pub start_delimiter: u8,
 
-    /// Two-byte talker ID for standard sentences (e.g. `Some(*b"GP")`,
+    /// Two-byte talker for standard sentences (e.g. `Some(*b"GP")`,
     /// `Some(*b"IN")`, `Some(*b"AI")`). `None` for proprietary sentences
     /// beginning with `$P`, which have no standardized talker/type split;
     /// for those, the full address including the `P` is in

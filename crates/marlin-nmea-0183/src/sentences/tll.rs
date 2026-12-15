@@ -18,7 +18,7 @@ use crate::Nmea0183DecodeError;
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct TllData {
-    /// Two-byte talker ID (e.g. `Some(*b"RA")` for radar).
+    /// Two-byte talker (e.g. `Some(*b"RA")` for radar).
     pub talker: Option<[u8; 2]>,
     /// Target number (00–99 per spec; wider values tolerated).
     pub target_number: FieldState<u16>,

@@ -73,7 +73,7 @@ pub enum EnvelopeError {
     #[error("sentence type contains invalid UTF-8")]
     InvalidUtf8InSentenceType,
 
-    /// The talker ID was shorter than the two bytes the NMEA 0183 standard
+    /// The talker was shorter than the two bytes the NMEA 0183 standard
     /// requires.
     ///
     /// Proprietary sentences starting with `$P` are a single exception to the

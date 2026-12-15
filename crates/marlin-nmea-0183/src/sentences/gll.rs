@@ -14,7 +14,7 @@ use super::{DataStatus, UtcTime, VtgMode};
 
 /// Decoded fields of a `$__GLL` sentence.
 ///
-/// The talker ID is preserved — `$GPGLL`, `$GNGLL`, `$INGLL` all decode
+/// The talker is preserved — `$GPGLL`, `$GNGLL`, `$INGLL` all decode
 /// to `GllData` with distinct [`talker`](Self::talker) values.
 ///
 /// An empty NMEA field is not available. Safety-critical consumers
@@ -24,7 +24,7 @@ use super::{DataStatus, UtcTime, VtgMode};
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct GllData {
-    /// Two-byte talker ID (e.g. `Some(*b"GP")`).
+    /// Two-byte talker (e.g. `Some(*b"GP")`).
     pub talker: Option<[u8; 2]>,
     /// Latitude in signed decimal degrees (north positive). A paired
     /// field with the `N`/`S` hemisphere letter.

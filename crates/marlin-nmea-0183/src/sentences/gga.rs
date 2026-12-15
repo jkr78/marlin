@@ -20,7 +20,7 @@ use super::UtcTime;
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct GgaData {
-    /// Two-byte talker ID (e.g. `Some(*b"GP")`). `None` is not expected
+    /// Two-byte talker (e.g. `Some(*b"GP")`). `None` is not expected
     /// here — GGA is not proprietary — but the field is `Option` to
     /// match [`RawSentence::talker`]'s shape.
     pub talker: Option<[u8; 2]>,
