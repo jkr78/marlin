@@ -134,18 +134,20 @@ impl<P> Nmea0183Parser<P> {
     }
 }
 
-// The core feed / next_message impl. Constrained to sources that emit
-// RawSentence values — that's `OneShot`, `Streaming` and `Parser` from
-// the envelope crate.
-impl<P> Nmea0183Parser<P>
-where
-    P: for<'a> SentenceSource<Item<'a> = RawSentence<'a>>,
-{
+impl<P: SentenceSource> Nmea0183Parser<P> {
     /// Push raw bytes into the underlying envelope parser.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.inner.feed(bytes);
     }
+}
 
+// The next_message impl. Constrained to sources that emit RawSentence
+// values — that's `OneShot`, `Streaming` and `Parser` from the envelope
+// crate.
+impl<P> Nmea0183Parser<P>
+where
+    P: for<'a> SentenceSource<Item<'a> = RawSentence<'a>>,
+{
     /// Pull the next complete typed message.
     ///
     /// Returns:
