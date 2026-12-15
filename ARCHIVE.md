@@ -3,6 +3,20 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Name the sentence source in the glossary and the docs **DONE 2026-12-15**
+  The glossary called a `OneShot` or a `Streaming` a source in one
+  entry and a parser in three, and had no entry for the thing itself.
+  Landed: a **Sentence source** entry, a role name for what is fed
+  bytes and yields sentences or lines, with "source" for short, and a
+  **Typed parser** entry for what wraps one; the frame, source mode,
+  streaming and checksum policy entries say so, and the talker entry
+  no longer says "source" for a device. The Rust doc comments say
+  "source" where they speak of a `OneShot`, a `Streaming` or what a
+  typed parser wraps, and the docstrings of the three Python classes
+  that said "envelope parser" of one source follow. "Parser" stays a
+  general word: `Parser`, `OneShotParser` and `StreamingParser` keep
+  their names, and variable names, the crate headlines and the rest
+  of the Python docs were not touched. [docs]
 - [x] Add a checksum policy to the envelope sources **DONE 2026-12-14**
   A source required `*hh` on every sentence, and a device that sends
   none could not be read. Landed for 0.4.0 (ADR-0023):

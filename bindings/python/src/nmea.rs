@@ -1767,7 +1767,7 @@ fn repr_talker(talker: Option<[u8; 2]>) -> String {
 
 // ---------- Nmea0183Parser ----------
 
-/// Typed NMEA 0183 parser: wraps an envelope parser and yields typed
+/// Typed NMEA 0183 parser: wraps a sentence source and yields typed
 /// messages. Built with `streaming()` or `one_shot()`; both take
 /// `DecodeOptions`, and the keyword argument `checksum`, the checksum
 /// policy of the parser, which is

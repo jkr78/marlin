@@ -210,7 +210,7 @@ class _LineIterator:
 
 @final
 class OneShotParser:
-    """One-shot envelope parser, for framed transports such as UDP
+    """The one-shot sentence source, for framed transports such as UDP
     datagrams. A frame is the bytes fed before a call to `next_sentence`,
     and holds one sentence.
 
@@ -245,7 +245,7 @@ class OneShotParser:
 
 @final
 class StreamingParser:
-    """Streaming envelope parser: designed for byte-stream transports.
+    """The streaming sentence source: designed for byte-stream transports.
 
     `checksum` is the checksum policy: `ChecksumPolicy.REQUIRED` unless
     given."""
