@@ -54,15 +54,6 @@ commit that closes them.
   and catching `EnvelopeError`; in the other two, drop the column or
   print the three states. The smoke tests in `test_examples.py` hold
   the output. [py][ready]
-- [ ] Split the Type 24 Part B vendor ID into its three parts
-  `StaticDataB24B::vendor_id` reads all 42 bits as seven 6-bit
-  characters. ITU-R M.1371 defines the first 18 bits as three
-  characters, the manufacturer's ID, then a 4-bit unit model code and
-  a 20-bit unit serial number, so the last four characters of the
-  string are not text. The doc comment says so and leaves the split to
-  the caller. Decide the shape, what the all-zero field reads as, and
-  whether `vendor_id` stays beside the parts. Breaking, and the Python
-  bindings mirror it. [ais][draft]
 - [ ] Lint the bindings for omitted variants on nightly
   A Rust enum that gains a variant leaves the bindings with an
   unsupported variant, found only when a message carries it. The nightly
