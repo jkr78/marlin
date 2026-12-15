@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ChecksumPolicy` is re-exported from the crate root, beside the
+  sentence sources. A crate that depends on `marlin-nmea-0183` alone can
+  build a source that yields a sentence with no checksum,
+  `OneShot::new().with_checksum_policy(ChecksumPolicy::Optional)`, and
+  give it to `Nmea0183Parser`, which then decodes such a sentence. The
+  parser has no checksum policy of its own, and a typed message carries
+  no checksum status; `Nmea0183Message::Unknown` hands back the
+  `RawSentence`, whose `checksum_ok` says it (ADR-0023). See the
+  `marlin-nmea-envelope` changelog.
 - `TagBlocks`, `TagBlock`, `Line`, `EnvelopeError` and `SentenceSource`
   are re-exported from the crate root, beside `RawSentence` and the
   sentence sources. A crate that depends on `marlin-nmea-0183` alone can
