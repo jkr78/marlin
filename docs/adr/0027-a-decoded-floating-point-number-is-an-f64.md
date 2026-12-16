@@ -20,6 +20,14 @@ field back to its resolution after the widening. From 0.4.0:
   law, a PSXN angle from radians or from a sine. It has no wire decimal
   to return to, and how many digits to show is the consumer's choice.
 
+Clippy's `disallowed-types` rejects `f32` in every crate of the
+workspace, in the fuzz targets and in the Python bindings. It sees
+`f32` where the type is named: a field, a cast, a call such as
+`f32::from`. That is how a narrowing would come back, by a field or a
+cast copied from older code. It does not see a `1.0_f32` literal, a
+`core::f32::consts` path or a doc example, so arithmetic built on one
+of those and then widened still passes.
+
 ## Considered options
 
 - **Keep `f32` and convert in the Python bindings**, reading each `f32`
