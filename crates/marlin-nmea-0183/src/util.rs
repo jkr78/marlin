@@ -125,9 +125,9 @@ pub(crate) fn longitude(value_bytes: &[u8], hemi_bytes: &[u8]) -> FieldState<f64
 }
 
 /// Decode a degrees magnitude paired with an `E`/`W` direction into a
-/// signed `f32` (`E` positive, `W` negative): HDG deviation and
+/// signed `f64` (`E` positive, `W` negative): HDG deviation and
 /// variation, RMC magnetic variation.
-pub(crate) fn signed_ew(magnitude_bytes: &[u8], dir_bytes: &[u8]) -> FieldState<f32> {
+pub(crate) fn signed_ew(magnitude_bytes: &[u8], dir_bytes: &[u8]) -> FieldState<f64> {
     paired(magnitude_bytes, dir_bytes, b'E', b'W', |s| s.parse().ok())
 }
 

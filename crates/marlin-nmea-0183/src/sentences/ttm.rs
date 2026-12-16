@@ -95,22 +95,22 @@ pub struct TtmData {
     /// Target number (00–99 per spec; wider values tolerated).
     pub target_number: FieldState<u16>,
     /// Distance from own ship, in the unit given by [`units`](Self::units).
-    pub distance: FieldState<f32>,
+    pub distance: FieldState<f64>,
     /// Bearing to the target, degrees.
-    pub bearing_deg: FieldState<f32>,
+    pub bearing_deg: FieldState<f64>,
     /// Reference frame of [`bearing_deg`](Self::bearing_deg).
     pub bearing_reference: FieldState<AngleReference>,
     /// Target speed, in the unit given by [`units`](Self::units).
-    pub speed: FieldState<f32>,
+    pub speed: FieldState<f64>,
     /// Target course, degrees.
-    pub course_deg: FieldState<f32>,
+    pub course_deg: FieldState<f64>,
     /// Reference frame of [`course_deg`](Self::course_deg).
     pub course_reference: FieldState<AngleReference>,
     /// Distance at closest point of approach, in [`units`](Self::units).
-    pub cpa: FieldState<f32>,
+    pub cpa: FieldState<f64>,
     /// Time to CPA in minutes; negative means range is increasing
     /// (target receding).
-    pub tcpa_min: FieldState<f32>,
+    pub tcpa_min: FieldState<f64>,
     /// Units governing [`distance`](Self::distance),
     /// [`speed`](Self::speed), and [`cpa`](Self::cpa).
     pub units: FieldState<DistanceUnits>,

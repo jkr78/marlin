@@ -23,6 +23,11 @@ number with no unit and a value whose unit the crate does not fix (the
 TTM `distance`) carry none. The Python bindings use the same names.
 ADR-0014 has the rule, the exemptions and the options weighed.
 
+A decoded floating-point number is an `f64`, and the decoder computes
+it in `f64`: a field sent as a decimal holds the `f64` nearest that
+decimal, and a computed one is not rounded. ADR-0027 has the reason
+and the options weighed.
+
 ## Spelling
 
 A name and the prose around it take the spelling of the standard they
@@ -393,7 +398,7 @@ say how to read them, so the crate refuses to guess.
   one, and hold degrees under every layout: a direct data field is
   radians, or degrees when the layout's `angles_in_degrees` is set, and
   the angle of a sine-encoded data field is converted either way. They
-  are `FieldState<f32>` too so the crate has one convention: a role no
+  are `FieldState<f64>` too so the crate has one convention: a role no
   data field carries is `NotAvailable`, a sine argument outside ±1 or
   gimbal lock is `Invalid(Unparsable)`, and a sine-encoded roll whose
   pitch source is not a value takes the pitch's state.

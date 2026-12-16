@@ -58,11 +58,11 @@ use crate::Nmea0183DecodeError;
 #[non_exhaustive]
 pub struct PrdidPitchRollHeading {
     /// Pitch in degrees.
-    pub pitch_deg: FieldState<f32>,
+    pub pitch_deg: FieldState<f64>,
     /// Roll in degrees.
-    pub roll_deg: FieldState<f32>,
+    pub roll_deg: FieldState<f64>,
     /// True heading in degrees (0..360).
-    pub heading_deg: FieldState<f32>,
+    pub heading_deg: FieldState<f64>,
 }
 
 /// PRDID decoded with field order `roll, pitch, heading` — an
@@ -73,11 +73,11 @@ pub struct PrdidPitchRollHeading {
 #[non_exhaustive]
 pub struct PrdidRollPitchHeading {
     /// Roll in degrees.
-    pub roll_deg: FieldState<f32>,
+    pub roll_deg: FieldState<f64>,
     /// Pitch in degrees.
-    pub pitch_deg: FieldState<f32>,
+    pub pitch_deg: FieldState<f64>,
     /// True heading in degrees (0..360).
-    pub heading_deg: FieldState<f32>,
+    pub heading_deg: FieldState<f64>,
 }
 
 // ---------------------------------------------------------------------------

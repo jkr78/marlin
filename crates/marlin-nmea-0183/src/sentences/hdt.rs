@@ -18,7 +18,7 @@ pub struct HdtData {
     /// `Some(*b"HE")` for a heading sensor).
     pub talker: Option<[u8; 2]>,
     /// True heading in degrees (0..360).
-    pub heading_true_deg: FieldState<f32>,
+    pub heading_true_deg: FieldState<f64>,
 }
 
 /// Minimum fields for a HDT payload: heading + `T` unit indicator.
@@ -65,6 +65,28 @@ mod tests {
         let hdt = decode_hdt(&raw).expect("parse");
         assert_eq!(hdt.talker, Some(*b"IN"));
         assert!((hdt.heading_true_deg.value().unwrap() - 123.456).abs() < 0.001);
+    }
+
+    #[test]
+    fn decode_hdt_holds_the_f64_nearest_the_decimal() {
+        // No binary float is 12.3. The field holds the `f64` nearest it,
+        // which is what a caller's own `12.3` is; the text read in single
+        // precision and widened would be 12.300000190734863.
+        let heading: f64 = 12.3;
+        let bytes = build(b"HEHDT,12.3,T");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, FieldState::Value(heading));
+    }
+
+    #[test]
+    fn decode_hdt_keeps_the_digits_single_precision_would_drop() {
+        // Nine digits: single precision holds 123.45678710937500.
+        let heading: f64 = 123.456_789;
+        let bytes = build(b"HEHDT,123.456789,T");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, FieldState::Value(heading));
     }
 
     #[test]

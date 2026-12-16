@@ -27,14 +27,14 @@ pub struct VtgData {
     /// [`RawSentence::talker`]'s shape.
     pub talker: Option<[u8; 2]>,
     /// Course over ground, true (degrees).
-    pub course_true_deg: FieldState<f32>,
+    pub course_true_deg: FieldState<f64>,
     /// Course over ground, magnetic (degrees). Not available for
     /// receivers without a compass sensor.
-    pub course_magnetic_deg: FieldState<f32>,
+    pub course_magnetic_deg: FieldState<f64>,
     /// Speed over ground in knots.
-    pub speed_kn: FieldState<f32>,
+    pub speed_kn: FieldState<f64>,
     /// Speed over ground in kilometers per hour.
-    pub speed_kmh: FieldState<f32>,
+    pub speed_kmh: FieldState<f64>,
     /// Mode indicator (NMEA 2.3+). Not available if the sentence
     /// predates 2.3 (fewer than 9 fields) or if the field is present but
     /// empty.

@@ -50,15 +50,15 @@ pub struct RmcData {
     /// field with the `E`/`W` hemisphere letter.
     pub longitude_deg: FieldState<f64>,
     /// Speed over ground in knots.
-    pub speed_kn: FieldState<f32>,
+    pub speed_kn: FieldState<f64>,
     /// Course over ground, true (degrees).
-    pub course_true_deg: FieldState<f32>,
+    pub course_true_deg: FieldState<f64>,
     /// UTC date (`ddmmyy`). The 2-digit year is preserved as raw —
     /// callers apply their own century-resolution rule.
     pub date: FieldState<UtcDate>,
     /// Magnetic variation in signed decimal degrees (east positive,
     /// west negative). A paired field with the `E`/`W` direction letter.
-    pub magnetic_variation_deg: FieldState<f32>,
+    pub magnetic_variation_deg: FieldState<f64>,
     /// Mode indicator (NMEA 2.3+). Not available if the sentence
     /// predates 2.3 or the field is present but empty.
     pub mode: FieldState<VtgMode>,

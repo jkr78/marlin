@@ -50,6 +50,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- Every floating-point field is an `f64` (ADR-0027). Thirty were `f32`:
+  `hdop`, `altitude_m`, `geoid_separation_m` and `dgps_age_s` on
+  `GgaData`; `course_true_deg`, `course_magnetic_deg`, `speed_kn` and
+  `speed_kmh` on `VtgData`; `heading_true_deg` on `HdtData`;
+  `heading_magnetic_deg`, `deviation_deg` and `variation_deg` on
+  `HdgData`; `distance`, `bearing_deg`, `speed`, `course_deg`, `cpa` and
+  `tcpa_min` on `TtmData`; `speed_kn`, `course_true_deg` and
+  `magnetic_variation_deg` on `RmcData`; `roll_deg`, `pitch_deg` and
+  `heave_m` on `PsxnData`; `pitch_deg`, `roll_deg` and `heading_deg` on
+  `PrdidPitchRollHeading` and `PrdidRollPitchHeading`. A field holds the
+  `f64` nearest the decimal in the sentence: a heading of 12.3 widened
+  from the `f32` was 12.300000190734863 and is now 12.3, and a number
+  keeps the digits an `f32` dropped after the seventh. A PSXN angle
+  from radians or from a sine is computed in `f64` and is not rounded.
+  From radians it parts from the `f32` number at about the seventh
+  digit. From a sine it parts sooner near ±90°, where the arcsine is
+  steep, and a sine within 3e-8 of ±1 is no longer read as ±1: a pitch
+  sine of -0.99999999 gave a pitch of 90° and an invalid roll, and gives
+  89.9919° and a roll. Code that names `f32` for one of these stops
+  compiling.
 - A streaming parser yields `Nmea0183Error::Envelope` for a sentence that
   never finishes, and keeps the sentence after it: a stream that starts
   inside a TAG block, or a truncated sentence, no longer costs later

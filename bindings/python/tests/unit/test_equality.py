@@ -329,14 +329,20 @@ def test_a_message_that_holds_a_nan_is_unequal_to_itself() -> None:
 
 
 def test_a_message_built_from_a_decimal_equals_the_decoded_one() -> None:
-    # Both hold the 32-bit float nearest to 12.3, which is not 12.3: the
-    # constructor narrows its argument as the decoder narrows the wire text.
+    # Both hold the double nearest to 12.3: the decoder reads the wire
+    # text to it, and the constructor keeps the double it is given.
     decoded = _decode(_frame(b"HEHDT,12.3,T"))
     built = nmea.Hdt(b"HE", 12.3)
 
-    assert built.heading_true_deg.value != 12.3
+    assert built.heading_true_deg.value == 12.3
     assert decoded == built
     assert hash(decoded) == hash(built)
+
+
+def test_messages_built_from_two_close_doubles_are_unequal() -> None:
+    # 0.1 + 0.2 and 0.3 are two doubles that part at the seventeenth
+    # digit. A 32-bit float held them as one number.
+    assert nmea.Hdt(b"HE", 0.1 + 0.2) != nmea.Hdt(b"HE", 0.3)
 
 
 # ---------- AisMessage and TaggedAisMessage ----------

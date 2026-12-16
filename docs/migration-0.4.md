@@ -666,6 +666,14 @@ These were `f32`:
 | `marlin-ais` | `course_over_ground_deg` | `SarAircraftPositionReport` |
 | `marlin-ais` | `draught_m` | `StaticAndVoyageA` |
 | `marlin-ais` | `RateOfTurn::DegPerMin` | the `rate_of_turn` of `PositionReportA` |
+| `marlin-nmea-0183` | `hdop`, `altitude_m`, `geoid_separation_m`, `dgps_age_s` | `GgaData` |
+| `marlin-nmea-0183` | `course_true_deg`, `course_magnetic_deg`, `speed_kn`, `speed_kmh` | `VtgData` |
+| `marlin-nmea-0183` | `heading_true_deg` | `HdtData` |
+| `marlin-nmea-0183` | `heading_magnetic_deg`, `deviation_deg`, `variation_deg` | `HdgData` |
+| `marlin-nmea-0183` | `distance`, `bearing_deg`, `speed`, `course_deg`, `cpa`, `tcpa_min` | `TtmData` |
+| `marlin-nmea-0183` | `speed_kn`, `course_true_deg`, `magnetic_variation_deg` | `RmcData` |
+| `marlin-nmea-0183` | `roll_deg`, `pitch_deg`, `heave_m` | `PsxnData` |
+| `marlin-nmea-0183` | `pitch_deg`, `roll_deg`, `heading_deg` | `PrdidPitchRollHeading`, `PrdidRollPitchHeading` |
 
 Code that names the type stops compiling:
 
@@ -681,7 +689,8 @@ The number changes with the type. An `f32` holds 12.3 kn to about seven
 digits, and widening it shows what lies past them:
 12.300000190734863. The field now holds the `f64` nearest the decimal
 the wire carries, which equals a `12.3` in the caller's code and prints
-as `12.3`. A step that rounded the widened number back to its
+as `12.3`. An NMEA 0183 number keeps the digits an `f32` dropped after
+the seventh. A step that rounded the widened number back to its
 resolution can go:
 
 ```rust
@@ -697,8 +706,17 @@ let knots = report.speed_over_ground_kn.value();
 
 A computed number is not rounded. The rate of turn of raw code 21 is
 `19.686367155032915`, where the `f32` printed `19.68637`: the two part
-at the seventh digit, because the square law runs in `f64`. A caller
-that shows it chooses the digits.
+at the seventh digit, because the square law runs in `f64`. A PSXN
+angle from radians is the same: 0.5 rad is `28.64788975654116`, where
+the `f32` printed `28.647888`. A caller that shows either chooses the
+digits.
+
+A PSXN angle from a sine can part sooner, since the arcsine is steep
+near ±90°: a pitch sine of -0.9999999 is 89.97438°, where it was
+89.97202°. A sine within 3e-8 of ±1 was ±1 in an `f32`, so one state
+changes with it. A pitch sine of -0.99999999 gave a pitch of 90° and,
+by the gimbal-lock bound, an invalid roll; it gives 89.9919° and the
+roll decodes.
 
 ## `ship_type` is a `ShipType`
 
@@ -1273,8 +1291,10 @@ report.speed_over_ground_kn.value
 report.speed_over_ground_kn == FieldState.Value(12.3)
 ```
 
-That holds for `speed_over_ground_kn`, `course_over_ground_deg` and
-`draught_m` of `marlin.ais`, and for `RateOfTurn.DegPerMin.deg_per_min`.
+That holds for every float property of `marlin.nmea` that is not a
+latitude or a longitude, for `speed_over_ground_kn`,
+`course_over_ground_deg` and `draught_m` of `marlin.ais`, and for
+`RateOfTurn.DegPerMin.deg_per_min`.
 `repr()` and JSON written from `dataclasses.asdict()` lose the same
 digits, so a stored copy of either differs from a new one. A comparison
 with a tolerance passes as before. A constructor keeps the double it is
