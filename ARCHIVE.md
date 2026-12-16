@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Hold ClockMode to the strings AisParser accepts **DONE 2026-12-16**
+  `marlin.ais.ClockMode` is the `Literal` of `"auto"` and `"manual"`,
+  and the stub agreement test holds the stub to the runtime alias.
+  Nothing holds the alias to the bindings: no test reads it, and none
+  checks that `clock` with another string raises `ValueError`. Add a
+  test that `AisParser.streaming` takes each member of the alias and
+  raises for a string outside it. [py][ready]
+  Landed: two tests in `test_ais.py`, over `one_shot` and `streaming`
+  alike. Each member of the alias builds a parser; `"system"`, `"Auto"`
+  and `""` raise `ValueError`, with the whole message matched. The set
+  is not compared as `Kind`'s is: accepted strings cannot be listed
+  from Python, so a string the bindings gain is not caught. The tests
+  say nothing about `clock=None`. The `AisParser` docstring says that
+  another string raises, and no longer says that the clock is never
+  advanced with no age limit set; the changelog has a Fixed entry for
+  both. "Clock mode" is a glossary term with two members: the docstring
+  and a comment no longer count three, and the README heading is "AIS
+  timeouts and clock modes".
+  Carded from it: "Default AisParser clock to "auto" and reject None".
 - [x] Type Prdid.variant as a Literal in the Python stub and mirror **DONE 2026-12-16**
   `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
   `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,

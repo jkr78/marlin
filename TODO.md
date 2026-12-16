@@ -7,13 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Hold ClockMode to the strings AisParser accepts
-  `marlin.ais.ClockMode` is the `Literal` of `"auto"` and `"manual"`,
-  and the stub agreement test holds the stub to the runtime alias.
-  Nothing holds the alias to the bindings: no test reads it, and none
-  checks that `clock` with another string raises `ValueError`. Add a
-  test that `AisParser.streaming` takes each member of the alias and
-  raises for a string outside it. [py][ready]
+- [ ] Default AisParser clock to "auto" and reject None
+  `AisParser.one_shot` and `streaming` take `clock: ClockMode | None`,
+  and `None` means `"auto"`: two spellings of one clock mode. Beside
+  `timeout_ms` and `group_timeout_ms`, where `None` means off, it reads
+  as "no clock", yet with an age limit set the parser reads
+  `time.monotonic_ns`. Make the signature `clock: ClockMode = "auto"`,
+  in the bindings and the stub, and raise `TypeError` for `None`.
+  Breaking for a caller that passes `None`. [py][draft]
 - [ ] Type AisMessage.type_tag as a Literal in the stub and dataclass mirror
   `marlin.ais.AisMessage.type_tag` holds one of eleven strings (`"type1"`
   to `"type24b"`, and `"other"`) and is typed `str`, in the stub and in
