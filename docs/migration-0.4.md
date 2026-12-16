@@ -1171,14 +1171,47 @@ the NMEA 0183 message classes with `Unknown`, `Psxn` and `Prdid`, and
 `UtcTime` and `UtcDate` print `UtcTime(hour=9, minute=27, second=50,
 millisecond=123)` and `UtcDate(day=1, month=2, year_yy=26)`. Code that
 compares or parses the text of a `repr()` reads the properties instead,
-or compares the dataclass mirrors: the text is for a person to read and
-may change in any release. A `marlin.envelope.RawSentence` still prints
-a summary, with each value as Python prints it and its fields counted:
+or compares the objects themselves or their dataclass mirrors: the text
+is for a person to read and may change in any release. A
+`marlin.envelope.RawSentence` still prints a summary, with each value
+as Python prints it and its fields counted:
 `RawSentence(talker=b'GP', sentence_type='GGA', 14 fields,
 checksum_ok=True)`, where it printed `talker=b"GP"`, `fields=14` and
 `checksum_ok=true`. A `PsxnLayout` prints `PsxnLayout('rph')`, where it
 printed `PsxnLayout("rph")`, alone and in the `repr()` of a
 `DecodeOptions`.
+
+A binding class compares and hashes by what it holds (ADR-0026), where
+the class of a message compared by identity:
+
+```python
+# 0.3: False, two objects. 0.4: True, every property is equal.
+Gga(b"GP", latitude_deg=60.5) == Gga(b"GP", latitude_deg=60.5)
+```
+
+That holds for the AIS message classes with `Other`, `AisMessage` and
+`TaggedAisMessage`, the NMEA 0183 message classes with `Psxn`, `Prdid`
+and its three bodies, `PsxnLayout`, `DecodeOptions` and
+`marlin.klv.St0601`. The value types, the enums and the classes of
+`marlin.envelope` compared this way already. Three things to look for:
+
+- Code that used `==`, `in` or `list.index` to find one object among
+  messages now finds the first equal one. Use `is` where the object
+  itself is meant.
+- A `set` or a `dict` keyed by messages holds equal messages once. Key
+  by `id(message)` to keep every object.
+- `St0601` has setters, so it has no hash: `hash(local_set)`, a
+  `St0601` in a `set` and one as a `dict` key raise `TypeError`. Key by
+  `id(local_set)`, or by `timestamp_us` where that names the set.
+
+A binding object is never equal to its dataclass mirror; convert with
+`to_dataclass` and compare two of a kind. `AisMessage` compares its
+`type_tag` with the rest, so a Type 1 and a Type 2 over equal bodies
+are unequal, and a `TaggedAisMessage` compares its TAG blocks, so one
+report heard through two receivers is two unequal objects whose
+`message` is equal. A float compares as Python compares it: `0.0`
+equals `-0.0`, and an object that holds a NaN is unequal to itself and
+is not found again in a `set` or a `dict`. No decoder yields a NaN.
 
 `Psxn.roll_deg` and `pitch_deg` change with the Rust fields, in both
 cases above: with the character `1` in the string of a `PsxnLayout`, an

@@ -204,6 +204,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The stubs of `marlin.nmea.UtcTime`, `UtcDate` and `Unknown` and of
+  `marlin.klv.TagInfo` declare `__eq__` and `__hash__`, which the
+  classes had and the stubs left out.
 - A streaming parser (`StreamingParser`, `AisParser.streaming`,
   `Nmea0183Parser.streaming`) reported `"buffer_overflow"` when nothing
   was lost: every byte dropped to make room had already been pulled
@@ -243,6 +246,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- A binding class compares and hashes by what it holds (ADR-0026). Two
+  objects of the same class are equal when every property is, so
+  `Gga(b"GP") == Gga(b"GP")` is `True`, where `==` compared by identity
+  and gave `False`. That changes the classes of a message
+  (`marlin.nmea.Gga`, `Vtg`, `Hdt`, `Hdg`, `Ttm`, `Tll`, `Rmc`, `Gll`,
+  `Psxn`, `Prdid` and its three bodies; `marlin.ais.PositionReportA`,
+  `StaticAndVoyageA`, `SarAircraftPositionReport`, `PositionReportB`,
+  `ExtendedPositionReportB`, `AidToNavigationReport`, `StaticDataB24A`,
+  `StaticDataB24B`, `Other`, `AisMessage` and `TaggedAisMessage`),
+  `marlin.nmea.PsxnLayout` and `DecodeOptions`, and `marlin.klv.St0601`.
+  Each of them but `St0601` hashes by value too, so a `set` or a `dict`
+  keyed by messages holds equal messages once, where it held every
+  object. `St0601` has setters and has no hash: `hash()` of one, and a
+  `St0601` in a `set` or as a `dict` key, raise `TypeError`, where they
+  used the identity hash. A binding object is never equal to its
+  dataclass mirror. A float compares as Python compares it: `0.0`
+  equals `-0.0`, and an object that holds a NaN is unequal to itself
+  and is not found again in a `set` or a `dict`; no decoder yields a
+  NaN. The parsers, `BitReader` and
+  `TagBlockGroupAssembler` compare by identity as before.
 - A streaming parser bounds the line, not its buffer.
   `marlin.envelope.StreamingParser`, `AisParser.streaming` and
   `Nmea0183Parser.streaming` take `max_line_len` where they took

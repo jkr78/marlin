@@ -37,7 +37,8 @@ use marlin_nmea_envelope::{Parser, Streaming, DEFAULT_MAX_LINE_LEN};
 use crate::envelope::{pull_next, PyChecksumPolicy, PyRawSentence};
 use crate::errors::{decode_err, envelope_err};
 use crate::field::{
-    enum_state, field_arg, repr_properties, repr_value, to_py, unsupported_variant, PyFieldState,
+    enum_state, field_arg, hash_properties, repr_properties, repr_value, to_py,
+    unsupported_variant, PyFieldState,
 };
 
 // ---------- Enums ----------
@@ -430,8 +431,8 @@ impl From<RustUtcDate> for PyUtcDate {
 /// Every field but `talker` is a `FieldState`; the constructor coerces a
 /// bare value to `FieldState.Value` and `None` to
 /// `FieldState.NotAvailable()`.
-#[pyclass(name = "Gga", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Gga", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyGga {
     talker: Option<[u8; 2]>,
     utc: FieldState<PyUtcTime>,
@@ -536,23 +537,26 @@ impl PyGga {
         to_py(py, self.dgps_station_id)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "talker",
+        "utc",
+        "latitude_deg",
+        "longitude_deg",
+        "fix_quality",
+        "satellites_used",
+        "hdop",
+        "altitude_m",
+        "geoid_separation_m",
+        "dgps_age_s",
+        "dgps_station_id",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "talker",
-                "utc",
-                "latitude_deg",
-                "longitude_deg",
-                "fix_quality",
-                "satellites_used",
-                "hdop",
-                "altitude_m",
-                "geoid_separation_m",
-                "dgps_age_s",
-                "dgps_station_id",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -583,8 +587,8 @@ impl TryFrom<GgaData> for PyGga {
 /// Every field but `talker` is a `FieldState`; the constructor coerces a
 /// bare value to `FieldState.Value` and `None` to
 /// `FieldState.NotAvailable()`.
-#[pyclass(name = "Vtg", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Vtg", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyVtg {
     talker: Option<[u8; 2]>,
     course_true_deg: FieldState<f32>,
@@ -648,18 +652,21 @@ impl PyVtg {
         to_py(py, self.mode)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "talker",
+        "course_true_deg",
+        "course_magnetic_deg",
+        "speed_kn",
+        "speed_kmh",
+        "mode",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "talker",
-                "course_true_deg",
-                "course_magnetic_deg",
-                "speed_kn",
-                "speed_kmh",
-                "mode",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -684,8 +691,8 @@ impl TryFrom<VtgData> for PyVtg {
 ///
 /// `heading_true_deg` is a `FieldState`; the constructor coerces a bare
 /// value to `FieldState.Value` and `None` to `FieldState.NotAvailable()`.
-#[pyclass(name = "Hdt", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Hdt", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyHdt {
     talker: Option<[u8; 2]>,
     heading_true_deg: FieldState<f32>,
@@ -711,8 +718,14 @@ impl PyHdt {
         to_py(py, self.heading_true_deg)
     }
 
+    const PROPERTIES: &'static [&'static str] = &["talker", "heading_true_deg"];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(slf, &["talker", "heading_true_deg"])
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -732,8 +745,8 @@ impl From<HdtData> for PyHdt {
 /// Every field but `talker` is a `FieldState`; the deviation and the
 /// variation are paired fields, invalid when only the magnitude or only
 /// the `E`/`W` letter arrived.
-#[pyclass(name = "Hdg", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Hdg", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyHdg {
     talker: Option<[u8; 2]>,
     heading_magnetic_deg: FieldState<f32>,
@@ -776,16 +789,19 @@ impl PyHdg {
         to_py(py, self.variation_deg)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "talker",
+        "heading_magnetic_deg",
+        "deviation_deg",
+        "variation_deg",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "talker",
-                "heading_magnetic_deg",
-                "deviation_deg",
-                "variation_deg",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -807,8 +823,8 @@ impl From<HdgData> for PyHdg {
 /// Every field but `talker` is a `FieldState`. `reference_target` is
 /// `FieldState.Value(False)` for an empty or absent field, never
 /// `FieldState.NotAvailable()`.
-#[pyclass(name = "Ttm", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Ttm", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyTtm {
     talker: Option<[u8; 2]>,
     target_number: FieldState<u16>,
@@ -895,28 +911,31 @@ impl PyTtm {
         to_py(py, self.acquisition)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "talker",
+        "target_number",
+        "distance",
+        "bearing_deg",
+        "bearing_reference",
+        "speed",
+        "course_deg",
+        "course_reference",
+        "cpa",
+        "tcpa_min",
+        "units",
+        "name",
+        "status",
+        "reference_target",
+        "utc_time",
+        "acquisition",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "talker",
-                "target_number",
-                "distance",
-                "bearing_deg",
-                "bearing_reference",
-                "speed",
-                "course_deg",
-                "course_reference",
-                "cpa",
-                "tcpa_min",
-                "units",
-                "name",
-                "status",
-                "reference_target",
-                "utc_time",
-                "acquisition",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -952,8 +971,8 @@ impl TryFrom<TtmData> for PyTtm {
 /// Every field but `talker` is a `FieldState`. `reference_target` is
 /// `FieldState.Value(False)` for an empty or absent field, never
 /// `FieldState.NotAvailable()`.
-#[pyclass(name = "Tll", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Tll", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyTll {
     talker: Option<[u8; 2]>,
     target_number: FieldState<u16>,
@@ -1000,20 +1019,23 @@ impl PyTll {
         to_py(py, self.reference_target)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "talker",
+        "target_number",
+        "latitude_deg",
+        "longitude_deg",
+        "name",
+        "utc_time",
+        "status",
+        "reference_target",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "talker",
-                "target_number",
-                "latitude_deg",
-                "longitude_deg",
-                "name",
-                "utc_time",
-                "status",
-                "reference_target",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1043,8 +1065,8 @@ impl TryFrom<TllData> for PyTll {
 /// `FieldState`. Safety-critical consumers should reject a `status` of
 /// `FieldState.Value(DataStatus.VOID)` before using the position or
 /// velocity values; the status does not change their state.
-#[pyclass(name = "Rmc", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Rmc", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyRmc {
     talker: Option<[u8; 2]>,
     utc: FieldState<PyUtcTime>,
@@ -1149,23 +1171,26 @@ impl PyRmc {
         to_py(py, self.nav_status)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "talker",
+        "utc",
+        "status",
+        "latitude_deg",
+        "longitude_deg",
+        "speed_kn",
+        "course_true_deg",
+        "date",
+        "magnetic_variation_deg",
+        "mode",
+        "nav_status",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "talker",
-                "utc",
-                "status",
-                "latitude_deg",
-                "longitude_deg",
-                "speed_kn",
-                "course_true_deg",
-                "date",
-                "magnetic_variation_deg",
-                "mode",
-                "nav_status",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1198,8 +1223,8 @@ impl TryFrom<RmcData> for PyRmc {
 /// consumers should reject a `status` of
 /// `FieldState.Value(DataStatus.VOID)` before using the position
 /// values; the status does not change their state.
-#[pyclass(name = "Gll", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Gll", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyGll {
     talker: Option<[u8; 2]>,
     latitude_deg: FieldState<f64>,
@@ -1263,18 +1288,21 @@ impl PyGll {
         to_py(py, self.mode)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "talker",
+        "latitude_deg",
+        "longitude_deg",
+        "utc",
+        "status",
+        "mode",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "talker",
-                "latitude_deg",
-                "longitude_deg",
-                "utc",
-                "status",
-                "mode",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1369,8 +1397,8 @@ impl From<PyPrdidDialect> for RustPrdidDialect {
 /// `1` says the sensor sends its direct roll and pitch in degrees;
 /// without it they are radians. `Psxn.roll_deg` and `pitch_deg` are in
 /// degrees either way.
-#[pyclass(name = "PsxnLayout", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "PsxnLayout", frozen, eq, hash, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyPsxnLayout {
     pub(crate) inner: RustPsxnLayout,
 }
@@ -1421,8 +1449,8 @@ impl PyPsxnLayout {
 /// Frozen runtime configuration for ambiguous decodings (binding class for
 /// `DecodeOptions`). Construct with `DecodeOptions()` and chain
 /// `.with_psxn_layout(...)` / `.with_prdid_dialect(...)`.
-#[pyclass(name = "DecodeOptions", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug, Default)]
+#[pyclass(name = "DecodeOptions", frozen, eq, hash, module = "marlin.nmea")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PyDecodeOptions {
     pub(crate) inner: RustDecodeOptions,
 }
@@ -1469,8 +1497,8 @@ impl PyDecodeOptions {
 /// field is a `FieldState`: a quantity no data field carries under the
 /// layout is `FieldState.NotAvailable()`, and a derived angle the data
 /// fields cannot produce is `FieldState.Invalid(None)`.
-#[pyclass(name = "Psxn", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Psxn", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyPsxn {
     id: FieldState<u16>,
     token: FieldState<Vec<u8>>,
@@ -1520,8 +1548,15 @@ impl PyPsxn {
         to_py(py, self.heave_m)
     }
 
+    const PROPERTIES: &'static [&'static str] =
+        &["id", "token", "roll_deg", "pitch_deg", "heave_m"];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(slf, &["id", "token", "roll_deg", "pitch_deg", "heave_m"])
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1545,8 +1580,8 @@ impl From<PsxnData> for PyPsxn {
 // Field names match the Rust struct and are Python-visible via getters;
 // `_deg` conveys the unit and must stay.
 #[allow(clippy::struct_field_names)]
-#[pyclass(name = "PrdidPitchRollHeading", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "PrdidPitchRollHeading", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyPrdidPitchRollHeading {
     pitch_deg: FieldState<f32>,
     roll_deg: FieldState<f32>,
@@ -1582,8 +1617,14 @@ impl PyPrdidPitchRollHeading {
         to_py(py, self.heading_deg)
     }
 
+    const PROPERTIES: &'static [&'static str] = &["pitch_deg", "roll_deg", "heading_deg"];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(slf, &["pitch_deg", "roll_deg", "heading_deg"])
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1603,8 +1644,8 @@ impl From<RustPrdidPitchRollHeading> for PyPrdidPitchRollHeading {
 // Field names match the Rust struct and are Python-visible via getters;
 // `_deg` conveys the unit and must stay.
 #[allow(clippy::struct_field_names)]
-#[pyclass(name = "PrdidRollPitchHeading", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "PrdidRollPitchHeading", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyPrdidRollPitchHeading {
     roll_deg: FieldState<f32>,
     pitch_deg: FieldState<f32>,
@@ -1640,8 +1681,14 @@ impl PyPrdidRollPitchHeading {
         to_py(py, self.heading_deg)
     }
 
+    const PROPERTIES: &'static [&'static str] = &["roll_deg", "pitch_deg", "heading_deg"];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(slf, &["roll_deg", "pitch_deg", "heading_deg"])
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1660,8 +1707,8 @@ impl From<RustPrdidRollPitchHeading> for PyPrdidRollPitchHeading {
 /// Emitted when no dialect is configured (default
 /// `PrdidDialect.UNKNOWN`). The `fields` getter returns a tuple of
 /// `bytes`.
-#[pyclass(name = "PrdidRaw", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "PrdidRaw", frozen, eq, hash, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyPrdidRaw {
     fields: Vec<Vec<u8>>,
 }
@@ -1685,7 +1732,7 @@ impl PyPrdidRaw {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum PrdidVariant {
     PitchRollHeading(PyPrdidPitchRollHeading),
     RollPitchHeading(PyPrdidRollPitchHeading),
@@ -1697,8 +1744,8 @@ enum PrdidVariant {
 /// Construct via the `pitch_roll_heading`, `roll_pitch_heading`, or
 /// `raw` staticmethod factories. The `.variant` property returns a
 /// stable snake-case tag; `.body` returns the typed inner wrapper.
-#[pyclass(name = "Prdid", frozen, module = "marlin.nmea")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Prdid", frozen, eq, module = "marlin.nmea")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyPrdid {
     variant: PrdidVariant,
 }
@@ -1767,8 +1814,14 @@ impl PyPrdid {
         }
     }
 
+    const PROPERTIES: &'static [&'static str] = &["variant", "body"];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(slf, &["variant", "body"])
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
