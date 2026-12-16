@@ -3,6 +3,38 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Hold the numbers a Python constructor takes to their wire ranges **CANCELLED 2026-12-16** a range is held where a value is encoded (ADR-0028); reopen on a consumer's bug traced to a number built out of range
+  No constructor of the bindings checks a number against the range of
+  its wire field: `AisMessage` takes a repeat indicator of 200,
+  `PositionReportA` an MMSI above 30 bits, `Eta` a month of 99, `Other`
+  a message type above 63 and `UtcTime` an hour of 99. A setter of
+  `St0601` takes a latitude of 999, and `marlin.klv.encode` raises for
+  it. A number out of range is read back as it was given, and nothing
+  is known to go wrong for it. Decided with the constructor checks of
+  `AisMessage`: a check on one field would be an exception with no
+  rule, and a check on every number is work no consumer has asked for.
+- [x] Decide what the AisMessage constructor checks beyond type_tag **DONE 2026-12-16**
+  `marlin.ais.AisMessage` takes a `type_tag` that disagrees with the
+  class of its body (`"type1"` over a `StaticDataB24A`), a body that is
+  no body class, and a `repeat_indicator` above 3. Only `type_tag` is
+  held to its set. For every body class but `PositionReportA` the class
+  fixes the type tag, so the constructor could check the pair or derive
+  the tag. `to_dataclass` raises `TypeError` for a body that is no body
+  class; a check in the constructor would move that. Each check is
+  breaking for a hand-built message. [py][draft]
+  Landed: the body and the pair. The constructor raises `TypeError`
+  for a `body` that is no instance of a body class, and `ValueError`
+  for a type tag that the class of the body does not take: a
+  `PositionReportA` takes three type tags and every other body class
+  one. The type tag is checked, never derived, so the signature is as
+  it was. `to_dataclass` loses its check for the body, which no message
+  reaches. Not landed, on purpose: the repeat indicator is not held to
+  0 to 3, and nothing a body holds is checked, `Other(msg_type=1)`
+  under `"other"` included. ADR-0028 draws the line: a constructor
+  checks the kind of an argument, not the range of its wire field. The
+  stub has no overloads for the pair, which is a runtime check. The
+  glossary gains "message body" and "body class". The changelog has a
+  breaking entry and the migration guide a passage.
 - [x] Default AisParser clock to "auto" and reject None **DONE 2026-12-16**
   `AisParser.one_shot` and `streaming` take `clock: ClockMode | None`,
   and `None` means `"auto"`: two spellings of one clock mode. Beside

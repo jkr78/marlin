@@ -35,15 +35,6 @@ commit that closes them.
   (read in the macro, not built). Decide `GroupDiscardedError` first:
   its `group` is a binding class, and none of those pickles. Changes
   traceback text, so land it before 0.4.0. [py][draft]
-- [ ] Decide what the AisMessage constructor checks beyond type_tag
-  `marlin.ais.AisMessage` takes a `type_tag` that disagrees with the
-  class of its body (`"type1"` over a `StaticDataB24A`), a body that is
-  no body class, and a `repeat_indicator` above 3. Only `type_tag` is
-  held to its set. For every body class but `PositionReportA` the class
-  fixes the type tag, so the constructor could check the pair or derive
-  the tag. `to_dataclass` raises `TypeError` for a body that is no body
-  class; a check in the constructor would move that. Each check is
-  breaking for a hand-built message. [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,
