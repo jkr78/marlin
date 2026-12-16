@@ -26,15 +26,6 @@ commit that closes them.
   KlvError` would still catch all three. ADR-0010 keeps the name
   `KlvError` for a decode failure and weighs no typing, so its sentence
   changes with this. [py][draft]
-- [ ] Decide how an f32 field reads in Python
-  A Rust `f32` field reaches Python widened to a double, so a decoded
-  12.3 kn reads `12.300000190734863`: `== 12.3` is false, and every
-  repr and JSON dump carries the digits. Measured 2026-12-15 on
-  `speed_over_ground_kn`. Either convert through the shortest decimal
-  that names the `f32`, which gives `12.3`, or leave it as numpy does
-  for a `float32`. May not need doing: the value is exact for the `f32`
-  the decoder holds, and a caller who compares floats uses a tolerance.
-  [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,

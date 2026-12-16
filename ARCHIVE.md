@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide how an f32 field reads in Python **DONE 2026-12-16**
+  A Rust `f32` field reaches Python widened to a double, so a decoded
+  12.3 kn reads `12.300000190734863`: `== 12.3` is false, and every
+  repr and JSON dump carries the digits. Measured 2026-12-15 on
+  `speed_over_ground_kn`. Either convert through the shortest decimal
+  that names the `f32`, which gives `12.3`, or leave it as numpy does
+  for a `float32`. May not need doing: the value is exact for the `f32`
+  the decoder holds, and a caller who compares floats uses a tolerance.
+  [py][draft]
+  Decided in the Rust crates, not in the bindings: a decoded
+  floating-point number is an `f64` (ADR-0027). The 30 `f32` fields of
+  `marlin-nmea-0183`, the 8 of `marlin-ais` and `RateOfTurn::DegPerMin`
+  changed type, and the decoders compute in `f64`, so a field sent as a
+  decimal holds the `f64` nearest it and Python reads `12.3`. The fix
+  moved because the widening was not Python's alone: a Rust consumer
+  rounded every field back after it. The conversion through the
+  shortest decimal was tried over all 2^32 floats and is sound, but
+  costs a read and leaves the narrowing in the decoder. A computed
+  number is not rounded: the rate of turn, a PSXN angle from radians or
+  a sine. One state changed: a PSXN pitch sine within 3e-8 of ±1 gave
+  90° and an invalid roll, and now gives the angle and a roll. The
+  Python constructors keep the double they are given. A clippy lint on
+  `f32` holds the rule where the type is named. Not measured: the cost
+  of `f64` on a target with no double-precision FPU.
 - [x] Give the Python message classes equality **DONE 2026-12-16**
   A message class is frozen and has no `==`, so two decoded messages
   that hold the same values compare unequal, by identity:
