@@ -5,7 +5,10 @@ Submodules:
     marlin.nmea     — typed NMEA 0183 decoders (GGA, GLL, HDG, HDT, RMC,
                       TLL, TTM, VTG, PSXN, PRDID).
     marlin.ais      — typed AIS decoders + multi-sentence reassembly.
+    marlin.klv      — MISB ST 0601 KLV encoder and decoder.
     marlin.field    — FieldState, the decoded-field state.
+    marlin.dataclasses — frozen dataclass mirrors of the typed messages.
+    marlin.aio      — async iteration over an asyncio.StreamReader.
 
 Most users can start with:
 
