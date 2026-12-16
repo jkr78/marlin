@@ -456,6 +456,9 @@ class PrdidRaw:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
+# The strings `Prdid.variant` returns, one for each class of `body`.
+PrdidVariant: TypeAlias = Literal["pitch_roll_heading", "roll_pitch_heading", "raw"]
+
 @final
 class Prdid:
     @staticmethod
@@ -473,7 +476,7 @@ class Prdid:
     @staticmethod
     def raw(fields: list[bytes]) -> Prdid: ...
     @property
-    def variant(self) -> str: ...
+    def variant(self) -> PrdidVariant: ...
     @property
     def body(
         self,
@@ -564,6 +567,7 @@ __all__ = [
     "PrdidPitchRollHeading",
     "PrdidRaw",
     "PrdidRollPitchHeading",
+    "PrdidVariant",
     "Psxn",
     "PsxnLayout",
     "Rmc",

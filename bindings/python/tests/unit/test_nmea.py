@@ -1,5 +1,7 @@
 """Unit tests for typed NMEA 0183 message variants."""
 
+from typing import get_args
+
 import pytest
 
 from marlin.envelope import EnvelopeError, parse
@@ -18,6 +20,7 @@ from marlin.nmea import (
     PrdidPitchRollHeading,
     PrdidRaw,
     PrdidRollPitchHeading,
+    PrdidVariant,
     Psxn,
     PsxnLayout,
     Rmc,
@@ -324,6 +327,21 @@ def test_prdid_roll_pitch_heading_round_trip() -> None:
     p = Prdid.roll_pitch_heading(roll_deg=2.0, pitch_deg=1.0, heading_deg=180.0)
     assert p.variant == "roll_pitch_heading"
     assert isinstance(p.body, PrdidRollPitchHeading)
+
+
+def test_prdid_variant_alias_lists_exactly_the_runtime_strings() -> None:
+    """`PrdidVariant` is a copy of the strings the bindings return; this
+    pins the two. A string the bindings gain needs a constructor here:
+    nothing derives the set from the Rust source."""
+    # The annotation is checked too: mypy and pyright fail it when the
+    # stub types `variant` as anything wider than the alias.
+    runtime_strings: set[PrdidVariant] = {
+        Prdid.pitch_roll_heading().variant,
+        Prdid.roll_pitch_heading().variant,
+        Prdid.raw(fields=[]).variant,
+    }
+
+    assert set(get_args(PrdidVariant)) == runtime_strings
 
 
 def test_utc_time_repr_and_fields() -> None:

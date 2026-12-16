@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import typing
 
 import pytest
 
@@ -296,6 +297,14 @@ def test_prdid_raw_round_trip() -> None:
     assert isinstance(dc, DCPrdid)
     assert dc.variant == "raw"
     assert isinstance(dc.body, DCPrdidRaw)
+
+
+def test_the_prdid_dataclass_mirror_types_variant_as_prdid_variant() -> None:
+    # Read through `get_type_hints`, as a tool that validates a dataclass
+    # reads it: the name must resolve in `marlin.dataclasses` at runtime.
+    hints = typing.get_type_hints(marlin.dataclasses.Prdid)
+
+    assert hints["variant"] == nmea.PrdidVariant
 
 
 # ---------- AIS round-trips ----------

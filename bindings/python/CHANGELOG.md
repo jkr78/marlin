@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `marlin.nmea.PrdidVariant`, the `Literal` of the three strings that
+  `Prdid.variant` returns: `"pitch_roll_heading"`, `"roll_pitch_heading"`
+  and `"raw"`. It is an alias to annotate with, as `marlin.field.Kind`
+  is.
 - `marlin.envelope.ChecksumPolicy`, the checksum policy of a parser,
   with `REQUIRED` and `OPTIONAL`, and a keyword-only argument `checksum`
   on `OneShotParser`, `StreamingParser`, `AisParser.one_shot`,
@@ -528,6 +532,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Changed
 
+- The `marlin.nmea` stub types `Prdid.variant` as
+  `marlin.nmea.PrdidVariant`, and the `Prdid` of `marlin.dataclasses`
+  types its `variant` field with it, where both said `str`. A `match`
+  on `variant` is exhaustive with the three strings, and a type checker
+  reports a `str` passed as the `variant` of the dataclass mirror. In
+  strict mode it also reports a comparison of `variant` with a string
+  outside the `Literal`. At runtime `variant` returns what it returned
+  and the dataclass mirror takes what it took; the annotation of its
+  `variant` field now resolves to the `Literal`.
 - `marlin.klv.decode` and `precision_timestamp_us` raise
   `KlvDecodeError`, a new subclass of `KlvError`, where they raised
   `KlvError` itself. `except KlvError` still catches it. `type(e) is
