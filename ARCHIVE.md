@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Type AisMessage.type_tag as a Literal in the stub and dataclass mirror **DONE 2026-12-16**
+  `marlin.ais.AisMessage.type_tag` holds one of eleven strings (`"type1"`
+  to `"type24b"`, and `"other"`) and is typed `str`, in the stub and in
+  the `AisMessage` of `marlin.dataclasses`. The constructor takes any
+  `str` unchecked, so a hand-built message can hold a string outside the
+  set. Decide whether the constructor raises for one, then type the
+  property, the argument and the dataclass mirror's field with one
+  alias, as `PrdidVariant` is, and hold it to the bindings with a test.
+  It changes a public type, so it needs a changelog entry. [py][draft]
+  Landed: the constructor raises `ValueError` for a string outside the
+  eleven, and the message lists them. One alias, `marlin.ais.TypeTag`,
+  types the stub's argument and property and the dataclass mirror's
+  field. In the bindings the type tag is an enum declared from one
+  list, which the parser path and the constructor share, so the
+  message names every type tag a parser can return. `test_ais.py`
+  builds the text it expects from the alias, which holds the alias to
+  the bindings in both directions, and builds a message for each member
+  from a table that pairs it with a body of its own class.
+  `test_dataclasses.py` holds the annotation of the dataclass mirror.
+  A further test decodes a message of each type tag and holds the type
+  tag and the class of the body: six of the eleven had no such test.
+  The changelog has an Added entry for the alias and a breaking entry
+  for the raise and the three types; the migration guide has a
+  paragraph. "Type tag" is a glossary term.
+  Carded from it: "Decide what the AisMessage constructor checks beyond
+  type_tag".
 - [x] Hold ClockMode to the strings AisParser accepts **DONE 2026-12-16**
   `marlin.ais.ClockMode` is the `Literal` of `"auto"` and `"manual"`,
   and the stub agreement test holds the stub to the runtime alias.

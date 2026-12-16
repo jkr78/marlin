@@ -66,6 +66,20 @@ AisMessageBody = Union[
 
 # Outer message wrapper
 AisMessage = _core.ais.AisMessage
+# Its `type_tag`: the string that names the kind of the body.
+TypeTag = Literal[
+    "type1",
+    "type2",
+    "type3",
+    "type5",
+    "type9",
+    "type18",
+    "type19",
+    "type21",
+    "type24a",
+    "type24b",
+    "other",
+]
 
 # A message with the TAG blocks of the lines that carried it
 TaggedAisMessage = _core.ais.TaggedAisMessage
@@ -113,5 +127,6 @@ __all__ = [
     "TransmitPower",
     "TurnDirection",
     "Type24BExtent",
+    "TypeTag",
     "VdesCapabilities",
 ]

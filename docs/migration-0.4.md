@@ -1393,3 +1393,12 @@ packet, as in Rust. `KlvDecodeError.variant` is `"trailing_bytes"` for
 bytes after the end the outer length declares and `"item_overrun"` for
 an item that runs past it. The error has no attribute for the offset;
 the message carries it.
+
+`marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
+not one of the eleven `marlin.ais.TypeTag` strings, where 0.3 took any
+`str`: `"type1"`, `"type2"`, `"type3"`, `"type5"`, `"type9"`,
+`"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"` and
+`"other"`. A message from a parser has the `type_tag` it had. The stub
+types the argument and the property as `TypeTag`, and the dataclass
+mirror types its field with it, where each said `str`. So a variable
+passed as `type_tag` is annotated `TypeTag` to pass a type check.
