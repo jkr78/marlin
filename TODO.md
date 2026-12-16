@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Decide what the AisMessage constructor checks beyond type_tag
+  `marlin.ais.AisMessage` takes a `type_tag` that disagrees with the
+  class of its body (`"type1"` over a `StaticDataB24A`), a body that is
+  no body class, and a `repeat_indicator` above 3. Only `type_tag` is
+  held to its set. For every body class but `PositionReportA` the class
+  fixes the type tag, so the constructor could check the pair or derive
+  the tag. `to_dataclass` raises `TypeError` for a body that is no body
+  class; a check in the constructor would move that. Each check is
+  breaking for a hand-built message. [py][draft]
 - [ ] Default AisParser clock to "auto" and reject None
   `AisParser.one_shot` and `streaming` take `clock: ClockMode | None`,
   and `None` means `"auto"`: two spellings of one clock mode. Beside
@@ -15,15 +24,6 @@ commit that closes them.
   `time.monotonic_ns`. Make the signature `clock: ClockMode = "auto"`,
   in the bindings and the stub, and raise `TypeError` for `None`.
   Breaking for a caller that passes `None`. [py][draft]
-- [ ] Type AisMessage.type_tag as a Literal in the stub and dataclass mirror
-  `marlin.ais.AisMessage.type_tag` holds one of eleven strings (`"type1"`
-  to `"type24b"`, and `"other"`) and is typed `str`, in the stub and in
-  the `AisMessage` of `marlin.dataclasses`. The constructor takes any
-  `str` unchecked, so a hand-built message can hold a string outside the
-  set. Decide whether the constructor raises for one, then type the
-  property, the argument and the dataclass mirror's field with one
-  alias, as `PrdidVariant` is, and hold it to the bindings with a test.
-  It changes a public type, so it needs a changelog entry. [py][draft]
 - [ ] Decide whether marlin.nmea.DecodeError takes its crate prefix
   `Nmea0183DecodeError` is the one Rust error enum that Python raises
   under another name, `marlin.nmea.DecodeError`: `AisError`,
