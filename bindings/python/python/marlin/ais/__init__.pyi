@@ -1050,6 +1050,9 @@ class AisParser:
       `tick(now_ms=...)`; the clock starts at 0. Never touches Python's
       `time` module. Enables deterministic replay of historical data.
 
+    `clock` is `"auto"` or `"manual"`; any other string raises
+    `ValueError`.
+
     One clock serves both age limits."""
 
     @staticmethod
