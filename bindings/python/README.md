@@ -122,7 +122,7 @@ print(got.sensor_latitude_deg.value, got.timestamp_us)
 
 `St0601` fields are properties in engineering units, not setter methods:
 assign `s.sensor_latitude_deg = ...` (a number, `None` for not
-available, or a `FieldState`). `decode` raises `KlvError` for a
+available, or a `FieldState`). `decode` raises `KlvDecodeError` for a
 fault only, a structural defect of the packet (in the framing, the
 Tag 1 checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2
 timestamp); a field's value never fails the set. `decode`
@@ -213,8 +213,11 @@ with one of the two pulls, not both. The
 
 ## Errors
 
-The exceptions marlin defines are `MarlinError` subclasses (importable
-from `marlin`):
+The exceptions marlin defines are `MarlinError` subclasses.
+`MarlinError` is importable from `marlin`, and each of the others from
+the submodule of its name: `marlin.envelope`, `marlin.nmea`
+(`DecodeError`), `marlin.ais` (`ReassemblyError` and
+`GroupDiscardedError` too) and `marlin.klv`:
 
 - `EnvelopeError` — framing or checksum failure
 - `EnvelopeGroupError` — a line that cannot join the TAG block group
@@ -230,10 +233,13 @@ from `marlin`):
 - `GroupDiscardedError` — an open TAG block group that
   `AisParser.next_tagged_message()` discarded, none of whose lines was
   decoded; `group` is the discard record, with the cause and the lines
-- `KlvError` — a KLV decode failed for a fault, a structural defect of
-  the packet (in the framing, the Tag 1 checksum, a repeated Tag 1 or
-  Tag 2, or the mandatory Tag 2 timestamp); `variant` names the fault,
-  and a packet with several raises one, picked by the
+- `KlvError` — the base class of the KLV errors below; the bindings
+  raise one of those, never `KlvError` itself
+- `KlvDecodeError` (a `KlvError`) — a KLV decode failed for a fault, a
+  structural defect of the packet (in the framing, the Tag 1 checksum,
+  a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp);
+  `variant` names the fault, and a packet with several raises one,
+  picked by the
   [fault order of `decode`](https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors)
 - `KlvEncodeError` (a `KlvError`) — a KLV encode failed: a value outside
   its tag's range or NaN, or a field state the wire cannot carry;

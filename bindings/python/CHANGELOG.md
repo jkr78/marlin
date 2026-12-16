@@ -110,11 +110,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the iterator resumes after them. A caller that reads a stream in
   chunks stops at the first `"truncated"` and carries `data[offset:]`
   over to the next chunk; the guide has the loop.
-- `KlvError.variant` `"repeated_tag"`: Tag 1 or Tag 2 occurs more than
-  once in the set; see Changed.
-- `KlvError.variant` `"trailing_bytes"` and `"item_overrun"`: the input
-  holds bytes after the end the outer length declares, or an item runs
-  past that end; see Changed.
+- `marlin.klv.KlvDecodeError`, a `KlvError`: what `decode` and
+  `precision_timestamp_us` raise; see Changed.
+- `KlvDecodeError.variant` `"repeated_tag"`: Tag 1 or Tag 2 occurs more
+  than once in the set; see Changed.
+- `KlvDecodeError.variant` `"trailing_bytes"` and `"item_overrun"`: the
+  input holds bytes after the end the outer length declares, or an item
+  runs past that end; see Changed.
 - `marlin.envelope.TagBlocks` and `TagBlock`: a TAG block run and one
   TAG block of it. A `TagBlocks` holds its `TagBlock` objects in the
   order sent, with `len()`, an integer index, iteration, `reversed()`
@@ -204,6 +206,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The README said that every exception is importable from `marlin`.
+  Only `MarlinError` is, and the Errors section now names the submodule
+  of each of the others.
+- The docstring of `marlin` lists `marlin.klv`, `marlin.dataclasses`
+  and `marlin.aio` among the submodules, which it left out.
+- The package summary on PyPI and the first line of the docstring of
+  `marlin` name the MISB ST 0601 KLV codec, which they left out. The
+  package keywords gain `klv`, `misb` and `st0601`.
 - The stubs of `marlin.nmea.UtcTime`, `UtcDate` and `Unknown` and of
   `marlin.klv.TagInfo` declare `__eq__` and `__hash__`, which the
   classes had and the stubs left out.
@@ -390,10 +400,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   occurrence beside a readable one used to keep the value. In `unknown`
   such a tag that is there once had the wrong length, and one that is
   there more than once was repeated.
-- `marlin.klv.decode` raises `KlvError` for a set that repeats Tag 1 or
-  Tag 2, with the new `variant` `"repeated_tag"` and the tag in the
-  message, and with `"missing_checksum"` for a set whose final item is
-  not Tag 1. Two Tag 2 items used to decode with the last one, while
+- `marlin.klv.decode` raises `KlvDecodeError` for a set that repeats
+  Tag 1 or Tag 2, with the new `variant` `"repeated_tag"` and the tag in
+  the message, and with `"missing_checksum"` for a set whose final item
+  is not Tag 1. Two Tag 2 items used to decode with the last one, while
   `precision_timestamp_us` returned the first, as it still does. An
   item after Tag 1 used to be decoded with no checksum over it. A set
   with several faults raises the first of: framing,
@@ -403,9 +413,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   bytes".
 - `marlin.klv.decode` and `precision_timestamp_us` take exactly one
   packet. Bytes after the end the outer length declares raise
-  `KlvError` with the new `variant` `"trailing_bytes"`, where they used
-  to be ignored: `decode(first + second)` returned the first set. An
-  item whose length octets or value run past that end used to be read
+  `KlvDecodeError` with the new `variant` `"trailing_bytes"`, where they
+  used to be ignored: `decode(first + second)` returned the first set.
+  An item whose length octets or value run past that end used to be read
   from the bytes after the packet when the buffer held them; that
   buffer raises `"trailing_bytes"` too. Where the buffer ends at the
   declared end the item raised `"truncated"` and now raises
@@ -518,13 +528,22 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 ### Changed
 
-- The `marlin.klv` stub types `KlvError.variant` as a `Literal` of the
-  strings a KLV error can carry, where it said `str`: those of `decode`,
-  of `KlvEncodeError` and of `KlvSplitError`. It types
-  `KlvEncodeError.kind` as `marlin.field.Kind | None`, where it said
-  `str | None`. A type checker in strict mode now reports a comparison
-  of either with a string outside its `Literal`. Nothing changes at
-  runtime.
+- `marlin.klv.decode` and `precision_timestamp_us` raise
+  `KlvDecodeError`, a new subclass of `KlvError`, where they raised
+  `KlvError` itself. `except KlvError` still catches it. `type(e) is
+  KlvError` is now false for it, and `repr()` and a traceback name
+  `KlvDecodeError`. `KlvError` is the base class of `KlvDecodeError`,
+  `KlvEncodeError` and `KlvSplitError`, and the bindings no longer
+  raise it bare. The `marlin.klv` stub types `variant` as a `Literal`
+  where `KlvError.variant` said `str`: `KlvDecodeError.variant` has the
+  strings of a decode, so a `match` on it is exhaustive with those
+  alone, and `KlvError.variant` has the strings of its subclasses. A
+  type checker in strict mode now reports a comparison of a `variant`
+  with a string outside its `Literal`.
+- The `marlin.klv` stub types `KlvEncodeError.kind` as
+  `marlin.field.Kind | None`, where it said `str | None`. A type
+  checker in strict mode now reports a comparison of it with a string
+  outside the `Literal`. Nothing changes at runtime.
 - `repr()` of a message class prints every property, each under the
   property's own name and as Python prints its value:
   `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. It
@@ -557,9 +576,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   layout string has more than 6 data fields" for a string that names
   more than six of the PSXN `dataN` wire fields, where the message said
   "data slots".
-- A `KlvError` with `variant` `"bad_key"` has the message "key is not
-  the UAS Datalink Local Set key", where it said "local-set key is not
-  the UAS Datalink LS UL". What raises it is unchanged.
+- A `KlvDecodeError` with `variant` `"bad_key"` has the message "key
+  is not the UAS Datalink Local Set key", where it said "local-set key
+  is not the UAS Datalink LS UL". What raises it is unchanged.
 - An `EnvelopeError` with `variant` `"malformed_tag_block"` has the
   message "TAG block is malformed, unclosed, or has junk next to it",
   where it said "TAG block prefix is malformed".

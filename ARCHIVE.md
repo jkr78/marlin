@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Raise KLV decode failures as a KlvDecodeError class **DONE 2026-12-16**
+  `marlin.klv.decode` and `precision_timestamp_us` raise `KlvError`, the
+  base class of `KlvEncodeError` and `KlvSplitError`. So the stub types
+  `KlvError.variant` as the strings of all three, and a `match` over a
+  caught decode failure is exhaustive only with arms for strings that
+  `decode` never raises. A `KlvDecodeError(KlvError)` would carry the
+  strings of `decode` alone and take the Rust enum's name; `except
+  KlvError` would still catch all three. ADR-0010 keeps the name
+  `KlvError` for a decode failure and weighs no typing, so its sentence
+  changes with this. [py][draft]
+  Landed as carded: `decode` and `precision_timestamp_us` raise
+  `KlvDecodeError`, whose `variant` is a `Literal` of the strings of a
+  decode. `KlvError` is the base class and is never raised bare. It
+  keeps the strings of every subclass in the stub, so a handler that
+  catches the base and reads `variant` still type-checks; without it
+  on the base, mypy and pyright both report that read. The class
+  carries `variant` only: the offset, the tag and the checksums stay in
+  the message. The changelog entry is under Changed and names what does
+  change, `type(e) is KlvError` and the name in a `repr()`; the
+  Unreleased entries name `KlvDecodeError` for what 0.4.0 raises.
+  `test_error_variants.py` names the class in the rows of `decode` and
+  fails on a row for `KlvError`. ADR-0010 now says what is left; the
+  card "Decide whether marlin.nmea.DecodeError takes its crate prefix"
+  holds that.
 - [x] Decide how an f32 field reads in Python **DONE 2026-12-16**
   A Rust `f32` field reaches Python widened to a double, so a decoded
   12.3 kn reads `12.300000190734863`: `== 12.3` is false, and every

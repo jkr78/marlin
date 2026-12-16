@@ -9,6 +9,7 @@ import pytest
 from marlin.field import FieldState
 from marlin.klv import (
     UAS_LS_KEY,
+    KlvDecodeError,
     KlvEncodeError,
     KlvError,
     KlvSplitError,
@@ -141,20 +142,20 @@ def test_tag_occurring_twice_is_invalid_and_keeps_every_occurrence() -> None:
 
 
 def test_missing_timestamp_raises_bad_timestamp() -> None:
-    with pytest.raises(KlvError, match="Tag 2 precision timestamp absent") as ei:
+    with pytest.raises(KlvDecodeError, match="Tag 2 precision timestamp absent") as ei:
         decode(_packet(bytes([65, 1, 9])))
     assert ei.value.variant == "bad_timestamp"
 
 
 def test_missing_checksum_raises_missing_checksum() -> None:
-    with pytest.raises(KlvError, match="Tag 1 checksum absent") as ei:
+    with pytest.raises(KlvDecodeError, match="Tag 1 checksum absent") as ei:
         decode(_packet(TIMESTAMP_ITEM, checksum=False))
     assert ei.value.variant == "missing_checksum"
 
 
 def test_item_after_the_checksum_raises_missing_checksum() -> None:
     heading = bytes([5, 2, 0x71, 0xC2])
-    with pytest.raises(KlvError, match="not the final item") as ei:
+    with pytest.raises(KlvDecodeError, match="not the final item") as ei:
         decode(_packet(TIMESTAMP_ITEM, after_checksum=heading))
     assert ei.value.variant == "missing_checksum"
 
@@ -162,7 +163,7 @@ def test_item_after_the_checksum_raises_missing_checksum() -> None:
 def test_two_timestamps_raise_repeated_tag() -> None:
     second = bytes([0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 8])  # Tag 2, ts=8
     packet = _packet(TIMESTAMP_ITEM + second)
-    with pytest.raises(KlvError, match="Tag 2 occurs more than once") as ei:
+    with pytest.raises(KlvDecodeError, match="Tag 2 occurs more than once") as ei:
         decode(packet)
     assert ei.value.variant == "repeated_tag"
     assert not hasattr(ei.value, "tag")
@@ -172,12 +173,12 @@ def test_two_timestamps_raise_repeated_tag() -> None:
 
 def test_bytes_after_the_packet_raise_trailing_bytes() -> None:
     packet = _packet(TIMESTAMP_ITEM)
-    with pytest.raises(KlvError, match="2 bytes after the packet's declared end") as ei:
+    with pytest.raises(KlvDecodeError, match="2 bytes after the packet's declared end") as ei:
         decode(packet + b"\xaa\xbb")
     assert ei.value.variant == "trailing_bytes"
     assert not hasattr(ei.value, "offset")
     # The peek takes exactly one packet too.
-    with pytest.raises(KlvError) as peek:
+    with pytest.raises(KlvDecodeError) as peek:
         precision_timestamp_us(packet + b"\xaa\xbb")
     assert peek.value.variant == "trailing_bytes"
 
@@ -185,7 +186,7 @@ def test_bytes_after_the_packet_raise_trailing_bytes() -> None:
 def test_two_packets_in_one_buffer_raise_trailing_bytes() -> None:
     first = encode(St0601(timestamp_us=7))
     second = encode(St0601(timestamp_us=8))
-    with pytest.raises(KlvError) as ei:
+    with pytest.raises(KlvDecodeError) as ei:
         decode(first + second)
     assert ei.value.variant == "trailing_bytes"
     assert decode(first).timestamp_us == 7
@@ -195,7 +196,7 @@ def test_two_packets_in_one_buffer_raise_trailing_bytes() -> None:
 def test_item_past_the_declared_end_raises_item_overrun() -> None:
     # Tag 5 claims 2 bytes and 1 lies inside the packet.
     packet = _packet(TIMESTAMP_ITEM + bytes([5, 2, 0x71]), checksum=False)
-    with pytest.raises(KlvError, match="Tag 5 item at offset 27 runs past") as ei:
+    with pytest.raises(KlvDecodeError, match="Tag 5 item at offset 27 runs past") as ei:
         decode(packet)
     assert ei.value.variant == "item_overrun"
     assert not hasattr(ei.value, "tag")
@@ -204,7 +205,7 @@ def test_item_past_the_declared_end_raises_item_overrun() -> None:
 
 
 def test_bad_key_raises() -> None:
-    with pytest.raises(KlvError, match="key is not the UAS Datalink Local Set key") as ei:
+    with pytest.raises(KlvDecodeError, match="key is not the UAS Datalink Local Set key") as ei:
         decode(b"\x00" * 20)
     assert ei.value.variant == "bad_key"
 
@@ -212,9 +213,13 @@ def test_bad_key_raises() -> None:
 def test_corrupted_checksum_raises_bad_checksum() -> None:
     packet = bytearray(_packet(TIMESTAMP_ITEM))
     packet[-1] ^= 0xFF
-    with pytest.raises(KlvError, match="checksum mismatch") as ei:
+    with pytest.raises(KlvDecodeError, match="checksum mismatch") as ei:
         decode(bytes(packet))
     assert ei.value.variant == "bad_checksum"
+
+
+def test_klv_decode_error_is_a_klv_error() -> None:
+    assert issubclass(KlvDecodeError, KlvError)
 
 
 def test_klv_encode_error_is_a_klv_error() -> None:
@@ -437,7 +442,7 @@ def test_a_packet_that_fails_decode_does_not_lose_the_one_after_it() -> None:
 
     first, second = packets(bytes(refused) + taken)
 
-    with pytest.raises(KlvError, match="checksum mismatch") as ei:
+    with pytest.raises(KlvDecodeError, match="checksum mismatch") as ei:
         decode(first.bytes)
     assert ei.value.variant == "bad_checksum"
     assert decode(second.bytes).timestamp_us == 2

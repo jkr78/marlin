@@ -1375,16 +1375,21 @@ and `NavStatus.CONSTRAINED_BY_DRAUGHT` for `CONSTRAINED_BY_DRAFT`. The
 ints are unchanged. JSON written from `dataclasses.asdict()` has the
 key `special_manoeuvre` where it had `special_maneuver`.
 
+`marlin.klv.decode` and `precision_timestamp_us` raise `KlvDecodeError`,
+a new subclass of `KlvError`, where 0.3 raised `KlvError` itself: an
+`except KlvError` still catches it, and a check of the exact class,
+`type(e) is KlvError`, is now false.
+
 `marlin.klv.decode` reads a repeated scaled tag or Tag 65 as Rust does: the
 property is
 `FieldState.Invalid(None)` and `St0601.unknown` holds every occurrence
 as `(tag, bytes)`, in wire order. For a repeated Tag 1 or Tag 2 it
-raises `KlvError` with the new `variant` `"repeated_tag"`; the message
-names the tag. For a set with an item after Tag 1 it raises
+raises `KlvDecodeError` with the new `variant` `"repeated_tag"`; the
+message names the tag. For a set with an item after Tag 1 it raises
 `"missing_checksum"`.
 
 `marlin.klv.decode` and `precision_timestamp_us` take exactly one
-packet, as in Rust. `KlvError.variant` is `"trailing_bytes"` for bytes
-after the end the outer length declares and `"item_overrun"` for an
-item that runs past it. The error has no attribute for the offset; the
-message carries it.
+packet, as in Rust. `KlvDecodeError.variant` is `"trailing_bytes"` for
+bytes after the end the outer length declares and `"item_overrun"` for
+an item that runs past it. The error has no attribute for the offset;
+the message carries it.

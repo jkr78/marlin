@@ -10,6 +10,31 @@ from .. import MarlinError
 from ..field import FieldState, Kind
 
 class KlvError(MarlinError):
+    """Base class of the KLV errors: `KlvDecodeError` (`decode`,
+    `precision_timestamp_us`), `KlvEncodeError` (`encode`) and
+    `KlvSplitError` (strict iteration over `packets`). The bindings raise
+    one of the three, never this class itself; catch it to handle all
+    three. `variant` is a string of the class raised, and each class
+    lists its own.
+    """
+
+    # The strings of the subclasses, each of which is a `KlvError`.
+    variant: Literal[
+        "bad_checksum",
+        "bad_key",
+        "bad_timestamp",
+        "item_overrun",
+        "length_overflow",
+        "missing_checksum",
+        "repeated_tag",
+        "trailing_bytes",
+        "truncated",
+        "unencodable",
+        "out_of_range",
+        "not_a_key",
+    ]
+
+class KlvDecodeError(KlvError):
     """A KLV decode failed for a fault, a structural defect of the packet:
     in the framing, the Tag 1 checksum, a repeated Tag 1 or Tag 2, or the
     mandatory Tag 2 timestamp. A field's value never fails the set, it
@@ -30,15 +55,13 @@ class KlvError(MarlinError):
     order of `decode`:
     https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors
 
-    `KlvEncodeError` and `KlvSplitError` are subclasses with `variant`
-    strings of their own. A `KlvSplitError` has a `"truncated"` and a
-    `"length_overflow"` too, and there they are about a buffer, not a
-    packet.
+    A `KlvSplitError` has a `"truncated"` and a `"length_overflow"` too,
+    and there they are about a buffer, not a packet.
     """
 
-    # The strings of `decode` and those of the two subclasses:
-    # `KlvEncodeError` and `KlvSplitError` are each a `KlvError`.
-    variant: Literal[
+    # Narrows the base: the attribute is set once by the raising code and
+    # never reassigned, so the invariance pyright guards against cannot bite.
+    variant: Literal[  # pyright: ignore[reportIncompatibleVariableOverride]
         "bad_checksum",
         "bad_key",
         "bad_timestamp",
@@ -48,9 +71,6 @@ class KlvError(MarlinError):
         "repeated_tag",
         "trailing_bytes",
         "truncated",
-        "unencodable",
-        "out_of_range",
-        "not_a_key",
     ]
 
 class KlvEncodeError(KlvError):
@@ -59,8 +79,7 @@ class KlvEncodeError(KlvError):
     `"at_least"`), or holds a value outside the tag's range or NaN
     (`variant` `"out_of_range"`, `kind` `None`)."""
 
-    # Narrows the base: the attribute is set once by the raising code and
-    # never reassigned, so the invariance pyright guards against cannot bite.
+    # Narrows the base, as `KlvDecodeError.variant` does.
     variant: Literal["unencodable", "out_of_range"]  # pyright: ignore[reportIncompatibleVariableOverride]
     tag: int
     kind: Kind | None
@@ -84,7 +103,7 @@ class KlvSplitError(KlvError):
     iterating on finds after its key may be bytes of its value.
     """
 
-    # Narrows the base, as `KlvEncodeError.variant` does.
+    # Narrows the base, as `KlvDecodeError.variant` does.
     variant: Literal["not_a_key", "truncated", "length_overflow"]  # pyright: ignore[reportIncompatibleVariableOverride]
     offset: int
     count: int
@@ -316,6 +335,7 @@ def tag_name(number: int) -> str | None: ...
 
 __all__ = [
     "UAS_LS_KEY",
+    "KlvDecodeError",
     "KlvEncodeError",
     "KlvError",
     "KlvSplitError",

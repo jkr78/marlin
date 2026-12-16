@@ -1,4 +1,4 @@
-//! Python bindings for the marlin NMEA 0183 + AIS parser suite.
+//! Python bindings for the marlin suite: NMEA 0183, AIS and MISB ST 0601 KLV.
 
 #![allow(clippy::needless_pass_by_value)]
 

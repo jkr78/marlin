@@ -3,6 +3,7 @@
 from .. import _core
 
 KlvError: type[Exception] = _core.KlvError
+KlvDecodeError: type[Exception] = _core.KlvDecodeError
 KlvEncodeError: type[Exception] = _core.KlvEncodeError
 KlvSplitError: type[Exception] = _core.KlvSplitError
 Packet = _core.klv.Packet
@@ -19,6 +20,7 @@ tag_name = _core.klv.tag_name
 
 __all__ = [
     "UAS_LS_KEY",
+    "KlvDecodeError",
     "KlvEncodeError",
     "KlvError",
     "KlvSplitError",

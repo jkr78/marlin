@@ -51,7 +51,13 @@ create_exception!(
     _core,
     KlvError,
     MarlinError,
-    "A KLV decode failed for a fault, a structural defect of the packet: in the framing, the Tag 1 checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp. A field's value never fails the set, it decodes to a `FieldState`.\n\n`variant` names the fault, as the name of the Rust `KlvDecodeError` variant in snake case. The nine, in no order: `\"bad_checksum\"`, `\"bad_key\"`, `\"bad_timestamp\"` (Tag 2 absent or not 8 bytes), `\"item_overrun\"` (an item runs past the end the outer length declares; the message names its tag), `\"length_overflow\"`, `\"missing_checksum\"` (Tag 1 absent, not the final item, or not 2 bytes), `\"repeated_tag\"` (Tag 1 or Tag 2 more than once; the message names the tag), `\"trailing_bytes\"` (bytes after the end the outer length declares; `decode` takes exactly one packet) and `\"truncated\"`.\n\nA packet with several faults raises one of them, picked by the fault order of `decode`: https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors\n\n`KlvEncodeError` and `KlvSplitError` are subclasses with `variant` strings of their own. A `KlvSplitError` has a `\"truncated\"` and a `\"length_overflow\"` too, and there they are about a buffer, not a packet."
+    "Base class of the KLV errors: `KlvDecodeError` (`decode`, `precision_timestamp_us`), `KlvEncodeError` (`encode`) and `KlvSplitError` (strict iteration over `packets`). The bindings raise one of the three, never this class itself; catch it to handle all three. `variant` is a string of the class raised, and each class lists its own."
+);
+create_exception!(
+    _core,
+    KlvDecodeError,
+    KlvError,
+    "A KLV decode failed for a fault, a structural defect of the packet: in the framing, the Tag 1 checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp. A field's value never fails the set, it decodes to a `FieldState`.\n\n`variant` names the fault, as the name of the Rust `KlvDecodeError` variant in snake case. The nine, in no order: `\"bad_checksum\"`, `\"bad_key\"`, `\"bad_timestamp\"` (Tag 2 absent or not 8 bytes), `\"item_overrun\"` (an item runs past the end the outer length declares; the message names its tag), `\"length_overflow\"`, `\"missing_checksum\"` (Tag 1 absent, not the final item, or not 2 bytes), `\"repeated_tag\"` (Tag 1 or Tag 2 more than once; the message names the tag), `\"trailing_bytes\"` (bytes after the end the outer length declares; `decode` takes exactly one packet) and `\"truncated\"`.\n\nA packet with several faults raises one of them, picked by the fault order of `decode`: https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors\n\nA `KlvSplitError` has a `\"truncated\"` and a `\"length_overflow\"` too, and there they are about a buffer, not a packet."
 );
 create_exception!(
     _core,
@@ -76,6 +82,7 @@ pub(crate) fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> 
     m.add("ReassemblyError", py.get_type::<ReassemblyError>())?;
     m.add("GroupDiscardedError", py.get_type::<GroupDiscardedError>())?;
     m.add("KlvError", py.get_type::<KlvError>())?;
+    m.add("KlvDecodeError", py.get_type::<KlvDecodeError>())?;
     m.add("KlvEncodeError", py.get_type::<KlvEncodeError>())?;
     m.add("KlvSplitError", py.get_type::<KlvSplitError>())?;
     Ok(())
@@ -189,9 +196,9 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
     }
 }
 
-/// Convert a marlin-klv `KlvDecodeError` into a `KlvError` with a `variant`
-/// attribute set to a stable snake-case tag.
-pub(crate) fn klv_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
+/// Convert a marlin-klv `KlvDecodeError` into the Python `KlvDecodeError` with
+/// a `variant` attribute.
+pub(crate) fn klv_decode_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
     let variant = match err {
         RustKlvDecodeError::Truncated { .. } => "truncated",
         RustKlvDecodeError::LengthOverflow => "length_overflow",
@@ -204,7 +211,7 @@ pub(crate) fn klv_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
         RustKlvDecodeError::BadKey => "bad_key",
         _ => return unsupported_variant("KlvDecodeError", &err),
     };
-    let pyerr = KlvError::new_err(err.to_string());
+    let pyerr = KlvDecodeError::new_err(err.to_string());
     // Same setattr-infallibility rationale as envelope_err above.
     let _ = pyerr.value(py).setattr("variant", variant);
     pyerr

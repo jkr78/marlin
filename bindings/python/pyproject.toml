@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "marlin-py"
 version = "0.3.0"
-description = "Sans-I/O NMEA 0183 + AIS (AIVDM/AIVDO) parser, Rust-backed"
+description = "Sans-I/O NMEA 0183 and AIS (AIVDM/AIVDO) parsers and a MISB ST 0601 KLV codec, Rust-backed"
 readme = "README.md"
 license = { text = "MIT OR Apache-2.0" }
 authors = [{ name = "Jurdanas" }]
@@ -16,6 +16,9 @@ keywords = [
     "ais",
     "aivdm",
     "aivdo",
+    "klv",
+    "misb",
+    "st0601",
     "marine",
     "maritime",
     "gps",

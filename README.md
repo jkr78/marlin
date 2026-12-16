@@ -1,6 +1,7 @@
 # marlin
 
-A Rust library suite for parsing NMEA 0183 and AIS (AIVDM/AIVDO) messages.
+A Rust library suite for parsing NMEA 0183 and AIS (AIVDM/AIVDO) messages and
+for encoding and decoding MISB ST 0601 KLV.
 
 **Sans-I/O.** No sockets, no async runtime, no file handles — bytes in via
 `feed`, parsed values out via `next_sentence` / `next_message`. The same
