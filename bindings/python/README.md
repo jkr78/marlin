@@ -61,7 +61,7 @@ from marlin.nmea import Nmea0183Parser, decode_gga, DecodeOptions, PrdidDialect
 
 # Single-sentence convenience.
 raw = parse(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47")  # raises EnvelopeError on framing/checksum failure
-gga = decode_gga(raw)                # raises Nmea0183DecodeError if not GGA or too few fields
+gga = decode_gga(raw)                # raises Nmea0183DecodeError for too few fields; the sentence type is not checked
 print(gga.latitude_deg.value, gga.longitude_deg.value, gga.fix_quality.value)
 
 # Streaming parser — same feed/iterate API as the envelope layer.

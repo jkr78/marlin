@@ -472,10 +472,8 @@ def test_decode_vtg_too_few_fields_raises() -> None:
         decode_vtg(raw)
 
 
-def test_decode_hdt_wrong_type_raises() -> None:
-    # HDT decoder only needs >=2 fields and a parseable float in field[0].
-    # A GGA sentence's field[0] ("123519") parses cleanly, so we use a
-    # single-field sentence to exercise the NotEnoughFields error path.
+def test_decode_hdt_too_few_fields_raises() -> None:
+    # The HDT decoder needs two fields, and this sentence has none.
     raw = parse(_with_checksum(b"GPHDT"))
     with pytest.raises(Nmea0183DecodeError, match="expected at least 2 fields, got 0"):
         decode_hdt(raw)
