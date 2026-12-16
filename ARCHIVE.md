@@ -3,6 +3,29 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give the Python message classes equality **DONE 2026-12-16**
+  A message class is frozen and has no `==`, so two decoded messages
+  that hold the same values compare unequal, by identity:
+  `Gga(b"GP") == Gga(b"GP")` is `False`. A caller compares the dataclass
+  mirrors instead. `Unknown`, `Dimensions`, `Eta`, `UtcTime` and the
+  envelope classes do compare by value. Decide first whether a message
+  is hashable too: its fields hold floats, and some hold a nested
+  class. [py][draft]
+  Landed as one rule for every binding class that holds data
+  (ADR-0026): it compares by what it holds, and hashes by value when it
+  is frozen. That took in 27 classes, more than the card named: the
+  message classes with `AisMessage` and `TaggedAisMessage`, and also
+  `PsxnLayout`, `DecodeOptions` and `St0601`. A message is hashable:
+  Python hashes a float, and `0.0` and `-0.0` hash alike. `St0601` has
+  setters and so has no hash, which makes `hash()` of one raise
+  `TypeError`. A binding object is never equal to its dataclass mirror.
+  The parsers, `BitReader` and `TagBlockGroupAssembler` keep identity,
+  and a test over every public class holds the rule. The Rust
+  `DecodeOptions` gained `PartialEq`, `Eq` and `Hash` for it, and
+  `PsxnLayout`, `PsxnSlot` and `PrdidDialect` gained `Hash`. Not done:
+  no constructor rejects a NaN. An object built by hand around one is
+  unequal to itself and is not found again in a `set`; no decoder
+  yields one.
 - [x] Split the Type 24 Part B vendor ID into its three parts **DONE 2026-12-15**
   `StaticDataB24B::vendor_id` reads all 42 bits as seven 6-bit
   characters. ITU-R M.1371 defines the first 18 bits as three

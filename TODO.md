@@ -26,14 +26,6 @@ commit that closes them.
   KlvError` would still catch all three. ADR-0010 keeps the name
   `KlvError` for a decode failure and weighs no typing, so its sentence
   changes with this. [py][draft]
-- [ ] Give the Python message classes equality
-  A message class is frozen and has no `==`, so two decoded messages
-  that hold the same values compare unequal, by identity:
-  `Gga(b"GP") == Gga(b"GP")` is `False`. A caller compares the dataclass
-  mirrors instead. `Unknown`, `Dimensions`, `Eta`, `UtcTime` and the
-  envelope classes do compare by value. Decide first whether a message
-  is hashable too: its fields hold floats, and some hold a nested
-  class. [py][draft]
 - [ ] Decide how an f32 field reads in Python
   A Rust `f32` field reaches Python widened to a double, so a decoded
   12.3 kn reads `12.300000190734863`: `== 12.3` is false, and every
