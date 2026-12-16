@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A one-shot parser decodes a sentence that several TAG blocks precede,
   where it yielded `Nmea0183Error::Envelope`. See the
   `marlin-nmea-envelope` changelog.
+- `DecodeOptions` implements `PartialEq`, `Eq` and `Hash`, and
+  `PsxnLayout`, `PsxnSlot` and `PrdidDialect` implement `Hash` beside
+  the `PartialEq` and `Eq` they had. Two `DecodeOptions` are equal when
+  their PSXN layout and their PRDID dialect are, and any of the four
+  types can key a hashed collection.
 
 ### Changed (BREAKING)
 

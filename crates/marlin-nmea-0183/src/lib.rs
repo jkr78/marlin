@@ -332,7 +332,7 @@ pub fn decode_with<'a>(
 ///
 /// `#[non_exhaustive]` so that an option can be added in a minor
 /// version without a breaking change.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct DecodeOptions {
     /// Layout used when decoding `$PSXN` sentences. See [`PsxnLayout`]

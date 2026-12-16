@@ -91,7 +91,7 @@ pub struct PrdidRollPitchHeading {
 /// dialect via [`crate::DecodeOptions::with_prdid_dialect`] before
 /// getting typed data. This prevents silent data corruption when the
 /// source hardware is unknown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum PrdidDialect {
     /// **Default — refuse to guess.** PRDID sentences decode to

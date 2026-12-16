@@ -84,7 +84,7 @@ pub struct PsxnData {
 // ---------------------------------------------------------------------------
 
 /// Meaning of one of the six `dataN` data fields in a PSXN sentence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PsxnSlot {
     /// The data field carries roll directly: in radians, or in degrees
@@ -125,7 +125,7 @@ pub enum PsxnSlot {
 /// sentences from that sensor are decoded with the same layout. In a
 /// multi-sensor setup, callers can use [`decode_psxn`] directly with a
 /// per-sensor layout instead of the top-level dispatcher.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct PsxnLayout {
     /// Meaning of each data field: `slots[0]` is that of `data0`
@@ -889,5 +889,49 @@ mod tests {
             }
             other => panic!("expected Psxn, got {other:?}"),
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Comparing the configuration
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn decode_options_are_equal_when_layout_and_dialect_are() {
+        let layout: PsxnLayout = "rph1".parse().expect("layout parse");
+        let options = crate::DecodeOptions::default()
+            .with_psxn_layout(layout)
+            .with_prdid_dialect(crate::PrdidDialect::PitchRollHeading);
+        let same = crate::DecodeOptions::default()
+            .with_psxn_layout("rph1".parse().expect("layout parse"))
+            .with_prdid_dialect(crate::PrdidDialect::PitchRollHeading);
+
+        assert_eq!(options, same);
+        assert_ne!(
+            options,
+            same.clone().with_psxn_layout(PsxnLayout::default())
+        );
+        assert_ne!(
+            options,
+            same.with_prdid_dialect(crate::PrdidDialect::RollPitchHeading)
+        );
+    }
+
+    #[test]
+    fn layouts_differ_by_a_slot_and_by_the_degrees_flag() {
+        let layout: PsxnLayout = "rph".parse().expect("layout parse");
+
+        assert_eq!(layout, "RPH".parse().expect("layout parse"));
+        assert_ne!(layout, "prh".parse().expect("layout parse"));
+        assert_ne!(layout, "rph1".parse().expect("layout parse"));
+    }
+
+    #[test]
+    fn the_configuration_types_can_key_a_hashed_collection() {
+        fn key<T: Eq + core::hash::Hash>() {}
+
+        key::<crate::DecodeOptions>();
+        key::<PsxnLayout>();
+        key::<PsxnSlot>();
+        key::<crate::PrdidDialect>();
     }
 }
