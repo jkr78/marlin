@@ -12,7 +12,7 @@
 
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyInt, PyModule, PyTuple};
-use pyo3::IntoPyObjectExt;
+use pyo3::{IntoPyObjectExt, PyTypeInfo};
 
 use marlin_ais::{
     AidToNavigationReport as RustAidToNavigationReport, AisFragmentParser, AisMessageBody,
@@ -2695,25 +2695,77 @@ impl TypeTag {
             .copied()
             .find(|tag| tag.as_str() == s)
             .ok_or_else(|| {
-                let accepted: Vec<String> = Self::ALL
-                    .iter()
-                    .map(|tag| format!("'{}'", tag.as_str()))
-                    .collect();
                 pyo3::exceptions::PyValueError::new_err(format!(
-                    "type_tag must be one of {}, got {s:?}",
-                    accepted.join(", ")
+                    "type_tag must be {}, got {s:?}",
+                    Self::listed(Self::ALL)
                 ))
             })
     }
+
+    /// Type tags as an error message lists them: `'type24a'` for one,
+    /// `one of 'type1', 'type2', 'type3'` for several.
+    fn listed(tags: &[Self]) -> String {
+        let quoted = |tag: &Self| format!("'{}'", tag.as_str());
+        if let [only] = tags {
+            quoted(only)
+        } else {
+            let all: Vec<String> = tags.iter().map(quoted).collect();
+            format!("one of {}", all.join(", "))
+        }
+    }
+}
+
+/// Declares the body classes the `AisMessage` constructor takes, each
+/// with its type tags, so that the classes its check walks and the names
+/// its `TypeError` lists are one list. Python's
+/// `marlin.ais.AisMessageBody` lists the same classes in the same order.
+///
+/// What a parser yields is chosen elsewhere: the class in
+/// `message_body_to_py`, the type tag in `tag_for`. The Python tests
+/// hold this list to those two.
+macro_rules! body_classes {
+    ($($class:ty => [$($tag:ident),+],)+) => {
+        /// The name of every body class, in the order they are declared.
+        const BODY_CLASS_NAMES: &[&str] = &[$(<$class as PyTypeInfo>::NAME,)+];
+
+        /// The name of the body class `body` is an instance of, with the
+        /// type tags that class takes. `None` for a value that is no
+        /// message body.
+        fn body_class_of(body: &Bound<'_, PyAny>) -> Option<(&'static str, &'static [TypeTag])> {
+            $(
+                if body.is_instance_of::<$class>() {
+                    return Some((<$class as PyTypeInfo>::NAME, &[$(TypeTag::$tag,)+]));
+                }
+            )+
+            None
+        }
+    };
+}
+
+body_classes! {
+    PyPositionReportA => [Type1, Type2, Type3],
+    PyStaticAndVoyageA => [Type5],
+    PySarAircraftPositionReport => [Type9],
+    PyPositionReportB => [Type18],
+    PyExtendedPositionReportB => [Type19],
+    PyAidToNavigationReport => [Type21],
+    PyStaticDataB24A => [Type24A],
+    PyStaticDataB24B => [Type24B],
+    PyOther => [Other],
 }
 
 /// An AIS message as a parser yields it: `is_own_ship`, the repeat
-/// indicator (0 to 3), the type tag and the body.
+/// indicator (0 to 3), the type tag and the message body.
 ///
 /// `type_tag` is one of the `TypeTag` strings. It names the kind of the
 /// body, and tells apart Types 1, 2 and 3, whose bodies are all a
-/// `PositionReportA`. The constructor raises `ValueError` for any other
-/// string.
+/// `PositionReportA`.
+///
+/// The constructor raises `TypeError` for a `body` that is no instance
+/// of a body class. It raises `ValueError` for a `type_tag` that is no
+/// `TypeTag` string, and for one that the class of the body does not
+/// take, such as `"type24a"` over a `PositionReportA`. It does not hold
+/// `repeat_indicator` to 0 to 3, and it checks nothing the body holds.
 #[pyclass(name = "AisMessage", frozen, module = "marlin.ais")]
 #[derive(Debug)]
 pub struct PyAisMessage {
@@ -2730,13 +2782,28 @@ impl PyAisMessage {
     fn new(
         is_own_ship: bool,
         type_tag: &str,
-        body: Py<PyAny>,
+        body: Bound<'_, PyAny>,
         repeat_indicator: u8,
     ) -> PyResult<Self> {
+        let Some((body_class, tags_of_class)) = body_class_of(&body) else {
+            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                "body must be one of {}, got {}",
+                BODY_CLASS_NAMES.join(", "),
+                body.get_type().fully_qualified_name()?
+            )));
+        };
+        let type_tag = TypeTag::parse(type_tag)?;
+        if !tags_of_class.contains(&type_tag) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "type_tag must be {} for body class {body_class}, got {:?}",
+                TypeTag::listed(tags_of_class),
+                type_tag.as_str()
+            )));
+        }
         Ok(Self {
             is_own_ship,
-            type_tag: TypeTag::parse(type_tag)?,
-            body,
+            type_tag,
+            body: body.unbind(),
             repeat_indicator,
         })
     }

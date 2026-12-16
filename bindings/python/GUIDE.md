@@ -334,7 +334,7 @@ match body.rate_of_turn:
 messages. It also handles multi-fragment reassembly: a Type 5 split
 across two `!AIVDM` lines arrives as a single `AisMessage`.
 
-The `body` attribute holds the typed payload. `msg.type_tag` is one of
+The `body` attribute holds the message body. `msg.type_tag` is one of
 the `marlin.ais.TypeTag` strings, such as `"type1"`, `"type5"` or
 `"type21"`, for filtering without `isinstance`.
 

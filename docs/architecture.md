@@ -657,10 +657,14 @@ never equal to its dataclass mirror. See
 Getters return `FieldState[T]` only. Constructors and `St0601` setters
 accept `FieldState[T] | T | None`, coercing a bare value to `Value` and
 `None` to `NotAvailable()`; the stubs type the two sides asymmetrically.
-The constructors do not validate hand-built instances beyond the
-payload's Rust type. The mirrors carry a field as one of five generic
-frozen dataclasses with a `kind` literal, and a sum type's variants as
-dataclasses nested under a namespace class of the type's name;
-`to_dataclass` finds a mirror by the binding class's qualified name.
+A constructor checks the kind of each argument and never a number
+against the range of its wire field: `AisMessage` raises for a body
+that is no instance of a body class and for a type tag that the class
+of the body does not take, and it takes a repeat indicator of 200. See
+[ADR-0028](adr/0028-a-python-constructor-checks-the-kind-of-an-argument-not-the-range-of-its-wire-field.md).
+The mirrors carry a field as one of five generic frozen dataclasses
+with a `kind` literal, and a sum type's variants as dataclasses nested
+under a namespace class of the type's name; `to_dataclass` finds a
+mirror by the binding class's qualified name.
 See
 [ADR-0009](adr/0009-python-bindings-carry-sum-types-as-variant-classes.md).

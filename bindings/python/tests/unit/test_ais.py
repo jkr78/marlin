@@ -51,6 +51,7 @@ from marlin.dataclasses import AisMessage as AisMessageMirror
 from marlin.dataclasses import to_dataclass
 from marlin.envelope import EnvelopeError
 from marlin.field import FieldState
+from marlin.nmea import Hdt
 
 from .ais_vectors import (
     AIVDM_TYPE1,
@@ -984,6 +985,12 @@ def test_the_type_tag_tables_have_a_row_for_each_type_tag() -> None:
     assert set(SENTENCES_OF_TYPE_TAG) == set(get_args(TypeTag))
 
 
+def test_the_body_table_has_a_body_of_each_body_class() -> None:
+    classes = {type(body) for body in BODY_OF_TYPE_TAG.values()}
+
+    assert classes == set(get_args(AisMessageBody))
+
+
 @pytest.mark.parametrize("type_tag", get_args(TypeTag))
 def test_a_decoded_message_has_its_type_tag_and_a_body_of_its_class(
     type_tag: TypeTag,
@@ -1030,16 +1037,100 @@ def test_ais_message_raises_for_a_string_that_is_no_type_tag(type_tag: str) -> N
         AisMessage(False, type_tag, PositionReportA(mmsi=1))  # type: ignore[arg-type]
 
 
+def _type_tags_of(body: AisMessageBody) -> list[TypeTag]:
+    """The type tags `BODY_OF_TYPE_TAG` has over a message body of the
+    class of `body`."""
+    return [
+        type_tag
+        for type_tag, row in BODY_OF_TYPE_TAG.items()
+        if type(row) is type(body)
+    ]
+
+
+# Each type tag over one body of each body class that does not take it.
+MISMATCHED_PAIRS: list[tuple[TypeTag, AisMessageBody]] = [
+    (type_tag, body)
+    for body in {type(row): row for row in BODY_OF_TYPE_TAG.values()}.values()
+    for type_tag in get_args(TypeTag)
+    if type_tag not in _type_tags_of(body)
+]
+
+
+@pytest.mark.parametrize(
+    ("type_tag", "body"),
+    MISMATCHED_PAIRS,
+    ids=[f"{tag}-over-{type(body).__name__}" for tag, body in MISMATCHED_PAIRS],
+)
+def test_ais_message_raises_for_a_type_tag_the_body_class_does_not_take(
+    type_tag: TypeTag, body: AisMessageBody
+) -> None:
+    """`BODY_OF_TYPE_TAG` gives the type tags the class of a message body
+    takes, and a parser test holds that table to what decoding yields.
+    So this holds the constructor to the parser: with
+    `test_ais_message_takes_each_type_tag`, a type tag over a body class
+    raises exactly when no parser yields the two together."""
+    wanted = [f"'{tag}'" for tag in _type_tags_of(body)]
+    listed = wanted[0] if len(wanted) == 1 else "one of " + ", ".join(wanted)
+    message = re.escape(
+        f"type_tag must be {listed} for body class {type(body).__name__}, "
+        f'got "{type_tag}"'
+    )
+
+    with pytest.raises(ValueError, match=f"^{message}$"):
+        AisMessage(False, type_tag, body)
+
+
+@pytest.mark.parametrize(
+    ("body", "class_name"),
+    [
+        ("junk", "str"),
+        (None, "NoneType"),
+        (5, "int"),
+        ([1, 2], "list"),
+        (NavStatus.AT_ANCHOR, "marlin.ais.NavStatus"),
+        (Hdt(talker=b"IN", heading_true_deg=1.0), "marlin.nmea.Hdt"),
+        (to_dataclass(PositionReportA(mmsi=1)), "marlin.dataclasses.PositionReportA"),
+        (PositionReportA, "type"),
+    ],
+    ids=[
+        "str",
+        "none",
+        "int",
+        "list",
+        "enum-member",
+        "nmea-message",
+        "dataclass-mirror-of-a-body",
+        "body-class-itself",
+    ],
+)
+def test_ais_message_raises_for_a_body_that_is_no_instance_of_a_body_class(
+    body: object, class_name: str
+) -> None:
+    """The message lists every body class the constructor takes, so this
+    holds `AisMessageBody` to the bindings in both directions: a class
+    that either side gains or drops changes the text."""
+    accepted = ", ".join(cls.__name__ for cls in get_args(AisMessageBody))
+    message = re.escape(f"body must be one of {accepted}, got {class_name}")
+
+    with pytest.raises(TypeError, match=f"^{message}$"):
+        AisMessage(False, "type1", body)  # type: ignore[arg-type]
+
+
+def test_ais_message_checks_the_body_before_the_type_tag() -> None:
+    with pytest.raises(TypeError, match="^body must be one of "):
+        AisMessage(False, "type4", "junk")  # type: ignore[arg-type]
+
+
 def test_ais_message_repr() -> None:
     msg = AisMessage(
         is_own_ship=True,
-        type_tag="type1",
+        type_tag="type24a",
         body=StaticDataB24A(mmsi=1),
     )
     # The whole text: the body is printed in full, and each value as Python
-    # prints it (`True`, `'type1'`).
+    # prints it (`True`, `'type24a'`).
     assert repr(msg) == (
-        "AisMessage(is_own_ship=True, type_tag='type1', "
+        "AisMessage(is_own_ship=True, type_tag='type24a', "
         "body=StaticDataB24A(mmsi=1, vessel_name=FieldState.NotAvailable()), "
         "repeat_indicator=0)"
     )

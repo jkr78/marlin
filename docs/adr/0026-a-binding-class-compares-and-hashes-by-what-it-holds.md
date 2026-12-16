@@ -54,9 +54,8 @@ value. A `Hash` written by hand for each of some twenty classes would
 have had to restate that for every float field.
 
 Consequences: a `set` or a `dict` keyed by messages holds equal
-messages once, where it held every object; `hash()` of a `St0601`
-raises `TypeError`, where it gave the identity hash; and an
-`AisMessage` built by hand around a body that has no hash has none
-either. A test walks every public binding class and holds it to the
-rule, with the classes that keep identity listed by name and reason,
-so a class exported later cannot stand apart unnoticed.
+messages once, where it held every object; and `hash()` of a `St0601`
+raises `TypeError`, where it gave the identity hash. A test walks every
+public binding class and holds it to the rule, with the classes that
+keep identity listed by name and reason, so a class exported later
+cannot stand apart unnoticed.

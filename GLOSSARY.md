@@ -524,6 +524,13 @@ The text an AtoN report asks a display to show in place of its name, sent
 as a **name extension** that starts with `@@@`.
 _Avoid_: display name, alias, short name
 
+**Message body**:
+The decoded fields of an AIS message, all but the two held outside it for
+every message type: whether the message is **own ship**, and the **repeat
+indicator**. A message type that is not decoded has a body that keeps its
+payload as sent.
+_Avoid_: payload (for the decoded fields), content, inner message
+
 **Repeat indicator**:
 How many times a message has been relayed by a repeater station, 0 to 3,
 carried by every message type; 3 also tells repeaters not to relay it again.
@@ -549,6 +556,11 @@ type's class and matched by `isinstance` or `match`: `FieldState.Value`,
 `RateOfTurn.NoIndicator`. A field state is read through its variant class,
 never through a sentinel value.
 _Avoid_: subclass, nested class, case class
+
+**Body class**:
+The binding class of a **message body**, such as `PositionReportA`. One body
+class may serve several message types.
+_Avoid_: body type, variant (for the class), message class
 
 **Type tag**:
 The string by which an AIS message of the Python bindings names the kind of

@@ -375,13 +375,6 @@ def test_types_1_and_2_over_one_body_are_unequal_messages_with_equal_bodies() ->
     assert type1.body == type2.body
 
 
-def test_an_ais_message_with_an_unhashable_body_has_no_hash() -> None:
-    message = ais.AisMessage(False, "type1", [1, 2])  # type: ignore[arg-type]
-
-    with pytest.raises(TypeError, match="unhashable type: 'list'"):
-        hash(message)
-
-
 def test_a_tagged_message_heard_through_two_receivers_is_unequal_with_equal_messages() -> None:
     first = _tagged(tag_block(b"s:r1,c:1577836800"))
     second = _tagged(tag_block(b"s:r2,c:1577836800"))
