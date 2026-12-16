@@ -78,11 +78,27 @@ AIVDM_TYPE1_INVALID_AND_OVER_RANGE = aivdm(1, 1, None, "A", b"11mg=5I0?v<tSF2l4Q
 # crates/marlin-ais/src/position_report_a.rs.
 AIVDM_TYPE1_EDITION_6 = aivdm(1, 1, None, "A", b"11mg=5K000000000000000004000", 0)
 
+# Type 2 and Type 3 position reports and a Type 4 base station report:
+# gpsd test/sample.aivdm (BSD-2-Clause), one sentence each, from the
+# sections "Type 2", "Type 3" and "Type 4". Its decodes give MMSI
+# 356302000, 563808000 and 3669702. Type 4 is a message type that is not
+# decoded.
+AIVDM_TYPE2_GPSD = b"!AIVDM,1,1,,B,25Cjtd0Oj;Jp7ilG7=UkKBoB0<06,0*60\r\n"
+AIVDM_TYPE3_GPSD = b"!AIVDM,1,1,,A,38Id705000rRVJhE7cl9n;160000,0*40\r\n"
+AIVDM_TYPE4_GPSD = b"!AIVDM,1,1,,A,403OviQuMGCqWrRO9>E6fE700@GO,0*4D\r\n"
+
 # Synthetic Type 18 payload (MMSI 123456789, every other field zero) with
 # the transmit power bit set. Pinned by the Rust BitWriter test
 # `low_power_payload_armors_to_known_string` in
 # crates/marlin-ais/src/position_report_b.rs.
 AIVDM_TYPE18_LOW_POWER = aivdm(1, 1, None, "A", b"B1mg=5@0000000000000000@0000", 0)
+
+# Type 19 extended position report B: gpsd test/sample.aivdm
+# (BSD-2-Clause), section "Type 19". Its decode gives MMSI 367059850 and
+# the name "CAPT.J.RIMES".
+AIVDM_TYPE19_GPSD = (
+    b"!AIVDM,1,1,,B,C5N3SRgPEnJGEBT>NhWAwwo862PaLELTBJ:V00000000S0D:R220,0*0B\r\n"
+)
 
 # Type 5 (StaticAndVoyageA) two-fragment message from the gpsd AIS corpus,
 # same as the Rust crate's parser tests (crates/marlin-ais/src/parser.rs).
@@ -97,6 +113,12 @@ AIVDM_TYPE5_FRAG2 = b"!AIVDM,2,2,3,A,1CQWBDhH888888888880,2*4D\r\n"
 # (BSD-2-Clause). Its .chk file gives mmsi 111232511, altitude 303 m,
 # SOG 42 kn, 6.27884°W 58.144°N, COG 154.5°, second 15, DTE 1, radio 0x8270.
 AIVDM_TYPE9_GPSD_T9_2 = b"!AIVDM,1,1,,B,91b55wi;hbOS@OdQAC062Ch2089h,0*30\r\n"
+
+# Type 24 Part A: gpsd test/sample.aivdm (BSD-2-Clause), section
+# "Type 24", the first of its pair. 160 bits. Its decode gives MMSI
+# 271041815 and the name "PROGUY". The Rust crate decodes the same
+# sentence (crates/marlin-ais/src/message.rs).
+AIVDM_TYPE24A_GPSD = b"!AIVDM,1,1,,A,H42O55i18tMET00000000000000,2*6D\r\n"
 
 # Type 24 Part B recorded off the air, from the gpsd regression log
 # test/daemon/ais-raw-messages.log (BSD-2-Clause). Its 42-bit

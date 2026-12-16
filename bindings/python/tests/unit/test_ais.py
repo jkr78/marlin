@@ -59,13 +59,18 @@ from .ais_vectors import (
     AIVDM_TYPE1_REPEAT_INDICATOR_2,
     AIVDM_TYPE1_ROT_MINUS_127,
     AIVDM_TYPE1_ROT_PLUS_127,
+    AIVDM_TYPE2_GPSD,
+    AIVDM_TYPE3_GPSD,
+    AIVDM_TYPE4_GPSD,
     AIVDM_TYPE5_FRAG1,
     AIVDM_TYPE5_FRAG2,
     AIVDM_TYPE9_GPSD_T9_2,
     AIVDM_TYPE18_LOW_POWER,
+    AIVDM_TYPE19_GPSD,
     AIVDM_TYPE21_GPSD_T21_1_FRAG1,
     AIVDM_TYPE21_GPSD_T21_1_FRAG2,
     AIVDM_TYPE21_LABEL,
+    AIVDM_TYPE24A_GPSD,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
     AIVDM_TYPE24B_EDITION_6,
     AIVDM_TYPE24B_MANUFACTURER_ID,
@@ -957,8 +962,43 @@ BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
 }
 
 
-def test_the_body_table_has_a_row_for_each_type_tag() -> None:
+# Each type tag with the sentences of one message a parser yields under
+# it. Type 4 is a message type that is not decoded, which yields `"other"`.
+SENTENCES_OF_TYPE_TAG: dict[TypeTag, bytes] = {
+    "type1": AIVDM_TYPE1,
+    "type2": AIVDM_TYPE2_GPSD,
+    "type3": AIVDM_TYPE3_GPSD,
+    "type5": AIVDM_TYPE5_FRAG1 + AIVDM_TYPE5_FRAG2,
+    "type9": AIVDM_TYPE9_GPSD_T9_2,
+    "type18": AIVDM_TYPE18_LOW_POWER,
+    "type19": AIVDM_TYPE19_GPSD,
+    "type21": AIVDM_TYPE21_LABEL,
+    "type24a": AIVDM_TYPE24A_GPSD,
+    "type24b": AIVDM_TYPE24B_MANUFACTURER_ID,
+    "other": AIVDM_TYPE4_GPSD,
+}
+
+
+def test_the_type_tag_tables_have_a_row_for_each_type_tag() -> None:
     assert set(BODY_OF_TYPE_TAG) == set(get_args(TypeTag))
+    assert set(SENTENCES_OF_TYPE_TAG) == set(get_args(TypeTag))
+
+
+@pytest.mark.parametrize("type_tag", get_args(TypeTag))
+def test_a_decoded_message_has_its_type_tag_and_a_body_of_its_class(
+    type_tag: TypeTag,
+) -> None:
+    """The bindings choose the type tag of a decoded message from the
+    kind of body the decoder returns. This holds each choice, and that
+    `BODY_OF_TYPE_TAG` pairs each type tag with the class a parser
+    yields under it."""
+    p = AisParser.streaming()
+    p.feed(SENTENCES_OF_TYPE_TAG[type_tag])
+    msg = p.next_message()
+
+    assert msg is not None
+    assert msg.type_tag == type_tag
+    assert type(msg.body) is type(BODY_OF_TYPE_TAG[type_tag])
 
 
 @pytest.mark.parametrize("type_tag", get_args(TypeTag))
