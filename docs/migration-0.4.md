@@ -1422,3 +1422,22 @@ An import of the old name raises `ImportError`. Read as an attribute,
 only when an exception reaches that clause. The `AttributeError` then
 replaces that exception, whichever it is, one the handler would have
 let pass included. Search for the name; a type checker reports it too.
+
+`AisParser.one_shot` and `AisParser.streaming` take `clock` by keyword
+alone, and `None` is not a clock mode. In 0.3 `clock=None` meant
+`"auto"`; beside `timeout_ms=None`, which turns an age limit off, it
+read as "no clock". Leave `clock` out for the auto clock, and name it
+for the manual one:
+
+```python
+# 0.3
+AisParser.streaming(60_000, clock=None)
+AisParser.streaming(60_000, "manual")
+
+# 0.4
+AisParser.streaming(60_000)
+AisParser.streaming(60_000, clock="manual")
+```
+
+Each of the two 0.3 calls raises `TypeError` in 0.4, as a `None` passed
+by position does, and a type checker reports them.

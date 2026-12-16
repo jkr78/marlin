@@ -2994,8 +2994,8 @@ enum ClockMode {
 }
 
 impl ClockMode {
-    fn parse(s: Option<&str>) -> PyResult<Self> {
-        match s.unwrap_or("auto") {
+    fn parse(s: &str) -> PyResult<Self> {
+        match s {
             "auto" => Ok(Self::Auto),
             "manual" => Ok(Self::Manual),
             other => Err(pyo3::exceptions::PyValueError::new_err(format!(
@@ -3068,8 +3068,8 @@ fn build_group_assembler(
 ///   `tick(now_ms=...)`; the clock starts at 0. Never touches Python's
 ///   `time` module. Enables deterministic replay of historical data.
 ///
-/// `clock` is `"auto"` or `"manual"`; any other string raises
-/// `ValueError`.
+/// `clock`, keyword-only, is `"auto"` or `"manual"`; any other string
+/// raises `ValueError`.
 ///
 /// One clock serves both age limits.
 #[pyclass(name = "AisParser", module = "marlin.ais")]
@@ -3085,8 +3085,8 @@ impl PyAisParser {
     #[staticmethod]
     #[pyo3(signature = (
         timeout_ms = None,
-        clock = None,
         *,
+        clock = "auto",
         max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
         max_group_lines = DEFAULT_MAX_GROUP_LINES,
         group_timeout_ms = None,
@@ -3094,7 +3094,7 @@ impl PyAisParser {
     ))]
     fn one_shot(
         timeout_ms: Option<u64>,
-        clock: Option<&str>,
+        clock: &str,
         max_open_groups: usize,
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,
@@ -3113,8 +3113,8 @@ impl PyAisParser {
     #[staticmethod]
     #[pyo3(signature = (
         timeout_ms = None,
-        clock = None,
         *,
+        clock = "auto",
         max_line_len = DEFAULT_MAX_LINE_LEN,
         max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
         max_group_lines = DEFAULT_MAX_GROUP_LINES,
@@ -3123,7 +3123,7 @@ impl PyAisParser {
     ))]
     fn streaming(
         timeout_ms: Option<u64>,
-        clock: Option<&str>,
+        clock: &str,
         max_line_len: usize,
         max_open_groups: usize,
         max_group_lines: u32,
@@ -3277,7 +3277,7 @@ impl PyAisParser {
     fn build(
         source: Parser,
         timeout_ms: Option<u64>,
-        clock: Option<&str>,
+        clock: &str,
         max_open_groups: usize,
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,

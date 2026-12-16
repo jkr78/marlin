@@ -3,6 +3,27 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Default AisParser clock to "auto" and reject None **DONE 2026-12-16**
+  `AisParser.one_shot` and `streaming` take `clock: ClockMode | None`,
+  and `None` means `"auto"`: two spellings of one clock mode. Beside
+  `timeout_ms` and `group_timeout_ms`, where `None` means off, it reads
+  as "no clock", yet with an age limit set the parser reads
+  `time.monotonic_ns`. Make the signature `clock: ClockMode = "auto"`,
+  in the bindings and the stub, and raise `TypeError` for `None`.
+  Breaking for a caller that passes `None`. [py][draft]
+  Landed: `AisParser.one_shot` and `streaming` take
+  `clock: ClockMode = "auto"`, in the bindings and the stub. `None`
+  raises the `TypeError` pyo3 raises for a value that is no `str`, as
+  `checksum=None` does, with no message of the bindings' own and no
+  release that only warns. `clock` is keyword-only too, which this card
+  did not ask for: the same argument in the same breaking release, so a
+  caller changes its call sites once. `timeout_ms` stays the one
+  positional argument. Three tests hold both constructors: `None`
+  raises, a parser built with an age limit and no `clock` reads
+  `time.monotonic_ns`, and a positional `clock` raises. The stub writes
+  the default as a literal, so stubtest holds it to the runtime
+  signature. The changelog has a breaking entry and the migration
+  guide a passage.
 - [x] Decide whether marlin.nmea.DecodeError takes its crate prefix **DONE 2026-12-16**
   `Nmea0183DecodeError` is the one Rust error enum that Python raises
   under another name, `marlin.nmea.DecodeError`: `AisError`,

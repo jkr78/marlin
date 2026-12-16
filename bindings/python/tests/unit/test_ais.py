@@ -1495,6 +1495,39 @@ def test_ais_parser_raises_for_a_string_that_is_no_clock_mode(clock: str) -> Non
         AisParser.streaming(clock=clock)  # type: ignore[arg-type]
 
 
+def test_ais_parser_raises_for_a_clock_of_none() -> None:
+    # `None` is no clock mode: leaving `clock` out is the one way to ask
+    # for the default. Each `type: ignore` is checked too: mypy reports it
+    # as unused when the stub types `clock` wide enough to take `None`.
+    # The message is pyo3's own; its start names the argument and the type.
+    message = "^argument 'clock': 'NoneType' object"
+
+    with pytest.raises(TypeError, match=message):
+        AisParser.one_shot(clock=None)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match=message):
+        AisParser.streaming(clock=None)  # type: ignore[arg-type]
+
+
+def test_ais_parser_reads_time_when_clock_is_left_out() -> None:
+    # The default clock mode is "auto" for each constructor: with an age
+    # limit set, a pull reads `time.monotonic_ns` once, with nothing fed.
+    with patch("time.monotonic_ns", return_value=0) as mock_now:
+        AisParser.one_shot(timeout_ms=60_000).next_message()
+        assert mock_now.call_count == 1
+
+        AisParser.streaming(timeout_ms=60_000).next_message()
+        assert mock_now.call_count == 2
+
+
+def test_ais_parser_takes_the_clock_by_keyword_alone() -> None:
+    message = "takes from 0 to 1 positional arguments but 2 were given"
+
+    with pytest.raises(TypeError, match=message):
+        AisParser.one_shot(60_000, "manual")  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match=message):
+        AisParser.streaming(60_000, "manual")  # type: ignore[call-arg]
+
+
 def test_ais_manual_tick_past_timeout_raises_on_next_message() -> None:
     # Fragment 1 of a 2-fragment message at t=0; the clock then jumps past
     # the timeout. tick() discards the partial and the timeout surfaces
@@ -1584,8 +1617,8 @@ def test_ais_streaming_takes_the_maximum_line_length_by_keyword_alone() -> None:
     assert isinstance(cause, EnvelopeError)
     assert cause.variant == "line_too_long"
 
-    with pytest.raises(TypeError, match="takes from 0 to 2 positional arguments"):
-        AisParser.streaming(None, None, 4096)  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="takes from 0 to 1 positional arguments"):
+        AisParser.streaming(None, 4096)  # type: ignore[call-arg, arg-type]
 
 
 def test_ais_envelope_failure_is_an_ais_error_caused_by_the_envelope_error() -> None:

@@ -269,6 +269,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- `AisParser.one_shot` and `AisParser.streaming` take `clock` by keyword
+  alone, and `None` is not a clock mode. The signature is
+  `clock: ClockMode = "auto"`: a parser built without `clock` has the
+  auto clock, as it had. `clock=None`, which meant `"auto"`, raises
+  `TypeError`, and so does a `clock` passed by position, as in
+  `AisParser.streaming(60_000, "manual")`. The stub says the same, where
+  it typed a positional `clock: ClockMode | None`, so a type checker
+  reports both calls.
 - `marlin.nmea.Nmea0183DecodeError` replaces `marlin.nmea.DecodeError`:
   the exception has the name of the Rust enum it binds (ADR-0010).
   What raises it and its message are unchanged; a `repr()` and a
