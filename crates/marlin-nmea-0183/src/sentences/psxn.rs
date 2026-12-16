@@ -71,12 +71,12 @@ pub struct PsxnData {
     /// dropped. Never invalid: any bytes are the token.
     pub token: FieldState<Vec<u8>>,
     /// Roll in degrees, under every layout.
-    pub roll_deg: FieldState<f32>,
+    pub roll_deg: FieldState<f64>,
     /// Pitch in degrees, under every layout.
-    pub pitch_deg: FieldState<f32>,
+    pub pitch_deg: FieldState<f64>,
     /// Heave displacement in meters (positive = up by convention;
     /// verify against your sensor ICD).
-    pub heave_m: FieldState<f32>,
+    pub heave_m: FieldState<f64>,
 }
 
 // ---------------------------------------------------------------------------
@@ -240,15 +240,15 @@ const PSXN_MIN_FIELDS: usize = 8;
 /// invalid (gimbal lock). It keeps the decoder from dividing by a cosine
 /// that is zero but for rounding, and is reached only within about
 /// 0.00006° of ±90°: a pitch of 89.99° still decodes a roll.
-const COS_PITCH_MIN: f32 = 1e-6;
+const COS_PITCH_MIN: f64 = 1e-6;
 
-/// Radians to degrees. The quotient is kept as it is written:
-/// `f32::to_degrees` multiplies by a constant one ulp away, which would
-/// move most decoded angles by their last bit.
-const RAD_TO_DEG: f32 = 180.0 / core::f32::consts::PI;
+/// Radians to degrees. The quotient is the crate's own: the precision of
+/// `f64::to_degrees` is not specified, and a decoded angle must not move
+/// with the toolchain.
+const RAD_TO_DEG: f64 = 180.0 / core::f64::consts::PI;
 
 /// Degrees to radians.
-const DEG_TO_RAD: f32 = core::f32::consts::PI / 180.0;
+const DEG_TO_RAD: f64 = core::f64::consts::PI / 180.0;
 
 /// Decode a `$PSXN` sentence using the provided layout.
 ///
@@ -295,7 +295,7 @@ pub fn decode_psxn(
     let mut pitch_sine = FieldState::NotAvailable;
 
     for (i, slot) in layout.slots.iter().enumerate() {
-        let v: FieldState<f32> = number(f[2 + i]);
+        let v: FieldState<f64> = number(f[2 + i]);
         match slot {
             PsxnSlot::Roll => roll_direct = v,
             PsxnSlot::Pitch => pitch_direct = v,
@@ -308,14 +308,14 @@ pub fn decode_psxn(
 
     // A direct data field is in the unit the layout names. Its number is
     // kept as sent when that unit is degrees, so no rounding is added.
-    let direct_to_deg = |angle: f32| {
+    let direct_to_deg = |angle: f64| {
         if layout.angles_in_degrees {
             angle
         } else {
             angle * RAD_TO_DEG
         }
     };
-    let direct_to_rad = |angle: f32| {
+    let direct_to_rad = |angle: f64| {
         if layout.angles_in_degrees {
             angle * DEG_TO_RAD
         } else {
@@ -344,7 +344,7 @@ pub fn decode_psxn(
     let roll_deg = match roll_direct {
         FieldState::NotAvailable => match (roll_sine, pitch_rad) {
             (FieldState::Value(rs), FieldState::Value(p)) => {
-                let cp = libm::cosf(p);
+                let cp = libm::cos(p);
                 if cp.abs() <= COS_PITCH_MIN {
                     // Gimbal lock — can't recover roll from the sine form.
                     FieldState::Invalid(Invalid::Unparsable)
@@ -369,9 +369,9 @@ pub fn decode_psxn(
 
 /// `asin` of a sine-encoded argument; an argument outside ±1 is no
 /// angle, so the field is invalid.
-fn asin_or_invalid(arg: f32) -> FieldState<f32> {
+fn asin_or_invalid(arg: f64) -> FieldState<f64> {
     if (-1.0..=1.0).contains(&arg) {
-        FieldState::Value(libm::asinf(arg))
+        FieldState::Value(libm::asin(arg))
     } else {
         FieldState::Invalid(Invalid::Unparsable)
     }
@@ -429,14 +429,14 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn decode_psxn_radians_to_degrees_is_exact_to_the_bit() {
-        // 0.5 rad * (180 / π) in f32 is 28.647888, bits 0x41e5_2ee0. A
-        // conversion by `f32::to_degrees` gives 0x41e5_2ee1.
+    fn decode_psxn_radians_to_degrees_is_computed_in_f64_and_is_not_rounded() {
+        // 0.5 rad is 28.64788975654116° in `f64`. The same conversion in
+        // single precision, widened, is 28.64788818359375.
         let bytes = build(b"PSXN,10,,0.5,-0.5,,,,");
         let raw = parse_raw(&bytes);
         let data = decode_psxn(&raw, &PsxnLayout::default()).expect("parse");
-        assert_eq!(data.roll_deg.value().map(f32::to_bits), Some(0x41e5_2ee0));
-        assert_eq!(data.pitch_deg.value().map(f32::to_bits), Some(0xc1e5_2ee0));
+        assert_eq!(data.roll_deg, FieldState::Value(28.647_889_756_541_16));
+        assert_eq!(data.pitch_deg, FieldState::Value(-28.647_889_756_541_16));
     }
 
     #[test]
@@ -483,12 +483,16 @@ mod tests {
             angles_in_degrees: true,
             ..PsxnLayout::default()
         };
-        let bytes = build(b"PSXN,10,t,12.5,-3.25,0.3,,,");
+        let bytes = build(b"PSXN,10,t,7.7,-3.7,0.3,,,");
         let raw = parse_raw(&bytes);
         let data = decode_psxn(&raw, &layout).expect("parse");
         // Not multiplied by 180/π: the number on the wire is the field.
-        assert_eq!(data.roll_deg, FieldState::Value(12.5));
-        assert_eq!(data.pitch_deg, FieldState::Value(-3.25));
+        // Neither number comes back from radians as it went: 7.7 returns
+        // as 7.699999999999999 and -3.7 as -3.7000000000000006.
+        let roll: f64 = 7.7;
+        let pitch: f64 = -3.7;
+        assert_eq!(data.roll_deg, FieldState::Value(roll));
+        assert_eq!(data.pitch_deg, FieldState::Value(pitch));
     }
 
     #[test]
@@ -688,14 +692,31 @@ mod tests {
 
     #[test]
     fn decode_psxn_gimbal_lock_makes_a_zero_sine_roll_invalid() {
-        // pitch = π/2 rad, so cos(pitch) is -4.4e-8 in f32. A roll sine of
-        // 0.0 over it is -0.0, inside ±1: only the check on cos(pitch)
-        // keeps the decoder from reporting a roll of zero.
+        // pitch = π/2 rad to seven decimals, so cos(pitch) is -7.3e-8. A
+        // roll sine of 0.0 over it is -0.0, inside ±1: only the check on
+        // cos(pitch) keeps the decoder from reporting a roll of zero.
         let layout: PsxnLayout = "ps".parse().expect("layout parse");
         let bytes = build(b"PSXN,10,,1.5707964,0.0,,,,");
         let raw = parse_raw(&bytes);
         let data = decode_psxn(&raw, &layout).expect("parse");
         assert_eq!(data.roll_deg, FieldState::Invalid(Invalid::Unparsable));
+    }
+
+    #[test]
+    fn decode_psxn_a_pitch_sine_just_under_one_is_short_of_gimbal_lock() {
+        // asin(0.99999999) is 89.9919°, and its cosine, 1.4e-4, is above
+        // the bound: the roll decodes. Single precision reads this sine
+        // as 1.0, which is a pitch of 90° and no roll.
+        let layout: PsxnLayout = "qs".parse().expect("layout parse");
+        let bytes = build(b"PSXN,10,,-0.99999999,0.0,,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert!(
+            (data.pitch_deg.value().expect("a pitch") - 89.9919).abs() < 1e-4,
+            "got {:?}",
+            data.pitch_deg
+        );
+        assert_eq!(data.roll_deg, FieldState::Value(0.0));
     }
 
     #[test]
@@ -713,8 +734,8 @@ mod tests {
     fn decode_psxn_roll_sine_resolves_at_a_pitch_of_89_99_degrees() {
         // pitch = 89.99° = 1.570_621_8 rad, so cos(pitch) = 1.745e-4, well
         // above the gimbal-lock bound. roll_sine = sin(10°) * cos(pitch)
-        // = 3.030_73e-5. The f32 nearest that pitch is up to 6e-8 rad off,
-        // which moves the recovered roll by a few thousandths of a degree.
+        // = 3.030_73e-5. The pitch as sent, to seven decimals, is 6e-9 rad
+        // off, which moves the recovered roll by 0.0003°.
         let layout: PsxnLayout = "ps".parse().expect("layout parse");
         let bytes = build(b"PSXN,10,,1.5706218,0.0000303073,,,,");
         let raw = parse_raw(&bytes);

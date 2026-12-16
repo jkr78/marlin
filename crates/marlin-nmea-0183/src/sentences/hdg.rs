@@ -19,14 +19,14 @@ pub struct HdgData {
     /// Two-byte talker (e.g. `Some(*b"HC")` for a magnetic compass).
     pub talker: Option<[u8; 2]>,
     /// Magnetic sensor heading in degrees.
-    pub heading_magnetic_deg: FieldState<f32>,
+    pub heading_magnetic_deg: FieldState<f64>,
     /// Magnetic deviation in degrees, signed (`E` positive, `W`
     /// negative). A paired field: not available when both magnitude and
     /// direction are empty, invalid when only one of them is.
-    pub deviation_deg: FieldState<f32>,
+    pub deviation_deg: FieldState<f64>,
     /// Magnetic variation in degrees, signed (`E` positive, `W`
     /// negative). A paired field like [`deviation_deg`](Self::deviation_deg).
-    pub variation_deg: FieldState<f32>,
+    pub variation_deg: FieldState<f64>,
 }
 
 /// HDG carries 5 fields: heading, deviation magnitude + dir, variation
@@ -75,6 +75,15 @@ mod tests {
         let bytes = build(body);
         let raw = parse_raw(&bytes);
         decode_hdg(&raw).expect("parse")
+    }
+
+    #[test]
+    fn decode_hdg_paired_field_holds_the_f64_nearest_the_decimal() {
+        // A paired field is read to `f64` as a lone one is: 12.6 W is
+        // the `f64` nearest -12.6, with no digits of a widened number.
+        let variation: f64 = -12.6;
+        let hdg = decode(b"HCHDG,98.3,0.0,E,12.6,W");
+        assert_eq!(hdg.variation_deg, FieldState::Value(variation));
     }
 
     #[test]

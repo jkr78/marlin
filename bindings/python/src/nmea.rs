@@ -440,10 +440,10 @@ pub struct PyGga {
     longitude_deg: FieldState<f64>,
     fix_quality: FieldState<PyGgaFixQuality>,
     satellites_used: FieldState<u8>,
-    hdop: FieldState<f32>,
-    altitude_m: FieldState<f32>,
-    geoid_separation_m: FieldState<f32>,
-    dgps_age_s: FieldState<f32>,
+    hdop: FieldState<f64>,
+    altitude_m: FieldState<f64>,
+    geoid_separation_m: FieldState<f64>,
+    dgps_age_s: FieldState<f64>,
     dgps_station_id: FieldState<u16>,
 }
 
@@ -591,10 +591,10 @@ impl TryFrom<GgaData> for PyGga {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyVtg {
     talker: Option<[u8; 2]>,
-    course_true_deg: FieldState<f32>,
-    course_magnetic_deg: FieldState<f32>,
-    speed_kn: FieldState<f32>,
-    speed_kmh: FieldState<f32>,
+    course_true_deg: FieldState<f64>,
+    course_magnetic_deg: FieldState<f64>,
+    speed_kn: FieldState<f64>,
+    speed_kmh: FieldState<f64>,
     mode: FieldState<PyVtgMode>,
 }
 
@@ -695,7 +695,7 @@ impl TryFrom<VtgData> for PyVtg {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyHdt {
     talker: Option<[u8; 2]>,
-    heading_true_deg: FieldState<f32>,
+    heading_true_deg: FieldState<f64>,
 }
 
 #[pymethods]
@@ -749,9 +749,9 @@ impl From<HdtData> for PyHdt {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyHdg {
     talker: Option<[u8; 2]>,
-    heading_magnetic_deg: FieldState<f32>,
-    deviation_deg: FieldState<f32>,
-    variation_deg: FieldState<f32>,
+    heading_magnetic_deg: FieldState<f64>,
+    deviation_deg: FieldState<f64>,
+    variation_deg: FieldState<f64>,
 }
 
 #[pymethods]
@@ -828,14 +828,14 @@ impl From<HdgData> for PyHdg {
 pub struct PyTtm {
     talker: Option<[u8; 2]>,
     target_number: FieldState<u16>,
-    distance: FieldState<f32>,
-    bearing_deg: FieldState<f32>,
+    distance: FieldState<f64>,
+    bearing_deg: FieldState<f64>,
     bearing_reference: FieldState<PyAngleReference>,
-    speed: FieldState<f32>,
-    course_deg: FieldState<f32>,
+    speed: FieldState<f64>,
+    course_deg: FieldState<f64>,
     course_reference: FieldState<PyAngleReference>,
-    cpa: FieldState<f32>,
-    tcpa_min: FieldState<f32>,
+    cpa: FieldState<f64>,
+    tcpa_min: FieldState<f64>,
     units: FieldState<PyDistanceUnits>,
     name: FieldState<String>,
     status: FieldState<PyTargetStatus>,
@@ -1073,10 +1073,10 @@ pub struct PyRmc {
     status: FieldState<PyDataStatus>,
     latitude_deg: FieldState<f64>,
     longitude_deg: FieldState<f64>,
-    speed_kn: FieldState<f32>,
-    course_true_deg: FieldState<f32>,
+    speed_kn: FieldState<f64>,
+    course_true_deg: FieldState<f64>,
     date: FieldState<PyUtcDate>,
-    magnetic_variation_deg: FieldState<f32>,
+    magnetic_variation_deg: FieldState<f64>,
     mode: FieldState<PyVtgMode>,
     nav_status: FieldState<PyRmcNavStatus>,
 }
@@ -1502,9 +1502,9 @@ impl PyDecodeOptions {
 pub struct PyPsxn {
     id: FieldState<u16>,
     token: FieldState<Vec<u8>>,
-    roll_deg: FieldState<f32>,
-    pitch_deg: FieldState<f32>,
-    heave_m: FieldState<f32>,
+    roll_deg: FieldState<f64>,
+    pitch_deg: FieldState<f64>,
+    heave_m: FieldState<f64>,
 }
 
 #[pymethods]
@@ -1583,9 +1583,9 @@ impl From<PsxnData> for PyPsxn {
 #[pyclass(name = "PrdidPitchRollHeading", frozen, eq, module = "marlin.nmea")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyPrdidPitchRollHeading {
-    pitch_deg: FieldState<f32>,
-    roll_deg: FieldState<f32>,
-    heading_deg: FieldState<f32>,
+    pitch_deg: FieldState<f64>,
+    roll_deg: FieldState<f64>,
+    heading_deg: FieldState<f64>,
 }
 
 #[pymethods]
@@ -1647,9 +1647,9 @@ impl From<RustPrdidPitchRollHeading> for PyPrdidPitchRollHeading {
 #[pyclass(name = "PrdidRollPitchHeading", frozen, eq, module = "marlin.nmea")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyPrdidRollPitchHeading {
-    roll_deg: FieldState<f32>,
-    pitch_deg: FieldState<f32>,
-    heading_deg: FieldState<f32>,
+    roll_deg: FieldState<f64>,
+    pitch_deg: FieldState<f64>,
+    heading_deg: FieldState<f64>,
 }
 
 #[pymethods]

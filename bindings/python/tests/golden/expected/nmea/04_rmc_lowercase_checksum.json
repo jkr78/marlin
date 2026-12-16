@@ -4,7 +4,7 @@
     "course_true_deg": {
       "__class__": "Value",
       "kind": "value",
-      "value": 84.4000015258789
+      "value": 84.4
     },
     "date": {
       "__class__": "Value",
@@ -29,7 +29,7 @@
     "magnetic_variation_deg": {
       "__class__": "Value",
       "kind": "value",
-      "value": -3.0999999046325684
+      "value": -3.1
     },
     "mode": {
       "__class__": "NotAvailable",
@@ -42,7 +42,7 @@
     "speed_kn": {
       "__class__": "Value",
       "kind": "value",
-      "value": 22.399999618530273
+      "value": 22.4
     },
     "status": {
       "__class__": "Value",

@@ -1,3 +1,10 @@
 # Domain terms that clippy::doc_markdown would otherwise want in backticks.
 # `..` keeps clippy's default list.
 doc-valid-idents = ["AtoN", "BeiDou", "MAtoN", ".."]
+
+# A decoded floating-point number is an `f64` (ADR-0027): an `f32` that
+# a consumer widens shows digits the wire never carried. This file is
+# read by the fuzz crate and the Python bindings too.
+disallowed-types = [
+    { path = "f32", reason = "a decoded floating-point number is an f64 (ADR-0027)" },
+]

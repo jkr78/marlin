@@ -4,7 +4,7 @@
     "altitude_m": {
       "__class__": "Value",
       "kind": "value",
-      "value": 545.4000244140625
+      "value": 545.4
     },
     "dgps_age_s": {
       "__class__": "NotAvailable",
@@ -25,12 +25,12 @@
     "geoid_separation_m": {
       "__class__": "Value",
       "kind": "value",
-      "value": 46.900001525878906
+      "value": 46.9
     },
     "hdop": {
       "__class__": "Value",
       "kind": "value",
-      "value": 0.8999999761581421
+      "value": 0.9
     },
     "latitude_deg": {
       "__class__": "Value",

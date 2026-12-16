@@ -28,7 +28,7 @@ reads fields from the others. `marlin-nmea-envelope` does not use it.
 ```rust
 use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
-fn describe(speed: FieldState<f32>) -> &'static str {
+fn describe(speed: FieldState<f64>) -> &'static str {
     match speed {
         FieldState::Value(_) => "measured",
         FieldState::AtLeast(_) => "at or beyond the bound",
@@ -39,7 +39,7 @@ fn describe(speed: FieldState<f32>) -> &'static str {
     }
 }
 
-let speed = FieldState::AtLeast(102.2_f32);
+let speed = FieldState::AtLeast(102.2);
 assert_eq!(speed.value(), None);           // a bound is not a value
 assert_eq!(speed.value_or_bound(), Some(102.2));
 assert_eq!(speed.kind(), Kind::AtLeast);

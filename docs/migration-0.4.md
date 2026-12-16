@@ -38,6 +38,9 @@ renames fields; see
 [Numbers end in a unit token](#numbers-end-in-a-unit-token).
 The PSXN angles are degrees under every layout; see
 [PSXN angles are always degrees](#psxn-angles-are-always-degrees).
+The floating-point fields that were `f32` are `f64`, which changes
+their type and the digits a widened value showed; see
+[A floating-point field is an `f64`](#a-floating-point-field-is-an-f64).
 The AIS ship type is a type of its own, read against ITU-R M.1371-6, and
 the codes above its table are invalid; see
 [`ship_type` is a `ShipType`](#ship_type-is-a-shiptype).
@@ -563,8 +566,10 @@ assert!(matches!(text.parse::<UtcTime>(), Err(ParseUtcTimeError { .. })));
 
 A field, getter or parameter that is a number in one fixed unit ends in
 a short token for the unit (ADR-0014). The old name is gone; there is no
-alias. For a field only the name changes: the type, the unit and the
-value are as in 0.3.
+alias. For a field the unit is as in 0.3 and this section changes only
+the name;
+[A floating-point field is an `f64`](#a-floating-point-field-is-an-f64)
+changes the type of some of them.
 
 | Crate | 0.3 | 0.4 | On |
 |---|---|---|---|
@@ -649,6 +654,69 @@ set:
   read as degrees and converted first, so the roll is right for a
   sensor that sends degrees, where 0.3 was right for one that sends
   radians.
+
+## A floating-point field is an `f64`
+
+A decoder holds every floating-point number as an `f64` (ADR-0027).
+These were `f32`:
+
+| Crate | Field | On |
+|---|---|---|
+| `marlin-ais` | `speed_over_ground_kn`, `course_over_ground_deg` | `PositionReportA`, `PositionReportB`, `ExtendedPositionReportB` |
+| `marlin-ais` | `course_over_ground_deg` | `SarAircraftPositionReport` |
+| `marlin-ais` | `draught_m` | `StaticAndVoyageA` |
+| `marlin-ais` | `RateOfTurn::DegPerMin` | the `rate_of_turn` of `PositionReportA` |
+| `marlin-nmea-0183` | `hdop`, `altitude_m`, `geoid_separation_m`, `dgps_age_s` | `GgaData` |
+| `marlin-nmea-0183` | `course_true_deg`, `course_magnetic_deg`, `speed_kn`, `speed_kmh` | `VtgData` |
+| `marlin-nmea-0183` | `heading_true_deg` | `HdtData` |
+| `marlin-nmea-0183` | `heading_magnetic_deg`, `deviation_deg`, `variation_deg` | `HdgData` |
+| `marlin-nmea-0183` | `distance`, `bearing_deg`, `speed`, `course_deg`, `cpa`, `tcpa_min` | `TtmData` |
+| `marlin-nmea-0183` | `speed_kn`, `course_true_deg`, `magnetic_variation_deg` | `RmcData` |
+| `marlin-nmea-0183` | `roll_deg`, `pitch_deg`, `heave_m` | `PsxnData` |
+| `marlin-nmea-0183` | `pitch_deg`, `roll_deg`, `heading_deg` | `PrdidPitchRollHeading`, `PrdidRollPitchHeading` |
+
+Code that names the type stops compiling:
+
+```rust
+// 0.3
+let knots: Option<f32> = report.speed_over_ground_kn.value();
+
+// 0.4
+let knots: Option<f64> = report.speed_over_ground_kn.value();
+```
+
+The number changes with the type. An `f32` holds 12.3 kn to about seven
+digits, and widening it shows what lies past them:
+12.300000190734863. The field now holds the `f64` nearest the decimal
+the wire carries, which equals a `12.3` in the caller's code and prints
+as `12.3`. An NMEA 0183 number keeps the digits an `f32` dropped after
+the seventh. A step that rounded the widened number back to its
+resolution can go:
+
+```rust
+// 0.3
+let knots = report
+    .speed_over_ground_kn
+    .value()
+    .map(|v| (f64::from(v) * 10.0).round() / 10.0);
+
+// 0.4
+let knots = report.speed_over_ground_kn.value();
+```
+
+A computed number is not rounded. The rate of turn of raw code 21 is
+`19.686367155032915`, where the `f32` printed `19.68637`: the two part
+at the seventh digit, because the square law runs in `f64`. A PSXN
+angle from radians is the same: 0.5 rad is `28.64788975654116`, where
+the `f32` printed `28.647888`. A caller that shows either chooses the
+digits.
+
+A PSXN angle from a sine can part sooner, since the arcsine is steep
+near ±90°: a pitch sine of -0.9999999 is 89.97438°, where it was
+89.97202°. A sine within 3e-8 of ±1 was ±1 in an `f32`, so one state
+changes with it. A pitch sine of -0.99999999 gave a pitch of 90° and,
+by the gimbal-lock bound, an invalid roll; it gives 89.9919° and the
+roll decodes.
 
 ## `ship_type` is a `ShipType`
 
@@ -1212,6 +1280,27 @@ report heard through two receivers is two unequal objects whose
 `message` is equal. A float compares as Python compares it: `0.0`
 equals `-0.0`, and an object that holds a NaN is unequal to itself and
 is not found again in a `set` or a `dict`. No decoder yields a NaN.
+
+A float property reads the double the decoder holds, as in
+[A floating-point field is an `f64`](#a-floating-point-field-is-an-f64),
+where it read a 32-bit float widened to a double:
+
+```python
+# 0.3: 12.300000190734863, and False. 0.4: 12.3, and True.
+report.speed_over_ground_kn.value
+report.speed_over_ground_kn == FieldState.Value(12.3)
+```
+
+That holds for every float property of `marlin.nmea` that is not a
+latitude or a longitude, for `speed_over_ground_kn`,
+`course_over_ground_deg` and `draught_m` of `marlin.ais`, and for
+`RateOfTurn.DegPerMin.deg_per_min`.
+`repr()` and JSON written from `dataclasses.asdict()` lose the same
+digits, so a stored copy of either differs from a new one. A comparison
+with a tolerance passes as before. A constructor keeps the double it is
+given, where it narrowed it to 32 bits. So two messages built from
+doubles that differ past the seventh digit are unequal, where they were
+equal, and a value above 3.4e38 is kept, where it was stored as `inf`.
 
 `Psxn.roll_deg` and `pitch_deg` change with the Rust fields, in both
 cases above: with the character `1` in the string of a `PsxnLayout`, an

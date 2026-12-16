@@ -38,14 +38,14 @@ pub struct GgaData {
     /// Number of satellites used in the fix.
     pub satellites_used: FieldState<u8>,
     /// Horizontal dilution of precision.
-    pub hdop: FieldState<f32>,
+    pub hdop: FieldState<f64>,
     /// Altitude above mean sea level, in meters.
-    pub altitude_m: FieldState<f32>,
+    pub altitude_m: FieldState<f64>,
     /// Geoidal separation (difference between WGS-84 ellipsoid and MSL),
     /// in meters.
-    pub geoid_separation_m: FieldState<f32>,
+    pub geoid_separation_m: FieldState<f64>,
     /// Age of differential GPS corrections, in seconds.
-    pub dgps_age_s: FieldState<f32>,
+    pub dgps_age_s: FieldState<f64>,
     /// Differential reference station ID.
     pub dgps_station_id: FieldState<u16>,
 }

@@ -198,6 +198,24 @@ def test_hdt_constructs_and_reads() -> None:
     assert h.heading_true_deg.value == pytest.approx(180.25)
 
 
+def test_a_decoded_decimal_equals_its_literal() -> None:
+    # No binary float is 12.3; the property holds the double nearest it,
+    # which is the one Python writes as 12.3.
+    p = Nmea0183Parser.one_shot()
+    p.feed(_with_checksum(b"HEHDT,12.3,T"))
+    hdt = p.next_message()
+    assert isinstance(hdt, Hdt)
+    assert hdt.heading_true_deg == FieldState.Value(12.3)
+    assert repr(hdt.heading_true_deg) == "FieldState.Value(12.3)"
+
+
+def test_a_constructor_keeps_the_double_it_is_given() -> None:
+    # 0.1 + 0.2 is not the double 0.3, and 1e39 is beyond a 32-bit float:
+    # the property returns each as given.
+    assert Hdt(b"HE", 0.1 + 0.2).heading_true_deg.value == 0.1 + 0.2
+    assert Hdt(b"HE", 1e39).heading_true_deg.value == 1e39
+
+
 def test_psxn_layout_from_str_rphx() -> None:
     layout = PsxnLayout.from_str("rphx")
     assert layout is not None

@@ -77,7 +77,7 @@ const ETA_MINUTE: Partition<u8> = Partition {
 
 /// Draught in 0.1 m, 8 bits: 0 not available, 1..=254 defined, 255 at
 /// least 25.5 m.
-const DRAUGHT: Partition<f32> = Partition {
+const DRAUGHT: Partition<f64> = Partition {
     not_available: sentinel::DRAUGHT_NOT_AVAILABLE as i64,
     over_range: Some(sentinel::DRAUGHT_OVER_RANGE as i64),
     defined: 1..=254,
@@ -122,7 +122,7 @@ pub struct StaticAndVoyageA {
     /// Not available on `0`; `AtLeast(25.5)` on the over-range code
     /// `255`.
     #[doc(alias("draft", "draft_m"))]
-    pub draught_m: FieldState<f32>,
+    pub draught_m: FieldState<f64>,
     /// Destination (up to 20 characters). Not available on all-padding.
     /// On a payload shorter than 422 bits the field holds the whole
     /// characters transmitted; the partial character is dropped.

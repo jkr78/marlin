@@ -246,6 +246,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- A float property reads the double the decoder holds, where it read a
+  32-bit float widened to a double (ADR-0027). A decoded 12.3 kn reads
+  `12.3` and equals `12.3`, where it read `12.300000190734863`;
+  `repr()` and JSON from `dataclasses.asdict()` lose the same digits.
+  That is every float property of `marlin.nmea` but a latitude or a
+  longitude, which read a double before, and in `marlin.ais`
+  `speed_over_ground_kn`, `course_over_ground_deg`, `draught_m` and
+  `RateOfTurn.DegPerMin.deg_per_min`. A number the decoder computes is
+  computed in double precision and not rounded: the rate of turn, and a
+  PSXN angle from radians or from a sine. Each parts from the old
+  number at about the seventh digit, and an angle from a sine sooner
+  near ±90°: a pitch sine of -0.99999999 read a pitch of 90° beside an
+  invalid roll, and reads 89.9919° beside a roll. A constructor keeps
+  the double it is given, where it narrowed it to 32 bits: two messages
+  built from doubles that differ past the seventh digit are unequal,
+  where they were equal, and a value above 3.4e38 is kept, where it was
+  stored as `inf`.
 - A binding class compares and hashes by what it holds (ADR-0026). Two
   objects of the same class are equal when every property is, so
   `Gga(b"GP") == Gga(b"GP")` is `True`, where `==` compared by identity

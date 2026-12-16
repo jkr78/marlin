@@ -15,7 +15,7 @@
 //! ```
 //! use marlin_field::{FieldState, Kind};
 //!
-//! let speed: FieldState<f32> = FieldState::AtLeast(102.2);
+//! let speed: FieldState<f64> = FieldState::AtLeast(102.2);
 //! assert_eq!(speed.value(), None);
 //! assert_eq!(speed.value_or_bound(), Some(102.2));
 //! assert_eq!(speed.kind(), Kind::AtLeast);
