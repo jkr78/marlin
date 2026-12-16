@@ -35,7 +35,7 @@ use marlin_nmea_0183::{
 use marlin_nmea_envelope::{Parser, Streaming, DEFAULT_MAX_LINE_LEN};
 
 use crate::envelope::{pull_next, PyChecksumPolicy, PyRawSentence};
-use crate::errors::{decode_err, envelope_err};
+use crate::errors::{envelope_err, nmea0183_decode_err};
 use crate::field::{
     enum_state, field_arg, hash_properties, repr_properties, repr_value, to_py,
     unsupported_variant, PyFieldState,
@@ -1904,8 +1904,8 @@ impl PyNmea0183Parser {
 
     /// Return the next decoded message, or `None` when there is nothing
     /// to yield until more bytes are fed. Raises `EnvelopeError` or
-    /// `DecodeError` on failure; a one-shot parser raises `EnvelopeError`
-    /// for a frame with a truncated sentence.
+    /// `Nmea0183DecodeError` on failure; a one-shot parser raises
+    /// `EnvelopeError` for a frame with a truncated sentence.
     fn next_message(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         // Convert the borrowed Nmea0183Message<'_> into an owned IR before
         // dropping the &mut borrow on `self.inner`. Otherwise the borrow
@@ -2038,7 +2038,7 @@ impl TryFrom<Nmea0183Message<'_>> for OwnedMessage {
 fn convert_nmea_err(py: Python<'_>, e: Nmea0183Error) -> PyErr {
     match e {
         Nmea0183Error::Envelope(inner) => envelope_err(py, inner),
-        Nmea0183Error::Decode(inner) => decode_err(inner),
+        Nmea0183Error::Decode(inner) => nmea0183_decode_err(inner),
         other => unsupported_variant("Nmea0183Error", &other),
     }
 }
@@ -2076,7 +2076,7 @@ fn py_decode(py: Python<'_>, raw: &PyRawSentence) -> PyResult<Py<PyAny>> {
     let rust_raw = raw.to_rust()?;
     match rust_decode(&rust_raw) {
         Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
-        Err(e) => Err(decode_err(e)),
+        Err(e) => Err(nmea0183_decode_err(e)),
     }
 }
 
@@ -2090,7 +2090,7 @@ fn py_decode_with(
     let rust_raw = raw.to_rust()?;
     match rust_decode_with(&rust_raw, &options.inner) {
         Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
-        Err(e) => Err(decode_err(e)),
+        Err(e) => Err(nmea0183_decode_err(e)),
     }
 }
 
@@ -2099,7 +2099,7 @@ fn py_decode_with(
 fn py_decode_gga(raw: &PyRawSentence) -> PyResult<PyGga> {
     let rust_raw = raw.to_rust()?;
     rust_decode_gga(&rust_raw)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
         .and_then(PyGga::try_from)
 }
 
@@ -2108,7 +2108,7 @@ fn py_decode_gga(raw: &PyRawSentence) -> PyResult<PyGga> {
 fn py_decode_vtg(raw: &PyRawSentence) -> PyResult<PyVtg> {
     let rust_raw = raw.to_rust()?;
     rust_decode_vtg(&rust_raw)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
         .and_then(PyVtg::try_from)
 }
 
@@ -2118,7 +2118,7 @@ fn py_decode_hdt(raw: &PyRawSentence) -> PyResult<PyHdt> {
     let rust_raw = raw.to_rust()?;
     rust_decode_hdt(&rust_raw)
         .map(PyHdt::from)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
 }
 
 #[pyfunction]
@@ -2127,7 +2127,7 @@ fn py_decode_hdg(raw: &PyRawSentence) -> PyResult<PyHdg> {
     let rust_raw = raw.to_rust()?;
     rust_decode_hdg(&rust_raw)
         .map(PyHdg::from)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
 }
 
 #[pyfunction]
@@ -2135,7 +2135,7 @@ fn py_decode_hdg(raw: &PyRawSentence) -> PyResult<PyHdg> {
 fn py_decode_ttm(raw: &PyRawSentence) -> PyResult<PyTtm> {
     let rust_raw = raw.to_rust()?;
     rust_decode_ttm(&rust_raw)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
         .and_then(PyTtm::try_from)
 }
 
@@ -2144,7 +2144,7 @@ fn py_decode_ttm(raw: &PyRawSentence) -> PyResult<PyTtm> {
 fn py_decode_tll(raw: &PyRawSentence) -> PyResult<PyTll> {
     let rust_raw = raw.to_rust()?;
     rust_decode_tll(&rust_raw)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
         .and_then(PyTll::try_from)
 }
 
@@ -2153,7 +2153,7 @@ fn py_decode_tll(raw: &PyRawSentence) -> PyResult<PyTll> {
 fn py_decode_rmc(raw: &PyRawSentence) -> PyResult<PyRmc> {
     let rust_raw = raw.to_rust()?;
     rust_decode_rmc(&rust_raw)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
         .and_then(PyRmc::try_from)
 }
 
@@ -2162,7 +2162,7 @@ fn py_decode_rmc(raw: &PyRawSentence) -> PyResult<PyRmc> {
 fn py_decode_gll(raw: &PyRawSentence) -> PyResult<PyGll> {
     let rust_raw = raw.to_rust()?;
     rust_decode_gll(&rust_raw)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
         .and_then(PyGll::try_from)
 }
 
@@ -2172,14 +2172,14 @@ fn py_decode_psxn(raw: &PyRawSentence, layout: &PyPsxnLayout) -> PyResult<PyPsxn
     let rust_raw = raw.to_rust()?;
     rust_decode_psxn(&rust_raw, &layout.inner)
         .map(PyPsxn::from)
-        .map_err(decode_err)
+        .map_err(nmea0183_decode_err)
 }
 
 #[pyfunction]
 #[pyo3(name = "decode_prdid")]
 fn py_decode_prdid(raw: &PyRawSentence, dialect: PyPrdidDialect) -> PyResult<PyPrdid> {
     let rust_raw = raw.to_rust()?;
-    let data = rust_decode_prdid(&rust_raw, dialect.into()).map_err(decode_err)?;
+    let data = rust_decode_prdid(&rust_raw, dialect.into()).map_err(nmea0183_decode_err)?;
     PyPrdid::try_from(data)
 }
 

@@ -1402,3 +1402,23 @@ not one of the eleven `marlin.ais.TypeTag` strings, where 0.3 took any
 types the argument and the property as `TypeTag`, and the dataclass
 mirror types its field with it, where each said `str`. So a variable
 passed as `type_tag` is annotated `TypeTag` to pass a type check.
+
+`marlin.nmea.Nmea0183DecodeError` replaces `marlin.nmea.DecodeError`:
+the exception has the name of the Rust enum it binds, as `EnvelopeError`
+and `KlvDecodeError` have (ADR-0010). What raises it and its message are
+unchanged; a `repr()` and a traceback print the new name. The old name
+is gone, with no deprecated alias:
+
+```python
+# 0.3
+from marlin.nmea import DecodeError
+
+# 0.4
+from marlin.nmea import Nmea0183DecodeError
+```
+
+An import of the old name raises `ImportError`. Read as an attribute,
+`nmea.DecodeError` raises `AttributeError`, and in an `except` clause
+only when an exception reaches that clause. The `AttributeError` then
+replaces that exception, whichever it is, one the handler would have
+let pass included. Search for the name; a type checker reports it too.

@@ -18,14 +18,22 @@ keeps the standard library's verb-object order (`ParseUtcTimeError`,
 The four crates are consumed together: an AIS client also imports the
 envelope crate and usually the 0183 one, so a bare `Error` in each forces an
 alias at every import, and `DecodeError` in three crates would collide the
-same way. The crate prefix is unique across the workspace, matches the
-Python exception names one for one (`EnvelopeError`, `AisError`,
-`KlvEncodeError`), and its stutter (`marlin_ais::AisError`) is the one the
-crates accepted for every flagship type. One Python name stays as it
-is: the bindings raise `Nmea0183DecodeError` as `DecodeError`, which
-`marlin.nmea` scopes already. `KlvError` is the base class of
-`KlvDecodeError`, `KlvEncodeError` and `KlvSplitError`, in a hierarchy
-a Rust enum does not have.
+same way. The crate prefix is unique across the workspace, and its
+stutter (`marlin_ais::AisError`) is the one the crates accepted for every
+flagship type.
+
+An exception class of the Python bindings that binds one of these enums
+takes the enum's name: `EnvelopeError`, `Nmea0183DecodeError`,
+`KlvEncodeError`. Until 0.4.0 the bindings raised `Nmea0183DecodeError`
+as `DecodeError`; a module scopes a name at its import only, and a log
+or a `repr()` prints the class name alone. A class with no enum behind
+it has a name of its own: `MarlinError`, the base class of all;
+`KlvError`, the base class of `KlvDecodeError`, `KlvEncodeError` and
+`KlvSplitError`, in a hierarchy a Rust enum does not have;
+`ReassemblyError` and `GroupDiscardedError`, the subclasses of
+`AisError` that the bindings raise for its reassembly and group-discard
+variants. `Nmea0183Error` has no class: a parser raises the error it
+wraps.
 
 Consequences: `marlin_nmea_envelope::Error` becomes `EnvelopeError`,
 `marlin_klv::Error` becomes `KlvDecodeError`, the `EncodeError` that
