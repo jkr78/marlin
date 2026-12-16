@@ -550,6 +550,14 @@ type's class and matched by `isinstance` or `match`: `FieldState.Value`,
 never through a sentinel value.
 _Avoid_: subclass, nested class, case class
 
+**Type tag**:
+The string by which an AIS message of the Python bindings names the kind of
+its body: `"type1"`, `"type24a"`, `"other"`. It tells apart messages whose
+bodies share one binding class, as Types 1, 2 and 3 do. It is not the message
+type: Type 24 has two type tags, one for each part, and every message type
+that is not decoded has `"other"`.
+_Avoid_: message type (for the string), type name, discriminator, tag (alone)
+
 **Lenient iteration**:
 Iterating a parser, or the **packets** of a buffer, so that each message
 failure is skipped, not raised. The default.
