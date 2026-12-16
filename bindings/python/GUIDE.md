@@ -678,7 +678,8 @@ bytes or lines as sent (`RawSentence`, `TagBlock`, `TagBlocks`, `TagBlockGroup`,
 - `examples/` has six runnable scripts: file replay, single datagrams,
   TCP-style framing, AIS reassembly, a stdin pipeline, and a live ship
   tracker (envelope + AIS combined).
-- `README.md` covers install, the error hierarchy, and AIS clock modes.
+- `README.md` covers install, the error hierarchy, and AIS timeouts and
+  clock modes.
 - `CHANGELOG.md` tracks per-version changes.
 - `python/marlin/*/__init__.pyi` has exact type signatures for every public
   symbol.

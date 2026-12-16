@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import get_args
 from unittest.mock import patch
 
 import pytest
@@ -15,6 +16,7 @@ from marlin.ais import (
     AltitudeSensor,
     AtonType,
     BitReader,
+    ClockMode,
     Dimensions,
     EpfdType,
     Eta,
@@ -1376,6 +1378,29 @@ def test_ais_tick_on_auto_raises() -> None:
     p = AisParser.streaming(timeout_ms=60_000, clock="auto")
     with pytest.raises(ValueError, match='only valid when clock="manual"'):
         p.tick(now_ms=1000)
+
+
+@pytest.mark.parametrize("clock", get_args(ClockMode))
+def test_ais_parser_takes_each_clock_mode(clock: ClockMode) -> None:
+    """`ClockMode` is a copy of the strings the bindings accept; this
+    holds each member to them. A string the bindings gain is not caught:
+    they export no list of what they accept."""
+    # The annotation is checked too: mypy and pyright fail these calls
+    # when the stub types `clock` as anything narrower than the alias.
+    assert isinstance(AisParser.one_shot(clock=clock), AisParser)
+    assert isinstance(AisParser.streaming(clock=clock), AisParser)
+
+
+@pytest.mark.parametrize("clock", ["system", "Auto", ""])
+def test_ais_parser_raises_for_a_string_that_is_no_clock_mode(clock: str) -> None:
+    # Each `type: ignore` is checked too: mypy reports it as unused when
+    # the stub types `clock` wide enough to take a `str`.
+    message = f"^clock must be 'auto' or 'manual', got \"{clock}\"$"
+
+    with pytest.raises(ValueError, match=message):
+        AisParser.one_shot(clock=clock)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=message):
+        AisParser.streaming(clock=clock)  # type: ignore[arg-type]
 
 
 def test_ais_manual_tick_past_timeout_raises_on_next_message() -> None:

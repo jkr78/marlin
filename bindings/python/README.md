@@ -147,7 +147,7 @@ for packet in packets(data):
 Bytes that cannot be framed as a packet are skipped;
 `packets(data, strict=True)` raises `KlvSplitError` at them.
 
-## AIS clock modes
+## AIS timeouts and clock modes
 
 Fragment reassembly has three timeout behaviours, selected at construction.
 
