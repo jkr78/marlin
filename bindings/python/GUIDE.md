@@ -276,8 +276,8 @@ match msg.latitude_deg:
 
 A field state is always truthy, `FieldState.NotAvailable()` included:
 `if msg.latitude_deg:` never branches. Test `.value`, or the state.
-A bad field never raises; `DecodeError` means only that the sentence
-has fewer fields than its decoder's floor.
+A bad field never raises; `Nmea0183DecodeError` means only that the
+sentence has fewer fields than its decoder's floor.
 
 For a specific PSXN or PRDID hardware dialect, pass `DecodeOptions`:
 

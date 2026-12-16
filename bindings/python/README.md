@@ -61,7 +61,7 @@ from marlin.nmea import Nmea0183Parser, decode_gga, DecodeOptions, PrdidDialect
 
 # Single-sentence convenience.
 raw = parse(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47")  # raises EnvelopeError on framing/checksum failure
-gga = decode_gga(raw)                # raises DecodeError if not GGA or too few fields
+gga = decode_gga(raw)                # raises Nmea0183DecodeError if not GGA or too few fields
 print(gga.latitude_deg.value, gga.longitude_deg.value, gga.fix_quality.value)
 
 # Streaming parser — same feed/iterate API as the envelope layer.
@@ -216,15 +216,15 @@ with one of the two pulls, not both. The
 The exceptions marlin defines are `MarlinError` subclasses.
 `MarlinError` is importable from `marlin`, and each of the others from
 the submodule of its name: `marlin.envelope`, `marlin.nmea`
-(`DecodeError`), `marlin.ais` (`ReassemblyError` and
+(`Nmea0183DecodeError`), `marlin.ais` (`ReassemblyError` and
 `GroupDiscardedError` too) and `marlin.klv`:
 
 - `EnvelopeError` — framing or checksum failure
 - `EnvelopeGroupError` — a line that cannot join the TAG block group
   its `g:` field claims, from `TagBlockGroupAssembler.feed`,
   `grouping()` or `AisParser.next_tagged_message()`
-- `DecodeError` — a typed NMEA sentence with fewer fields than its
-  decoder's floor; a bad field is a field state, never an error
+- `Nmea0183DecodeError` — a typed NMEA sentence with fewer fields than
+  its decoder's floor; a bad field is a field state, never an error
 - `AisError` — AIS armor or bit-level decode failure
 - `ReassemblyError` — a fragment out of order, or a partial the
   reassembler discarded (replaced, timed out, evicted, or broken by a

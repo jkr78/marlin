@@ -4,7 +4,7 @@ from typing import Literal, Union
 
 from .. import _core
 
-DecodeError: type[Exception] = _core.DecodeError
+Nmea0183DecodeError: type[Exception] = _core.Nmea0183DecodeError
 DecodeOptions = _core.nmea.DecodeOptions
 Gga = _core.nmea.Gga
 Gll = _core.nmea.Gll
@@ -54,7 +54,6 @@ __all__ = [
     "AcquisitionType",
     "AngleReference",
     "DataStatus",
-    "DecodeError",
     "DecodeOptions",
     "DistanceUnits",
     "Gga",
@@ -62,6 +61,7 @@ __all__ = [
     "Gll",
     "Hdg",
     "Hdt",
+    "Nmea0183DecodeError",
     "Nmea0183Message",
     "Nmea0183Parser",
     "Prdid",

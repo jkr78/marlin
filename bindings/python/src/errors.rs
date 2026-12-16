@@ -35,7 +35,7 @@ create_exception!(
 );
 create_exception!(
     _core,
-    DecodeError,
+    Nmea0183DecodeError,
     MarlinError,
     "A typed NMEA 0183 decode failed: the sentence has fewer fields than its decoder's floor. The one reason a typed decode fails; a field's value never does, it decodes to a FieldState."
 );
@@ -77,7 +77,7 @@ pub(crate) fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> 
     m.add("MarlinError", py.get_type::<MarlinError>())?;
     m.add("EnvelopeError", py.get_type::<EnvelopeError>())?;
     m.add("EnvelopeGroupError", py.get_type::<EnvelopeGroupError>())?;
-    m.add("DecodeError", py.get_type::<DecodeError>())?;
+    m.add("Nmea0183DecodeError", py.get_type::<Nmea0183DecodeError>())?;
     m.add("AisError", py.get_type::<AisError>())?;
     m.add("ReassemblyError", py.get_type::<ReassemblyError>())?;
     m.add("GroupDiscardedError", py.get_type::<GroupDiscardedError>())?;
@@ -142,10 +142,13 @@ pub(crate) fn envelope_group_err(py: Python<'_>, err: RustEnvelopeGroupError) ->
     pyerr
 }
 
-/// Convert a marlin-nmea-0183 `Nmea0183DecodeError` into a `DecodeError` (Py).
-pub(crate) fn decode_err(err: RustNmea0183DecodeError) -> PyErr {
+/// Convert a marlin-nmea-0183 `Nmea0183DecodeError` into the Python
+/// `Nmea0183DecodeError`.
+pub(crate) fn nmea0183_decode_err(err: RustNmea0183DecodeError) -> PyErr {
     match err {
-        RustNmea0183DecodeError::NotEnoughFields { .. } => DecodeError::new_err(err.to_string()),
+        RustNmea0183DecodeError::NotEnoughFields { .. } => {
+            Nmea0183DecodeError::new_err(err.to_string())
+        }
         _ => unsupported_variant("Nmea0183DecodeError", &err),
     }
 }

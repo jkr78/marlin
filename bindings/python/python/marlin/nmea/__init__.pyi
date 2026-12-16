@@ -12,7 +12,7 @@ from .. import MarlinError
 from ..envelope import ChecksumPolicy, RawSentence
 from ..field import FieldState
 
-class DecodeError(MarlinError):
+class Nmea0183DecodeError(MarlinError):
     """A typed decode failed: the sentence has fewer fields than its decoder's floor.
 
     The one reason a typed decode fails; a field's value never does, it
@@ -552,7 +552,6 @@ __all__ = [
     "AcquisitionType",
     "AngleReference",
     "DataStatus",
-    "DecodeError",
     "DecodeOptions",
     "DistanceUnits",
     "Gga",
@@ -560,6 +559,7 @@ __all__ = [
     "Gll",
     "Hdg",
     "Hdt",
+    "Nmea0183DecodeError",
     "Nmea0183Message",
     "Nmea0183Parser",
     "Prdid",

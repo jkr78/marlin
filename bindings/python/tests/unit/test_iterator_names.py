@@ -1,16 +1,19 @@
-"""No binding class carries a Rust name, and an iterator class is named
-for what it yields."""
+"""No binding class carries a Rust name, an iterator class is named for
+what it yields, and an error class has the name it is exported under."""
 
+import importlib
 import types
 from collections.abc import Iterator
 
 import pytest
 
-from marlin import _core
+from marlin import MarlinError, _core
 from marlin.ais import AisParser
 from marlin.envelope import OneShotParser, StreamingParser
 from marlin.klv import packets
 from marlin.nmea import Nmea0183Parser
+
+from .test_stub_agreement import STUBBED_MODULES
 
 
 @pytest.mark.parametrize(
@@ -39,3 +42,24 @@ def test_no_binding_class_carries_a_rust_name() -> None:
 
     assert AisParser in classes
     assert [c.__name__ for c in classes if c.__name__.startswith("Py")] == []
+
+
+def test_an_error_class_has_the_name_it_is_exported_under() -> None:
+    # A log or a `repr()` prints `__name__` alone, so it is the name a
+    # caller imports, never another one the class was created under.
+    errors = {
+        c for c in vars(_core).values() if isinstance(c, type) and issubclass(c, MarlinError)
+    }
+    exported = {}
+    for module_name in STUBBED_MODULES:
+        module = importlib.import_module(module_name)
+        for name in module.__all__:
+            value = getattr(module, name)
+            if isinstance(value, type) and value in errors:
+                exported[f"{module_name}.{name}"] = value
+
+    assert MarlinError in errors
+    assert set(exported.values()) == errors
+    assert {path: error.__name__ for path, error in exported.items()} == {
+        path: path.rpartition(".")[2] for path in exported
+    }

@@ -1,13 +1,13 @@
 import pytest
 from marlin import MarlinError
 from marlin.envelope import EnvelopeError
-from marlin.nmea import DecodeError
+from marlin.nmea import Nmea0183DecodeError
 from marlin.ais import AisError, ReassemblyError
 
 
 def test_hierarchy():
     assert issubclass(EnvelopeError, MarlinError)
-    assert issubclass(DecodeError, MarlinError)
+    assert issubclass(Nmea0183DecodeError, MarlinError)
     assert issubclass(AisError, MarlinError)
     assert issubclass(ReassemblyError, AisError)
 

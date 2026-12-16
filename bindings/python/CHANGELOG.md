@@ -269,6 +269,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- `marlin.nmea.Nmea0183DecodeError` replaces `marlin.nmea.DecodeError`:
+  the exception has the name of the Rust enum it binds (ADR-0010).
+  What raises it and its message are unchanged; a `repr()` and a
+  traceback print the new name. The old name is removed: an import
+  of it raises `ImportError`, and `marlin.nmea.DecodeError` raises
+  `AttributeError`, in an `except` clause only when an exception
+  reaches that clause.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
   the message lists the eleven. The stub types the `type_tag` argument
