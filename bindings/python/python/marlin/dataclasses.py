@@ -52,6 +52,7 @@ from typing import (
     get_args,
 )
 
+from .ais import TypeTag
 from .nmea import PrdidVariant
 
 _T = TypeVar("_T")
@@ -690,10 +691,13 @@ AisMessageBody = Union[
 
 @dataclass(frozen=True)
 class AisMessage:
-    """Dataclass mirror of marlin.ais.AisMessage."""
+    """Dataclass mirror of marlin.ais.AisMessage.
+
+    `type_tag` is one of the `marlin.ais.TypeTag` strings.
+    """
 
     is_own_ship: bool
-    type_tag: str
+    type_tag: TypeTag
     body: AisMessageBody
     repeat_indicator: int = 0
 

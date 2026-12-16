@@ -8,6 +8,7 @@ import typing
 
 import pytest
 
+import marlin.ais as ais
 import marlin.dataclasses
 import marlin.nmea as nmea
 from marlin.dataclasses import AtLeast, Invalid, NotAvailable, Type24BExtent, Value
@@ -308,6 +309,14 @@ def test_the_prdid_dataclass_mirror_types_variant_as_prdid_variant() -> None:
 
 
 # ---------- AIS round-trips ----------
+
+
+def test_the_ais_message_dataclass_mirror_types_type_tag_as_type_tag() -> None:
+    # Read through `get_type_hints`, as a tool that validates a dataclass
+    # reads it: the name must resolve in `marlin.dataclasses` at runtime.
+    hints = typing.get_type_hints(marlin.dataclasses.AisMessage)
+
+    assert hints["type_tag"] == ais.TypeTag
 
 
 def test_ais_position_report_a_round_trip() -> None:

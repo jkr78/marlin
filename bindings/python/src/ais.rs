@@ -2647,17 +2647,78 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
 
 // ---------- AisMessage (wrapper) ----------
 
-/// Typed AIS message as surfaced by the parser: `is_own_ship` flag,
-/// the repeat indicator (0 to 3), a string discriminator preserving
-/// the underlying AIS message type (since Types 1/2/3 share one body
-/// struct), and the decoded body pyclass.
+/// Declares `TypeTag` from one list, so that a type tag has its string
+/// and its place in `ALL` by being listed.
+macro_rules! type_tags {
+    ($($variant:ident => $string:literal,)+) => {
+        /// The type tag of an `AisMessage`: the string that names the
+        /// kind of its body. Python's `marlin.ais.TypeTag` lists the
+        /// same strings in the same order.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        enum TypeTag {
+            $($variant,)+
+        }
+
+        impl TypeTag {
+            /// Every type tag, in the order they are declared.
+            const ALL: &'static [Self] = &[$(Self::$variant,)+];
+
+            const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $string,)+
+                }
+            }
+        }
+    };
+}
+
+type_tags! {
+    Type1 => "type1",
+    Type2 => "type2",
+    Type3 => "type3",
+    Type5 => "type5",
+    Type9 => "type9",
+    Type18 => "type18",
+    Type19 => "type19",
+    Type21 => "type21",
+    Type24A => "type24a",
+    Type24B => "type24b",
+    Other => "other",
+}
+
+impl TypeTag {
+    /// The type tag a string names. Any other string is a `ValueError`
+    /// that lists `ALL`.
+    fn parse(s: &str) -> PyResult<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|tag| tag.as_str() == s)
+            .ok_or_else(|| {
+                let accepted: Vec<String> = Self::ALL
+                    .iter()
+                    .map(|tag| format!("'{}'", tag.as_str()))
+                    .collect();
+                pyo3::exceptions::PyValueError::new_err(format!(
+                    "type_tag must be one of {}, got {s:?}",
+                    accepted.join(", ")
+                ))
+            })
+    }
+}
+
+/// An AIS message as a parser yields it: `is_own_ship`, the repeat
+/// indicator (0 to 3), the type tag and the body.
 ///
-/// Construct in Python for testing or via `from_rust` from the parser.
+/// `type_tag` is one of the `TypeTag` strings. It names the kind of the
+/// body, and tells apart Types 1, 2 and 3, whose bodies are all a
+/// `PositionReportA`. The constructor raises `ValueError` for any other
+/// string.
 #[pyclass(name = "AisMessage", frozen, module = "marlin.ais")]
 #[derive(Debug)]
 pub struct PyAisMessage {
     is_own_ship: bool,
-    type_tag: String,
+    type_tag: TypeTag,
     body: Py<PyAny>,
     repeat_indicator: u8,
 }
@@ -2666,13 +2727,18 @@ pub struct PyAisMessage {
 impl PyAisMessage {
     #[new]
     #[pyo3(signature = (is_own_ship, type_tag, body, repeat_indicator = 0))]
-    fn new(is_own_ship: bool, type_tag: String, body: Py<PyAny>, repeat_indicator: u8) -> Self {
-        Self {
+    fn new(
+        is_own_ship: bool,
+        type_tag: &str,
+        body: Py<PyAny>,
+        repeat_indicator: u8,
+    ) -> PyResult<Self> {
+        Ok(Self {
             is_own_ship,
-            type_tag,
+            type_tag: TypeTag::parse(type_tag)?,
             body,
             repeat_indicator,
-        }
+        })
     }
 
     #[getter]
@@ -2686,8 +2752,8 @@ impl PyAisMessage {
     }
 
     #[getter]
-    fn type_tag(&self) -> &str {
-        &self.type_tag
+    fn type_tag(&self) -> &'static str {
+        self.type_tag.as_str()
     }
 
     #[getter]
@@ -2723,7 +2789,7 @@ impl PyAisMessage {
     /// Convert an owned Rust `AisMessage` into the Python wrapper.
     /// Called by `PyAisParser::next_message`.
     pub(crate) fn from_rust(py: Python<'_>, msg: marlin_ais::AisMessage) -> PyResult<Self> {
-        let type_tag = Self::tag_for(&msg.body)?.to_string();
+        let type_tag = Self::tag_for(&msg.body)?;
         let body = message_body_to_py(py, msg.body)?;
         Ok(Self {
             is_own_ship: msg.is_own_ship,
@@ -2733,22 +2799,22 @@ impl PyAisMessage {
         })
     }
 
-    /// The `type_tag` of a message body. `AisMessageBody` is
+    /// The type tag of a message body. `AisMessageBody` is
     /// `#[non_exhaustive]`: an unsupported variant is the `RuntimeError`
-    /// of `unsupported_variant`, never a tag of its own.
-    fn tag_for(body: &AisMessageBody) -> PyResult<&'static str> {
+    /// of `unsupported_variant`, never a type tag of its own.
+    fn tag_for(body: &AisMessageBody) -> PyResult<TypeTag> {
         Ok(match body {
-            AisMessageBody::Type1(_) => "type1",
-            AisMessageBody::Type2(_) => "type2",
-            AisMessageBody::Type3(_) => "type3",
-            AisMessageBody::Type5(_) => "type5",
-            AisMessageBody::Type9(_) => "type9",
-            AisMessageBody::Type18(_) => "type18",
-            AisMessageBody::Type19(_) => "type19",
-            AisMessageBody::Type21(_) => "type21",
-            AisMessageBody::Type24A(_) => "type24a",
-            AisMessageBody::Type24B(_) => "type24b",
-            AisMessageBody::Other { .. } => "other",
+            AisMessageBody::Type1(_) => TypeTag::Type1,
+            AisMessageBody::Type2(_) => TypeTag::Type2,
+            AisMessageBody::Type3(_) => TypeTag::Type3,
+            AisMessageBody::Type5(_) => TypeTag::Type5,
+            AisMessageBody::Type9(_) => TypeTag::Type9,
+            AisMessageBody::Type18(_) => TypeTag::Type18,
+            AisMessageBody::Type19(_) => TypeTag::Type19,
+            AisMessageBody::Type21(_) => TypeTag::Type21,
+            AisMessageBody::Type24A(_) => TypeTag::Type24A,
+            AisMessageBody::Type24B(_) => TypeTag::Type24B,
+            AisMessageBody::Other { .. } => TypeTag::Other,
             other => return Err(unsupported_variant("AisMessageBody", other)),
         })
     }

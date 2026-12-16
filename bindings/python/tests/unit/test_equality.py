@@ -352,7 +352,7 @@ def test_an_ais_message_compares_each_of_its_four_properties() -> None:
     def message(
         *,
         is_own_ship: bool = False,
-        type_tag: str = "type1",
+        type_tag: ais.TypeTag = "type1",
         mmsi: int = 227006760,
         repeat_indicator: int = 0,
     ) -> ais.AisMessage:

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `marlin.ais.TypeTag`, the `Literal` of the eleven strings that
+  `AisMessage.type_tag` returns and the constructor takes: `"type1"`,
+  `"type2"`, `"type3"`, `"type5"`, `"type9"`, `"type18"`, `"type19"`,
+  `"type21"`, `"type24a"`, `"type24b"` and `"other"`. It is an alias to
+  annotate with, as `marlin.field.Kind` is.
 - `marlin.nmea.PrdidVariant`, the `Literal` of the three strings that
   `Prdid.variant` returns: `"pitch_roll_heading"`, `"roll_pitch_heading"`
   and `"raw"`. It is an alias to annotate with, as `marlin.field.Kind`
@@ -264,6 +269,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
+  not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
+  the message lists the eleven. The stub types the `type_tag` argument
+  and property as `TypeTag`, and the `AisMessage` of
+  `marlin.dataclasses` types its `type_tag` field with it, where all
+  three said `str`. So a type checker reports a `str` passed as the
+  `type_tag` of the constructor or of the dataclass mirror, and a
+  `match` on `type_tag` is exhaustive with the eleven strings. In strict
+  mode it also reports a comparison of `type_tag` with a string outside
+  the `Literal`. A message from a parser has the `type_tag` it had, and
+  the dataclass mirror takes at runtime what it took; the annotation of
+  its `type_tag` field now resolves to the `Literal`.
 - A float property reads the double the decoder holds, where it read a
   32-bit float widened to a double (ADR-0027). A decoded 12.3 kn reads
   `12.3` and equals `12.3`, where it read `12.300000190734863`;

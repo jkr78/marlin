@@ -334,9 +334,9 @@ match body.rate_of_turn:
 messages. It also handles multi-fragment reassembly: a Type 5 split
 across two `!AIVDM` lines arrives as a single `AisMessage`.
 
-The `body` attribute holds the typed payload. `msg.type_tag` is a string
-like `"type1"`, `"type5"`, or `"type21"` for filtering without
-`isinstance`.
+The `body` attribute holds the typed payload. `msg.type_tag` is one of
+the `marlin.ais.TypeTag` strings, such as `"type1"`, `"type5"` or
+`"type21"`, for filtering without `isinstance`.
 
 For deterministic replay or tests that patch `time`, set `clock="manual"`
 and drive the clock yourself:

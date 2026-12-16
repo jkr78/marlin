@@ -968,12 +968,26 @@ AisMessageBody: TypeAlias = Union[
 
 ClockMode: TypeAlias = Literal["auto", "manual"]
 
+TypeTag: TypeAlias = Literal[
+    "type1",
+    "type2",
+    "type3",
+    "type5",
+    "type9",
+    "type18",
+    "type19",
+    "type21",
+    "type24a",
+    "type24b",
+    "other",
+]
+
 @final
 class AisMessage:
     def __new__(
         cls,
         is_own_ship: bool,
-        type_tag: str,
+        type_tag: TypeTag,
         body: AisMessageBody,
         repeat_indicator: int = 0,
     ) -> AisMessage: ...
@@ -982,7 +996,7 @@ class AisMessage:
     @property
     def repeat_indicator(self) -> int: ...
     @property
-    def type_tag(self) -> str: ...
+    def type_tag(self) -> TypeTag: ...
     @property
     def body(self) -> AisMessageBody: ...
     def __eq__(self, other: object, /) -> bool: ...
@@ -1177,5 +1191,6 @@ __all__ = [
     "TransmitPower",
     "TurnDirection",
     "Type24BExtent",
+    "TypeTag",
     "VdesCapabilities",
 ]

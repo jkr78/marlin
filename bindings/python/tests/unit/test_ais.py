@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import get_args
 from unittest.mock import patch
 
@@ -11,6 +12,7 @@ from marlin.ais import (
     AidToNavigationReport,
     AisError,
     AisMessage,
+    AisMessageBody,
     AisParser,
     AisVersion,
     AltitudeSensor,
@@ -42,6 +44,7 @@ from marlin.ais import (
     TransmitPower,
     TurnDirection,
     Type24BExtent,
+    TypeTag,
     VdesCapabilities,
 )
 from marlin.dataclasses import AisMessage as AisMessageMirror
@@ -936,6 +939,55 @@ def test_ais_message_body_with_other_variant() -> None:
     assert msg.type_tag == "other"
     assert isinstance(msg.body, Other)
     assert msg.body.msg_type == 8
+
+
+# Each type tag with a body of the class a parser yields under it.
+BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
+    "type1": PositionReportA(mmsi=1),
+    "type2": PositionReportA(mmsi=2),
+    "type3": PositionReportA(mmsi=3),
+    "type5": StaticAndVoyageA(mmsi=5),
+    "type9": SarAircraftPositionReport(mmsi=9),
+    "type18": PositionReportB(mmsi=18),
+    "type19": ExtendedPositionReportB(mmsi=19),
+    "type21": AidToNavigationReport(mmsi=21),
+    "type24a": StaticDataB24A(mmsi=24),
+    "type24b": StaticDataB24B(mmsi=24),
+    "other": Other(msg_type=8, raw_payload=b"\x01\x02", total_bits=16),
+}
+
+
+def test_the_body_table_has_a_row_for_each_type_tag() -> None:
+    assert set(BODY_OF_TYPE_TAG) == set(get_args(TypeTag))
+
+
+@pytest.mark.parametrize("type_tag", get_args(TypeTag))
+def test_ais_message_takes_each_type_tag(type_tag: TypeTag) -> None:
+    # The two annotations are checked too: mypy and pyright fail this
+    # when the stub types the `type_tag` argument as anything narrower
+    # than the alias, or the property as anything wider.
+    msg = AisMessage(
+        is_own_ship=False, type_tag=type_tag, body=BODY_OF_TYPE_TAG[type_tag]
+    )
+    read_back: TypeTag = msg.type_tag
+
+    assert read_back == type_tag
+
+
+@pytest.mark.parametrize("type_tag", ["type4", "Type1", ""])
+def test_ais_message_raises_for_a_string_that_is_no_type_tag(type_tag: str) -> None:
+    """The message lists every type tag the bindings have: one list in
+    their source declares the type tags a parser returns and the strings
+    the constructor takes. So this holds `TypeTag` to the bindings in
+    both directions: a string that either side gains or drops changes the
+    text."""
+    accepted = ", ".join(f"'{member}'" for member in get_args(TypeTag))
+    message = re.escape(f'type_tag must be one of {accepted}, got "{type_tag}"')
+
+    # The `type: ignore` is checked too: mypy reports it as unused when
+    # the stub types `type_tag` wide enough to take a `str`.
+    with pytest.raises(ValueError, match=f"^{message}$"):
+        AisMessage(False, type_tag, PositionReportA(mmsi=1))  # type: ignore[arg-type]
 
 
 def test_ais_message_repr() -> None:
