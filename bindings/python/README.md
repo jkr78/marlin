@@ -213,8 +213,11 @@ with one of the two pulls, not both. The
 
 ## Errors
 
-The exceptions marlin defines are `MarlinError` subclasses (importable
-from `marlin`):
+The exceptions marlin defines are `MarlinError` subclasses.
+`MarlinError` is importable from `marlin`, and each of the others from
+the submodule of its name: `marlin.envelope`, `marlin.nmea`
+(`DecodeError`), `marlin.ais` (`ReassemblyError` and
+`GroupDiscardedError` too) and `marlin.klv`:
 
 - `EnvelopeError` — framing or checksum failure
 - `EnvelopeGroupError` — a line that cannot join the TAG block group

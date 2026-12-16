@@ -206,6 +206,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The README said that every exception is importable from `marlin`.
+  Only `MarlinError` is, and the Errors section now names the submodule
+  of each of the others.
 - The stubs of `marlin.nmea.UtcTime`, `UtcDate` and `Unknown` and of
   `marlin.klv.TagInfo` declare `__eq__` and `__hash__`, which the
   classes had and the stubs left out.
