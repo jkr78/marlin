@@ -296,6 +296,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   the `Literal`. A message from a parser has the `type_tag` it had, and
   the dataclass mirror takes at runtime what it took; the annotation of
   its `type_tag` field now resolves to the `Literal`.
+- `marlin.ais.AisMessage()` raises `TypeError` for a `body` that is no
+  instance of a body class, and `ValueError` for a `type_tag` that the
+  class of the body does not take, where it took any object as the
+  message body and any type tag over it. A `PositionReportA` takes
+  `"type1"`, `"type2"` or `"type3"`, and every other body class takes
+  one type tag: `"type1"` over a `StaticDataB24A` raises, and so does
+  `"other"` over a `PositionReportA`. The `TypeError` lists the body
+  classes, and the `ValueError` names the type tags the class takes.
+  `to_dataclass` no longer raises `TypeError` for an `AisMessage` whose
+  body is no message body, since none can be built. The constructor
+  does not hold `repeat_indicator` to 0 to 3 and checks nothing the
+  body holds (ADR-0028). A message from a parser is unchanged.
 - A float property reads the double the decoder holds, where it read a
   32-bit float widened to a double (ADR-0027). A decoded 12.3 kn reads
   `12.3` and equals `12.3`, where it read `12.300000190734863`;

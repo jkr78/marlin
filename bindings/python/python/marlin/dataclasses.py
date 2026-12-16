@@ -49,7 +49,6 @@ from typing import (
     TypeGuard,
     TypeVar,
     Union,
-    get_args,
 )
 
 from .ais import TypeTag
@@ -693,7 +692,10 @@ AisMessageBody = Union[
 class AisMessage:
     """Dataclass mirror of marlin.ais.AisMessage.
 
-    `type_tag` is one of the `marlin.ais.TypeTag` strings.
+    `type_tag` is one of the `marlin.ais.TypeTag` strings. The dataclass
+    checks nothing: `marlin.ais.AisMessage` raises for a message body
+    that is no instance of a body class and for a type tag that the
+    class of the body does not take, and this takes either.
     """
 
     is_own_ship: bool
@@ -740,14 +742,6 @@ def to_dataclass(msg: object) -> object:
         raise TypeError(
             f"to_dataclass: unrecognised marlin message type {type(msg).__qualname__!r}"
         )
-    if mirror is AisMessage:
-        # `AisMessage.body` is the one field the binding class does not type
-        # check, so a hand-built wrapper can hold anything.
-        body = getattr(msg, "body")
-        if _mirror_of(body) not in get_args(AisMessageBody):
-            raise TypeError(
-                f"to_dataclass: unrecognised AIS body type {type(body).__qualname__!r}"
-            )
     return _convert(msg)
 
 

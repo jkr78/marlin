@@ -1403,6 +1403,28 @@ types the argument and the property as `TypeTag`, and the dataclass
 mirror types its field with it, where each said `str`. So a variable
 passed as `type_tag` is annotated `TypeTag` to pass a type check.
 
+The constructor holds the message body and the pair too. It raises
+`TypeError` for a `body` that is no instance of a body class, and
+`ValueError` for a `type_tag` that the class of the body does not take:
+a `PositionReportA` takes `"type1"`, `"type2"` or `"type3"`, and every
+other body class takes one type tag. Code that builds a message from
+another passes its type tag through:
+
+```python
+# 0.3: a type tag written out, over whatever body the message has
+flipped = AisMessage(not m.is_own_ship, "type1", m.body)
+
+# 0.4
+flipped = AisMessage(
+    not m.is_own_ship, m.type_tag, m.body, m.repeat_indicator
+)
+```
+
+`to_dataclass` no longer raises for an `AisMessage` whose body is no
+message body, since none can be built. The constructor does not hold
+the repeat indicator to 0 to 3, and it checks nothing the body holds
+([ADR-0028](adr/0028-a-python-constructor-checks-the-kind-of-an-argument-not-the-range-of-its-wire-field.md)).
+
 `marlin.nmea.Nmea0183DecodeError` replaces `marlin.nmea.DecodeError`:
 the exception has the name of the Rust enum it binds, as `EnvelopeError`
 and `KlvDecodeError` have (ADR-0010). What raises it and its message are
