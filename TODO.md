@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Give each Python exception its public module as __module__
+  Every marlin exception has `__module__` `"_core"`: a traceback reads
+  `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with
+  "import of module '_core' failed", so a worker of `multiprocessing`
+  or `concurrent.futures` cannot hand one back. The message classes
+  name `marlin.nmea` and the like. Name the public module in each
+  `create_exception!`: pyo3 0.27 stringifies the module expression
+  (read in the macro, not built). Decide `GroupDiscardedError` first:
+  its `group` is a binding class, and none of those pickles. Changes
+  traceback text, so land it before 0.4.0. [py][draft]
 - [ ] Decide what the AisMessage constructor checks beyond type_tag
   `marlin.ais.AisMessage` takes a `type_tag` that disagrees with the
   class of its body (`"type1"` over a `StaticDataB24A`), a body that is
@@ -24,15 +34,6 @@ commit that closes them.
   `time.monotonic_ns`. Make the signature `clock: ClockMode = "auto"`,
   in the bindings and the stub, and raise `TypeError` for `None`.
   Breaking for a caller that passes `None`. [py][draft]
-- [ ] Decide whether marlin.nmea.DecodeError takes its crate prefix
-  `Nmea0183DecodeError` is the one Rust error enum that Python raises
-  under another name, `marlin.nmea.DecodeError`: `AisError`,
-  `EnvelopeError` and `KlvDecodeError` keep theirs. ADR-0010 keeps the
-  short name because `marlin.nmea` scopes it. A rename is breaking, and
-  0.4.0 already breaks. Decide before 0.4.0 ships: rename it, and
-  whether the old name stays as an alias; or keep it and say why in
-  ADR-0010. A rename changes a public name, so it needs a changelog
-  entry and a line in the migration guide. [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,

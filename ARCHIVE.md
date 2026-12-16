@@ -3,6 +3,33 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide whether marlin.nmea.DecodeError takes its crate prefix **DONE 2026-12-16**
+  `Nmea0183DecodeError` is the one Rust error enum that Python raises
+  under another name, `marlin.nmea.DecodeError`: `AisError`,
+  `EnvelopeError` and `KlvDecodeError` keep theirs. ADR-0010 keeps the
+  short name because `marlin.nmea` scopes it. A rename is breaking, and
+  0.4.0 already breaks. Decide before 0.4.0 ships: rename it, and
+  whether the old name stays as an alias; or keep it and say why in
+  ADR-0010. A rename changes a public name, so it needs a changelog
+  entry and a line in the migration guide. [py][draft]
+  Landed: it does. `marlin.nmea.Nmea0183DecodeError` replaces
+  `DecodeError`, with no alias, as the other renames of 0.4.0 have
+  none. What raises it and its message are unchanged. ADR-0010 loses
+  its exception and states the rule: an exception class that binds a
+  Rust error enum takes the enum's name, and a class with no enum
+  behind it (`MarlinError`, `KlvError`, `ReassemblyError`,
+  `GroupDiscardedError`) has a name of its own. The reason ADR-0010
+  gave did not hold: a module scopes a name at the import only, and a
+  `repr()` or a log prints the class name alone. A test in
+  `test_iterator_names.py` holds `__name__` to the exported name for
+  every error class. It is the one check that fails for a class
+  created under one name and registered under another, and for an
+  alias kept in both the runtime module and the stub. The changelog
+  has a breaking entry and the migration guide a passage; both say
+  that an `except` clause naming the old name raises `AttributeError`
+  only when an exception reaches it.
+  Carded from it: "Give each Python exception its public module as
+  __module__".
 - [x] Type AisMessage.type_tag as a Literal in the stub and dataclass mirror **DONE 2026-12-16**
   `marlin.ais.AisMessage.type_tag` holds one of eleven strings (`"type1"`
   to `"type24b"`, and `"other"`) and is typed `str`, in the stub and in
