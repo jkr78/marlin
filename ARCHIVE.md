@@ -3,6 +3,26 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Type Prdid.variant as a Literal in the Python stub and mirror **DONE 2026-12-16**
+  `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
+  `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,
+  in the stub and in the `Prdid` of `marlin.dataclasses`. A type checker
+  holds nothing about it, where it holds the `variant` of every error
+  class. Decide whether the two share one alias, as `Kind` is shared,
+  and what holds the strings to the binding: the test of the error
+  classes reads annotated attributes and this one is a property. It
+  changes a public type, so it needs a changelog entry. [py][draft]
+  Landed: the two share one alias, `marlin.nmea.PrdidVariant`, exported
+  as `Kind` is; `marlin.dataclasses` imports it. `Prdid` keeps its
+  shape, and the alias does not narrow `body`: a `match` on the class
+  of `body` does. `test_nmea.py` holds the alias to the `variant` of the
+  three static constructors, and its set is annotated with the alias so
+  that mypy and pyright hold the stub property. `test_dataclasses.py`
+  holds the annotation of the dataclass mirror. The changelog has an
+  Added entry for the alias and a Changed entry for the two types, not
+  marked breaking: no call changes at runtime. Carded from it: "Type
+  AisMessage.type_tag as a Literal in the stub and dataclass mirror"
+  and "Hold ClockMode to the strings AisParser accepts".
 - [x] Raise KLV decode failures as a KlvDecodeError class **DONE 2026-12-16**
   `marlin.klv.decode` and `precision_timestamp_us` raise `KlvError`, the
   base class of `KlvEncodeError` and `KlvSplitError`. So the stub types

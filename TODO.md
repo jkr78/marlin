@@ -7,6 +7,22 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Hold ClockMode to the strings AisParser accepts
+  `marlin.ais.ClockMode` is the `Literal` of `"auto"` and `"manual"`,
+  and the stub agreement test holds the stub to the runtime alias.
+  Nothing holds the alias to the bindings: no test reads it, and none
+  checks that `clock` with another string raises `ValueError`. Add a
+  test that `AisParser.streaming` takes each member of the alias and
+  raises for a string outside it. [py][ready]
+- [ ] Type AisMessage.type_tag as a Literal in the stub and dataclass mirror
+  `marlin.ais.AisMessage.type_tag` holds one of eleven strings (`"type1"`
+  to `"type24b"`, and `"other"`) and is typed `str`, in the stub and in
+  the `AisMessage` of `marlin.dataclasses`. The constructor takes any
+  `str` unchecked, so a hand-built message can hold a string outside the
+  set. Decide whether the constructor raises for one, then type the
+  property, the argument and the dataclass mirror's field with one
+  alias, as `PrdidVariant` is, and hold it to the bindings with a test.
+  It changes a public type, so it needs a changelog entry. [py][draft]
 - [ ] Decide whether marlin.nmea.DecodeError takes its crate prefix
   `Nmea0183DecodeError` is the one Rust error enum that Python raises
   under another name, `marlin.nmea.DecodeError`: `AisError`,
@@ -16,15 +32,6 @@ commit that closes them.
   whether the old name stays as an alias; or keep it and say why in
   ADR-0010. A rename changes a public name, so it needs a changelog
   entry and a line in the migration guide. [py][draft]
-- [ ] Type Prdid.variant as a Literal in the Python stub and mirror
-  `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
-  `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,
-  in the stub and in the `Prdid` of `marlin.dataclasses`. A type checker
-  holds nothing about it, where it holds the `variant` of every error
-  class. Decide whether the two share one alias, as `Kind` is shared,
-  and what holds the strings to the binding: the test of the error
-  classes reads annotated attributes and this one is a property. It
-  changes a public type, so it needs a changelog entry. [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,
