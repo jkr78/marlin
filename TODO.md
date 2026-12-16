@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Decide whether marlin.nmea.DecodeError takes its crate prefix
+  `Nmea0183DecodeError` is the one Rust error enum that Python raises
+  under another name, `marlin.nmea.DecodeError`: `AisError`,
+  `EnvelopeError` and `KlvDecodeError` keep theirs. ADR-0010 keeps the
+  short name because `marlin.nmea` scopes it. A rename is breaking, and
+  0.4.0 already breaks. Decide before 0.4.0 ships: rename it, and
+  whether the old name stays as an alias; or keep it and say why in
+  ADR-0010. A rename changes a public name, so it needs a changelog
+  entry and a line in the migration guide. [py][draft]
 - [ ] Type Prdid.variant as a Literal in the Python stub and mirror
   `marlin.nmea.Prdid.variant` holds one of three strings (`"raw"`,
   `"pitch_roll_heading"`, `"roll_pitch_heading"`) and is typed `str`,
@@ -16,16 +25,6 @@ commit that closes them.
   and what holds the strings to the binding: the test of the error
   classes reads annotated attributes and this one is a property. It
   changes a public type, so it needs a changelog entry. [py][draft]
-- [ ] Raise KLV decode failures as a KlvDecodeError class
-  `marlin.klv.decode` and `precision_timestamp_us` raise `KlvError`, the
-  base class of `KlvEncodeError` and `KlvSplitError`. So the stub types
-  `KlvError.variant` as the strings of all three, and a `match` over a
-  caught decode failure is exhaustive only with arms for strings that
-  `decode` never raises. A `KlvDecodeError(KlvError)` would carry the
-  strings of `decode` alone and take the Rust enum's name; `except
-  KlvError` would still catch all three. ADR-0010 keeps the name
-  `KlvError` for a decode failure and weighs no typing, so its sentence
-  changes with this. [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,
