@@ -54,13 +54,18 @@ def classes_with_properties() -> dict[str, type]:
 
 
 def stub_property_names(binding_class: type) -> list[str]:
-    """The properties a class has in its stub, in the stub's order."""
+    """The properties a class has in its stub, in the stub's order.
+
+    An annotated name that starts with an underscore is no property:
+    `__hash__: ClassVar[None]` says that the class has no hash.
+    """
     for node in parse_stub(binding_class.__module__).body:
         if isinstance(node, ast.ClassDef) and node.name == binding_class.__name__:
             names = []
             for item in node.body:
                 if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
-                    names.append(item.target.id)
+                    if not item.target.id.startswith("_"):
+                        names.append(item.target.id)
                 elif isinstance(item, ast.FunctionDef) and any(
                     isinstance(d, ast.Name) and d.id == "property" for d in item.decorator_list
                 ):

@@ -641,6 +641,14 @@ other classes of the assembler (`Grouping`, `TagBlockGroup`,
 yields, has none either: its `message` and its `tag_blocks` each
 convert.
 
+A binding class compares and hashes by what it holds: the classes of a
+message, the value types, the enums, the sum types, the classes of
+`marlin.envelope`, `PsxnLayout` and `DecodeOptions`. `St0601` has
+setters, so it compares and has no hash. A parser, `BitReader` and
+`TagBlockGroupAssembler` compare by identity. A binding object is
+never equal to its dataclass mirror. See
+[ADR-0026](adr/0026-a-binding-class-compares-and-hashes-by-what-it-holds.md).
+
 Getters return `FieldState[T]` only. Constructors and `St0601` setters
 accept `FieldState[T] | T | None`, coercing a bare value to `Value` and
 `None` to `NotAvailable()`; the stubs type the two sides asymmetrically.

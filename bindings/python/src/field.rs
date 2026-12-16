@@ -241,6 +241,28 @@ pub(crate) fn repr_properties<T>(obj: &Bound<'_, T>, names: &[&str]) -> PyResult
     Ok(text)
 }
 
+/// The hash of a binding class that compares by what it holds: Python's
+/// hash of the tuple of its properties, the names being the list its
+/// `__repr__` prints.
+///
+/// Equal objects hash alike, since equal fields give equal property
+/// values and Python hashes equal values alike, `0.0` and `-0.0`
+/// included. A property that holds an unhashable object raises
+/// `TypeError`, as hashing a tuple of it does.
+///
+/// An object that holds a NaN has no stable hash: Python hashes a NaN
+/// by the identity of the float object, and each read of a property
+/// makes a new one. Such an object is unequal to itself, so no equal
+/// pair hashes apart.
+pub(crate) fn hash_properties<T>(obj: &Bound<'_, T>, names: &[&str]) -> PyResult<isize> {
+    let obj = obj.as_any();
+    let values = names
+        .iter()
+        .map(|name| obj.getattr(*name))
+        .collect::<PyResult<Vec<_>>>()?;
+    PyTuple::new(obj.py(), values)?.hash()
+}
+
 /// A value as Python's `repr()` prints it, for a `__repr__` that is
 /// built in Rust.
 pub(crate) fn repr_value<'py>(py: Python<'py>, value: impl IntoPyObject<'py>) -> PyResult<String> {

@@ -40,8 +40,8 @@ use marlin_nmea_envelope::{
 use crate::envelope::{pull_next, PyChecksumPolicy, PyTagBlocks};
 use crate::errors::ais_err;
 use crate::field::{
-    enum_state, field_arg, name_and_document_variants, repr_properties, to_py, unsupported_variant,
-    PyFieldState,
+    enum_state, field_arg, hash_properties, name_and_document_variants, repr_properties, to_py,
+    unsupported_variant, PyFieldState,
 };
 
 // ---------- NavStatus ----------
@@ -1106,8 +1106,8 @@ impl From<RustManufacturerId> for PyManufacturerId {
 /// right/left at more than 5° per 30 s, no turn indicator", a value of
 /// this field and not a field state. Read one with `isinstance` or
 /// `match` on the variant class.
-#[pyclass(name = "RateOfTurn", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "RateOfTurn", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PyRateOfTurn {
     /// Variant class `DegPerMin`; its docstring is in `VARIANTS`.
     #[pyo3(name = "DegPerMin")]
@@ -1125,16 +1125,6 @@ pub enum PyRateOfTurn {
 
 #[pymethods]
 impl PyRateOfTurn {
-    // Python `==` on the payload is exact float equality; this mirrors it.
-    #[allow(clippy::float_cmp)]
-    fn __eq__(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::DegPerMin { deg_per_min: a }, Self::DegPerMin { deg_per_min: b }) => a == b,
-            (Self::NoIndicator { direction: a }, Self::NoIndicator { direction: b }) => a == b,
-            _ => false,
-        }
-    }
-
     fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
         let payload = match self {
             Self::DegPerMin { deg_per_min } => deg_per_min.into_py_any(py)?,
@@ -1201,8 +1191,8 @@ impl From<RustRateOfTurn> for PyRateOfTurn {
 /// of this field and not a field state. The code 60 is
 /// `FieldState.NotAvailable()` on the message. Read one with
 /// `isinstance` or `match` on the variant class.
-#[pyclass(name = "Timestamp", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Timestamp", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PyTimestamp {
     /// Variant class `Second`; its docstring is in `VARIANTS`.
     #[pyo3(name = "Second")]
@@ -1220,16 +1210,6 @@ pub enum PyTimestamp {
 
 #[pymethods]
 impl PyTimestamp {
-    fn __eq__(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Second { second: a }, Self::Second { second: b }) => a == b,
-            (Self::PositioningStatus { status: a }, Self::PositioningStatus { status: b }) => {
-                a == b
-            }
-            _ => false,
-        }
-    }
-
     fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
         let payload = match self {
             Self::Second { second } => second.into_py_any(py)?,
@@ -1291,8 +1271,8 @@ impl From<RustTimestamp> for PyTimestamp {
 /// (`98MIDxxxx`), whose 30 bits hold the mother ship's MMSI instead. A
 /// plain field: the wire cannot leave it without a value. Read one with
 /// `isinstance` or `match` on the variant class.
-#[pyclass(name = "Type24BExtent", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Type24BExtent", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PyType24BExtent {
     /// Variant class `Dimensions`; its docstring is in `VARIANTS`.
     #[pyo3(name = "Dimensions")]
@@ -1310,14 +1290,6 @@ pub enum PyType24BExtent {
 
 #[pymethods]
 impl PyType24BExtent {
-    fn __eq__(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Dimensions { dimensions: a }, Self::Dimensions { dimensions: b }) => a == b,
-            (Self::MothershipMmsi { mmsi: a }, Self::MothershipMmsi { mmsi: b }) => a == b,
-            _ => false,
-        }
-    }
-
     fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
         let payload = match self {
             Self::Dimensions { dimensions } => dimensions.clone().into_py_any(py)?,
@@ -1385,8 +1357,8 @@ impl From<RustType24BExtent> for PyType24BExtent {
 /// `FieldState[T] | T | None` per field-state attribute, coerces a bare
 /// value to `FieldState.Value` and `None` to `FieldState.NotAvailable()`,
 /// and defaults every such keyword to `FieldState.NotAvailable()`.
-#[pyclass(name = "PositionReportA", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "PositionReportA", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyPositionReportA {
     #[pyo3(get)]
     mmsi: u32,
@@ -1500,26 +1472,29 @@ impl PyPositionReportA {
         to_py(py, self.special_manoeuvre)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "navigation_status",
+        "rate_of_turn",
+        "speed_over_ground_kn",
+        "position_accuracy",
+        "longitude_deg",
+        "latitude_deg",
+        "course_over_ground_deg",
+        "true_heading_deg",
+        "timestamp",
+        "special_manoeuvre",
+        "transmit_power",
+        "raim",
+        "radio_status",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "mmsi",
-                "navigation_status",
-                "rate_of_turn",
-                "speed_over_ground_kn",
-                "position_accuracy",
-                "longitude_deg",
-                "latitude_deg",
-                "course_over_ground_deg",
-                "true_heading_deg",
-                "timestamp",
-                "special_manoeuvre",
-                "transmit_power",
-                "raim",
-                "radio_status",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1559,8 +1534,8 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
 /// `FieldState.NotAvailable()`; `dimensions` and `eta` default to all
 /// members not available, and `ais_version` to `AisVersion.ITU1371V1`,
 /// the wire code 0.
-#[pyclass(name = "StaticAndVoyageA", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "StaticAndVoyageA", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyStaticAndVoyageA {
     #[pyo3(get)]
     mmsi: u32,
@@ -1661,24 +1636,27 @@ impl PyStaticAndVoyageA {
         to_py(py, self.dte)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "ais_version",
+        "imo_number",
+        "call_sign",
+        "vessel_name",
+        "ship_type",
+        "dimensions",
+        "epfd",
+        "eta",
+        "draught_m",
+        "destination",
+        "dte",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "mmsi",
-                "ais_version",
-                "imo_number",
-                "call_sign",
-                "vessel_name",
-                "ship_type",
-                "dimensions",
-                "epfd",
-                "eta",
-                "draught_m",
-                "destination",
-                "dte",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1719,8 +1697,8 @@ impl TryFrom<RustStaticAndVoyageA> for PyStaticAndVoyageA {
 // 4 bools (`position_accuracy`, `dte`, `assigned_flag`, `raim`) are
 // ITU-R M.1371 wire-format flags — the wire reality.
 #[allow(clippy::struct_excessive_bools)]
-#[pyclass(name = "SarAircraftPositionReport", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "SarAircraftPositionReport", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PySarAircraftPositionReport {
     #[pyo3(get)]
     mmsi: u32,
@@ -1820,25 +1798,28 @@ impl PySarAircraftPositionReport {
         to_py(py, self.timestamp.clone())
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "altitude_m",
+        "speed_over_ground_kn",
+        "position_accuracy",
+        "longitude_deg",
+        "latitude_deg",
+        "course_over_ground_deg",
+        "timestamp",
+        "altitude_sensor",
+        "dte",
+        "assigned_flag",
+        "raim",
+        "radio_status",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "mmsi",
-                "altitude_m",
-                "speed_over_ground_kn",
-                "position_accuracy",
-                "longitude_deg",
-                "latitude_deg",
-                "course_over_ground_deg",
-                "timestamp",
-                "altitude_sensor",
-                "dte",
-                "assigned_flag",
-                "raim",
-                "radio_status",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -1875,8 +1856,8 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
 // The five `class_b_*_flag` bits are ITU-R M.1371 wire-format flags;
 // bundling them is the wire reality, so silence `struct_excessive_bools`.
 #[allow(clippy::struct_excessive_bools)]
-#[pyclass(name = "PositionReportB", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "PositionReportB", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyPositionReportB {
     #[pyo3(get)]
     mmsi: u32,
@@ -1996,29 +1977,32 @@ impl PyPositionReportB {
         to_py(py, self.timestamp.clone())
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "speed_over_ground_kn",
+        "position_accuracy",
+        "longitude_deg",
+        "latitude_deg",
+        "course_over_ground_deg",
+        "true_heading_deg",
+        "timestamp",
+        "transmit_power",
+        "class_b_cs_flag",
+        "class_b_display_flag",
+        "class_b_dsc_flag",
+        "class_b_band_flag",
+        "class_b_message22_flag",
+        "assigned_flag",
+        "raim",
+        "radio_status",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "mmsi",
-                "speed_over_ground_kn",
-                "position_accuracy",
-                "longitude_deg",
-                "latitude_deg",
-                "course_over_ground_deg",
-                "true_heading_deg",
-                "timestamp",
-                "transmit_power",
-                "class_b_cs_flag",
-                "class_b_display_flag",
-                "class_b_dsc_flag",
-                "class_b_band_flag",
-                "class_b_message22_flag",
-                "assigned_flag",
-                "raim",
-                "radio_status",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -2061,8 +2045,8 @@ impl From<RustPositionReportB> for PyPositionReportB {
 // 4 bools (`position_accuracy`, `raim`, `dte`, `assigned_flag`) are
 // ITU-R M.1371 wire-format flags — the wire reality.
 #[allow(clippy::struct_excessive_bools)]
-#[pyclass(name = "ExtendedPositionReportB", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "ExtendedPositionReportB", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyExtendedPositionReportB {
     #[pyo3(get)]
     mmsi: u32,
@@ -2181,27 +2165,30 @@ impl PyExtendedPositionReportB {
         to_py(py, self.epfd)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "speed_over_ground_kn",
+        "position_accuracy",
+        "longitude_deg",
+        "latitude_deg",
+        "course_over_ground_deg",
+        "true_heading_deg",
+        "timestamp",
+        "vessel_name",
+        "ship_type",
+        "dimensions",
+        "epfd",
+        "raim",
+        "dte",
+        "assigned_flag",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "mmsi",
-                "speed_over_ground_kn",
-                "position_accuracy",
-                "longitude_deg",
-                "latitude_deg",
-                "course_over_ground_deg",
-                "true_heading_deg",
-                "timestamp",
-                "vessel_name",
-                "ship_type",
-                "dimensions",
-                "epfd",
-                "raim",
-                "dte",
-                "assigned_flag",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -2248,8 +2235,8 @@ impl TryFrom<RustExtendedPositionReportB> for PyExtendedPositionReportB {
 // 5 bools (`position_accuracy`, `off_position`, `raim`, `virtual_aton`,
 // `assigned_flag`) are ITU-R M.1371 wire-format flags — the wire reality.
 #[allow(clippy::struct_excessive_bools)]
-#[pyclass(name = "AidToNavigationReport", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "AidToNavigationReport", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyAidToNavigationReport {
     #[pyo3(get)]
     mmsi: u32,
@@ -2359,27 +2346,30 @@ impl PyAidToNavigationReport {
         to_py(py, self.timestamp.clone())
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "aton_type",
+        "name",
+        "label",
+        "position_accuracy",
+        "longitude_deg",
+        "latitude_deg",
+        "dimensions",
+        "epfd",
+        "timestamp",
+        "off_position",
+        "aton_status",
+        "raim",
+        "virtual_aton",
+        "assigned_flag",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "mmsi",
-                "aton_type",
-                "name",
-                "label",
-                "position_accuracy",
-                "longitude_deg",
-                "latitude_deg",
-                "dimensions",
-                "epfd",
-                "timestamp",
-                "off_position",
-                "aton_status",
-                "raim",
-                "virtual_aton",
-                "assigned_flag",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -2413,8 +2403,8 @@ impl TryFrom<RustAidToNavigationReport> for PyAidToNavigationReport {
 /// as a `marlin.field.FieldState[str]`, `FieldState.NotAvailable()` on
 /// all padding. The constructor accepts `FieldState[str] | str | None`
 /// and defaults to `FieldState.NotAvailable()`.
-#[pyclass(name = "StaticDataB24A", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "StaticDataB24A", frozen, eq, hash, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyStaticDataB24A {
     #[pyo3(get)]
     mmsi: u32,
@@ -2468,8 +2458,8 @@ impl From<RustStaticDataB24A> for PyStaticDataB24A {
 /// `extent` to dimensions with every member not available.
 /// `vdes_capabilities` is plain and defaults to
 /// `VdesCapabilities.AIS_ONLY`, the wire code 0.
-#[pyclass(name = "StaticDataB24B", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "StaticDataB24B", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyStaticDataB24B {
     #[pyo3(get)]
     mmsi: u32,
@@ -2540,20 +2530,23 @@ impl PyStaticDataB24B {
         to_py(py, self.epfd)
     }
 
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "ship_type",
+        "vendor_id",
+        "manufacturer_id",
+        "call_sign",
+        "extent",
+        "epfd",
+        "vdes_capabilities",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &[
-                "mmsi",
-                "ship_type",
-                "vendor_id",
-                "manufacturer_id",
-                "call_sign",
-                "extent",
-                "epfd",
-                "vdes_capabilities",
-            ],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -2579,8 +2572,8 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
 /// Catch-all for AIS message types this crate does not yet decode.
 /// Preserves the raw bit buffer and total bit count so callers can plug
 /// in their own decoder.
-#[pyclass(name = "Other", frozen, module = "marlin.ais")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "Other", frozen, eq, hash, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyOther {
     #[pyo3(get)]
     msg_type: u8,
@@ -2705,11 +2698,24 @@ impl PyAisMessage {
         self.body.clone_ref(py)
     }
 
+    const PROPERTIES: &'static [&'static str] =
+        &["is_own_ship", "type_tag", "body", "repeat_indicator"];
+
+    // Written out because `body` is a Python object: the bodies compare
+    // as Python compares them.
+    fn __eq__(&self, py: Python<'_>, other: &Self) -> PyResult<bool> {
+        Ok(self.is_own_ship == other.is_own_ship
+            && self.type_tag == other.type_tag
+            && self.repeat_indicator == other.repeat_indicator
+            && self.body.bind(py).eq(other.body.bind(py))?)
+    }
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
     fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
-        repr_properties(
-            slf,
-            &["is_own_ship", "type_tag", "body", "repeat_indicator"],
-        )
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 
@@ -2896,12 +2902,20 @@ impl PyTaggedAisMessage {
         self.tag_blocks.clone_ref(py)
     }
 
-    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        Ok(format!(
-            "TaggedAisMessage(message={}, tag_blocks={})",
-            self.message.bind(py).repr()?,
-            self.tag_blocks.bind(py).repr()?
-        ))
+    // Written out because both members are Python objects.
+    fn __eq__(&self, py: Python<'_>, other: &Self) -> PyResult<bool> {
+        Ok(self.message.bind(py).eq(other.message.bind(py))?
+            && self.tag_blocks.get() == other.tag_blocks.get())
+    }
+
+    const PROPERTIES: &'static [&'static str] = &["message", "tag_blocks"];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, Self::PROPERTIES)
     }
 }
 

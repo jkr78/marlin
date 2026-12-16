@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Iterator
-from typing import Literal, final
+from typing import ClassVar, Literal, final
 
 from .. import MarlinError
 from ..field import FieldState, Kind
@@ -244,6 +244,8 @@ class St0601:
     # once in the set.
     @property
     def unknown(self) -> list[tuple[int, bytes]]: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
 
 @final
 class TagInfo:
@@ -256,6 +258,8 @@ class TagInfo:
     number: int
     name: str
     unit: str | None
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
 
 @final
 class Packet:

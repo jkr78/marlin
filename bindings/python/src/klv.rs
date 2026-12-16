@@ -29,8 +29,8 @@ const KEY_LEN: usize = marlin_klv::UAS_LS_KEY.len();
 /// a `FieldState`, a bare number (which becomes `FieldState.Value`) or `None`
 /// (`FieldState.NotAvailable()`); nothing is clamped, `encode` rejects a value
 /// outside the tag's range.
-#[pyclass(name = "St0601", module = "marlin.klv")]
-#[derive(Clone, Debug)]
+#[pyclass(name = "St0601", eq, module = "marlin.klv")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PySt0601 {
     inner: RustSt0601,
 }
@@ -97,6 +97,12 @@ macro_rules! st0601_methods {
                     .map(|(t, v)| (*t, PyBytes::new(py, v).into_any().unbind()))
                     .collect()
             }
+
+            /// A local set has setters, so it compares by what it holds and
+            /// has no hash: one that changed inside a `set` would be lost
+            /// there.
+            #[classattr]
+            const __hash__: Option<Py<PyAny>> = None;
 
             fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
                 repr_properties(slf,

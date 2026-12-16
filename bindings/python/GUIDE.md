@@ -654,6 +654,15 @@ for name, state in payload.items():
 The mirrors plug into `msgspec`, `pydantic` adapters, structured
 loggers, or anything else that reads plain Python dataclasses.
 
+A message compares and hashes by what it holds, as its dataclass mirror
+does: two messages of one class are equal when every property is, and a
+`set` holds equal messages once. So a test can build the message it
+expects and compare, `assert message == Hdt(b"HE", 12.5)`, and a
+repeated report can be dropped with a `set`. A message is never equal
+to its dataclass mirror; convert both or neither. `marlin.klv.St0601`
+has setters, so it compares the same way and has no hash. The parsers
+compare by identity.
+
 `repr()` of a message prints every property under the property's own
 name: `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. The text
 is for a person to read, in a log or a debugger, and may change in any
