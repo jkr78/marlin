@@ -1,6 +1,6 @@
 """Typed NMEA 0183 decoders (GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN, PRDID)."""
 
-from typing import Union
+from typing import Literal, Union
 
 from .. import _core
 
@@ -19,6 +19,8 @@ Prdid = _core.nmea.Prdid
 PrdidPitchRollHeading = _core.nmea.PrdidPitchRollHeading
 PrdidRollPitchHeading = _core.nmea.PrdidRollPitchHeading
 PrdidRaw = _core.nmea.PrdidRaw
+# The strings `Prdid.variant` returns, one for each class of `body`.
+PrdidVariant = Literal["pitch_roll_heading", "roll_pitch_heading", "raw"]
 Unknown = _core.nmea.Unknown
 # Any typed message; what `decode` returns and `Nmea0183Parser` yields.
 Nmea0183Message = Union[Gga, Gll, Hdt, Rmc, Vtg, Hdg, Ttm, Tll, Psxn, Prdid, Unknown]
@@ -67,6 +69,7 @@ __all__ = [
     "PrdidPitchRollHeading",
     "PrdidRaw",
     "PrdidRollPitchHeading",
+    "PrdidVariant",
     "Psxn",
     "PsxnLayout",
     "Rmc",

@@ -52,6 +52,8 @@ from typing import (
     get_args,
 )
 
+from .nmea import PrdidVariant
+
 _T = TypeVar("_T")
 
 
@@ -468,11 +470,12 @@ class PrdidRaw:
 class Prdid:
     """Dataclass mirror of marlin.nmea.Prdid (tagged union).
 
-    `variant` is the stable snake-case tag string (e.g. "pitch_roll_heading").
+    `variant` is one of the `marlin.nmea.PrdidVariant` strings (e.g.
+    "pitch_roll_heading").
     `body` is one of PrdidPitchRollHeading, PrdidRollPitchHeading, or PrdidRaw.
     """
 
-    variant: str
+    variant: PrdidVariant
     body: Union[PrdidPitchRollHeading, PrdidRollPitchHeading, PrdidRaw]
 
 

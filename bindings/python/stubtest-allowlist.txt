@@ -7,3 +7,4 @@
 # not a Union".
 marlin\.ais\.ClockMode
 marlin\.field\.Kind
+marlin\.nmea\.PrdidVariant
