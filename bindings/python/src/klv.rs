@@ -9,7 +9,7 @@ use pyo3::wrap_pyfunction;
 use marlin_klv::KlvSplitError as RustKlvSplitError;
 use marlin_klv::St0601 as RustSt0601;
 
-use crate::errors::{klv_encode_err, klv_err, klv_split_err, MarlinError};
+use crate::errors::{klv_decode_err, klv_encode_err, klv_split_err, MarlinError};
 use crate::field::{field_arg, from_py, repr_properties, to_py, PyFieldState};
 
 /// The length of a key.
@@ -333,7 +333,7 @@ fn tag_name(number: u8) -> Option<String> {
 
 /// Decode one KLV packet into an `St0601`. `data` is exactly one packet:
 /// bytes after the end the outer length declares, a second packet included,
-/// raise `KlvError`. Raises `KlvError` for a fault only, a structural defect
+/// raise `KlvDecodeError`. Raises it for a fault only, a structural defect
 /// of the packet: in the framing, the Tag 1 checksum, a repeated Tag 1 or
 /// Tag 2, or the mandatory Tag 2 timestamp. A field's value never fails the
 /// set. A packet with several faults raises one of them, picked by the fault
@@ -343,7 +343,7 @@ fn tag_name(number: u8) -> Option<String> {
 fn decode(py: Python<'_>, data: &[u8]) -> PyResult<PySt0601> {
     marlin_klv::decode(data)
         .map(|inner| PySt0601 { inner })
-        .map_err(|err| klv_err(py, err))
+        .map_err(|err| klv_decode_err(py, err))
 }
 
 /// Encode an `St0601` into a KLV packet (`bytes`). Raises `KlvEncodeError`
@@ -364,7 +364,7 @@ fn encode<'py>(py: Python<'py>, set: &PySt0601) -> PyResult<Bound<'py, PyBytes>>
 /// <https://docs.rs/marlin-klv/latest/marlin_klv/fn.precision_timestamp_us.html#errors>
 #[pyfunction]
 fn precision_timestamp_us(py: Python<'_>, data: &[u8]) -> PyResult<Option<u64>> {
-    marlin_klv::precision_timestamp_us(data).map_err(|err| klv_err(py, err))
+    marlin_klv::precision_timestamp_us(data).map_err(|err| klv_decode_err(py, err))
 }
 
 /// Split a buffer into its packets: the step before `decode`, which takes

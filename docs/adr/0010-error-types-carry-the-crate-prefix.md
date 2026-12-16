@@ -21,10 +21,11 @@ alias at every import, and `DecodeError` in three crates would collide the
 same way. The crate prefix is unique across the workspace, matches the
 Python exception names one for one (`EnvelopeError`, `AisError`,
 `KlvEncodeError`), and its stutter (`marlin_ais::AisError`) is the one the
-crates accepted for every flagship type. Two Python names stay as they
-are: the bindings raise `KlvDecodeError` as `KlvError`, the base class of
-`KlvEncodeError` in a hierarchy a Rust enum does not have, and
-`Nmea0183DecodeError` as `DecodeError`, which `marlin.nmea` scopes already.
+crates accepted for every flagship type. One Python name stays as it
+is: the bindings raise `Nmea0183DecodeError` as `DecodeError`, which
+`marlin.nmea` scopes already. `KlvError` is the base class of
+`KlvDecodeError`, `KlvEncodeError` and `KlvSplitError`, in a hierarchy
+a Rust enum does not have.
 
 Consequences: `marlin_nmea_envelope::Error` becomes `EnvelopeError`,
 `marlin_klv::Error` becomes `KlvDecodeError`, the `EncodeError` that

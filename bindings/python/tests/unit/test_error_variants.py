@@ -28,6 +28,7 @@ from marlin.envelope import (
 from marlin.field import FieldState
 from marlin.klv import (
     UAS_LS_KEY,
+    KlvDecodeError,
     KlvEncodeError,
     KlvError,
     KlvSplitError,
@@ -69,26 +70,27 @@ def _feed_a_line_past_the_maximum() -> None:
 
 
 # One row for each string: the class raised, its `variant`, and a call
-# that raises it. A row names the exact class, so the strings of `decode`
-# are rows of `KlvError` and none of them a row of its two subclasses.
+# that raises it. A row names the exact class. `KlvError` has no row: it
+# is the base class of the KLV classes, and the bindings raise one of
+# those.
 ROWS: list[tuple[type[VariantError], str, Callable[[], object]]] = [
     # `decode`: the input ends before the 16 bytes of the key.
-    (KlvError, "truncated", lambda: decode(UAS_LS_KEY[:10])),
+    (KlvDecodeError, "truncated", lambda: decode(UAS_LS_KEY[:10])),
     # The outer length is the indefinite form.
-    (KlvError, "length_overflow", lambda: decode(UAS_LS_KEY + b"\x80")),
-    (KlvError, "trailing_bytes", lambda: decode(_packet(TIMESTAMP_ITEM) + b"\xaa")),
+    (KlvDecodeError, "length_overflow", lambda: decode(UAS_LS_KEY + b"\x80")),
+    (KlvDecodeError, "trailing_bytes", lambda: decode(_packet(TIMESTAMP_ITEM) + b"\xaa")),
     # Tag 5 claims 2 bytes and 1 lies inside the packet.
     (
-        KlvError,
+        KlvDecodeError,
         "item_overrun",
         lambda: decode(_packet(TIMESTAMP_ITEM + bytes([5, 2, 0x71]), checksum=False)),
     ),
-    (KlvError, "bad_checksum", _decode_a_wrong_checksum),
-    (KlvError, "missing_checksum", lambda: decode(_packet(TIMESTAMP_ITEM, checksum=False))),
-    (KlvError, "repeated_tag", lambda: decode(_packet(TIMESTAMP_ITEM + TIMESTAMP_ITEM))),
+    (KlvDecodeError, "bad_checksum", _decode_a_wrong_checksum),
+    (KlvDecodeError, "missing_checksum", lambda: decode(_packet(TIMESTAMP_ITEM, checksum=False))),
+    (KlvDecodeError, "repeated_tag", lambda: decode(_packet(TIMESTAMP_ITEM + TIMESTAMP_ITEM))),
     # Tag 65 alone: no Tag 2.
-    (KlvError, "bad_timestamp", lambda: decode(_packet(bytes([65, 1, 9])))),
-    (KlvError, "bad_key", lambda: decode(b"\x00" * 20)),
+    (KlvDecodeError, "bad_timestamp", lambda: decode(_packet(bytes([65, 1, 9])))),
+    (KlvDecodeError, "bad_key", lambda: decode(b"\x00" * 20)),
     # `encode`.
     (KlvEncodeError, "unencodable", _encode_a_state_the_wire_cannot_carry),
     (KlvEncodeError, "out_of_range", _encode_a_value_outside_the_range),
@@ -169,10 +171,15 @@ def stub_variant_literals() -> dict[type, set[str]]:
     return literals
 
 
-def test_the_stubs_declare_a_variant_on_the_classes_the_rows_raise() -> None:
+def test_the_stubs_declare_a_variant_on_the_row_classes_and_on_klv_error() -> None:
     # Guards the Literal test below against passing on no classes at all,
     # and against a row whose class has no `variant` in its stub.
-    assert stub_variant_literals().keys() == {error_class for error_class, _, _ in ROWS}
+    raised = {error_class for error_class, _, _ in ROWS}
+
+    assert stub_variant_literals().keys() == raised | {KlvError}
+    # The base class is in the stub for a handler that catches every KLV
+    # error. A row for it would say the bindings raise it bare.
+    assert KlvError not in raised
 
 
 @pytest.mark.parametrize(
@@ -192,7 +199,7 @@ def test_a_row_raises_its_class_with_its_variant(
 
 def test_a_variant_literal_lists_the_strings_its_rows_raise() -> None:
     # A row of a subclass is a row of its base: a `KlvEncodeError` is a
-    # `KlvError`, so the base lists the strings of all three classes.
+    # `KlvError`, so the base lists the strings of its subclasses.
     for stub_class, literal in stub_variant_literals().items():
         raised = {
             variant for error_class, variant, _ in ROWS if issubclass(error_class, stub_class)

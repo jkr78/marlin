@@ -26,6 +26,7 @@ class GroupDiscardedError(AisError):
 class KlvError(MarlinError):
     variant: str
 
+class KlvDecodeError(KlvError): ...
 class KlvEncodeError(KlvError):
     tag: int
     kind: str | None

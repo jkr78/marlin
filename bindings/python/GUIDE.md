@@ -428,8 +428,8 @@ Each parser owns its own buffer. Feeding the same bytes to both is fine.
 framed inside a byte stream the way NMEA/AIS sentences are, so `decode`
 and `encode` work on one complete packet at a time. `decode` takes
 exactly one: a buffer that holds two packets back to back, or any byte
-after the end the outer length declares, raises `KlvError`. For a buffer
-that holds several, see
+after the end the outer length declares, raises `KlvDecodeError`. For a
+buffer that holds several, see
 [several packets in one buffer](#klv-several-packets-in-one-buffer)
 below.
 
@@ -462,13 +462,13 @@ match got.platform_roll_deg:
 `St0601` fields are properties in engineering units: set them with plain
 assignment (`s.sensor_latitude_deg = ...`), never a `set_*` method
 call — none exist. A setter takes a number, `None` or a `FieldState`.
-`decode` raises `KlvError` for a fault only, a structural defect of the
-packet, of four kinds: the framing, the Tag 1 checksum, a repeated Tag 1
-or Tag 2, and the mandatory Tag 2 timestamp; a field's value never fails
-the set. `variant` names the fault: it is the name of the Rust
-`KlvDecodeError` variant in snake case, and the `marlin.klv` stub lists
-the nine on `KlvError`. A packet with several faults raises one of
-them, picked by the fault order that the Rust crate states for
+`decode` raises `KlvDecodeError` for a fault only, a structural defect
+of the packet, of four kinds: the framing, the Tag 1 checksum, a
+repeated Tag 1 or Tag 2, and the mandatory Tag 2 timestamp; a field's
+value never fails the set. `variant` names the fault: it is the name of
+the Rust `KlvDecodeError` variant in snake case, and the `marlin.klv`
+stub lists the nine on the class. A packet with several faults raises
+one of them, picked by the fault order that the Rust crate states for
 [`decode`](https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors).
 `precision_timestamp_us` takes exactly one packet too, stops at the
 first Tag 2 and checks no checksum and no repeat; the Rust crate states
@@ -486,7 +486,7 @@ packet whatever its key, and a packet that `decode` refuses does not
 lose the ones after it.
 
 ```python
-from marlin.klv import UAS_LS_KEY, KlvError, decode, packets
+from marlin.klv import UAS_LS_KEY, KlvDecodeError, decode, packets
 
 with open("metadata.klv", "rb") as f:
     data = f.read()
@@ -496,7 +496,7 @@ for packet in packets(data):
         continue                          # a packet of another set
     try:
         s = decode(packet.bytes)
-    except KlvError as e:
+    except KlvDecodeError as e:
         print(f"packet at offset {packet.offset}: {e}")
         continue
     print(s.timestamp_us)
@@ -504,8 +504,8 @@ for packet in packets(data):
 
 A `Packet` has `key`, `value`, `bytes` (the whole packet, which is what
 `decode` takes) and `offset` (where it starts in the buffer). An offset
-in the message of a `KlvError` that `decode` raises counts from the
-start of the packet.
+in the message of a `KlvDecodeError` counts from the start of the
+packet.
 
 Iteration is lenient by default, as for the parsers: bytes that cannot
 be framed as a packet are skipped, a packet cut short at the end of the
