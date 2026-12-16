@@ -210,6 +210,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The docstring of `AisParser` says that a `clock` string other than
+  `"auto"` or `"manual"` raises `ValueError`, and no longer says that
+  the clock is never advanced when no age limit is set: `tick()`
+  advances a manual clock then too.
 - The README said that every exception is importable from `marlin`.
   Only `MarlinError` is, and the Errors section now names the submodule
   of each of the others.

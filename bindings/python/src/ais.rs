@@ -2919,7 +2919,7 @@ impl PyTaggedAisMessage {
     }
 }
 
-// ---------- AisParser (with reassembly + three clock modes) ----------
+// ---------- AisParser (with reassembly and a clock mode) ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ClockMode {
@@ -2968,7 +2968,7 @@ fn build_group_assembler(
     assembler
 }
 
-/// AIS parser with multi-fragment reassembly and selectable clock source.
+/// AIS parser with multi-fragment reassembly and a clock mode.
 ///
 /// Two pulls, and a parser is driven by one of them. `next_message()`,
 /// and a `for` loop over the parser, yield an `AisMessage` for each
@@ -2992,8 +2992,9 @@ fn build_group_assembler(
 /// maximum line length in bytes, as for
 /// `marlin.envelope.StreamingParser`.
 ///
-/// The clock modes:
-/// - no age limit set: the clock is never advanced.
+/// The clock:
+/// - no age limit set: nothing times out, and the parser never reads
+///   the clock.
 /// - an age limit set, `clock="auto"` (default): reads
 ///   `time.monotonic_ns` and ticks at the start of every pull that uses
 ///   an age limit.

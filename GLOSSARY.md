@@ -560,6 +560,14 @@ Iterating a parser, or the **packets** of a buffer, so that the first
 message failure is raised.
 _Avoid_: raising mode
 
+**Clock mode**:
+Who advances the clock that the age limits of a parser are measured
+against: the parser, which reads the system's monotonic clock at each
+pull that uses an age limit (auto), or the caller, by ticking it
+(manual). Chosen when the parser is built. A choice of the Python
+bindings alone: a Rust caller always ticks.
+_Avoid_: clock source, time source, timing mode
+
 **Unsupported variant**:
 A Rust variant the bindings have no member for. It is a bug in the
 bindings, not a message failure. The bindings raise for it and never
