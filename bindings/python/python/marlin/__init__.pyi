@@ -1,4 +1,4 @@
-"""Type stubs for marlin — NMEA 0183 + AIS parser (Rust-backed)."""
+"""Type stubs for marlin — NMEA 0183 and AIS parsers and a MISB ST 0601 KLV codec (Rust-backed)."""
 
 __version__: str
 

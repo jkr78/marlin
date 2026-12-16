@@ -1,4 +1,4 @@
-"""marlin — NMEA 0183 + AIS parser (Rust-backed).
+"""marlin — NMEA 0183 and AIS parsers and a MISB ST 0601 KLV codec (Rust-backed).
 
 Submodules:
     marlin.envelope — raw NMEA sentence parsing (any shape).

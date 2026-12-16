@@ -211,6 +211,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   of each of the others.
 - The docstring of `marlin` lists `marlin.klv`, `marlin.dataclasses`
   and `marlin.aio` among the submodules, which it left out.
+- The package summary on PyPI and the first line of the docstring of
+  `marlin` name the MISB ST 0601 KLV codec, which they left out. The
+  package keywords gain `klv`, `misb` and `st0601`.
 - The stubs of `marlin.nmea.UtcTime`, `UtcDate` and `Unknown` and of
   `marlin.klv.TagInfo` declare `__eq__` and `__hash__`, which the
   classes had and the stubs left out.
