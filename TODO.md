@@ -7,6 +7,14 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Write the literal defaults in the Python stubs
+  The stubs write nearly every default as `= ...`; `clock`,
+  `repeat_indicator` and `strict` have a literal. stubtest compares a
+  literal with the default the runtime signature shows and reports one
+  that differs; for `= ...` it checks the type alone. Write a literal
+  wherever the runtime shows one: `None` (126 of the 182), an int, a
+  bool. Keep `= ...` where the runtime shows `...` too, for an enum
+  member or a Rust constant. Not breaking. [py][ready]
 - [ ] Say or check the sentence type a typed NMEA decoder takes
   `marlin.nmea.decode_gga` and its nine siblings do not read the
   sentence type: `decode_hdt` on a GGA sentence returns
@@ -36,14 +44,6 @@ commit that closes them.
   the tag. `to_dataclass` raises `TypeError` for a body that is no body
   class; a check in the constructor would move that. Each check is
   breaking for a hand-built message. [py][draft]
-- [ ] Default AisParser clock to "auto" and reject None
-  `AisParser.one_shot` and `streaming` take `clock: ClockMode | None`,
-  and `None` means `"auto"`: two spellings of one clock mode. Beside
-  `timeout_ms` and `group_timeout_ms`, where `None` means off, it reads
-  as "no clock", yet with an age limit set the parser reads
-  `time.monotonic_ns`. Make the signature `clock: ClockMode = "auto"`,
-  in the bindings and the stub, and raise `TypeError` for `None`.
-  Breaking for a caller that passes `None`. [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,
