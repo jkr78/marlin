@@ -1064,16 +1064,16 @@ class AisParser:
       `tick(now_ms=...)`; the clock starts at 0. Never touches Python's
       `time` module. Enables deterministic replay of historical data.
 
-    `clock` is `"auto"` or `"manual"`; any other string raises
-    `ValueError`.
+    `clock`, keyword-only, is `"auto"` or `"manual"`; any other string
+    raises `ValueError`.
 
     One clock serves both age limits."""
 
     @staticmethod
     def one_shot(
         timeout_ms: int | None = ...,
-        clock: ClockMode | None = ...,
         *,
+        clock: ClockMode = "auto",
         max_open_groups: int = ...,
         max_group_lines: int = ...,
         group_timeout_ms: int | None = ...,
@@ -1082,8 +1082,8 @@ class AisParser:
     @staticmethod
     def streaming(
         timeout_ms: int | None = ...,
-        clock: ClockMode | None = ...,
         *,
+        clock: ClockMode = "auto",
         max_line_len: int = ...,
         max_open_groups: int = ...,
         max_group_lines: int = ...,
