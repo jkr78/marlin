@@ -3,6 +3,18 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Declare the body classes, type tags and conversions from one table **CANCELLED 2026-12-16** tests hold the three tables together; reopen when a fourth table appears or a mismatch passes the tests
+  The Python bindings write the relation of an AIS message type, its
+  body class and its type tag three times in `src/ais.rs`:
+  `message_body_to_py` gives the class of a decoded body, `tag_for` its
+  type tag, and `body_classes!` the type tags the constructor takes for
+  a class. The third follows from the first two. The tests hold them
+  together in both directions: one decodes a message of each type tag
+  and holds its class, and the constructor tests take and refuse pairs
+  by the same table. One macro for all three would have to carry arms
+  of different shapes (`from` and `try_from`, the fields of `Other`,
+  three variants over one class) and would read worse than the three
+  short tables. Found by the review of the constructor checks.
 - [x] Hold the numbers a Python constructor takes to their wire ranges **CANCELLED 2026-12-16** a range is held where a value is encoded (ADR-0028); reopen on a consumer's bug traced to a number built out of range
   No constructor of the bindings checks a number against the range of
   its wire field: `AisMessage` takes a repeat indicator of 200,
