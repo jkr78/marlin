@@ -111,7 +111,7 @@ pub(crate) const LATITUDE: Partition<f64> = Partition {
 
 /// Course over ground in 0.1°: 0..=3599 defined, 3600 not available,
 /// 3601..=4095 invalid.
-pub(crate) const COURSE_OVER_GROUND: Partition<f32> = Partition {
+pub(crate) const COURSE_OVER_GROUND: Partition<f64> = Partition {
     not_available: sentinel::COG_NOT_AVAILABLE as i64,
     over_range: None,
     defined: 0..=3599,
@@ -129,7 +129,7 @@ pub(crate) const TRUE_HEADING: Partition<u16> = Partition {
 
 /// Vessel speed over ground in 0.1 kn (Types 1/2/3, 18, 19): 0..=1021
 /// defined, 1022 at least 102.2 kn, 1023 not available.
-pub(crate) const SPEED_OVER_GROUND: Partition<f32> = Partition {
+pub(crate) const SPEED_OVER_GROUND: Partition<f64> = Partition {
     not_available: sentinel::SOG_NOT_AVAILABLE as i64,
     over_range: Some(sentinel::SOG_OVER_RANGE as i64),
     defined: 0..=1021,
@@ -456,9 +456,9 @@ pub(crate) fn trim_ais_string(s: String) -> FieldState<String> {
 }
 
 /// Tenths of a unit to the unit.
-#[allow(clippy::cast_precision_loss)] // a 12-bit raw is exact in f32
-pub(crate) fn tenths(raw: i64) -> f32 {
-    (raw as f32) / 10.0
+#[allow(clippy::cast_precision_loss)] // a 12-bit raw is exact in f64
+pub(crate) fn tenths(raw: i64) -> f64 {
+    (raw as f64) / 10.0
 }
 
 /// A whole-unit code of at most 16 bits.

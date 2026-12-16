@@ -65,7 +65,7 @@ pub struct PositionReportA {
     pub rate_of_turn: FieldState<RateOfTurn>,
     /// Speed over ground in knots. Not available on `1023`;
     /// `AtLeast(102.2)` on the over-range code `1022`.
-    pub speed_over_ground_kn: FieldState<f32>,
+    pub speed_over_ground_kn: FieldState<f64>,
     /// Position accuracy flag: `true` for DGNSS-corrected fixes
     /// (typically ≤ 10 m), `false` for unaided GNSS (≤ 100 m).
     pub position_accuracy: bool,
@@ -79,7 +79,7 @@ pub struct PositionReportA {
     pub latitude_deg: FieldState<f64>,
     /// Course over ground in degrees (0..360). Not available on `3600`;
     /// invalid on `3601..=4095`.
-    pub course_over_ground_deg: FieldState<f32>,
+    pub course_over_ground_deg: FieldState<f64>,
     /// True heading in degrees (0..=359). Not available on `511`;
     /// invalid on `360..=510`.
     pub true_heading_deg: FieldState<u16>,
@@ -110,7 +110,7 @@ pub struct PositionReportA {
 pub enum RateOfTurn {
     /// Measured rate in degrees per minute, starboard positive:
     /// `sign · (|raw| / 4.733)²` for raw `0..=±126`.
-    DegPerMin(f32),
+    DegPerMin(f64),
     /// Raw `±127`: turning right/left at more than 5° per 30 s with no
     /// turn indicator available. A status, not a rate — the square law
     /// would fabricate ±720 °/min here.
@@ -341,8 +341,8 @@ fn decode_rate_of_turn(raw: i64) -> FieldState<RateOfTurn> {
             FieldState::Value(RateOfTurn::NoIndicator(TurnDirection::Left))
         }
         measured => {
-            let sign = if measured < 0 { -1.0_f32 } else { 1.0 };
-            let magnitude = f32::from(measured).abs() / 4.733;
+            let sign = if measured < 0 { -1.0_f64 } else { 1.0 };
+            let magnitude = f64::from(measured).abs() / 4.733;
             FieldState::Value(RateOfTurn::DegPerMin(sign * magnitude * magnitude))
         }
     }
@@ -449,7 +449,7 @@ mod tests {
     }
 
     /// Unwrap a measured rate; panics on a status or a non-value state.
-    fn deg_per_min(rot: FieldState<RateOfTurn>) -> f32 {
+    fn deg_per_min(rot: FieldState<RateOfTurn>) -> f64 {
         match rot {
             FieldState::Value(RateOfTurn::DegPerMin(v)) => v,
             other => panic!("expected DegPerMin, got {other:?}"),
@@ -625,6 +625,23 @@ mod tests {
                 (got, want) => assert_eq!(got, want, "raw {raw}"),
             }
         }
+    }
+
+    #[test]
+    fn a_tenth_decodes_to_the_f64_nearest_its_decimal() {
+        // No binary float is 12.3 or 110.7. The field holds the `f64`
+        // nearest each, which is what a caller's own `12.3` is. A tenth
+        // computed in single precision and widened would be
+        // 12.300000190734863.
+        let speed: f64 = 12.3;
+        let course: f64 = 110.7;
+        let pra = decode(&Fields {
+            sog: 123,
+            cog: 1107,
+            ..Fields::default()
+        });
+        assert_eq!(pra.speed_over_ground_kn, FieldState::Value(speed));
+        assert_eq!(pra.course_over_ground_deg, FieldState::Value(course));
     }
 
     #[test]
@@ -852,6 +869,18 @@ mod tests {
         let n = deg_per_min(neg.rate_of_turn);
         assert!((p - 19.69).abs() < 1e-2);
         assert!((p + n).abs() < 1e-4); // magnitude matches, signs cancel
+    }
+
+    #[test]
+    fn rate_of_turn_is_the_square_law_in_f64_and_is_not_rounded() {
+        // (21 / 4.733)² in `f64`. The same law in `f32`, widened, is
+        // 19.686370849609375, and a rate rounded to its tenth is 19.7.
+        let (bits, total) = build_pra_rot(1, 21);
+        let pra = decode_position_report_a(&bits, total).unwrap();
+        assert_eq!(
+            pra.rate_of_turn,
+            FieldState::Value(RateOfTurn::DegPerMin(19.686_367_155_032_915))
+        );
     }
 
     #[test]

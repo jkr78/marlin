@@ -79,7 +79,7 @@ pub struct SarAircraftPositionReport {
     pub latitude_deg: FieldState<f64>,
     /// Course over ground in degrees. Not available on `3600`; invalid
     /// on `3601..=4095`.
-    pub course_over_ground_deg: FieldState<f32>,
+    pub course_over_ground_deg: FieldState<f64>,
     /// Second of the UTC minute of the position fix, or a
     /// positioning-system status (codes 61..=63). Not available on `60`.
     pub timestamp: FieldState<Timestamp>,

@@ -158,6 +158,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
+- Every floating-point field is an `f64`; it was an `f32` (ADR-0027):
+  `speed_over_ground_kn` and `course_over_ground_deg` on
+  `PositionReportA`, `PositionReportB` and `ExtendedPositionReportB`,
+  `course_over_ground_deg` on `SarAircraftPositionReport`, `draught_m`
+  on `StaticAndVoyageA`, and `RateOfTurn::DegPerMin`. A field sent in
+  tenths holds the `f64` nearest its decimal: 12.3 kn widened from the
+  `f32` was 12.300000190734863 and is now 12.3. The rate of turn is
+  computed in `f64` and is not rounded, so it parts from the `f32`
+  number at about the seventh digit. Code that names `f32` for one of
+  these stops compiling.
 - `ship_type` on `StaticAndVoyageA`, `ExtendedPositionReportB` and
   `StaticDataB24B` is `FieldState<ShipType>`; it was `FieldState<u8>`.
   `ShipType::code()` reads the code. The codes 100 to 255, which are

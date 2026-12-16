@@ -456,14 +456,13 @@ def test_position_report_a_all_defaults() -> None:
 
 def test_position_report_a_field_state_coercion() -> None:
     # A FieldState passes through, a bare value is Value, None is NotAvailable().
-    # 102.5 is exact in the f32 the field is stored as; 102.2 is not.
     p = PositionReportA(
-        speed_over_ground_kn=FieldState.AtLeast(102.5),
+        speed_over_ground_kn=FieldState.AtLeast(102.2),
         rate_of_turn=RateOfTurn.NoIndicator(TurnDirection.LEFT),
         navigation_status=FieldState.Invalid(9),
         latitude_deg=None,
     )
-    assert p.speed_over_ground_kn == FieldState.AtLeast(102.5)
+    assert p.speed_over_ground_kn == FieldState.AtLeast(102.2)
     assert p.rate_of_turn == FieldState.Value(RateOfTurn.NoIndicator(TurnDirection.LEFT))
     assert p.navigation_status == FieldState.Invalid(9)
     assert p.latitude_deg == FieldState.NotAvailable()
@@ -1081,6 +1080,28 @@ def test_ais_classic_type1_decodes_field_states() -> None:
     assert body.latitude_deg.value == pytest.approx(51.229637, abs=1e-6)
 
 
+def test_a_decoded_tenth_equals_its_decimal() -> None:
+    # The sample sentence carries a course of 1107 tenths of a degree. No
+    # binary float is 110.7; the field holds the double nearest it, which
+    # is the one Python writes as 110.7.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE1)
+    body = list(p)[0].body
+    assert isinstance(body, PositionReportA)
+    assert body.course_over_ground_deg == FieldState.Value(110.7)
+    assert repr(body.course_over_ground_deg) == "FieldState.Value(110.7)"
+
+
+def test_a_constructor_keeps_the_double_it_is_given() -> None:
+    # 0.1 + 0.2 is not the double 0.3, and 1e39 is beyond a 32-bit float:
+    # the field holds each as given.
+    built = PositionReportA(speed_over_ground_kn=0.1 + 0.2, course_over_ground_deg=1e39)
+    assert built.speed_over_ground_kn.value == 0.1 + 0.2
+    assert built.course_over_ground_deg.value == 1e39
+    assert built != PositionReportA(speed_over_ground_kn=0.3, course_over_ground_deg=1e39)
+    assert RateOfTurn.DegPerMin(19.7).deg_per_min == 19.7
+
+
 @pytest.mark.parametrize(
     ("sentence", "expected"),
     [
@@ -1122,6 +1143,7 @@ def test_position_report_a_invalid_and_over_range_states() -> None:
     assert isinstance(body, PositionReportA)
     assert body.navigation_status == FieldState.Invalid(9)
     assert isinstance(body.speed_over_ground_kn, FieldState.AtLeast)
+    assert body.speed_over_ground_kn == FieldState.AtLeast(102.2)
     assert body.speed_over_ground_kn.bound == pytest.approx(102.2)
     assert body.longitude_deg == FieldState.Invalid(181 * 600_000 + 1)
     assert body.latitude_deg == FieldState.Invalid(91 * 600_000 + 1)

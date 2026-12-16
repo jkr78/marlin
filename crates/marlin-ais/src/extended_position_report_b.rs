@@ -36,7 +36,7 @@ pub struct ExtendedPositionReportB {
     pub mmsi: u32,
     /// Speed over ground in knots. Not available on `1023`;
     /// `AtLeast(102.2)` on the over-range code `1022`.
-    pub speed_over_ground_kn: FieldState<f32>,
+    pub speed_over_ground_kn: FieldState<f64>,
     /// Position accuracy flag: `true` for DGNSS-corrected fixes.
     pub position_accuracy: bool,
     /// Longitude in signed decimal degrees. Not available on `181°`;
@@ -47,7 +47,7 @@ pub struct ExtendedPositionReportB {
     pub latitude_deg: FieldState<f64>,
     /// Course over ground in degrees. Not available on `3600`; invalid
     /// on `3601..=4095`.
-    pub course_over_ground_deg: FieldState<f32>,
+    pub course_over_ground_deg: FieldState<f64>,
     /// True heading in degrees (0..=359). Not available on `511`;
     /// invalid on `360..=510`.
     pub true_heading_deg: FieldState<u16>,

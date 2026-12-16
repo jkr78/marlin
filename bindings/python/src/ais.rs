@@ -1113,7 +1113,7 @@ pub enum PyRateOfTurn {
     #[pyo3(name = "DegPerMin")]
     DegPerMin {
         /// The rate, starboard positive.
-        deg_per_min: f32,
+        deg_per_min: f64,
     },
     /// Variant class `NoIndicator`; its docstring is in `VARIANTS`.
     #[pyo3(name = "NoIndicator")]
@@ -1364,12 +1364,12 @@ pub struct PyPositionReportA {
     mmsi: u32,
     navigation_status: FieldState<PyNavStatus>,
     rate_of_turn: FieldState<PyRateOfTurn>,
-    speed_over_ground_kn: FieldState<f32>,
+    speed_over_ground_kn: FieldState<f64>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground_deg: FieldState<f32>,
+    course_over_ground_deg: FieldState<f64>,
     true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     special_manoeuvre: FieldState<PyManoeuvreIndicator>,
@@ -1550,7 +1550,7 @@ pub struct PyStaticAndVoyageA {
     epfd: FieldState<PyEpfdType>,
     #[pyo3(get)]
     eta: PyEta,
-    draught_m: FieldState<f32>,
+    draught_m: FieldState<f64>,
     destination: FieldState<String>,
     dte: FieldState<bool>,
 }
@@ -1708,7 +1708,7 @@ pub struct PySarAircraftPositionReport {
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground_deg: FieldState<f32>,
+    course_over_ground_deg: FieldState<f64>,
     timestamp: FieldState<PyTimestamp>,
     #[pyo3(get)]
     altitude_sensor: PyAltitudeSensor,
@@ -1861,12 +1861,12 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
 pub struct PyPositionReportB {
     #[pyo3(get)]
     mmsi: u32,
-    speed_over_ground_kn: FieldState<f32>,
+    speed_over_ground_kn: FieldState<f64>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground_deg: FieldState<f32>,
+    course_over_ground_deg: FieldState<f64>,
     true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     #[pyo3(get)]
@@ -2050,12 +2050,12 @@ impl From<RustPositionReportB> for PyPositionReportB {
 pub struct PyExtendedPositionReportB {
     #[pyo3(get)]
     mmsi: u32,
-    speed_over_ground_kn: FieldState<f32>,
+    speed_over_ground_kn: FieldState<f64>,
     #[pyo3(get)]
     position_accuracy: bool,
     longitude_deg: FieldState<f64>,
     latitude_deg: FieldState<f64>,
-    course_over_ground_deg: FieldState<f32>,
+    course_over_ground_deg: FieldState<f64>,
     true_heading_deg: FieldState<u16>,
     timestamp: FieldState<PyTimestamp>,
     vessel_name: FieldState<String>,

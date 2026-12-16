@@ -6,7 +6,7 @@
       "course_over_ground_deg": {
         "__class__": "Value",
         "kind": "value",
-        "value": 110.69999694824219
+        "value": 110.7
       },
       "latitude_deg": {
         "__class__": "Value",
