@@ -727,7 +727,7 @@ def to_dataclass(msg: object) -> object:
       mirrors
     - NMEA: ``Gga``, ``Gll``, ``Hdg``, ``Hdt``, ``Rmc``, ``Tll``, ``Ttm``,
       ``Vtg``, ``Psxn``, ``Prdid``, ``Unknown``
-    - AIS: ``AisMessage`` (the wrapper) or any body variant directly
+    - AIS: ``AisMessage`` (the wrapper) or any message body directly
     - A value type nested in one of those, such as ``UtcTime``,
       ``Dimensions``, ``Eta`` or ``ManufacturerId``
     - A field state: any ``marlin.field.FieldState`` variant
