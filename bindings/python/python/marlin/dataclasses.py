@@ -675,6 +675,7 @@ class Other:
     total_bits: int
 
 
+# A later version can add a class.
 AisMessageBody = Union[
     PositionReportA,
     StaticAndVoyageA,
@@ -706,6 +707,7 @@ class AisMessage:
 
 # ---------- type aliases ----------
 
+# A later version can add a class.
 NmeaMessage = Union[Gga, Gll, Hdg, Hdt, Rmc, Tll, Ttm, Vtg, Psxn, Prdid, Unknown]
 
 

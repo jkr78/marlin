@@ -51,7 +51,8 @@ StaticAndVoyageA = _core.ais.StaticAndVoyageA
 StaticDataB24A = _core.ais.StaticDataB24A
 StaticDataB24B = _core.ais.StaticDataB24B
 
-# Any decoded message body; `AisMessage.body` is one of these.
+# Any decoded message body; `AisMessage.body` is one of these. A later
+# version can add a class.
 AisMessageBody = Union[
     PositionReportA,
     StaticAndVoyageA,
@@ -66,7 +67,8 @@ AisMessageBody = Union[
 
 # Outer message wrapper
 AisMessage = _core.ais.AisMessage
-# Its `type_tag`: the string that names the kind of the body.
+# Its `type_tag`: the string that names the kind of the body. A later
+# version can add a string, for a message whose type tag is "other" today.
 TypeTag = Literal[
     "type1",
     "type2",

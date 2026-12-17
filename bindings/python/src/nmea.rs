@@ -1324,6 +1324,10 @@ impl TryFrom<GllData> for PyGll {
 // ---------- Unknown ----------
 
 /// Frozen unknown-sentence marker — carries talker + `sentence_type` only.
+///
+/// A later version can decode a sentence type that arrives as `Unknown`
+/// today into a message class, and such a sentence then no longer
+/// arrives as `Unknown`. That is not a breaking change.
 #[pyclass(name = "Unknown", frozen, eq, hash, module = "marlin.nmea")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyUnknown {

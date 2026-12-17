@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `AisMessage.type_tag` returns and the constructor takes: `"type1"`,
   `"type2"`, `"type3"`, `"type5"`, `"type9"`, `"type18"`, `"type19"`,
   `"type21"`, `"type24a"`, `"type24b"` and `"other"`. It is an alias to
-  annotate with, as `marlin.field.Kind` is.
+  annotate with, as `marlin.field.Kind` is. A later version can add a
+  string, for a message whose type tag is `"other"` today.
 - `marlin.nmea.PrdidVariant`, the `Literal` of the three strings that
   `Prdid.variant` returns: `"pitch_roll_heading"`, `"roll_pitch_heading"`
   and `"raw"`. It is an alias to annotate with, as `marlin.field.Kind`

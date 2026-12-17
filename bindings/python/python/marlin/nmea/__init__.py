@@ -23,6 +23,7 @@ PrdidRaw = _core.nmea.PrdidRaw
 PrdidVariant = Literal["pitch_roll_heading", "roll_pitch_heading", "raw"]
 Unknown = _core.nmea.Unknown
 # Any typed message; what `decode` returns and `Nmea0183Parser` yields.
+# A later version can add a class.
 Nmea0183Message = Union[Gga, Gll, Hdt, Rmc, Vtg, Hdg, Ttm, Tll, Psxn, Prdid, Unknown]
 GgaFixQuality = _core.nmea.GgaFixQuality
 VtgMode = _core.nmea.VtgMode

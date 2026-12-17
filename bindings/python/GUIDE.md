@@ -255,6 +255,12 @@ and PRDID into typed classes. Anything it doesn't recognise, AIVDM included, sur
 as `Unknown`. Match `Unknown` to forward those sentences elsewhere, or
 skip it if you only care about typed messages.
 
+The list can grow. A later version can decode a sentence type that is
+`Unknown` today into a message class, and that is not a breaking
+change: read `Unknown` as "not decoded by this version". End an
+`isinstance` chain or a `match` over the message classes with a branch
+for a class it does not name.
+
 Every decoded field of a message is a `marlin.field.FieldState`.
 `.value` is `None` unless the field holds a value. To tell not
 available (the sender left the field empty) from invalid (the decoder
@@ -341,6 +347,14 @@ across two `!AIVDM` lines arrives as a single `AisMessage`.
 The `body` attribute holds the message body. `msg.type_tag` is one of
 the `marlin.ais.TypeTag` strings, such as `"type1"`, `"type5"` or
 `"type21"`, for filtering without `isinstance`.
+
+A message type the bindings do not decode has an `Other` body and the
+type tag `"other"`, with the message type in `msg_type` and the payload
+in `raw_payload`. A later version can decode such a message type into a
+body class other than `Other`, with a new `TypeTag` string, and that is
+not a breaking change: the message no longer arrives as `Other`. End a
+chain over the body classes or the type tags with a branch for one it
+does not name.
 
 For deterministic replay or tests that patch `time`, set `clock="manual"`
 and drive the clock yourself:

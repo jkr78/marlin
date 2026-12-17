@@ -2575,6 +2575,10 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
 /// Catch-all for AIS message types this crate does not yet decode.
 /// Preserves the raw bit buffer and total bit count so callers can plug
 /// in their own decoder.
+///
+/// A later version can decode one of these message types into a body
+/// class other than `Other`, and such a message then no longer arrives
+/// as `Other`. That is not a breaking change.
 #[pyclass(name = "Other", frozen, eq, hash, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyOther {
@@ -2762,7 +2766,8 @@ body_classes! {
 ///
 /// `type_tag` is one of the `TypeTag` strings. It names the kind of the
 /// body, and tells apart Types 1, 2 and 3, whose bodies are all a
-/// `PositionReportA`.
+/// `PositionReportA`. A later version can add a string, for a message
+/// whose type tag is `"other"` today.
 ///
 /// The constructor raises `TypeError` for a `body` that is no instance
 /// of a body class. It raises `ValueError` for a `type_tag` that is no
