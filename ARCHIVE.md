@@ -3,6 +3,14 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give the message properties a docstring **CANCELLED 2026-12-17** the name, the type and the class docstring say it; reopen when a user asks what a property means, or a range or a sentinel is in the Rust source alone
+  205 properties have no docstring at runtime or in the stub: 118 of
+  `marlin.ais` and 87 of `marlin.nmea`. Measured 2026-12-17. A getter
+  of a message class names its unit (`speed_over_ground_kn`,
+  `latitude_deg`), its type is a `FieldState`, and the class docstring
+  describes the fields, so a docstring for each would restate the
+  name. No review standard asks a getter for one. Not counted: the
+  properties whose name does not say enough.
 - [x] Say in the discard record docstrings that a cause can be added **DONE 2026-12-17**
   `marlin.envelope.DiscardCause` says "A later version can add a
   string" in the comment of the alias and in the changelog alone, and
