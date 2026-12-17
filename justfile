@@ -1,6 +1,6 @@
 # Marlin — common task runner.
 #
-# Run `just` with no args to list recipes. All recipes are thin wrappers
+# Run `just` with no args to list recipes. Most recipes are thin wrappers
 # around cargo so that normal `cargo`-level commands still work; this is
 # just a cheat sheet with the right args pre-filled.
 #
