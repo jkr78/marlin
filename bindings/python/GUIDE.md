@@ -252,8 +252,11 @@ while chunk := source.read(4096):
 
 `Nmea0183Parser` decodes GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN,
 and PRDID into typed classes. Anything it doesn't recognise, AIVDM included, surfaces
-as `Unknown`. Match `Unknown` to forward those sentences elsewhere, or
-skip it if you only care about typed messages.
+as `Unknown`, which holds the talker and the sentence type and none of
+the fields. Match `Unknown` to see what else a feed sends, or skip it
+if you only care about typed messages. To read such a sentence, pull it
+from a `marlin.envelope` parser, as in
+[section 1](#1-streaming-with-the-iterator-protocol).
 
 The list can grow. A later version can decode a sentence type that is
 `Unknown` today into a message class, and that is not a breaking

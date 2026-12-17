@@ -668,7 +668,7 @@ class StaticDataB24B:
 
 @dataclass(frozen=True)
 class Other:
-    """Dataclass mirror of marlin.ais.Other (catch-all for un-decoded msg_type)."""
+    """Dataclass mirror of marlin.ais.Other (the body of a message that is not decoded)."""
 
     msg_type: int
     raw_payload: bytes

@@ -2570,15 +2570,16 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
     }
 }
 
-// ---------- Other (catch-all for un-decoded msg_type) ----------
+// ---------- Other (the body of a message that is not decoded) ----------
 
-/// Catch-all for AIS message types this crate does not yet decode.
-/// Preserves the raw bit buffer and total bit count so callers can plug
-/// in their own decoder.
+/// Body of an AIS message that the bindings do not decode: a message
+/// of a message type with no body class, or a Type 24 with a reserved
+/// part number. It keeps the message type, the payload as sent and its
+/// length in bits, so that a caller can decode it.
 ///
-/// A later version can decode one of these message types into a body
-/// class other than `Other`, and such a message then no longer arrives
-/// as `Other`. That is not a breaking change.
+/// A later version can give such a message type a body class, and a
+/// message of that type then no longer arrives as `Other`. That is not
+/// a breaking change.
 #[pyclass(name = "Other", frozen, eq, hash, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyOther {

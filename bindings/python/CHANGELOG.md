@@ -222,6 +222,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The guide said to match `Unknown` "to forward those sentences
+  elsewhere". An `Unknown` holds the talker and the sentence type and
+  none of the fields, so the guide now says that, and points to a
+  `marlin.envelope` parser for the sentence itself.
+- The docstring of `marlin.ais.Other` says that a Type 24 with a
+  reserved part number arrives as one too, which it left out.
 - The docstring of `AisParser` says that a `clock` string other than
   `"auto"` or `"manual"` raises `ValueError`, and no longer says that
   the clock is never advanced when no age limit is set: `tick()`
