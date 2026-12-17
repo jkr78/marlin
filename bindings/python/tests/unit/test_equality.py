@@ -19,7 +19,7 @@ from marlin.ais import AisParser
 from marlin.dataclasses import to_dataclass
 from marlin.nmea import Nmea0183Parser, PrdidDialect
 
-from .ais_vectors import AIVDM_TYPE1, tag_block
+from .ais_vectors import AIVDM_TYPE1, aivdm, tag_block
 from .test_stub_agreement import STUBBED_MODULES, parse_stub
 
 # The classes of which two objects are never equal, however alike, and why.
@@ -132,6 +132,19 @@ def _tagged(run: bytes) -> object:
     p = AisParser.streaming()
     p.feed(run + AIVDM_TYPE1)
     return p.next_tagged_message()
+
+
+def _discarded_partial(seq_id: int) -> object:
+    # A new first fragment on the channel and sequential id of a partial
+    # replaces it; the discard record is on the error.
+    parser = AisParser.streaming()
+    parser.feed(aivdm(2, 1, seq_id, "A", b"XXXXXXX", 0))
+    parser.feed(aivdm(2, 1, seq_id, "A", b"XXXXXXX", 0))
+    with pytest.raises(
+        ais.PartialDiscardedError, match=r"replaced, fragments held: 1"
+    ) as raised:
+        parser.next_message()
+    return raised.value.partial
 
 
 def _local_set(latitude_deg: float) -> klv.St0601:
@@ -259,6 +272,7 @@ ROWS: dict[str, tuple[Callable[[], object], Callable[[], object]]] = {
         lambda: _tagged(tag_block(b"s:r1,c:1577836800")),
         lambda: _tagged(tag_block(b"s:r2,c:1577836800")),
     ),
+    "DiscardedPartial": (lambda: _discarded_partial(3), lambda: _discarded_partial(4)),
     "St0601": (lambda: _local_set(60.1768), lambda: _local_set(60.1769)),
 }
 

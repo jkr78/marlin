@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give ReassemblyError the discard record of its partial **DONE 2026-12-17**
+  A `ReassemblyError` for a discarded partial gives the cause and the
+  fragment count in its message alone, so a caller that counts discards
+  by cause matches strings. `GroupDiscardedError` gives its discard
+  record as `group`. Bind `DiscardedPartial` and set it on the
+  exception, `None` for a fragment out of order. This sets aside the
+  choice of message text only, made before `GroupDiscardedError`
+  existed. [py][draft]
+  Landed: a discarded partial raises `marlin.ais.PartialDiscardedError`,
+  a subclass of `ReassemblyError`, and not one class with `None` as the
+  card said: the subclass needs no narrowing, and `except
+  ReassemblyError` catches both as before. Its `partial` is a
+  `marlin.ais.DiscardedPartial`: `cause` in the four strings of
+  `DiscardedGroup.cause`, `fragments`, `channel` as one byte or `None`,
+  and `sequential_id`. The record compares and hashes by what it holds
+  and only a parser makes one. A cause the bindings do not know is the
+  `RuntimeError` of an unsupported variant when the error is raised.
+  The message text is unchanged. `ReassemblyError` itself is now a
+  fragment out of order alone.
 - [x] Give the four undocumented exceptions a docstring **DONE 2026-12-17**
   `MarlinError`, `EnvelopeError`, `AisError` and `ReassemblyError` have
   no docstring, at runtime or in a stub: `help()` and an editor show

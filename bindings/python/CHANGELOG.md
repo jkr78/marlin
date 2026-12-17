@@ -229,6 +229,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and `marlin.ais.ReassemblyError` have a docstring, at runtime and in
   the stub. `help()` and an editor showed none. The docstring of
   `EnvelopeError` lists its eight `variant` tags.
+- `marlin.ais.PartialDiscardedError`, a subclass of `ReassemblyError`
+  that an `AisParser` raises once for each partial the reassembler
+  discards, and `marlin.ais.DiscardedPartial`, the discard record it
+  gives as `partial`: the `cause`, a `marlin.envelope.DiscardCause`
+  string, `fragments`, how many fragments the partial held, its
+  `channel` as one byte or `None`, and its `sequential_id`. A caller
+  that counted discards by the text of the message reads the record.
+  The message is unchanged, and `except ReassemblyError` catches a
+  discard as before. A `ReassemblyError` that is no
+  `PartialDiscardedError` is a fragment out of order.
+- `marlin.envelope.DiscardCause`, the `Literal` of the four strings
+  that `DiscardedGroup.cause` and `marlin.ais.DiscardedPartial.cause`
+  return: `"replaced"`, `"timed_out"`, `"evicted"` and
+  `"out_of_order"`. It is an alias to annotate with, as
+  `marlin.field.Kind` is.
 
 ### Fixed
 
@@ -547,10 +562,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `"item_overrun"` message names no tag when the end the outer length
   declares falls inside the tag. A tag is an `int` as before.
 - `AisParser` raises one `ReassemblyError` for every partial the
-  reassembler discards, and the message names the cause and the
-  fragments the partial held, as in `multi-sentence reassembly discarded
-  a partial (replaced, fragments held: 2)`. Two inputs raise where they
-  did not:
+  reassembler discards (as its subclass `PartialDiscardedError`, under
+  Added), and the message names the cause and the fragments the partial
+  held, as in `multi-sentence reassembly discarded a partial (replaced,
+  fragments held: 2)`. Two inputs raise where they did not:
   - a replaced partial (a new fragment 1 on a channel and sequential id
     that has a partial open) was discarded silently, and now raises;
     `iter(strict=True)` stops on it;

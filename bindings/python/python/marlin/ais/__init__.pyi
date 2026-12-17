@@ -20,7 +20,7 @@ from typing import Literal, Union, final
 from typing_extensions import Self, TypeAlias, disjoint_base
 
 from .. import MarlinError
-from ..envelope import ChecksumPolicy, DiscardedGroup, TagBlocks
+from ..envelope import ChecksumPolicy, DiscardCause, DiscardedGroup, TagBlocks
 from ..field import FieldState
 
 class AisError(MarlinError):
@@ -40,17 +40,30 @@ class AisError(MarlinError):
 
 class ReassemblyError(AisError):
     """Reassembly could not place a fragment, or discarded a partial before
-    it completed. Raised by an `AisParser`: once for a fragment out of
-    order, and once for each partial the reassembler discards.
+    it completed. Raised by an `AisParser`: as this class for a fragment
+    out of order, and as a `PartialDiscardedError`, its subclass, once for
+    each partial the reassembler discards. Catching it catches both.
 
-    The message of a discard names the cause (replaced, timed out,
-    evicted, out of order) and how many fragments the partial held. A
-    fragment out of order that finds a partial open on its channel and
+    A fragment out of order that finds a partial open on its channel and
     sequential id raises twice, for the fragment and for the partial it
     discards.
 
     It is no `GroupDiscardedError`: that one is for a TAG block group,
     which links lines."""
+
+class PartialDiscardedError(ReassemblyError):
+    """The reassembler discarded a partial before it completed, and none of
+    its fragments was decoded. Raised by an `AisParser`, once for each
+    partial it discards.
+
+    `partial` is the discard record, a `DiscardedPartial`: its `cause`,
+    how many fragments the partial held, its channel and its sequential
+    id. The message names the cause and the count too.
+
+    It speaks for the partial alone: a fragment out of order raises a
+    `ReassemblyError` of its own."""
+
+    partial: DiscardedPartial
 
 class GroupDiscardedError(AisError):
     """An open TAG block group was discarded before it completed, and none
@@ -1078,6 +1091,44 @@ class TaggedAisMessage:
     def __hash__(self) -> int: ...
 
 @final
+class DiscardedPartial:
+    """A discard record: the report of one partial, a multi-fragment AIS
+    message whose fragments had not all arrived, that the reassembler of
+    an `AisParser` gave up.
+
+    `cause` says why: `"replaced"` (a new first fragment arrived on its
+    channel and sequential id), `"timed_out"` (it waited longer than the
+    age limit for its next fragment), `"evicted"` (it was the oldest when
+    a new partial opened with every slot full) or `"out_of_order"` (a
+    fragment arrived on its channel and sequential id with a fragment
+    number or a fragment count it did not expect). `fragments` is how
+    many fragments it held; a fragment that was out of order is not among
+    them, it raised its own `ReassemblyError`. `channel` is its channel
+    as one byte, as a rule `b"A"` or `b"B"`, or `None` when its sentences
+    gave none. `sequential_id` is its sequential id.
+
+    Two records are equal when they have the same cause, the same count
+    of fragments, the same channel and the same sequential id."""
+
+    @property
+    def cause(self) -> DiscardCause:
+        """Why the partial was discarded: `"replaced"`, `"timed_out"`,
+        `"evicted"` or `"out_of_order"`."""
+    @property
+    def fragments(self) -> int:
+        """How many fragments the partial held."""
+    @property
+    def channel(self) -> bytes | None:
+        """The channel of the partial as one byte, or `None` when its
+        sentences gave none."""
+    @property
+    def sequential_id(self) -> int:
+        """The sequential id of the partial."""
+    def __repr__(self) -> str: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class AisParser:
     """AIS parser with multi-fragment reassembly and a clock mode.
 
@@ -1144,7 +1195,7 @@ class AisParser:
         """Manual-clock tick — advance the clock to `now_ms`.
 
         Partials last touched more than `timeout_ms` ago are discarded here;
-        each timeout surfaces as a `ReassemblyError` from a later
+        each timeout surfaces as a `PartialDiscardedError` from a later
         `next_message()` or `next_tagged_message()` call. Open TAG block
         groups last touched more than `group_timeout_ms` ago are discarded
         here too; each surfaces as a `GroupDiscardedError` from a later
@@ -1152,7 +1203,18 @@ class AisParser:
 
         Only valid when the parser was built with `clock="manual"`.
         Raises `ValueError` otherwise."""
-    def next_message(self) -> AisMessage | None: ...
+    def next_message(self) -> AisMessage | None:
+        """Return the next decoded AIS message, or `None` when there is
+        nothing to yield until more bytes are fed or a partial times out.
+        Raises `AisError` or `ReassemblyError` on decode or reassembly
+        failure. An envelope failure is an `AisError` whose cause is the
+        `EnvelopeError`; a one-shot parser raises it for a frame with a
+        truncated sentence.
+
+        A `ReassemblyError` is raised for a fragment out of order, and a
+        `PartialDiscardedError`, its subclass, once for each partial the
+        reassembler discards; its `partial` is the discard record, with
+        the cause and how many fragments the partial held."""
     def next_tagged_message(self) -> TaggedAisMessage | None:
         """Return the next decoded AIS message as a `TaggedAisMessage`, with
         the TAG blocks of the lines that carried it, or `None` when there
@@ -1214,6 +1276,7 @@ __all__ = [
     "BitReader",
     "ClockMode",
     "Dimensions",
+    "DiscardedPartial",
     "EpfdType",
     "Eta",
     "ExtendedPositionReportB",
@@ -1223,6 +1286,7 @@ __all__ = [
     "ManufacturerId",
     "NavStatus",
     "Other",
+    "PartialDiscardedError",
     "PositionReportA",
     "PositionReportB",
     "PositioningStatus",

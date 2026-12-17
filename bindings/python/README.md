@@ -216,8 +216,9 @@ with one of the two pulls, not both. The
 The exceptions marlin defines are `MarlinError` subclasses.
 `MarlinError` is importable from `marlin`, and each of the others from
 the submodule of its name: `marlin.envelope`, `marlin.nmea`
-(`Nmea0183DecodeError`), `marlin.ais` (`ReassemblyError` and
-`GroupDiscardedError` too) and `marlin.klv`:
+(`Nmea0183DecodeError`), `marlin.ais` (`ReassemblyError`,
+`PartialDiscardedError` and `GroupDiscardedError` too) and
+`marlin.klv`:
 
 - `EnvelopeError` — framing or checksum failure
 - `EnvelopeGroupError` — a line that cannot join the TAG block group
@@ -232,10 +233,12 @@ the submodule of its name: `marlin.envelope`, `marlin.nmea`
   around its payload, a bad armor character or fill-bits count, or a
   payload too short for its message type; an envelope failure too, with
   the `EnvelopeError` as its cause
-- `ReassemblyError` — a fragment out of order, or a partial the
+- `ReassemblyError` — a fragment out of order; the base class of
+  `PartialDiscardedError` too, so catching it catches both
+- `PartialDiscardedError` (a `ReassemblyError`) — a partial the
   reassembler discarded (replaced, timed out, evicted, or broken by a
-  fragment out of order); the message names the cause and how many
-  fragments the partial held
+  fragment out of order); `partial` is the discard record, with the
+  cause and how many fragments the partial held
 - `GroupDiscardedError` — an open TAG block group that an `AisParser`
   discarded, none of whose lines was decoded, from
   `next_tagged_message()` or `tagged(strict=True)`; `group` is the

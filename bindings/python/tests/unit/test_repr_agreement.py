@@ -18,7 +18,7 @@ from marlin.ais import AisParser
 from marlin.envelope import parse
 from marlin.field import FieldState
 
-from .ais_vectors import AIVDM_TYPE1, tag_block
+from .ais_vectors import AIVDM_TYPE1, aivdm, tag_block
 from .test_dataclass_agreement import binding_fields, mirror_classes, variant_classes
 from .test_stub_agreement import STUBBED_MODULES, parse_stub
 
@@ -118,6 +118,19 @@ def tagged_ais_message() -> object:
     return parser.next_tagged_message()
 
 
+def discarded_partial() -> object:
+    # A new first fragment on the channel and sequential id of a partial
+    # replaces it.
+    parser = AisParser.streaming()
+    parser.feed(aivdm(2, 1, 3, "A", b"XXXXXXX", 0))
+    parser.feed(aivdm(2, 1, 3, "A", b"XXXXXXX", 0))
+    with pytest.raises(
+        ais.PartialDiscardedError, match=r"replaced, fragments held: 1"
+    ) as raised:
+        parser.next_message()
+    return raised.value.partial
+
+
 def instances() -> list[object]:
     """One instance of each class that prints every property."""
     dimensions = ais.Dimensions(to_bow_m=FieldState.AtLeast(511), to_stern_m=20)
@@ -188,6 +201,7 @@ def instances() -> list[object]:
         st0601(),
         klv.tags()[0],
         parse(tag_block(b"g:2-3-5649") + sentence(b"GPGGA,1")).tag_blocks.grouping(),
+        discarded_partial(),
     ]
 
 

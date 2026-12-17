@@ -1,8 +1,12 @@
+from collections.abc import Callable
+from typing import get_args
+
 import pytest
 from marlin import MarlinError
 from marlin.dataclasses import RawSentence as RawSentenceMirror
 from marlin.dataclasses import to_dataclass
 from marlin.envelope import (
+    DiscardCause,
     DiscardedGroup,
     EnvelopeError,
     EnvelopeGroupError,
@@ -367,6 +371,58 @@ def test_a_tick_past_the_age_limit_discards_the_open_group() -> None:
     record = assembler.take_discard()
     assert record is not None
     assert (record.cause, record.lines) == ("timed_out", (first,))
+
+
+def _assembler_that_replaced_a_group() -> TagBlockGroupAssembler:
+    assembler = TagBlockGroupAssembler()
+    assembler.feed(parse_line(_tagged(b"g:1-3-7", b"GPGGA,1")))
+    assembler.feed(parse_line(_tagged(b"g:1-2-7", b"GPGGA,2")))
+    return assembler
+
+
+def _assembler_that_timed_out_a_group() -> TagBlockGroupAssembler:
+    assembler = TagBlockGroupAssembler(timeout_ms=1_000)
+    assembler.tick(10_000)
+    assembler.feed(parse_line(_tagged(b"g:1-3-7", b"GPGGA,1")))
+    assembler.tick(15_000)
+    return assembler
+
+
+def _assembler_that_evicted_a_group() -> TagBlockGroupAssembler:
+    assembler = TagBlockGroupAssembler(max_open_groups=1)
+    assembler.feed(parse_line(_tagged(b"g:1-3-7", b"GPGGA,1")))
+    assembler.feed(parse_line(_tagged(b"g:1-3-8", b"GPGGA,2")))
+    return assembler
+
+
+def _assembler_that_fed_a_group_a_line_out_of_order() -> TagBlockGroupAssembler:
+    assembler = TagBlockGroupAssembler()
+    assembler.feed(parse_line(_tagged(b"g:1-3-7", b"GPGGA,1")))
+    with pytest.raises(EnvelopeGroupError) as raised:
+        assembler.feed(parse_line(_tagged(b"g:3-3-7", b"GPGGA,3")))
+    assert raised.value.variant == "line_out_of_order"
+    return assembler
+
+
+ASSEMBLER_WITH_A_DISCARD: dict[DiscardCause, Callable[[], TagBlockGroupAssembler]] = {
+    "replaced": _assembler_that_replaced_a_group,
+    "timed_out": _assembler_that_timed_out_a_group,
+    "evicted": _assembler_that_evicted_a_group,
+    "out_of_order": _assembler_that_fed_a_group_a_line_out_of_order,
+}
+
+
+@pytest.mark.parametrize("cause", get_args(DiscardCause))
+def test_an_open_group_is_discarded_for_each_discard_cause(cause: DiscardCause) -> None:
+    """`DiscardCause` is a copy of the strings the bindings return; this
+    holds each member to a discarded group. A string the bindings gain
+    is not caught: they export no list of what they return."""
+    record = ASSEMBLER_WITH_A_DISCARD[cause]().take_discard()
+    assert record is not None
+    # The annotation is checked too: mypy and pyright fail this line when
+    # the stub types `cause` as anything wider than the alias.
+    read_back: DiscardCause = record.cause
+    assert read_back == cause
 
 
 def test_the_limits_and_the_age_limit_read_back() -> None:

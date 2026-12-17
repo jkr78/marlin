@@ -18,8 +18,8 @@ use marlin_ais::{
     AidToNavigationReport as RustAidToNavigationReport, AisFragmentParser, AisMessageBody,
     AisReassembler, AisVersion as RustAisVersion, AltitudeSensor as RustAltitudeSensor,
     AtonType as RustAtonType, BitReader as RustBitReader, Dimensions as RustDimensions,
-    EpfdType as RustEpfdType, Eta as RustEta,
-    ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
+    DiscardCause, DiscardedPartial as RustDiscardedPartial, EpfdType as RustEpfdType,
+    Eta as RustEta, ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
     HazardCategory as RustHazardCategory, ManoeuvreIndicator as RustManoeuvreIndicator,
     ManufacturerId as RustManufacturerId, NavStatus as RustNavStatus,
     PositionReportA as RustPositionReportA, PositionReportB as RustPositionReportB,
@@ -3073,6 +3073,84 @@ impl PyTaggedAisMessage {
     }
 }
 
+// ---------- DiscardedPartial ----------
+
+/// A discard record: the report of one partial, a multi-fragment AIS
+/// message whose fragments had not all arrived, that the reassembler of
+/// an `AisParser` gave up.
+///
+/// `cause` says why: `"replaced"` (a new first fragment arrived on its
+/// channel and sequential id), `"timed_out"` (it waited longer than the
+/// age limit for its next fragment), `"evicted"` (it was the oldest when
+/// a new partial opened with every slot full) or `"out_of_order"` (a
+/// fragment arrived on its channel and sequential id with a fragment
+/// number or a fragment count it did not expect). `fragments` is how
+/// many fragments it held; a fragment that was out of order is not among
+/// them, it raised its own `ReassemblyError`. `channel` is its channel
+/// as one byte, as a rule `b"A"` or `b"B"`, or `None` when its sentences
+/// gave none. `sequential_id` is its sequential id.
+///
+/// Two records are equal when they have the same cause, the same count
+/// of fragments, the same channel and the same sequential id.
+#[pyclass(name = "DiscardedPartial", frozen, eq, hash, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyDiscardedPartial {
+    inner: RustDiscardedPartial,
+    /// The `cause` string of `inner.cause`, checked when the record was
+    /// wrapped.
+    cause: &'static str,
+}
+
+impl PyDiscardedPartial {
+    /// Wrap a record that the reassembler gave, or `None` for a cause
+    /// these bindings have no string for.
+    pub(crate) fn from_rust(inner: RustDiscardedPartial) -> Option<Self> {
+        let cause = match inner.cause {
+            DiscardCause::Replaced => "replaced",
+            DiscardCause::TimedOut => "timed_out",
+            DiscardCause::Evicted => "evicted",
+            DiscardCause::OutOfOrder => "out_of_order",
+            _ => return None,
+        };
+        Some(Self { inner, cause })
+    }
+}
+
+#[pymethods]
+impl PyDiscardedPartial {
+    /// Why the partial was discarded: `"replaced"`, `"timed_out"`,
+    /// `"evicted"` or `"out_of_order"`.
+    #[getter]
+    fn cause(&self) -> &'static str {
+        self.cause
+    }
+
+    /// How many fragments the partial held.
+    #[getter]
+    fn fragments(&self) -> u8 {
+        self.inner.fragments
+    }
+
+    /// The channel of the partial as one byte, or `None` when its
+    /// sentences gave none.
+    #[getter]
+    fn channel<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyBytes>> {
+        self.inner.channel.map(|byte| PyBytes::new(py, &[byte]))
+    }
+
+    /// The sequential id of the partial.
+    #[getter]
+    fn sequential_id(&self) -> u8 {
+        self.inner.sequential_id
+    }
+
+    const PROPERTIES: &'static [&'static str] = &["cause", "fragments", "channel", "sequential_id"];
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, Self::PROPERTIES)
+    }
+}
+
 // ---------- AisParser (with reassembly and a clock mode) ----------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3243,7 +3321,7 @@ impl PyAisParser {
     /// Manual-clock tick — advance the clock to `now_ms`.
     ///
     /// Partials last touched more than `timeout_ms` ago are discarded here;
-    /// each timeout surfaces as a `ReassemblyError` from a later
+    /// each timeout surfaces as a `PartialDiscardedError` from a later
     /// `next_message()` or `next_tagged_message()` call. Open TAG block
     /// groups last touched more than `group_timeout_ms` ago are discarded
     /// here too; each surfaces as a `GroupDiscardedError` from a later
@@ -3268,10 +3346,10 @@ impl PyAisParser {
     /// `EnvelopeError`; a one-shot parser raises it for a frame with a
     /// truncated sentence.
     ///
-    /// A `ReassemblyError` is raised for a fragment out of order, and once
-    /// for each partial the reassembler discards; its message names the
-    /// cause (replaced, timed out, evicted, out of order) and how many
-    /// fragments the partial held.
+    /// A `ReassemblyError` is raised for a fragment out of order, and a
+    /// `PartialDiscardedError`, its subclass, once for each partial the
+    /// reassembler discards; its `partial` is the discard record, with
+    /// the cause and how many fragments the partial held.
     fn next_message(&mut self, py: Python<'_>) -> PyResult<Option<PyAisMessage>> {
         if let Some(now) = self.auto_time_ms(py, false)? {
             self.tick_inner(now);
@@ -3509,6 +3587,8 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyTaggedAisMessageIterator>()?;
     // What the tagged pull yields:
     m.add_class::<PyTaggedAisMessage>()?;
+    // The discard record of a `PartialDiscardedError`:
+    m.add_class::<PyDiscardedPartial>()?;
     parent.add_submodule(&m)?;
     Ok(())
 }
