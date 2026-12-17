@@ -82,6 +82,12 @@ The two-letter code that opens a standard sentence and names the kind of
 device that sent it; a proprietary `$P…` sentence has none.
 _Avoid_: talker ID, source id, sender (a **sender** is a device)
 
+**Sentence type**:
+What follows the **talker** in the address of a standard **sentence**
+(`GGA`), or the whole address of a proprietary one (`PSXN`). It names the
+**layout** of the sentence's fields.
+_Avoid_: formatter, sentence ID, message type (an AIS message has one)
+
 **Fragment**:
 One sentence carrying part of a multi-sentence AIS message.
 _Avoid_: part (reserved for Type 24 Part A/B), chunk, segment
@@ -212,6 +218,12 @@ _Avoid_: strict, lenient (those words name iteration), relaxed, lax
 What wraps a **sentence source** and yields decoded messages in place of
 **sentences**.
 _Avoid_: parser wrapper
+
+**Sentence decoder**:
+What reads the fields of a **sentence** of one **sentence type** into its
+message. A sentence of another type is a **message failure**.
+_Avoid_: typed decoder (every decoder of a typed crate is one),
+per-sentence decoder
 
 **Own ship**:
 The receiver's own AIS transmissions, framed as `!AIVDO`.
