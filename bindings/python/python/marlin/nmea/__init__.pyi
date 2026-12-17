@@ -168,6 +168,7 @@ class UtcDate:
 class Gga:
     def __new__(
         cls,
+        *,
         talker: bytes | None,
         utc: FieldState[UtcTime] | UtcTime | None = None,
         latitude_deg: FieldState[float] | float | None = None,
@@ -209,6 +210,7 @@ class Gga:
 class Vtg:
     def __new__(
         cls,
+        *,
         talker: bytes | None,
         course_true_deg: FieldState[float] | float | None = None,
         course_magnetic_deg: FieldState[float] | float | None = None,
@@ -235,6 +237,7 @@ class Vtg:
 class Hdt:
     def __new__(
         cls,
+        *,
         talker: bytes | None,
         heading_true_deg: FieldState[float] | float | None = None,
     ) -> Hdt: ...
@@ -249,6 +252,7 @@ class Hdt:
 class Hdg:
     def __new__(
         cls,
+        *,
         talker: bytes | None,
         heading_magnetic_deg: FieldState[float] | float | None = None,
         deviation_deg: FieldState[float] | float | None = None,
@@ -327,6 +331,7 @@ class Tll:
 class Rmc:
     def __new__(
         cls,
+        *,
         talker: bytes | None,
         utc: FieldState[UtcTime] | UtcTime | None = None,
         status: FieldState[DataStatus] | DataStatus | None = None,
@@ -368,6 +373,7 @@ class Rmc:
 class Gll:
     def __new__(
         cls,
+        *,
         talker: bytes | None,
         latitude_deg: FieldState[float] | float | None = None,
         longitude_deg: FieldState[float] | float | None = None,
@@ -393,7 +399,7 @@ class Gll:
 @final
 class Unknown:
     def __new__(
-        cls, talker: bytes | None, sentence_type: str
+        cls, *, talker: bytes | None, sentence_type: str
     ) -> Unknown: ...
     @property
     def talker(self) -> bytes | None: ...
@@ -406,6 +412,7 @@ class Unknown:
 class Psxn:
     def __new__(
         cls,
+        *,
         id: FieldState[int] | int | None = None,
         token: FieldState[bytes] | bytes | None = None,
         roll_deg: FieldState[float] | float | None = None,
@@ -429,6 +436,7 @@ class Psxn:
 class PrdidPitchRollHeading:
     def __new__(
         cls,
+        *,
         pitch_deg: FieldState[float] | float | None = None,
         roll_deg: FieldState[float] | float | None = None,
         heading_deg: FieldState[float] | float | None = None,
@@ -446,6 +454,7 @@ class PrdidPitchRollHeading:
 class PrdidRollPitchHeading:
     def __new__(
         cls,
+        *,
         roll_deg: FieldState[float] | float | None = None,
         pitch_deg: FieldState[float] | float | None = None,
         heading_deg: FieldState[float] | float | None = None,
@@ -461,7 +470,7 @@ class PrdidRollPitchHeading:
 
 @final
 class PrdidRaw:
-    def __new__(cls, fields: list[bytes]) -> PrdidRaw: ...
+    def __new__(cls, *, fields: list[bytes]) -> PrdidRaw: ...
     @property
     def fields(self) -> tuple[bytes, ...]: ...
     def __eq__(self, other: object, /) -> bool: ...
@@ -474,18 +483,20 @@ PrdidVariant: TypeAlias = Literal["pitch_roll_heading", "roll_pitch_heading", "r
 class Prdid:
     @staticmethod
     def pitch_roll_heading(
+        *,
         pitch_deg: FieldState[float] | float | None = None,
         roll_deg: FieldState[float] | float | None = None,
         heading_deg: FieldState[float] | float | None = None,
     ) -> Prdid: ...
     @staticmethod
     def roll_pitch_heading(
+        *,
         roll_deg: FieldState[float] | float | None = None,
         pitch_deg: FieldState[float] | float | None = None,
         heading_deg: FieldState[float] | float | None = None,
     ) -> Prdid: ...
     @staticmethod
-    def raw(fields: list[bytes]) -> Prdid: ...
+    def raw(*, fields: list[bytes]) -> Prdid: ...
     @property
     def variant(self) -> PrdidVariant: ...
     @property

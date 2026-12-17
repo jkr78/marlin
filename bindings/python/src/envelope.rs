@@ -1174,6 +1174,7 @@ impl PyGrouped {
 /// in a complete group, an `EnvelopeGroupError`, in a discard record, or
 /// in an open group, which `held_lines` counts.
 ///
+/// The constructor takes its three arguments by keyword only.
 /// `max_open_groups` is how many groups may be open before the oldest
 /// is evicted, and `max_lines` how many lines one group may have; 0 is
 /// taken as 1 for either. `timeout_ms` is the age limit in milliseconds
@@ -1192,6 +1193,7 @@ pub struct PyTagBlockGroupAssembler {
 impl PyTagBlockGroupAssembler {
     #[new]
     #[pyo3(signature = (
+        *,
         max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
         max_lines = DEFAULT_MAX_GROUP_LINES,
         timeout_ms = None,

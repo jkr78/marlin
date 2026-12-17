@@ -671,6 +671,11 @@ against the range of its wire field: `AisMessage` raises for a body
 that is no instance of a body class and for a type tag that the class
 of the body does not take, and it takes a repeat indicator of 200. See
 [ADR-0028](adr/0028-a-python-constructor-checks-the-kind-of-an-argument-not-the-range-of-its-wire-field.md).
+The constructor of the binding class of a message takes its arguments
+by keyword only, and its dataclass mirror is `kw_only`, so a field
+added later moves no argument; a value type, `ShipType`, `BitReader`
+and a variant class take theirs in position. See
+[ADR-0030](adr/0030-a-binding-class-that-can-grow-takes-its-fields-by-keyword.md).
 The mirrors carry a field as one of five generic frozen dataclasses
 with a `kind` literal, and a sum type's variants as dataclasses nested
 under a namespace class of the type's name; `to_dataclass` finds a

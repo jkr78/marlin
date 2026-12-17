@@ -887,11 +887,15 @@ def test_static_data_b24b_shape() -> None:
     assert not hasattr(s, "mothership_mmsi")
 
 
-def test_static_data_b24b_takes_manufacturer_id_after_vendor_id() -> None:
-    # The keywords stand in wire order, so a positional call puts the
-    # manufacturer ID between the vendor ID and the call sign.
+def test_static_data_b24b_takes_manufacturer_id_beside_vendor_id() -> None:
     manufacturer_id = ManufacturerId(mnemonic_code="SMT")
-    s = StaticDataB24B(1, ShipType(37), "SMT", manufacturer_id, "CS1")
+    s = StaticDataB24B(
+        mmsi=1,
+        ship_type=ShipType(37),
+        vendor_id="SMT",
+        manufacturer_id=manufacturer_id,
+        call_sign="CS1",
+    )
     assert s.vendor_id == FieldState.Value("SMT")
     assert s.manufacturer_id == manufacturer_id
     assert s.call_sign == FieldState.Value("CS1")
@@ -1033,8 +1037,9 @@ def test_ais_message_raises_for_a_string_that_is_no_type_tag(type_tag: str) -> N
 
     # The `type: ignore` is checked too: mypy reports it as unused when
     # the stub types `type_tag` wide enough to take a `str`.
+    body = PositionReportA(mmsi=1)
     with pytest.raises(ValueError, match=f"^{message}$"):
-        AisMessage(False, type_tag, PositionReportA(mmsi=1))  # type: ignore[arg-type]
+        AisMessage(is_own_ship=False, type_tag=type_tag, body=body)  # type: ignore[arg-type]
 
 
 def _type_tags_of(body: AisMessageBody) -> list[TypeTag]:
@@ -1077,7 +1082,7 @@ def test_ais_message_raises_for_a_type_tag_the_body_class_does_not_take(
     )
 
     with pytest.raises(ValueError, match=f"^{message}$"):
-        AisMessage(False, type_tag, body)
+        AisMessage(is_own_ship=False, type_tag=type_tag, body=body)
 
 
 @pytest.mark.parametrize(
@@ -1113,12 +1118,12 @@ def test_ais_message_raises_for_a_body_that_is_no_instance_of_a_body_class(
     message = re.escape(f"body must be one of {accepted}, got {class_name}")
 
     with pytest.raises(TypeError, match=f"^{message}$"):
-        AisMessage(False, "type1", body)  # type: ignore[arg-type]
+        AisMessage(is_own_ship=False, type_tag="type1", body=body)  # type: ignore[arg-type]
 
 
 def test_ais_message_checks_the_body_before_the_type_tag() -> None:
     with pytest.raises(TypeError, match="^body must be one of "):
-        AisMessage(False, "type4", "junk")  # type: ignore[arg-type]
+        AisMessage(is_own_ship=False, type_tag="type4", body="junk")  # type: ignore[arg-type]
 
 
 def test_ais_message_repr() -> None:

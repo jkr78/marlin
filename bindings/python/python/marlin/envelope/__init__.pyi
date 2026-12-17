@@ -394,6 +394,7 @@ class TagBlockGroupAssembler:
     records hold the lines of the groups that were given up and wait in a
     queue with no limit.
 
+    The constructor takes its three arguments by keyword only.
     `max_open_groups` is how many groups may be open before the oldest is
     evicted, and `max_lines` how many lines one group may have; 0 is taken
     as 1 for either. `timeout_ms` is the age limit in milliseconds past
@@ -403,6 +404,7 @@ class TagBlockGroupAssembler:
 
     def __new__(
         cls,
+        *,
         max_open_groups: int = ...,
         max_lines: int = ...,
         timeout_ms: int | None = None,

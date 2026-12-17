@@ -384,6 +384,11 @@ def test_the_limits_and_the_age_limit_read_back() -> None:
     assert chosen.timeout_ms == 250
 
 
+def test_the_assembler_takes_its_limits_by_keyword_alone() -> None:
+    with pytest.raises(TypeError, match="takes 0 positional arguments but 1 was given"):
+        TagBlockGroupAssembler(4)  # type: ignore[call-arg]
+
+
 def test_an_age_limit_assigned_later_applies_at_the_next_tick() -> None:
     assembler = TagBlockGroupAssembler()
     assembler.tick(0)

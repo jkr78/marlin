@@ -131,6 +131,7 @@ class St0601:
 
     def __new__(
         cls,
+        *,
         timestamp_us: int,
         version: FieldState[int] | int | None = None,
     ) -> St0601: ...

@@ -1389,6 +1389,7 @@ impl PyPositionReportA {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
+        *,
         mmsi = 0,
         navigation_status = None,
         rate_of_turn = None,
@@ -1563,6 +1564,7 @@ impl PyStaticAndVoyageA {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
+        *,
         mmsi = 0,
         ais_version = PyAisVersion::Itu1371v1,
         imo_number = None,
@@ -1730,6 +1732,7 @@ impl PySarAircraftPositionReport {
     #[new]
     #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     #[pyo3(signature = (
+        *,
         mmsi = 0,
         altitude_m = None,
         speed_over_ground_kn = None,
@@ -1897,6 +1900,7 @@ impl PyPositionReportB {
     #[new]
     #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     #[pyo3(signature = (
+        *,
         mmsi = 0,
         speed_over_ground_kn = None,
         position_accuracy = false,
@@ -2079,6 +2083,7 @@ impl PyExtendedPositionReportB {
     #[new]
     #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     #[pyo3(signature = (
+        *,
         mmsi = 0,
         speed_over_ground_kn = None,
         position_accuracy = false,
@@ -2272,6 +2277,7 @@ impl PyAidToNavigationReport {
     #[new]
     #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     #[pyo3(signature = (
+        *,
         mmsi = 0,
         aton_type = PyAtonType::NotSpecified,
         name = None,
@@ -2417,7 +2423,7 @@ pub struct PyStaticDataB24A {
 #[pymethods]
 impl PyStaticDataB24A {
     #[new]
-    #[pyo3(signature = (mmsi = 0, vessel_name = None))]
+    #[pyo3(signature = (*, mmsi = 0, vessel_name = None))]
     fn new(mmsi: u32, vessel_name: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         Ok(Self {
             mmsi,
@@ -2483,6 +2489,7 @@ impl PyStaticDataB24B {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
+        *,
         mmsi = 0,
         ship_type = None,
         vendor_id = None,
@@ -2594,7 +2601,7 @@ pub struct PyOther {
 #[pymethods]
 impl PyOther {
     #[new]
-    #[pyo3(signature = (msg_type = 0, raw_payload = None, total_bits = 0))]
+    #[pyo3(signature = (*, msg_type = 0, raw_payload = None, total_bits = 0))]
     fn new(msg_type: u8, raw_payload: Option<Vec<u8>>, total_bits: usize) -> Self {
         Self {
             msg_type,
@@ -2787,7 +2794,7 @@ pub struct PyAisMessage {
 #[pymethods]
 impl PyAisMessage {
     #[new]
-    #[pyo3(signature = (is_own_ship, type_tag, body, repeat_indicator = 0))]
+    #[pyo3(signature = (*, is_own_ship, type_tag, body, repeat_indicator = 0))]
     fn new(
         is_own_ship: bool,
         type_tag: &str,

@@ -87,6 +87,16 @@ def mirror_classes() -> list[type]:
     return mirrors
 
 
+def binding_qualname(mirror_qualname: str) -> str:
+    """The qualified name of the binding class a dataclass mirror copies.
+
+    The FieldState mirrors are flat (`Value`), their binding classes nested.
+    """
+    if mirror_qualname in {"Value", "AtLeast", "NotAvailable", "SenderError", "Invalid"}:
+        return f"FieldState.{mirror_qualname}"
+    return mirror_qualname
+
+
 MIRROR_QUALNAMES = sorted(cls.__qualname__ for cls in mirror_classes())
 
 
@@ -101,14 +111,9 @@ def test_no_binding_class_qualified_name_repeats_across_modules() -> None:
 @pytest.mark.parametrize("mirror_qualname", MIRROR_QUALNAMES)
 def test_dataclass_mirror_has_the_binding_class_fields(mirror_qualname: str) -> None:
     by_qualname = {cls.__qualname__: cls for cls in binding_classes()}
-    # The FieldState mirrors are flat (`Value`), their binding classes nested.
-    binding_qualname = (
-        f"FieldState.{mirror_qualname}"
-        if mirror_qualname in {"Value", "AtLeast", "NotAvailable", "SenderError", "Invalid"}
-        else mirror_qualname
-    )
+    binding_name = binding_qualname(mirror_qualname)
     mirror = {cls.__qualname__: cls for cls in mirror_classes()}[mirror_qualname]
 
-    assert binding_qualname in by_qualname, "dataclass mirror without a binding class"
+    assert binding_name in by_qualname, "dataclass mirror without a binding class"
     mirror_fields = {f.name for f in dataclasses.fields(mirror)}
-    assert mirror_fields == binding_fields(by_qualname[binding_qualname])
+    assert mirror_fields == binding_fields(by_qualname[binding_name])

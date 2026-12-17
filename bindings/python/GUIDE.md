@@ -678,11 +678,24 @@ loggers, or anything else that reads plain Python dataclasses.
 A message compares and hashes by what it holds, as its dataclass mirror
 does: two messages of one class are equal when every property is, and a
 `set` holds equal messages once. So a test can build the message it
-expects and compare, `assert message == Hdt(b"HE", 12.5)`, and a
+expects and compare,
+`assert message == Hdt(talker=b"HE", heading_true_deg=12.5)`, and a
 repeated report can be dropped with a `set`. A message is never equal
 to its dataclass mirror; convert both or neither. `marlin.klv.St0601`
 has setters, so it compares the same way and has no hash. The parsers
 compare by identity.
+
+A message is built by keyword, and so is its dataclass mirror: a
+positional argument raises `TypeError`. A later version can add a field
+to a message where the wire has it, between two others, and a call by
+keyword does not move. For the same reason a class pattern names the
+fields it reads, `case Hdt(talker=b"HE", heading_true_deg=heading)`,
+and code reads a field by name, never by its place in
+`dataclasses.fields()` or `dataclasses.astuple()`. A class that cannot
+gain a field takes its arguments in position: a value type such as
+`UtcTime(9, 27, 50, 0)`, `ShipType(37)` and a variant class such as
+`FieldState.Value(12.5)`. See
+[ADR-0030](../../docs/adr/0030-a-binding-class-that-can-grow-takes-its-fields-by-keyword.md).
 
 `repr()` of a message prints every property under the property's own
 name: `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. The text
