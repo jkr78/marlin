@@ -11,9 +11,9 @@ stubs in `python/marlin/*/__init__.pyi`.
 
 ## 1. Streaming with the iterator protocol
 
-Feed bytes in chunks. Iterate for completed sentences. The parser
-reassembles sentences split across `feed()` calls, so chunk boundaries
-don't matter.
+Feed bytes in chunks. Iterate for completed sentences. A sentence split
+across `feed()` calls is yielded whole, so chunk boundaries don't
+matter.
 
 ```python
 from marlin.envelope import StreamingParser
