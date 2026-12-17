@@ -7,13 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Describe the reassembly errors in the Python guide
-  The guide says that an `AisParser` reassembles a message and names
-  none of `ReassemblyError`, `PartialDiscardedError` and
-  `DiscardedPartial`, which the README lists. Say in the AIS section
-  what each is raised for, as the tagged pull has `EnvelopeGroupError`
-  and `GroupDiscardedError`, with the four `cause` strings and the
-  sentence that a later version can add one. [py][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of
