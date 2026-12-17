@@ -339,28 +339,38 @@ DiscardCause: TypeAlias = Literal["replaced", "timed_out", "evicted", "out_of_or
 @final
 class DiscardedGroup:
     """A discard record: the report of one open group, a TAG block group
-    whose lines had not all arrived, that a `TagBlockGroupAssembler` gave
-    up.
+    whose lines had not all arrived, that a `TagBlockGroupAssembler`
+    gave up.
 
     `cause` says why: `"replaced"` (a new first line arrived on its group
-    code), `"timed_out"` (it waited longer than the age limit for its next
-    line), `"evicted"` (it was the oldest when a new group opened with
-    every slot full) or `"out_of_order"` (a line arrived on its group code
-    with a line number or a total it did not expect). `code` is its group
-    code. `lines` is a tuple of the lines it held, in the order sent, and
-    `len(record)` is how many; a line that was out of order is not among
-    them. NMEA 0183 rules that no line of a group is used unless the whole
-    group is: the lines are handed back all the same, and a caller that
-    follows the rule drops them. Two records are equal when they have the
-    same cause, the same group code and the same lines, as sent."""
+    code), `"timed_out"` (it waited longer than the age limit for its
+    next line), `"evicted"` (it was the oldest when a new group opened
+    with every slot full) or `"out_of_order"` (a line arrived on its
+    group code with a line number or a total it did not expect). A later
+    version can add a string. `code` is its group code. `lines` is a
+    tuple of the lines it held, in the order sent, and `len(record)` is
+    how many; a line that was out of order is not among them, it raised
+    its own `EnvelopeGroupError`.
+
+    NMEA 0183 rules that no line of a group is used unless the whole
+    group is. The lines are handed back all the same: a caller that
+    follows the rule drops them.
+
+    Two records are equal when they have the same cause, the same group
+    code and the same lines, as sent."""
 
     def __len__(self) -> int: ...
     @property
-    def cause(self) -> DiscardCause: ...
+    def cause(self) -> DiscardCause:
+        """Why the open group was discarded: `"replaced"`, `"timed_out"`,
+        `"evicted"` or `"out_of_order"`. A later version can add a string."""
     @property
-    def code(self) -> int: ...
+    def code(self) -> int:
+        """The group code of the open group."""
     @property
-    def lines(self) -> tuple[Line, ...]: ...
+    def lines(self) -> tuple[Line, ...]:
+        """The lines the open group held, in the order sent, each a
+        `RawSentence` or a `TagBlocks`."""
     def __repr__(self) -> str: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...

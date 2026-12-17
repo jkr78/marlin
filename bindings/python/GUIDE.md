@@ -165,11 +165,13 @@ last `s:` and `c:` winning. The lines of a group arrive in order; a
 line that is not the next one raises `EnvelopeGroupError` and the open
 group is given up. Every group that is given up is a `DiscardedGroup`
 from `take_discard()`, with its `cause` (`"replaced"`, `"timed_out"`,
-`"evicted"` or `"out_of_order"`) and the `lines` it held. NMEA 0183
-rules that no line of a group is used unless the whole group is; the
-lines are handed back all the same, and following the rule means
-dropping them. The records wait in a queue with no limit, so take
-them after every `feed` and every `tick`.
+`"evicted"` or `"out_of_order"`) and the `lines` it held. A later
+version can add a `cause` string, and that is not a breaking change.
+End a chain or a `match` over the causes with a branch for one it does
+not name. NMEA 0183 rules that no line of a group is used unless the
+whole group is; the lines are handed back all the same, and following
+the rule means dropping them. The records wait in a queue with no
+limit, so take them after every `feed` and every `tick`.
 
 The assembler holds 16 open groups and takes 16 lines in one group
 unless `max_open_groups` and `max_lines` say otherwise. It reads no
