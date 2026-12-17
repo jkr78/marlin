@@ -3,6 +3,22 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Write the literal defaults in the Python stubs **DONE 2026-12-17**
+  The stubs write nearly every default as `= ...`; `clock`,
+  `repeat_indicator` and `strict` have a literal. stubtest compares a
+  literal with the default the runtime signature shows and reports one
+  that differs; for `= ...` it checks the type alone. Write a literal
+  wherever the runtime shows one: `None` (126 of the 182), an int, a
+  bool. Keep `= ...` where the runtime shows `...` too, for an enum
+  member or a Rust constant. Not breaking. [py][ready]
+  Landed: 170 of the 191 defaults written `= ...` (the card's 182 was a
+  miscount) are now the literal the runtime shows: 126 `None`, 30
+  `False`, 14 `0`. The 21 left are 9 ints over Rust constants and 12
+  enum members. stubtest reports a literal over a runtime `...` and
+  does not evaluate an enum member, so neither can be written while the
+  runtime shows `...`; the ints have a card. stubtest passes `= ...`
+  over any default, so a test in `test_stub_agreement.py` fails on one
+  that sits over a default the runtime shows.
 - [x] Rename part_code of StaticDataB::Reserved to part_number **DONE 2026-12-17**
   `StaticDataB::Reserved { part_code }` names the two bits a "part
   code". ITU-R M.1371-6 Table 76 names the field the part number, and
