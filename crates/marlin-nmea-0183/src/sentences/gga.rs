@@ -120,16 +120,15 @@ const GGA_MIN_FIELDS: usize = 14;
 
 /// Decode a GGA sentence into typed fields.
 ///
-/// The caller is responsible for verifying `raw.sentence_type == "GGA"`
-/// before calling this — the top-level [`decode`](crate::decode)
-/// dispatcher does so.
-///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `GGA`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if the payload has fewer than 14
 ///   fields.
 #[allow(clippy::indexing_slicing)] // field count validated above
 pub fn decode_gga(raw: &RawSentence<'_>) -> Result<GgaData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "GGA")?;
     let f = raw.fields.as_slice();
     if f.len() < GGA_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -444,5 +443,36 @@ mod tests {
             }) => {}
             other => panic!("expected NotEnoughFields, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn decode_gga_fails_another_sentence_type() {
+        // The fourteen fields of a GGA under another sentence type: only the
+        // sentence type can fail it.
+        let bytes = build(b"GPRMC,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_gga(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "GGA",
+                got: "RMC".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn decode_gga_takes_a_sentence_restated_as_gga() {
+        // A vendor address that carries the GGA layout. The caller names
+        // the sentence type itself, on a clone of the sentence.
+        let bytes = build(b"PXYZ,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(raw.sentence_type, "PXYZ");
+
+        let mut restated = raw.clone();
+        restated.sentence_type = "GGA";
+        let gga = decode_gga(&restated).expect("parse");
+
+        assert_eq!(gga.talker, None);
+        assert_eq!(gga.fix_quality, FieldState::Value(GgaFixQuality::GpsFix));
     }
 }

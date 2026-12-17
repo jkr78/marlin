@@ -61,7 +61,7 @@ from marlin.nmea import Nmea0183Parser, decode_gga, DecodeOptions, PrdidDialect
 
 # Single-sentence convenience.
 raw = parse(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47")  # raises EnvelopeError on framing/checksum failure
-gga = decode_gga(raw)                # raises Nmea0183DecodeError for too few fields; the sentence type is not checked
+gga = decode_gga(raw)                # raises Nmea0183DecodeError for a sentence that is not GGA, or has too few fields
 print(gga.latitude_deg.value, gga.longitude_deg.value, gga.fix_quality.value)
 
 # Streaming parser — same feed/iterate API as the envelope layer.
@@ -224,7 +224,9 @@ the submodule of its name: `marlin.envelope`, `marlin.nmea`
   its `g:` field claims, from `TagBlockGroupAssembler.feed`,
   `grouping()` or `AisParser.next_tagged_message()`
 - `Nmea0183DecodeError` — a typed NMEA sentence with fewer fields than
-  its decoder's floor; a bad field is a field state, never an error
+  its decoder's floor, or one of another sentence type given to a
+  sentence decoder such as `decode_gga`; a bad field is a field state,
+  never an error
 - `AisError` — AIS armor or bit-level decode failure
 - `ReassemblyError` — a fragment out of order, or a partial the
   reassembler discarded (replaced, timed out, evicted, or broken by a

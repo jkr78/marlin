@@ -100,16 +100,15 @@ const VTG_MIN_FIELDS: usize = 8;
 
 /// Decode a VTG sentence into typed fields.
 ///
-/// The caller is responsible for verifying `raw.sentence_type == "VTG"`
-/// before calling this — the top-level [`decode`](crate::decode)
-/// dispatcher does so.
-///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `VTG`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if the payload has fewer than 8
 ///   fields.
 #[allow(clippy::indexing_slicing)] // field count validated above
 pub fn decode_vtg(raw: &RawSentence<'_>) -> Result<VtgData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "VTG")?;
     let f = raw.fields.as_slice();
     if f.len() < VTG_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -288,5 +287,20 @@ mod tests {
         assert_eq!(vtg.speed_kn, FieldState::Invalid(Invalid::Unparsable));
         assert!((vtg.speed_kmh.value().unwrap() - 10.2).abs() < 0.01);
         assert_eq!(vtg.mode, FieldState::Value(VtgMode::Autonomous));
+    }
+
+    #[test]
+    fn decode_vtg_fails_another_sentence_type() {
+        // A GGA sentence has the eight fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_vtg(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "VTG",
+                got: "GGA".into(),
+            })
+        );
     }
 }

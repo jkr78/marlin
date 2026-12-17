@@ -74,9 +74,9 @@ had a checksum. `Nmea0183Message::Unknown` hands back the
 - **Typed structs** (`GgaData`, `VtgData`, …) whose fields are
   `FieldState<T>`: an empty field is `NotAvailable`, text the decoder
   cannot read is `Invalid`, and `value()` reads a field as an
-  `Option<T>`. A field's value never fails the sentence; the only
-  `Nmea0183DecodeError` is `NotEnoughFields`, a sentence below its
-  decoder's floor.
+  `Option<T>`. A field's value never fails the sentence; `decode`
+  fails only with `Nmea0183DecodeError::NotEnoughFields`, for a
+  sentence below its decoder's floor.
 - **Coordinate conversion**: NMEA's `ddmm.mmmm` format → signed decimal
   degrees, with hemisphere characters folded in.
 - **Strict dispatch**: unknown sentence types return
@@ -113,6 +113,13 @@ pub fn decode<'a>(raw: &RawSentence<'a>) -> MyMsg<'a> {
 
 Zero-cost: the dispatcher is just a `match`, the decoders are plain
 functions, and no trait objects or runtime registries are involved.
+
+A sentence decoder takes a sentence of its own sentence type and no
+other: `decode_hdt` on a GGA sentence returns
+`Nmea0183DecodeError::WrongSentenceType`, so a dispatcher that matches
+one type and calls the decoder of another fails at once. To decode a
+sentence that carries a standard layout under another address, clone
+it and set `sentence_type` on the clone to the type the decoder takes.
 
 ## MSRV
 

@@ -139,9 +139,12 @@ const TTM_MIN_FIELDS: usize = 12;
 ///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `TTM`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if fewer than 12 fields.
 #[allow(clippy::indexing_slicing)] // indices 0..12 validated; 12..15 via get
 pub fn decode_ttm(raw: &RawSentence<'_>) -> Result<TtmData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "TTM")?;
     let f = raw.fields.as_slice();
     if f.len() < TTM_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -390,5 +393,20 @@ mod tests {
         assert_eq!(ttm.distance, FieldState::Invalid(Invalid::Unparsable));
         assert!((ttm.bearing_deg.value().unwrap() - 2.0).abs() < 0.001);
         assert_eq!(ttm.status, FieldState::Value(TargetStatus::Tracking));
+    }
+
+    #[test]
+    fn decode_ttm_fails_another_sentence_type() {
+        // A GGA sentence has the twelve fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_ttm(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "TTM",
+                got: "GGA".into(),
+            })
+        );
     }
 }

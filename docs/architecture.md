@@ -327,7 +327,8 @@ bytes → marlin-nmea-envelope → RawSentence → decode → Nmea0183Message
   `decode_*` function and a field-count floor (`GGA_MIN_FIELDS` and so
   on), plus `status` (the `A`/`V` data status shared by RMC and GLL)
   and `utc_time` (`UtcTime`, `UtcDate` and their `FromStr` impls). A
-  decoder does not check `sentence_type`; the dispatcher does.
+  sentence decoder takes a sentence of its own sentence type and no
+  other, compared as the dispatcher matches it.
 - `message` — `Nmea0183Message`, the typed enum `decode` returns.
   Unknown sentence types are `Unknown(RawSentence)`, never an error.
 - `parser` — `Nmea0183Parser<P>` runs the envelope and the dispatcher
@@ -341,8 +342,11 @@ bytes → marlin-nmea-envelope → RawSentence → decode → Nmea0183Message
   `optional` for a trailing field a short sentence may omit. Each maps
   one wire field, or one paired field, to a `FieldState`.
 - `error` — `Nmea0183DecodeError` (`non_exhaustive`), with
-  `NotEnoughFields` as its only variant, and `Nmea0183Error`, the
-  parser's umbrella over it and the envelope's `EnvelopeError`.
+  `NotEnoughFields` and `WrongSentenceType`, and `Nmea0183Error`, the
+  parser's umbrella over it and the envelope's `EnvelopeError`. A
+  sentence decoder called directly returns `WrongSentenceType` for a
+  sentence of another sentence type; `decode` and the parser pick the
+  decoder by the sentence type and never return it.
 
 ### Field state
 

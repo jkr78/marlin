@@ -5,8 +5,11 @@
 //! with the default options.
 //!
 //! Contract: **no panic on any input**, and a decode fails only for a
-//! structural reason. A field's value never fails the sentence, so the
-//! only `Nmea0183DecodeError` the typed layer may return is `NotEnoughFields`.
+//! structural reason. A field's value never fails the sentence, and
+//! `decode` picks the sentence decoder by the sentence type, so the only
+//! `Nmea0183DecodeError` it may return is `NotEnoughFields`: a
+//! `WrongSentenceType` would mean `decode` and a decoder disagree on a
+//! sentence type.
 //!
 //! Run:
 //! ```sh

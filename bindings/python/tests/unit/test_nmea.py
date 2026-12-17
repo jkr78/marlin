@@ -1,10 +1,12 @@
 """Unit tests for typed NMEA 0183 message variants."""
 
+from collections.abc import Callable
 from typing import get_args
 
 import pytest
 
-from marlin.envelope import EnvelopeError, parse
+import marlin.nmea
+from marlin.envelope import EnvelopeError, RawSentence, parse
 from marlin.field import FieldState
 from marlin.nmea import (
     DataStatus,
@@ -33,10 +35,13 @@ from marlin.nmea import (
     decode,
     decode_gga,
     decode_gll,
+    decode_hdg,
     decode_hdt,
     decode_prdid,
     decode_psxn,
     decode_rmc,
+    decode_tll,
+    decode_ttm,
     decode_vtg,
     decode_with,
 )
@@ -455,15 +460,69 @@ def test_decode_gga_directly() -> None:
     assert gga.talker == b"GP"
 
 
-def test_decode_vtg_wrong_type_decodes_with_invalid_fields() -> None:
-    # A GGA sentence has enough fields for decode_vtg, so the mismatch
-    # is not a decode error: the fields that are not VTG numbers are
-    # invalid, and the sentence survives.
+def test_decode_vtg_raises_for_a_gga_sentence() -> None:
+    # A GGA sentence has the eight fields a VTG needs, so only its
+    # sentence type fails it. Read as a VTG, its UTC time would be a
+    # course.
     raw = parse(GGA_SENTENCE)
-    vtg = decode_vtg(raw)
-    assert isinstance(vtg, Vtg)
-    assert vtg.speed_kn == FieldState.Invalid(None)
-    assert vtg.mode == FieldState.Invalid(None)
+    with pytest.raises(
+        Nmea0183DecodeError, match="^expected sentence type VTG, got GGA$"
+    ) as raised:
+        decode_vtg(raw)
+    assert raised.value.variant == "wrong_sentence_type"
+
+
+# Each sentence decoder of `marlin.nmea`: its name, the sentence type it
+# takes, and a call of it.
+SENTENCE_DECODERS: list[tuple[str, str, Callable[[RawSentence], object]]] = [
+    ("decode_gga", "GGA", decode_gga),
+    ("decode_gll", "GLL", decode_gll),
+    ("decode_vtg", "VTG", decode_vtg),
+    ("decode_hdt", "HDT", decode_hdt),
+    ("decode_hdg", "HDG", decode_hdg),
+    ("decode_ttm", "TTM", decode_ttm),
+    ("decode_tll", "TLL", decode_tll),
+    ("decode_rmc", "RMC", decode_rmc),
+    ("decode_psxn", "PSXN", lambda raw: decode_psxn(raw, PsxnLayout.from_str("rphx"))),
+    # The unknown dialect has no floor, and takes a PRDID sentence alone.
+    ("decode_prdid", "PRDID", lambda raw: decode_prdid(raw, PrdidDialect.UNKNOWN)),
+]
+
+
+def test_every_sentence_decoder_of_the_module_has_a_row() -> None:
+    # `decode` and `decode_with` pick a sentence decoder by the sentence
+    # type; every other `decode_` name of the module is one.
+    exported = {name for name in marlin.nmea.__all__ if name.startswith("decode_")}
+
+    assert exported - {"decode_with"} == {name for name, _, _ in SENTENCE_DECODERS}
+
+
+@pytest.mark.parametrize(
+    ("sentence_type", "decoder"),
+    [(sentence_type, decoder) for _, sentence_type, decoder in SENTENCE_DECODERS],
+    ids=[name for name, _, _ in SENTENCE_DECODERS],
+)
+def test_a_sentence_decoder_raises_for_another_sentence_type(
+    sentence_type: str, decoder: Callable[[RawSentence], object]
+) -> None:
+    # Fourteen fields under `XXX`: enough for every decoder, and the
+    # sentence type of none.
+    raw = parse(_with_checksum(b"GPXXX,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,"))
+    with pytest.raises(
+        Nmea0183DecodeError, match=f"^expected sentence type {sentence_type}, got XXX$"
+    ) as raised:
+        decoder(raw)
+    assert raised.value.variant == "wrong_sentence_type"
+
+
+def test_a_sentence_decoder_reports_the_sentence_type_before_the_field_count() -> None:
+    # A GGA sentence with no field is below the HDT floor too.
+    raw = parse(_with_checksum(b"GPGGA"))
+    with pytest.raises(
+        Nmea0183DecodeError, match="^expected sentence type HDT, got GGA$"
+    ) as raised:
+        decode_hdt(raw)
+    assert raised.value.variant == "wrong_sentence_type"
 
 
 def test_decode_vtg_too_few_fields_raises() -> None:

@@ -144,15 +144,18 @@ const PRDID_MIN_FIELDS: usize = 3;
 ///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `PRDID`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if a typed dialect was selected
 ///   and the sentence has fewer than 3 fields.
 ///
-/// Never errors for [`PrdidDialect::Unknown`] — preserves whatever
-/// fields the envelope parsed.
+/// A PRDID sentence never errors for [`PrdidDialect::Unknown`], which
+/// preserves whatever fields the envelope parsed.
 pub fn decode_prdid(
     raw: &RawSentence<'_>,
     dialect: PrdidDialect,
 ) -> Result<PrdidData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "PRDID")?;
     match dialect {
         PrdidDialect::Unknown => Ok(PrdidData::Raw {
             fields: raw.fields.iter().map(|f| f.to_vec()).collect(),
@@ -174,12 +177,15 @@ pub fn decode_prdid(
 ///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `PRDID`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if the sentence has fewer than
 ///   3 fields. A field that is not a number is invalid, not an error.
 #[allow(clippy::indexing_slicing)] // field count validated above
 pub fn decode_prdid_pitch_roll_heading(
     raw: &RawSentence<'_>,
 ) -> Result<PrdidPitchRollHeading, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "PRDID")?;
     let f = raw.fields.as_slice();
     if f.len() < PRDID_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -199,11 +205,15 @@ pub fn decode_prdid_pitch_roll_heading(
 ///
 /// # Errors
 ///
-/// Same as [`decode_prdid_pitch_roll_heading`].
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `PRDID`.
+/// - [`Nmea0183DecodeError::NotEnoughFields`] if the sentence has fewer than
+///   3 fields. A field that is not a number is invalid, not an error.
 #[allow(clippy::indexing_slicing)] // field count validated above
 pub fn decode_prdid_roll_pitch_heading(
     raw: &RawSentence<'_>,
 ) -> Result<PrdidRollPitchHeading, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "PRDID")?;
     let f = raw.fields.as_slice();
     if f.len() < PRDID_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -496,6 +506,58 @@ mod tests {
                 assert_eq!(prh.roll_deg, rph.pitch_deg);
             }
             other => panic!("unexpected pair: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn decode_prdid_pitch_roll_heading_fails_another_sentence_type() {
+        // A GGA sentence has the three fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_prdid_pitch_roll_heading(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "PRDID",
+                got: "GGA".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn decode_prdid_roll_pitch_heading_fails_another_sentence_type() {
+        // A GGA sentence has the three fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_prdid_roll_pitch_heading(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "PRDID",
+                got: "GGA".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn decode_prdid_fails_another_sentence_type_under_every_dialect() {
+        // The unknown dialect keeps the fields as sent and has no floor; it
+        // takes a PRDID sentence alone all the same.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        for dialect in [
+            PrdidDialect::Unknown,
+            PrdidDialect::PitchRollHeading,
+            PrdidDialect::RollPitchHeading,
+        ] {
+            assert_eq!(
+                decode_prdid(&raw, dialect).err(),
+                Some(Nmea0183DecodeError::WrongSentenceType {
+                    expected: "PRDID",
+                    got: "GGA".into(),
+                }),
+                "{dialect:?}"
+            );
         }
     }
 }

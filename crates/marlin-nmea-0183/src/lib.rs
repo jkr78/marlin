@@ -183,10 +183,12 @@
 //!
 //! # Extension
 //!
-//! Each sentence type has a **public** per-sentence decoder
+//! Each sentence type has a **public** sentence decoder
 //! ([`decode_gga`], [`decode_hdt`], …). Downstream crates that need
 //! proprietary sentences this crate doesn't decode can build their own
-//! enum and delegate to these decoders. See the crate
+//! enum and delegate to these decoders. A sentence decoder takes a
+//! sentence of its own sentence type and no other: another is
+//! [`Nmea0183DecodeError::WrongSentenceType`]. See the crate
 //! [README](https://github.com/jkr78/marlin/blob/main/crates/marlin-nmea-0183/README.md)
 //! for a full example.
 //!
@@ -201,9 +203,10 @@
 //! decoder cannot read, is a [`FieldState`]: an empty field is
 //! [`FieldState::NotAvailable`], unreadable text is
 //! [`FieldState::Invalid`], and a field's value never fails the
-//! sentence. The only [`Nmea0183DecodeError`] is a sentence below its field
-//! floor. The type comes from the `marlin-field` crate and is re-exported
-//! here with [`Invalid`], [`Kind`] and [`RawCode`].
+//! sentence. [`decode`] fails only for a sentence below its field floor;
+//! a sentence decoder called directly fails for a sentence of another
+//! sentence type too. The type comes from the `marlin-field` crate and is
+//! re-exported here with [`Invalid`], [`Kind`] and [`RawCode`].
 
 #![no_std]
 
@@ -286,9 +289,10 @@ pub fn decode<'a>(raw: &Raw<'a>) -> Result<Nmea0183Message<'a>, Nmea0183DecodeEr
 ///
 /// # Errors
 ///
-/// Returns [`Nmea0183DecodeError::NotEnoughFields`] from the per-sentence
-/// decoder, the only decode error. Unknown sentence types are **not**
-/// errors — they return [`Nmea0183Message::Unknown`] wrapping the input.
+/// Returns [`Nmea0183DecodeError::NotEnoughFields`] from the sentence
+/// decoder, the only error of a decode that picks its decoder by the
+/// sentence type. Unknown sentence types are **not** errors — they
+/// return [`Nmea0183Message::Unknown`] wrapping the input.
 pub fn decode_with<'a>(
     raw: &Raw<'a>,
     options: &DecodeOptions,

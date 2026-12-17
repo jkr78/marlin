@@ -258,6 +258,8 @@ const DEG_TO_RAD: f64 = core::f64::consts::PI / 180.0;
 ///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `PSXN`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if fewer than 8 fields are
 ///   present (the wire format always has `id, token, data0..data5`).
 ///   A data field that is not a number is invalid, not an error.
@@ -266,6 +268,7 @@ pub fn decode_psxn(
     raw: &RawSentence<'_>,
     layout: &PsxnLayout,
 ) -> Result<PsxnData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "PSXN")?;
     let f = raw.fields.as_slice();
     if f.len() < PSXN_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -954,5 +957,20 @@ mod tests {
         key::<PsxnLayout>();
         key::<PsxnSlot>();
         key::<crate::PrdidDialect>();
+    }
+
+    #[test]
+    fn decode_psxn_fails_another_sentence_type() {
+        // A GGA sentence has the eight fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_psxn(&raw, &PsxnLayout::default()).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "PSXN",
+                got: "GGA".into(),
+            })
+        );
     }
 }
