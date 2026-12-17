@@ -187,7 +187,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     held. Take the records after every `feed` and every `tick`: the
     queue has no limit.
   - The constructor takes `max_open_groups` (16), `max_lines` (16) and
-    `timeout_ms` (`None`, no timeout), and `timeout_ms` can be assigned.
+    `timeout_ms` (`None`, no timeout), each by keyword only, and
+    `timeout_ms` can be assigned.
     `tick(now_ms)` advances the clock; the assembler reads none.
     `open_groups` and `held_lines` count what is held.
   - `Grouped`, `TagBlockGroup` and `DiscardedGroup` compare and hash by
