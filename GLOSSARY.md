@@ -416,6 +416,11 @@ The two halves of the Type 24 static data report, sent as separate messages,
 often minutes apart.
 _Avoid_: fragment, 24A/24B in prose (fine in identifiers)
 
+**Part number**:
+The two bits of a Type 24 payload that say which part it is: 0 for **Part A**,
+1 for **Part B**. 2 and 3 are reserved.
+_Avoid_: part code, part ID
+
 **Vendor ID**:
 The seven characters of text that editions 2 and 3 put in the 42-bit
 identification field of **Part B**.
@@ -545,7 +550,7 @@ _Avoid_: payload (for the decoded fields), content, inner message
 
 **Message type**:
 The number in the first six bits of an AIS payload, 0 to 63. It names the
-**layout** of the payload; Type 24 has two, told apart by its part number.
+**layout** of the payload; Type 24 has two, told apart by its **part number**.
 _Avoid_: message ID (ITU's wording), msg type (in prose), type tag (the
 Python string)
 
