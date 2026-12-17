@@ -333,7 +333,7 @@ class TagBlockGroup:
 
 # The `cause` of a discard record, of `DiscardedGroup` here and of
 # `marlin.ais.DiscardedPartial`: why the open group or the partial was
-# discarded.
+# discarded. A later version can add a string.
 DiscardCause: TypeAlias = Literal["replaced", "timed_out", "evicted", "out_of_order"]
 
 @final

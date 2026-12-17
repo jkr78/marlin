@@ -22,7 +22,7 @@ parse_line = _core.envelope.parse_line
 
 # The `cause` of a discard record, of `DiscardedGroup` here and of
 # `marlin.ais.DiscardedPartial`: why the open group or the partial was
-# discarded.
+# discarded. A later version can add a string.
 DiscardCause = Literal["replaced", "timed_out", "evicted", "out_of_order"]
 
 # What `next_line()`, `lines()` and `parse_line()` yield: a sentence, or a
