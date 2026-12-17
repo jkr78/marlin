@@ -954,6 +954,7 @@ class Other:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
+# A later version can add a class.
 AisMessageBody: TypeAlias = Union[
     PositionReportA,
     StaticAndVoyageA,
@@ -968,6 +969,8 @@ AisMessageBody: TypeAlias = Union[
 
 ClockMode: TypeAlias = Literal["auto", "manual"]
 
+# A later version can add a string, for a message whose type tag is
+# "other" today.
 TypeTag: TypeAlias = Literal[
     "type1",
     "type2",

@@ -668,13 +668,14 @@ class StaticDataB24B:
 
 @dataclass(frozen=True)
 class Other:
-    """Dataclass mirror of marlin.ais.Other (catch-all for un-decoded msg_type)."""
+    """Dataclass mirror of marlin.ais.Other (the body of a message that is not decoded)."""
 
     msg_type: int
     raw_payload: bytes
     total_bits: int
 
 
+# A later version can add a class.
 AisMessageBody = Union[
     PositionReportA,
     StaticAndVoyageA,
@@ -706,6 +707,7 @@ class AisMessage:
 
 # ---------- type aliases ----------
 
+# A later version can add a class.
 NmeaMessage = Union[Gga, Gll, Hdg, Hdt, Rmc, Tll, Ttm, Vtg, Psxn, Prdid, Unknown]
 
 

@@ -35,13 +35,18 @@ const NAME_EXTENSION_MAX_CHARS: usize = 14;
 /// What a name extension starts with when it is a label (Table 71).
 const LABEL_PREFIX: &str = "@@@";
 
-/// Type of aid to navigation (ITU-R M.1371-6 Table 72). Exhaustive: all
-/// 32 codes of the 5-bit field are named, so there is no `Reserved`
-/// variant and the field cannot grow.
+/// Type of aid to navigation (ITU-R M.1371-6 Table 72). All 32 codes
+/// of the 5-bit field of Type 21 are named, so there is no `Reserved`
+/// variant.
+///
+/// `#[non_exhaustive]` because Table 85 of the same edition continues
+/// the table past code 31 for the 7-bit field of Type 28, which this
+/// crate does not decode: a later version can name those codes here.
 ///
 /// Codes 5–19 are the fixed AtoN (`is_fixed`), 20–31 the floating AtoN
 /// (`is_floating`); 0–4 are neither.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AtonType {
     /// 0 — default, type of AtoN not specified.
     NotSpecified,

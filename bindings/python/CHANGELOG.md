@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `AisMessage.type_tag` returns and the constructor takes: `"type1"`,
   `"type2"`, `"type3"`, `"type5"`, `"type9"`, `"type18"`, `"type19"`,
   `"type21"`, `"type24a"`, `"type24b"` and `"other"`. It is an alias to
-  annotate with, as `marlin.field.Kind` is.
+  annotate with, as `marlin.field.Kind` is. A later version can add a
+  string, for a message whose type tag is `"other"` today.
 - `marlin.nmea.PrdidVariant`, the `Literal` of the three strings that
   `Prdid.variant` returns: `"pitch_roll_heading"`, `"roll_pitch_heading"`
   and `"raw"`. It is an alias to annotate with, as `marlin.field.Kind`
@@ -221,6 +222,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The guide said to match `Unknown` "to forward those sentences
+  elsewhere". An `Unknown` holds the talker and the sentence type and
+  none of the fields, so the guide now says that, and points to a
+  `marlin.envelope` parser for the sentence itself.
+- The docstring of `marlin.ais.Other` says that a Type 24 with a
+  reserved part number arrives as one too, which it left out.
 - The docstring of `AisParser` says that a `clock` string other than
   `"auto"` or `"manual"` raises `ValueError`, and no longer says that
   the clock is never advanced when no age limit is set: `tick()`

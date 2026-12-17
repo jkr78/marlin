@@ -386,9 +386,11 @@ pub enum PyAtonType {
     LightVessel = 31,
 }
 
-impl From<RustAtonType> for PyAtonType {
-    fn from(v: RustAtonType) -> Self {
-        match v {
+impl TryFrom<RustAtonType> for PyAtonType {
+    type Error = PyErr;
+
+    fn try_from(v: RustAtonType) -> PyResult<Self> {
+        Ok(match v {
             RustAtonType::NotSpecified => Self::NotSpecified,
             RustAtonType::ReferencePoint => Self::ReferencePoint,
             RustAtonType::RaconOrMaton => Self::RaconOrMaton,
@@ -423,7 +425,8 @@ impl From<RustAtonType> for PyAtonType {
             RustAtonType::SafeWater => Self::SafeWater,
             RustAtonType::SpecialMark => Self::SpecialMark,
             RustAtonType::LightVessel => Self::LightVessel,
-        }
+            other => return Err(unsupported_variant("AtonType", &other)),
+        })
     }
 }
 
@@ -2379,7 +2382,7 @@ impl TryFrom<RustAidToNavigationReport> for PyAidToNavigationReport {
     fn try_from(d: RustAidToNavigationReport) -> PyResult<Self> {
         Ok(Self {
             mmsi: d.mmsi,
-            aton_type: d.aton_type.into(),
+            aton_type: d.aton_type.try_into()?,
             name: d.name,
             label: d.label,
             position_accuracy: d.position_accuracy,
@@ -2567,11 +2570,16 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
     }
 }
 
-// ---------- Other (catch-all for un-decoded msg_type) ----------
+// ---------- Other (the body of a message that is not decoded) ----------
 
-/// Catch-all for AIS message types this crate does not yet decode.
-/// Preserves the raw bit buffer and total bit count so callers can plug
-/// in their own decoder.
+/// Body of an AIS message that the bindings do not decode: a message
+/// of a message type with no body class, or a Type 24 with a reserved
+/// part number. It keeps the message type, the payload as sent and its
+/// length in bits, so that a caller can decode it.
+///
+/// A later version can give such a message type a body class, and a
+/// message of that type then no longer arrives as `Other`. That is not
+/// a breaking change.
 #[pyclass(name = "Other", frozen, eq, hash, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyOther {
@@ -2759,7 +2767,8 @@ body_classes! {
 ///
 /// `type_tag` is one of the `TypeTag` strings. It names the kind of the
 /// body, and tells apart Types 1, 2 and 3, whose bodies are all a
-/// `PositionReportA`.
+/// `PositionReportA`. A later version can add a string, for a message
+/// whose type tag is `"other"` today.
 ///
 /// The constructor raises `TypeError` for a `body` that is no instance
 /// of a body class. It raises `ValueError` for a `type_tag` that is no

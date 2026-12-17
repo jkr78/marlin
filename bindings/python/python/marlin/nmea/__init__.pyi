@@ -495,6 +495,7 @@ class Prdid:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
+# A later version can add a class.
 Nmea0183Message: TypeAlias = Union[
     Gga, Gll, Hdt, Rmc, Vtg, Hdg, Ttm, Tll, Psxn, Prdid, Unknown
 ]

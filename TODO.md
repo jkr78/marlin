@@ -7,6 +7,25 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Read KLV tags above 127
+  `decode` reads every tag as one byte. ST 0601 encodes a tag as
+  BER-OID, where 128 and above take two bytes or more, so a set that
+  carries Tag 130 as `81 02` fails with `length_overflow` or
+  `item_overrun` (probed 2026-12-16). The fix widens `u8` in
+  `St0601::unknown`, `TagInfo::number`, `tag_name`, `tag_number` and
+  four error fields, so it is breaking: land it in 0.4.0. A consumer
+  that pushes to `unknown` follows. Decide the tag type first, and read
+  the encoding rule in ST 0107 and ST 0601: it has not been checked
+  against either. Typed fields above 127 can follow. [klv][draft]
+- [ ] Make the Python message constructors keyword-only
+  A message class takes its fields as positional arguments, so a field
+  added among them moves every argument after it: 0.4.0 does that for
+  `transmit_power`, `label` and `manufacturer_id`. Make the constructors
+  keyword-only and the dataclass mirrors `kw_only=True`, so that a later
+  field is additive, as `#[non_exhaustive]` makes it in Rust. Itself
+  breaking: 0.4.0, or the next breaking release. Decide first which
+  constructors stay positional (`ShipType(code)`, `UtcTime`,
+  `Dimensions`, the `FieldState` variants). [py][draft]
 - [ ] Name the enum defaults of the AIS constructors in the docstrings
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`
@@ -190,7 +209,8 @@ commit that closes them.
   flag. It lands in `Other` today. The tables disagree with themselves
   in places (the dimensions type a note cites, two codes for
   on-station), so read them against the PDF before naming anything.
-  Nothing asks for it yet. [ais][draft]
+  `AtonType` is `#[non_exhaustive]` from 0.4.0, so codes 32 to 50 of
+  Table 85 can be named there. Nothing asks for it yet. [ais][draft]
 - [ ] Run every fuzz target in the CI fuzz-smoke job
   `.github/workflows/ci.yml` runs only `just fuzz envelope 30`, one of
   eleven targets, so the other ten are fuzzed only when someone runs
