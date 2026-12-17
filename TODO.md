@@ -7,6 +7,13 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Give the four undocumented exceptions a docstring
+  `MarlinError`, `EnvelopeError`, `AisError` and `ReassemblyError` have
+  no docstring, at runtime or in a stub: `help()` and an editor show
+  nothing, where the other exceptions say what raises them. Pass each
+  a docstring in its `create_exception!` in
+  `bindings/python/src/errors.rs` and write the same in the stub. A
+  runtime change, so it takes a changelog entry. [py][ready]
 - [ ] Give each stub class the docstring it has at runtime
   32 classes have a docstring at runtime and none in their stub, so
   `help()` describes them and an editor shows nothing: 26 of
