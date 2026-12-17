@@ -86,7 +86,7 @@ Typed decoders for these ITU-R M.1371 message types:
   vendor ID and manufacturer ID (two readings of one field), dimensions
   (or mother-ship MMSI for an auxiliary craft), EPFD, VDES capabilities
 
-Multi-fragment messages reassemble across `!AIVDM` line pairs. Other
+Multi-fragment messages reassemble across `!AIVDM` sentences. Other
 types surface as `Other` carrying the raw bit buffer for downstream
 decoding.
 
