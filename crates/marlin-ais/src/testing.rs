@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 use marlin_field::{FieldState, Invalid, RawCode};
 use marlin_nmea_envelope::RawSentence;
 
+use crate::shared_types::MSG_TYPE_BITS;
 use crate::{Dimensions, ShipType};
 
 /// The invalid field state for an undefined wire code, as a decoder
@@ -169,6 +170,21 @@ impl BitWriter {
     pub(crate) fn finish(self) -> (Vec<u8>, usize) {
         (self.bits, self.total_bits)
     }
+}
+
+/// A payload of `total_bits` bits with `msg_type` in its first six and
+/// zero in the rest. A body decoder is given one of another message
+/// type, or one of its own type that is cut short.
+pub(crate) fn payload_of_type(msg_type: u8, total_bits: usize) -> (Vec<u8>, usize) {
+    let mut w = BitWriter::new();
+    w.u(MSG_TYPE_BITS, u64::from(msg_type));
+    let mut remaining = total_bits - MSG_TYPE_BITS;
+    while remaining > 0 {
+        let n = remaining.min(64);
+        w.u(n, 0);
+        remaining -= n;
+    }
+    w.finish()
 }
 
 /// Armor a dense bit buffer into AIVDM payload characters — the inverse

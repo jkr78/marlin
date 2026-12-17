@@ -18,7 +18,7 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    read_dimensions, read_epfd, timestamp, trim_ais_string, LATITUDE, LONGITUDE,
+    check_message_type, read_dimensions, read_epfd, timestamp, trim_ais_string, LATITUDE, LONGITUDE,
 };
 use crate::{AisError, BitReader, Dimensions, EpfdType, Timestamp};
 
@@ -281,17 +281,19 @@ pub struct AidToNavigationReport {
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 272`.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 21.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 272`.
 #[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_aid_to_navigation_report(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<AidToNavigationReport, AisError> {
+    check_message_type(bits, total_bits, &[21])?;
     if total_bits < AID_TO_NAVIGATION_REPORT_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // msg_type
+    let _ = r.u(6); // message type, checked above
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let aton_type = AtonType::from_u5((r.u(5) & 0x1F) as u8);
@@ -361,8 +363,8 @@ mod tests {
     use super::*;
     use crate::shared_types::sentinel;
     use crate::testing::{
-        armor_encode, build_aivdm, dimensions_not_available, text, undefined, write_ais_str,
-        BitWriter,
+        armor_encode, build_aivdm, dimensions_not_available, payload_of_type, text, undefined,
+        write_ais_str, BitWriter,
     };
     use crate::{AisFragmentParser, AisMessageBody, PositioningStatus, Streaming};
 
@@ -961,5 +963,20 @@ mod tests {
         assert_eq!(aton.epfd, FieldState::Value(EpfdType::Gps));
         assert_eq!(aton.timestamp, FieldState::Value(Timestamp::Second(31)));
         assert_eq!(aton.aton_status, 0);
+    }
+
+    #[test]
+    fn payload_of_another_message_type_fails() {
+        // At the floor, and at 8 bits where the payload is too short as well.
+        for got in [5u8, 19] {
+            for total_bits in [AID_TO_NAVIGATION_REPORT_BITS, 8] {
+                let (bits, total) = payload_of_type(got, total_bits);
+                assert_eq!(
+                    decode_aid_to_navigation_report(&bits, total),
+                    Err(AisError::WrongMessageType { got }),
+                    "Type {got} at {total_bits} bits"
+                );
+            }
+        }
     }
 }

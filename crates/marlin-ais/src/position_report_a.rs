@@ -40,8 +40,8 @@
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    coded, read_transmit_power, sentinel, timestamp, COURSE_OVER_GROUND, LATITUDE, LONGITUDE,
-    SPEED_OVER_GROUND, TRUE_HEADING,
+    check_message_type, coded, read_transmit_power, sentinel, timestamp, COURSE_OVER_GROUND,
+    LATITUDE, LONGITUDE, SPEED_OVER_GROUND, TRUE_HEADING,
 };
 use crate::{AisError, BitReader, Timestamp, TransmitPower};
 
@@ -253,27 +253,29 @@ pub const POSITION_REPORT_A_BITS: usize = 168;
 /// Decode a Class A position report (Type 1, 2, or 3) from a
 /// bit-packed payload.
 ///
-/// The caller is responsible for having already dispatched on the
-/// first 6 bits (`msg_type`) to choose this function; the decoder
-/// consumes the `msg_type` field but does not verify it. The three
-/// message types share an identical layout, so a single decoder
-/// handles all three.
+/// The three message types share one layout, so one decoder takes all
+/// three. The message it returns does not say which of them the payload
+/// was: [`decode_message`](crate::decode_message) keeps that in the
+/// variant of [`AisMessageBody`](crate::AisMessageBody). Bits past 168
+/// are ignored.
 ///
 /// # Errors
 ///
-/// Returns [`AisError::PayloadTooShort`] if `total_bits < 168`. Bits
-/// past 168 are ignored.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 1, 2
+///   or 3.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
 #[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_position_report_a(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<PositionReportA, AisError> {
+    check_message_type(bits, total_bits, &[1, 2, 3])?;
     if total_bits < POSITION_REPORT_A_BITS {
         return Err(AisError::PayloadTooShort);
     }
 
     let mut r = BitReader::new(bits, total_bits);
-    // msg_type (6 bits) — dispatched on externally; we consume and ignore.
+    // message type (6 bits), checked above
     let _ = r.u(6);
     // repeat indicator (2 bits) — `decode_message` puts it on `AisMessage`.
     let _ = r.u(2);
@@ -363,7 +365,7 @@ fn decode_rate_of_turn(raw: i64) -> FieldState<RateOfTurn> {
 mod tests {
     use super::*;
     use crate::shared_types::MINUTES_FRAC_PER_DEGREE;
-    use crate::testing::{armor_encode, undefined, BitWriter};
+    use crate::testing::{armor_encode, payload_of_type, undefined, BitWriter};
     use crate::PositioningStatus;
 
     /// Every Table 46 field a test may want to vary, and the two spare
@@ -986,8 +988,8 @@ mod tests {
 
     #[test]
     fn too_short_payload_is_rejected() {
-        let buf = [0u8; 10];
-        match decode_position_report_a(&buf, 80) {
+        let (bits, total) = payload_of_type(1, 80);
+        match decode_position_report_a(&bits, total) {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }
@@ -1027,6 +1029,22 @@ mod tests {
                 ..Fields::default()
             });
             assert_eq!(pra.raim, raim);
+        }
+    }
+
+    #[test]
+    fn payload_of_another_message_type_fails() {
+        // Types 0 and 4 stand either side of the three the decoder takes.
+        // At the floor, and at 8 bits where the payload is too short as well.
+        for got in [0u8, 4, 18] {
+            for total_bits in [POSITION_REPORT_A_BITS, 8] {
+                let (bits, total) = payload_of_type(got, total_bits);
+                assert_eq!(
+                    decode_position_report_a(&bits, total),
+                    Err(AisError::WrongMessageType { got }),
+                    "Type {got} at {total_bits} bits"
+                );
+            }
         }
     }
 }

@@ -5,7 +5,7 @@ use core::ops::RangeInclusive;
 
 use marlin_field::{FieldState, Invalid, RawCode};
 
-use crate::BitReader;
+use crate::{AisError, BitReader};
 
 /// Raw wire codes that mean "not available" or "this value or higher".
 ///
@@ -90,6 +90,9 @@ pub(crate) mod sentinel {
 /// Conversion factor from the on-wire ten-thousandths-of-a-minute to
 /// decimal degrees (60 minutes × 10 000 = 600 000).
 pub(crate) const MINUTES_FRAC_PER_DEGREE: f64 = 600_000.0;
+
+/// Width of the message type at the head of every payload.
+pub(crate) const MSG_TYPE_BITS: usize = 6;
 
 /// Longitude in 1/10 000 minute: ±180° defined, +181° not available,
 /// every other code invalid.
@@ -380,6 +383,27 @@ impl<T> Partition<T> {
 #[must_use]
 pub const fn is_auxiliary_craft_mmsi(mmsi: u32) -> bool {
     mmsi / 10_000_000 == 98
+}
+
+/// Fail a payload whose message type is not one of `takes`. Every body
+/// decoder calls this with the numbers
+/// [`decode_message`](crate::decode_message) matches to pick it. A
+/// payload too short to hold the message type is too short: read past
+/// its end, the bits would give a message type nobody sent.
+pub(crate) fn check_message_type(
+    bits: &[u8],
+    total_bits: usize,
+    takes: &[u8],
+) -> Result<(), AisError> {
+    if total_bits < MSG_TYPE_BITS {
+        return Err(AisError::PayloadTooShort);
+    }
+    #[allow(clippy::cast_possible_truncation)] // masked to the six bits read
+    let got = (BitReader::new(bits, total_bits).u(MSG_TYPE_BITS) & 0x3F) as u8;
+    if takes.contains(&got) {
+        return Ok(());
+    }
+    Err(AisError::WrongMessageType { got })
 }
 
 /// Decode a coded field: `not_available` is the one

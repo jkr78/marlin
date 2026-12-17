@@ -12,7 +12,8 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    read_dimensions, read_epfd, sentinel, tenths, trim_ais_string, whole_u8, Partition,
+    check_message_type, read_dimensions, read_epfd, sentinel, tenths, trim_ais_string, whole_u8,
+    Partition,
 };
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, Dimensions, EpfdType, ShipType};
@@ -189,17 +190,19 @@ impl AisVersion {
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 420`.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 5.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 420`.
 #[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_static_and_voyage_a(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<StaticAndVoyageA, AisError> {
+    check_message_type(bits, total_bits, &[5])?;
     if total_bits < STATIC_VOYAGE_A_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // msg_type
+    let _ = r.u(6); // message type, checked above
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let ais_version = AisVersion::from_u2((r.u(2) & 0x03) as u8);
@@ -267,7 +270,7 @@ fn imo(raw: i64) -> u32 {
 )]
 mod tests {
     use super::*;
-    use crate::testing::{ship_type, text, undefined, write_ais_str, BitWriter};
+    use crate::testing::{payload_of_type, ship_type, text, undefined, write_ais_str, BitWriter};
 
     /// Every Table 50 field a test may want to vary. `destination` is
     /// written as the first `destination_chars` characters of the field
@@ -744,8 +747,8 @@ mod tests {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }
-        let buf = [0u8; 20];
-        match decode_static_and_voyage_a(&buf, 100) {
+        let (bits, total) = payload_of_type(5, 100);
+        match decode_static_and_voyage_a(&bits, total) {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }
@@ -757,5 +760,20 @@ mod tests {
         assert_eq!(AisVersion::from_u2(1), AisVersion::Itu1371v3);
         assert_eq!(AisVersion::from_u2(2), AisVersion::Itu1371v5);
         assert_eq!(AisVersion::from_u2(3), AisVersion::Itu1371v6);
+    }
+
+    #[test]
+    fn payload_of_another_message_type_fails() {
+        // At the floor, and at 8 bits where the payload is too short as well.
+        for got in [1u8, 24] {
+            for total_bits in [STATIC_VOYAGE_A_BITS, 8] {
+                let (bits, total) = payload_of_type(got, total_bits);
+                assert_eq!(
+                    decode_static_and_voyage_a(&bits, total),
+                    Err(AisError::WrongMessageType { got }),
+                    "Type {got} at {total_bits} bits"
+                );
+            }
+        }
     }
 }

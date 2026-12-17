@@ -7,17 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Check the message type an AIS body decoder takes
-  The nine public body decoders of `marlin-ais`
-  (`decode_position_report_a` to `decode_static_data_b_24b`) take the
-  bits of a payload, skip its message type and never compare it, nor
-  the part number of a Type 24: the payload of another message type is
-  read by the wrong layout. The sentence decoders of `marlin-nmea-0183`
-  check their sentence type from 0.4.0. Decide whether these follow: an
-  `AisError` variant, Types 1, 2 and 3 under one decoder, the two parts
-  of Type 24. Breaking for a Rust caller of a body decoder alone;
-  `decode_message` is unchanged and Python has none of them. Decide
-  before 0.4.0. [ais][draft]
+- [ ] Rename part_code of StaticDataB::Reserved to part_number
+  `StaticDataB::Reserved { part_code }` names the two bits a "part
+  code". ITU-R M.1371-6 Table 76 names the field the part number, and
+  so do `AisError::WrongPartNumber` and the docs of the two part
+  decoders. A public rename that only a direct caller of
+  `decode_static_data_b` sees: `decode_message` turns the variant into
+  `AisMessageBody::Other`, and Python has no such field. Decide before
+  0.4.0, which is breaking already. [ais][draft]
 - [ ] Write the literal defaults in the Python stubs
   The stubs write nearly every default as `= ...`; `clock`,
   `repeat_indicator` and `strict` have a literal. stubtest compares a

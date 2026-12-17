@@ -15,7 +15,8 @@
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    sentinel, timestamp, whole_u16, Partition, COURSE_OVER_GROUND, LATITUDE, LONGITUDE,
+    check_message_type, sentinel, timestamp, whole_u16, Partition, COURSE_OVER_GROUND, LATITUDE,
+    LONGITUDE,
 };
 use crate::{AisError, BitReader, Timestamp};
 
@@ -106,17 +107,19 @@ pub struct SarAircraftPositionReport {
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 168`.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 9.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
 #[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_sar_aircraft_position_report(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<SarAircraftPositionReport, AisError> {
+    check_message_type(bits, total_bits, &[9])?;
     if total_bits < SAR_AIRCRAFT_POSITION_REPORT_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // msg_type
+    let _ = r.u(6); // message type, checked above
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
 
@@ -170,7 +173,7 @@ pub fn decode_sar_aircraft_position_report(
 )]
 mod tests {
     use super::*;
-    use crate::testing::{undefined, BitWriter};
+    use crate::testing::{payload_of_type, undefined, BitWriter};
     use crate::PositioningStatus;
 
     /// Every Table 57 field a test may want to vary. Spares are zero.
@@ -463,5 +466,21 @@ mod tests {
         assert!(!msg.assigned_flag);
         assert!(!msg.raim);
         assert_eq!(msg.radio_status, 0x8270);
+    }
+
+    #[test]
+    fn payload_of_another_message_type_fails() {
+        // A Type 1 has the 168 bits of a Type 9. At the floor, and at 8
+        // bits where the payload is too short as well.
+        for got in [1u8, 18] {
+            for total_bits in [SAR_AIRCRAFT_POSITION_REPORT_BITS, 8] {
+                let (bits, total) = payload_of_type(got, total_bits);
+                assert_eq!(
+                    decode_sar_aircraft_position_report(&bits, total),
+                    Err(AisError::WrongMessageType { got }),
+                    "Type {got} at {total_bits} bits"
+                );
+            }
+        }
     }
 }

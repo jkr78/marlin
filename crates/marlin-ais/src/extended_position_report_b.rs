@@ -12,8 +12,8 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    read_dimensions, read_epfd, timestamp, trim_ais_string, COURSE_OVER_GROUND, LATITUDE,
-    LONGITUDE, SPEED_OVER_GROUND, TRUE_HEADING,
+    check_message_type, read_dimensions, read_epfd, timestamp, trim_ais_string, COURSE_OVER_GROUND,
+    LATITUDE, LONGITUDE, SPEED_OVER_GROUND, TRUE_HEADING,
 };
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, Dimensions, EpfdType, ShipType, Timestamp};
@@ -79,17 +79,19 @@ pub struct ExtendedPositionReportB {
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 312`.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 19.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 312`.
 #[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_extended_position_report_b(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<ExtendedPositionReportB, AisError> {
+    check_message_type(bits, total_bits, &[19])?;
     if total_bits < EXTENDED_POSITION_REPORT_B_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // msg_type
+    let _ = r.u(6); // message type, checked above
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let _ = r.u(8); // spare
@@ -146,7 +148,7 @@ pub fn decode_extended_position_report_b(
 mod tests {
     use super::*;
     use crate::shared_types::sentinel;
-    use crate::testing::{ship_type, undefined, write_ais_str, BitWriter};
+    use crate::testing::{payload_of_type, ship_type, undefined, write_ais_str, BitWriter};
     use crate::PositioningStatus;
 
     /// Every Table 69 field a test may want to vary. The spare bits are
@@ -471,10 +473,25 @@ mod tests {
 
     #[test]
     fn too_short_payload_is_rejected() {
-        let buf = [0u8; 10];
-        match decode_extended_position_report_b(&buf, 80) {
+        let (bits, total) = payload_of_type(19, 80);
+        match decode_extended_position_report_b(&bits, total) {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn payload_of_another_message_type_fails() {
+        // At the floor, and at 8 bits where the payload is too short as well.
+        for got in [18u8, 5] {
+            for total_bits in [EXTENDED_POSITION_REPORT_B_BITS, 8] {
+                let (bits, total) = payload_of_type(got, total_bits);
+                assert_eq!(
+                    decode_extended_position_report_b(&bits, total),
+                    Err(AisError::WrongMessageType { got }),
+                    "Type {got} at {total_bits} bits"
+                );
+            }
         }
     }
 }

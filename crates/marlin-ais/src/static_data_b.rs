@@ -18,8 +18,8 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    is_auxiliary_craft_mmsi, read_dimensions, read_epfd, sentinel, trim_ais_string, whole_u8,
-    Dimensions, EpfdType, Partition,
+    check_message_type, is_auxiliary_craft_mmsi, read_dimensions, read_epfd, sentinel,
+    trim_ais_string, whole_u8, Dimensions, EpfdType, Partition,
 };
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, ShipType};
@@ -36,6 +36,19 @@ pub const STATIC_DATA_B_24A_BITS: usize = 160;
 /// `manufacturer_id` too) + 42 `callsign` + 30 `dimensions` + 4 `EPFD` +
 /// 2 `vdes_capabilities` = **168**.
 pub const STATIC_DATA_B_24B_BITS: usize = 168;
+
+/// Bits before the part number: the message type, the repeat indicator
+/// and the MMSI.
+const PART_NUMBER_OFFSET_BITS: usize = 38;
+
+/// Width of the part number.
+const PART_NUMBER_BITS: usize = 2;
+
+/// Part number of a Part A.
+const PART_A: u64 = 0;
+
+/// Part number of a Part B.
+const PART_B: u64 = 1;
 
 /// Characters in the vendor ID.
 const VENDOR_ID_CHARS: usize = 7;
@@ -224,28 +237,31 @@ pub enum StaticDataB {
 /// Decode a Type 24 payload, dispatching on the 2-bit part-number
 /// field (bits 38–39) to the appropriate part-specific decoder.
 ///
-/// The dispatcher uses Part A's smaller minimum (160 bits) as its own
-/// floor; the per-part decoder it dispatches to enforces its own
-/// stricter minimum (168 for Part B).
+/// The dispatcher uses the Part A floor (160 bits) as its own; the
+/// part decoder it dispatches to has its own (168 for Part B). It takes
+/// every part number, so it never returns
+/// [`AisError::WrongPartNumber`].
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 160`, or any error
-/// from the dispatched per-part decoder.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 160`, or if the
+///   payload is a Part B and `total_bits < 168`.
 #[allow(clippy::cast_possible_truncation)]
 pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticDataB, AisError> {
+    check_message_type(bits, total_bits, &[24])?;
     if total_bits < STATIC_DATA_B_24A_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let mut peek = BitReader::new(bits, total_bits);
-    let _ = peek.u(6); // msg_type
+    let _ = peek.u(6); // message type, checked above
     let _ = peek.u(2); // repeat indicator
     let mmsi_preview = peek.u(30);
     let part = peek.u(2);
 
     match part {
-        0 => decode_static_data_b_24a(bits, total_bits).map(StaticDataB::PartA),
-        1 => decode_static_data_b_24b(bits, total_bits).map(StaticDataB::PartB),
+        PART_A => decode_static_data_b_24a(bits, total_bits).map(StaticDataB::PartA),
+        PART_B => decode_static_data_b_24b(bits, total_bits).map(StaticDataB::PartB),
         other => Ok(StaticDataB::Reserved {
             mmsi: (mmsi_preview & 0xFFFF_FFFF) as u32,
             part_code: (other & 0x03) as u8,
@@ -253,51 +269,58 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
     }
 }
 
-/// Decode a Type 24 Part A sentence (vessel name).
+/// Decode a Type 24 Part A payload (vessel name).
 ///
-/// The caller asserts the part by calling this function; this decoder
-/// does not verify the part-number field. Use
-/// [`decode_static_data_b`] if you want automatic dispatch.
+/// Use [`decode_static_data_b`] to decode whichever part a payload
+/// holds.
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 160`.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
+/// - [`AisError::WrongPartNumber`] if its part number is not 0.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 160`.
 #[allow(clippy::cast_possible_truncation)]
 pub fn decode_static_data_b_24a(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<StaticDataB24A, AisError> {
+    check_message_type(bits, total_bits, &[24])?;
+    check_part_number(bits, total_bits, PART_A)?;
     if total_bits < STATIC_DATA_B_24A_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // msg_type
+    let _ = r.u(6); // message type, checked above
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _part = r.u(2); // part number (should be 0)
+    let _ = r.u(2); // part number, checked above
     let vessel_name = trim_ais_string(r.string(20));
     // Remaining bits are spare / padding in Part A.
     Ok(StaticDataB24A { mmsi, vessel_name })
 }
 
-/// Decode a Type 24 Part B sentence.
+/// Decode a Type 24 Part B payload.
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 168`.
+/// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
+/// - [`AisError::WrongPartNumber`] if its part number is not 1.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
 #[allow(clippy::cast_possible_truncation)]
 pub fn decode_static_data_b_24b(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<StaticDataB24B, AisError> {
+    check_message_type(bits, total_bits, &[24])?;
+    check_part_number(bits, total_bits, PART_B)?;
     if total_bits < STATIC_DATA_B_24B_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // msg_type
+    let _ = r.u(6); // message type, checked above
     let _ = r.u(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _part = r.u(2); // part number (should be 1)
+    let _ = r.u(2); // part number, checked above
     let ship_type = read_ship_type(&mut r);
     // One 42-bit field, read both ways (ADR-0025): `text_reader` reads
     // it again from the same bit as seven characters.
@@ -328,6 +351,25 @@ pub fn decode_static_data_b_24b(
     })
 }
 
+/// Fail a Type 24 payload whose part number is not `takes`. A payload
+/// too short to hold the part number is too short: read past its end,
+/// the bits would give a part number nobody sent.
+fn check_part_number(bits: &[u8], total_bits: usize, takes: u64) -> Result<(), AisError> {
+    if total_bits < PART_NUMBER_OFFSET_BITS + PART_NUMBER_BITS {
+        return Err(AisError::PayloadTooShort);
+    }
+    let mut r = BitReader::new(bits, total_bits);
+    let _ = r.u(PART_NUMBER_OFFSET_BITS); // message type, repeat indicator, MMSI
+    let got = r.u(PART_NUMBER_BITS);
+    if got == takes {
+        return Ok(());
+    }
+    #[allow(clippy::cast_possible_truncation)] // masked to the two bits read
+    Err(AisError::WrongPartNumber {
+        got: (got & 0b11) as u8,
+    })
+}
+
 /// A 20-bit unit serial number as `u32`. Partitioned to the 20-bit
 /// range, so the fallback is unreachable.
 fn serial_number(raw: i64) -> u32 {
@@ -348,7 +390,8 @@ fn serial_number(raw: i64) -> u32 {
 mod tests {
     use super::*;
     use crate::testing::{
-        armor_encode, parse_raw, ship_type, text, undefined, write_ais_str, BitWriter,
+        armor_encode, parse_raw, payload_of_type, ship_type, text, undefined, write_ais_str,
+        BitWriter,
     };
     use crate::AisMessageBody;
 
@@ -886,8 +929,8 @@ mod tests {
     #[test]
     fn too_short_payload_rejected() {
         // 100 bits is below the spec-canonical Part A floor of 160.
-        let buf = [0u8; 13];
-        match decode_static_data_b(&buf, 100) {
+        let (bits, total) = payload_of_type(24, 100);
+        match decode_static_data_b(&bits, total) {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }
@@ -941,5 +984,121 @@ mod tests {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort from Part B decoder, got {other:?}"),
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Error: payload of another message type, or of the other part
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn payload_of_another_message_type_fails_in_all_three_decoders() {
+        // At the Part B floor, and at 8 bits where the payload is too
+        // short as well. The part number of these payloads is 0, which
+        // the Part B decoder does not take either.
+        for got in [18u8, 5] {
+            for total_bits in [STATIC_DATA_B_24B_BITS, 8] {
+                let (bits, total) = payload_of_type(got, total_bits);
+                let wrong_type = AisError::WrongMessageType { got };
+                assert_eq!(decode_static_data_b(&bits, total), Err(wrong_type.clone()));
+                assert_eq!(
+                    decode_static_data_b_24a(&bits, total),
+                    Err(wrong_type.clone())
+                );
+                assert_eq!(decode_static_data_b_24b(&bits, total), Err(wrong_type));
+            }
+        }
+    }
+
+    #[test]
+    fn part_a_decoder_fails_a_part_a_below_its_floor() {
+        // Called directly: through `decode_static_data_b` the
+        // dispatcher's own floor fails the payload first.
+        let (bits, _) = build_part_a(1, b"PART A NAME");
+        assert_eq!(
+            decode_static_data_b_24a(&bits, STATIC_DATA_B_24A_BITS - 1),
+            Err(AisError::PayloadTooShort)
+        );
+    }
+
+    #[test]
+    fn part_a_decoder_fails_a_part_b_payload() {
+        let (bits, total) = build_part_b(&Fields::default());
+        assert_eq!(
+            decode_static_data_b_24a(&bits, total),
+            Err(AisError::WrongPartNumber { got: 1 })
+        );
+    }
+
+    #[test]
+    fn part_b_decoder_fails_a_part_a_payload() {
+        // The 160 bits of a Part A are below the Part B floor as well.
+        let (bits, total) = build_part_a(1, b"PART A NAME");
+        assert_eq!(total, STATIC_DATA_B_24A_BITS);
+        assert_eq!(
+            decode_static_data_b_24b(&bits, total),
+            Err(AisError::WrongPartNumber { got: 0 })
+        );
+
+        // Stations pad a Part A to 168 bits, which is the Part B floor.
+        let mut padded = bits;
+        padded.push(0);
+        assert_eq!(
+            decode_static_data_b_24b(&padded, STATIC_DATA_B_24B_BITS),
+            Err(AisError::WrongPartNumber { got: 0 })
+        );
+    }
+
+    #[test]
+    fn part_decoders_fail_a_reserved_part_number() {
+        for got in [2u8, 3] {
+            let mut w = BitWriter::new();
+            w.u(6, 24);
+            w.u(2, 0);
+            w.u(30, 42);
+            w.u(2, u64::from(got));
+            w.u(64, 0);
+            w.u(64, 0);
+            let (bits, total) = w.finish();
+            assert_eq!(
+                decode_static_data_b_24a(&bits, total),
+                Err(AisError::WrongPartNumber { got })
+            );
+            assert_eq!(
+                decode_static_data_b_24b(&bits, total),
+                Err(AisError::WrongPartNumber { got })
+            );
+        }
+    }
+
+    #[test]
+    fn payload_too_short_to_hold_the_part_number_is_too_short() {
+        // A Type 24 that declares Part B, cut one bit into its part
+        // number and then just after it. Read past the end, the part
+        // number would come out as one nobody sent.
+        let mut w = BitWriter::new();
+        w.u(6, 24);
+        w.u(2, 0);
+        w.u(30, 42);
+        w.u(2, 1);
+        let (bits, total) = w.finish();
+        assert_eq!(total, 40);
+
+        assert_eq!(
+            decode_static_data_b_24a(&bits, 39),
+            Err(AisError::PayloadTooShort)
+        );
+        assert_eq!(
+            decode_static_data_b_24b(&bits, 39),
+            Err(AisError::PayloadTooShort)
+        );
+        assert_eq!(
+            decode_static_data_b_24a(&bits, 40),
+            Err(AisError::WrongPartNumber { got: 1 })
+        );
+        // The part is the decoder's own, so the floor is what fails.
+        assert_eq!(
+            decode_static_data_b_24b(&bits, 40),
+            Err(AisError::PayloadTooShort)
+        );
     }
 }

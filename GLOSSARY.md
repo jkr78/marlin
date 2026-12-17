@@ -317,8 +317,8 @@ _Avoid_: mixed field, sentinel field
 **Message failure**:
 A parser or decoder result that reports an error instead of a message. The
 causes are structural: the input could not be framed, its checksum did not
-verify, it is not a sentence the decoder takes, the fields around an AIS
-payload or its armor are malformed, its layout differs from what the
+verify, it is not a sentence or a payload the decoder takes, the fields around
+an AIS payload or its armor are malformed, its layout differs from what the
 decoder expects, a mandatory field is absent, a KLV set repeats Tag 1 or
 Tag 2 or does not end with Tag 1, a KLV **packet** has an item that runs
 past the end its **outer length** declares or has bytes after that end, a
@@ -542,6 +542,18 @@ every message type: whether the message is **own ship**, and the **repeat
 indicator**. A message type that is not decoded has a body that keeps its
 payload as sent.
 _Avoid_: payload (for the decoded fields), content, inner message
+
+**Message type**:
+The number in the first six bits of an AIS payload, 0 to 63. It names the
+**layout** of the payload; Type 24 has two, told apart by its part number.
+_Avoid_: message ID (ITU's wording), msg type (in prose), type tag (the
+Python string)
+
+**Body decoder**:
+What reads the bits of an AIS payload of one **message type**, or of one part
+of Type 24, into its **message body**. A payload of another message type, or
+of another part, is a **message failure**.
+_Avoid_: per-type decoder, typed decoder, payload decoder
 
 **Repeat indicator**:
 How many times a message has been relayed by a repeater station, 0 to 3,

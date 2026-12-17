@@ -168,7 +168,7 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
     use marlin_ais::AisError::{
         Envelope, Group, GroupDiscarded, InvalidArmorChar, InvalidFillBits, MalformedWrapper,
         NotAnAisSentence, PayloadTooLong, PayloadTooShort, ReassemblyDiscarded,
-        ReassemblyOutOfOrder,
+        ReassemblyOutOfOrder, WrongMessageType, WrongPartNumber,
     };
     let msg = err.to_string();
     match err {
@@ -196,8 +196,17 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
             let _ = pyerr.value(py).setattr("__cause__", cause.value(py));
             pyerr
         }
-        NotAnAisSentence | MalformedWrapper | InvalidArmorChar(_) | InvalidFillBits(_)
-        | PayloadTooShort | PayloadTooLong => AisError::new_err(msg),
+        // The last two come from a body decoder called directly, which
+        // these bindings never do: the dispatcher picks the decoder by
+        // the number the decoder compares.
+        NotAnAisSentence
+        | MalformedWrapper
+        | InvalidArmorChar(_)
+        | InvalidFillBits(_)
+        | PayloadTooShort
+        | PayloadTooLong
+        | WrongMessageType { .. }
+        | WrongPartNumber { .. } => AisError::new_err(msg),
         other => unsupported_variant("AisError", &other),
     }
 }

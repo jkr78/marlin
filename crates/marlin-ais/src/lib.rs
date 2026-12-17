@@ -26,7 +26,9 @@
 //!   a value, an over-range bound (`AtLeast`), not available, or
 //!   invalid with the raw code. A field's value never fails the
 //!   message; a decode fails only for framing or a payload below the
-//!   type's floor.
+//!   type's floor. A body decoder called directly, such as
+//!   [`decode_position_report_b`], also fails a payload of another
+//!   message type.
 //! - **Multi-sentence reassembly** — [`AisReassembler`] joins
 //!   fragments keyed on `(channel, sequential_id)`;
 //!   [`AisFragmentParser`] runs the whole pipeline from bytes to

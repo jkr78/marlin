@@ -76,6 +76,10 @@ A sentence decoder such as `decode_gga` no longer reads a sentence of
 another sentence type; see
 [A sentence decoder takes its own sentence type](#a-sentence-decoder-takes-its-own-sentence-type).
 The Python bindings follow each of these; see [Python](#python).
+A body decoder of `marlin-ais` such as `decode_position_report_b`, which
+the Python bindings do not have, no longer reads a payload of another
+message type; see
+[A body decoder takes its own message type](#a-body-decoder-takes-its-own-message-type).
 
 ```rust
 #[non_exhaustive]
@@ -1184,6 +1188,51 @@ let mut restated = raw.clone();
 restated.sentence_type = "GGA";
 let gga = marlin_nmea_0183::decode_gga(&restated)?;
 ```
+
+## A body decoder takes its own message type
+
+Each message type that `marlin-ais` decodes has a public body decoder:
+`decode_position_report_a`, `decode_static_and_voyage_a` and the rest.
+Through 0.3 a body decoder read the bits of whatever payload it was
+given and failed only for too few of them, so the caller had to read the
+message type first. `decode_position_report_b` on a Type 1 returned a
+Type 18 made of its bits:
+
+```rust
+// `1` armors message type 1
+let (bits, total_bits) = marlin_ais::armor::decode(b"13aGmP0P00PD;88MD5MTDww@2<0L", 0)?;
+
+// 0.3: Ok, a PositionReportB read from the bits of a Type 1
+// 0.4: Err(WrongMessageType { got: 1 })
+let report = marlin_ais::decode_position_report_b(&bits, total_bits);
+```
+
+From 0.4 every body decoder compares the first six bits of the payload
+with its own message type and returns
+`AisError::WrongMessageType { got }` for another, where `got` is the
+message type of the payload. The nine are `decode_position_report_a`,
+which takes Types 1, 2 and 3, `decode_static_and_voyage_a`,
+`decode_sar_aircraft_position_report`, `decode_position_report_b`,
+`decode_extended_position_report_b`, `decode_aid_to_navigation_report`
+and the three of Type 24.
+
+Of those three, `decode_static_data_b_24a` takes part number 0 and
+`decode_static_data_b_24b` part number 1. Each returns
+`AisError::WrongPartNumber { got }` for a Type 24 of another part
+number, the reserved 2 and 3 included. `decode_static_data_b` takes
+every part number, as it did: it picks the part decoder, and returns
+`StaticDataB::Reserved` for 2 and 3.
+
+A payload with several faults reports the message type, then the part
+number, then its length. One too short to hold the message type (under
+6 bits) or the part number (under 40) is `AisError::PayloadTooShort`.
+
+`decode_message` picks the body decoder by the same six bits, so it,
+`decode` and `AisFragmentParser` never return either variant, and code
+that goes through them needs no change. Neither does a dispatcher that
+reads the message type and calls the decoder of that type. `AisError` is
+`#[non_exhaustive]`, so a `match` on it has a wildcard arm already and
+compiles as it is.
 
 ## Python
 
