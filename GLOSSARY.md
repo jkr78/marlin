@@ -511,7 +511,8 @@ _Avoid_: buoy (one kind of AtoN), navaid, beacon (one kind of AtoN)
 
 **Mobile AtoN (MAtoN)**:
 An AtoN that moves. Edition 6 adds it and gives it AtoN type 2, which it
-shares with the RACON.
+shares with the RACON. Table 85 of edition 6 gives the mobile AtoN types
+32 to 50 as well, which only the 7-bit field of Type 28 can carry.
 _Avoid_: moving AtoN, drifting AtoN (a drifting one is **off-position**)
 
 **Virtual AtoN**:
