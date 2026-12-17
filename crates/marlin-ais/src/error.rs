@@ -3,15 +3,22 @@
 /// Errors that can occur while decoding AIS sentences.
 ///
 /// Every variant is a message failure for a structural reason: the
-/// envelope, the AIVDM wrapper, the armor, a payload below the message
-/// type's floor, multi-sentence reassembly, or a TAG block group that
-/// [`next_tagged_message`](crate::AisFragmentParser::next_tagged_message)
+/// envelope, the AIVDM wrapper, the armor, a payload of another message
+/// type or part than its body decoder takes, a payload below the
+/// message type's floor, multi-sentence reassembly, or a TAG block group
+/// that [`next_tagged_message`](crate::AisFragmentParser::next_tagged_message)
 /// could not use whole. A field's value never
 /// fails the message: a sentinel, reserved or out-of-range code decodes
 /// to the field's [`FieldState`](crate::FieldState), and a field whose
 /// bits lie past the payload end is not available. Trailing bits past
-/// the type's length are ignored, and an unknown message type is a raw
+/// the type's length are ignored, and a message type that
+/// [`decode_message`](crate::decode_message) does not decode is a raw
 /// payload, not an error.
+///
+/// A payload given to a body decoder reports the first of three
+/// faults: its message type, its part number, its length. One too short
+/// to hold the message type or the part number is
+/// [`PayloadTooShort`](Self::PayloadTooShort).
 ///
 /// `#[non_exhaustive]` so new variants can be added in minor versions
 /// without a breaking change. Consumers must include a wildcard arm.
@@ -44,7 +51,7 @@ pub enum AisError {
 
     /// The payload has fewer bits than the operation needs. Surfaces
     /// from `armor::decode` when the declared fill-bits count exceeds
-    /// the payload's gross bit count, and from per-type decoders when
+    /// the payload's gross bit count, and from body decoders when
     /// `total_bits` is below the chosen message type's floor (e.g. 160
     /// bits for Type 24 Part A, 168 for Part B, 420 for Type 5).
     #[error("payload too short for the chosen decoder")]
@@ -53,6 +60,43 @@ pub enum AisError {
     /// The payload length × 6 would overflow `usize`.
     #[error("payload length overflows bit-count arithmetic")]
     PayloadTooLong,
+
+    /// The payload is of a message type the body decoder does not take.
+    ///
+    /// A body decoder such as
+    /// [`decode_position_report_b`](crate::decode_position_report_b)
+    /// compares the first six bits of the payload with its own message
+    /// type, as [`decode_message`](crate::decode_message) does to pick
+    /// a decoder. `decode_message` never returns this: a message type
+    /// it does not decode is
+    /// [`AisMessageBody::Other`](crate::AisMessageBody::Other).
+    ///
+    /// The variant does not name the message type the decoder takes.
+    /// The caller chose the decoder, and
+    /// [`decode_position_report_a`](crate::decode_position_report_a)
+    /// takes three.
+    #[error("the chosen decoder does not take message type {got}")]
+    WrongMessageType {
+        /// The message type of the payload.
+        got: u8,
+    },
+
+    /// The payload is a Type 24 of a part the body decoder does not
+    /// take.
+    ///
+    /// [`decode_static_data_b_24a`](crate::decode_static_data_b_24a)
+    /// takes part number 0 and
+    /// [`decode_static_data_b_24b`](crate::decode_static_data_b_24b)
+    /// part number 1.
+    /// [`decode_static_data_b`](crate::decode_static_data_b) takes
+    /// every part number and never returns this, nor does
+    /// [`decode_message`](crate::decode_message).
+    #[error("the chosen decoder does not take part number {got}")]
+    WrongPartNumber {
+        /// The part number of the payload: 0 for Part A, 1 for Part B,
+        /// 2 and 3 reserved.
+        got: u8,
+    },
 
     // -----------------------------------------------------------------
     // Multi-sentence reassembly — emitted by `AisReassembler` and
@@ -107,6 +151,8 @@ pub enum AisError {
 
 #[cfg(test)]
 mod tests {
+    use alloc::string::ToString;
+
     use super::*;
 
     #[test]
@@ -118,5 +164,21 @@ mod tests {
         // discarded group, which owns its lines, is boxed to stay a
         // pointer.
         assert!(core::mem::size_of::<AisError>() <= 16);
+    }
+
+    #[test]
+    fn wrong_message_type_names_the_message_type_of_the_payload() {
+        assert_eq!(
+            AisError::WrongMessageType { got: 5 }.to_string(),
+            "the chosen decoder does not take message type 5"
+        );
+    }
+
+    #[test]
+    fn wrong_part_number_names_the_part_number_of_the_payload() {
+        assert_eq!(
+            AisError::WrongPartNumber { got: 1 }.to_string(),
+            "the chosen decoder does not take part number 1"
+        );
     }
 }

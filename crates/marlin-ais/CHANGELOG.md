@@ -153,6 +153,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ship, no sequential id, no channel, no fill bits, no TAG block. A
   header with a fragment count above 1 needs `sequential_id` assigned,
   or the reassembler answers `AisError::MalformedWrapper`.
+- `AisError::WrongMessageType { got }` and
+  `AisError::WrongPartNumber { got }`, which a body decoder returns for
+  a payload that is not its own. See Changed.
 
 ### Changed (BREAKING)
 
@@ -276,6 +279,26 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   unchanged. Build an `AivdmHeader` with `AivdmHeader::new`; the others
   are what the reassembler and the decoder return. `Dimensions` and
   `Eta` are unchanged.
+
+- A body decoder fails a payload of another message type.
+  `decode_position_report_a`, `decode_static_and_voyage_a`,
+  `decode_sar_aircraft_position_report`, `decode_position_report_b`,
+  `decode_extended_position_report_b`,
+  `decode_aid_to_navigation_report`, `decode_static_data_b`,
+  `decode_static_data_b_24a` and `decode_static_data_b_24b` return the
+  new `AisError::WrongMessageType { got }` for one, where `got` is the
+  message type of the payload. Each read the bits of any payload that
+  was long enough: `decode_position_report_b` on a Type 1 returned a
+  `PositionReportB` made of its bits. `decode_position_report_a` takes
+  Types 1, 2 and 3. The two part decoders of Type 24 also return the
+  new `AisError::WrongPartNumber { got }` for a payload of the other
+  part or of a reserved one; `decode_static_data_b` takes every part
+  number.
+  A payload with several faults reports the message type, then the part
+  number, then its length, and one too short to hold the message type
+  or the part number is `PayloadTooShort`. `decode_message`, `decode`
+  and `AisFragmentParser` pick the decoder by the message type and
+  never return either variant.
 
 ## [0.3.0] - 2026-10-09
 

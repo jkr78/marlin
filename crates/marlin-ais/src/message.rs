@@ -5,8 +5,8 @@
 //! - [`decode_message`] — bit-level primitive. Takes an already-armored
 //!   bit buffer (as produced by [`crate::armor::decode`] or by an
 //!   eventual multi-sentence reassembler), peeks the 6-bit `msg_type`
-//!   field and the 2-bit repeat indicator, and routes to the
-//!   appropriate per-type decoder. The `is_own_ship` flag is envelope
+//!   field and the 2-bit repeat indicator, and routes to the body
+//!   decoder of that message type. The `is_own_ship` flag is envelope
 //!   metadata the caller supplies from the
 //!   [`AivdmHeader`](crate::AivdmHeader).
 //!
@@ -22,6 +22,7 @@ use alloc::vec::Vec;
 
 use marlin_nmea_envelope::RawSentence;
 
+use crate::shared_types::MSG_TYPE_BITS;
 use crate::{
     armor, decode_aid_to_navigation_report, decode_extended_position_report_b,
     decode_position_report_a, decode_position_report_b, decode_sar_aircraft_position_report,
@@ -29,9 +30,6 @@ use crate::{
     AisError, BitReader, ExtendedPositionReportB, PositionReportA, PositionReportB,
     SarAircraftPositionReport, StaticAndVoyageA, StaticDataB, StaticDataB24A, StaticDataB24B,
 };
-
-/// Width of the `msg_type` field at the head of every payload.
-const MSG_TYPE_BITS: usize = 6;
 
 /// Width of the repeat indicator, which follows `msg_type`.
 const REPEAT_INDICATOR_BITS: usize = 2;
@@ -115,20 +113,21 @@ pub enum AisMessageBody {
 /// Bit-level AIS message dispatcher.
 ///
 /// Peeks the 6-bit `msg_type` and the 2-bit repeat indicator at the
-/// head of `bits`, routes to the per-type decoder, and wraps the
-/// result in [`AisMessage`] with the repeat indicator and the
-/// caller-provided `is_own_ship` flag.
+/// head of `bits`, routes to the body decoder of that message type,
+/// and wraps the result in [`AisMessage`] with the repeat indicator and
+/// the caller-provided `is_own_ship` flag.
 ///
-/// Each per-type decoder independently re-consumes the
-/// `msg_type` and repeat indicator prefix; the peek here does not
-/// advance a shared cursor.
+/// Each body decoder reads the `msg_type` and repeat indicator prefix
+/// again and compares the message type with its own; the peek here
+/// does not advance a shared cursor. The dispatcher picks the decoder
+/// by the same number, so it never returns
+/// [`AisError::WrongMessageType`] or [`AisError::WrongPartNumber`].
 ///
 /// # Errors
 ///
-/// - [`AisError::PayloadTooShort`] if `total_bits < 8`
-///   (can't read `msg_type` and the repeat indicator) or if the
-///   per-type decoder's own minimum is not met.
-/// - Any error surfaced by the selected per-type decoder.
+/// [`AisError::PayloadTooShort`] if `total_bits < 8` (can't read
+/// `msg_type` and the repeat indicator) or if the payload is below the
+/// floor of its body decoder.
 pub fn decode_message(
     bits: &[u8],
     total_bits: usize,
@@ -176,7 +175,7 @@ pub fn decode_message(
 /// [`decode_message`]. Intended for `fragment_count == 1` inputs.
 /// Multi-fragment inputs are not rejected explicitly — their partial
 /// payload usually decodes to [`AisError::PayloadTooShort`] because
-/// the per-type decoders require a specific minimum bit count. Use
+/// each body decoder has a floor. Use
 /// [`AisFragmentParser`](crate::AisFragmentParser) to handle
 /// multi-fragment messages correctly.
 ///
@@ -591,10 +590,10 @@ mod tests {
     }
 
     #[test]
-    fn eight_bits_of_a_decoded_type_fail_in_the_per_type_decoder() {
-        // 8 bits pass the dispatcher's floor with msg_type 5. Type 5
-        // needs 424 bits, so its decoder rejects the payload; the
-        // dispatcher must not panic between peek and dispatch.
+    fn eight_bits_of_a_decoded_type_fail_in_the_body_decoder() {
+        // 8 bits pass the dispatcher's floor with msg_type 5. The
+        // Type 5 floor is 420 bits, so its decoder rejects the payload;
+        // the dispatcher must not panic between peek and dispatch.
         let mut w = BitWriter::new();
         w.u(6, 5);
         w.u(2, 0);
@@ -788,6 +787,41 @@ mod tests {
                 assert_ne!(part_a.mmsi, 0, "non-zero MMSI from real payload");
             }
             other => panic!("expected Type24A, got {other:?}"),
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // The dispatcher and the body decoders agree on the message types
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn no_payload_fails_as_another_message_type_or_part() {
+        // Every message type and part number, at lengths either side of
+        // each floor. A body decoder fails a payload that is not its
+        // own, so either error here would mean the dispatcher gave a
+        // payload to the wrong one.
+        for msg_type in 0..64u8 {
+            for part_number in 0..4u64 {
+                for total_bits in [8, 39, 40, 159, 160, 168, 272, 312, 420, 424] {
+                    let mut w = BitWriter::new();
+                    w.u(6, u64::from(msg_type));
+                    w.u(32, 0);
+                    w.u(2, part_number);
+                    for _ in 0..6 {
+                        w.u(64, 0);
+                    }
+                    let (bits, _) = w.finish();
+                    let result = decode_message(&bits, total_bits, false);
+                    assert!(
+                        !matches!(
+                            result,
+                            Err(AisError::WrongMessageType { .. }
+                                | AisError::WrongPartNumber { .. })
+                        ),
+                        "Type {msg_type}, part number {part_number}, {total_bits} bits: {result:?}"
+                    );
+                }
+            }
         }
     }
 }

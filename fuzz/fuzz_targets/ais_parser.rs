@@ -7,7 +7,10 @@
 //! `ais_bit_reader` targets.
 //!
 //! Contract: **no panic on any input.** Malformed bytes surface as
-//! `AisError::*` variants — all acceptable.
+//! `AisError::*` variants, all acceptable but two. The dispatcher picks
+//! the body decoder by the message type and the part number, so a
+//! `WrongMessageType` or a `WrongPartNumber` would mean the dispatcher
+//! and a body decoder disagree on one.
 //!
 //! Run:
 //! ```sh
@@ -17,7 +20,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use marlin_ais::{AisFragmentParser, AisReassembler};
+use marlin_ais::{AisError, AisFragmentParser, AisReassembler};
 use marlin_nmea_envelope::Streaming;
 
 fuzz_target!(|data: &[u8]| {
@@ -41,7 +44,10 @@ fuzz_target!(|data: &[u8]| {
 
 fn drain(parser: &mut AisFragmentParser<Streaming>) {
     while let Some(result) = parser.next_message() {
-        // Either Ok(msg) or Err(_) is fine; only panics fail the fuzz.
-        let _ = result;
+        if let Err(err @ (AisError::WrongMessageType { .. } | AisError::WrongPartNumber { .. })) =
+            result
+        {
+            panic!("the dispatcher gave a payload to the wrong body decoder: {err:?}");
+        }
     }
 }
