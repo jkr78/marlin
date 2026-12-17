@@ -12,6 +12,29 @@ from typing_extensions import Self, TypeAlias, disjoint_base
 from .. import MarlinError
 
 class EnvelopeError(MarlinError):
+    """A line could not be framed as a sentence, or the checksum of its
+    sentence did not verify. Raised by `parse`, `parse_line`,
+    `OneShotParser`, `StreamingParser` and `Nmea0183Parser`. An
+    `AisParser` raises an `AisError` with this as its cause.
+
+    `variant` says why: `"missing_start_delimiter"` (the input does not
+    begin with `$`, `!` or a TAG block; `parse` raises it for input with
+    no sentence too, and `parse_line` for blank input; a streaming parser
+    skips such bytes and never raises it), `"missing_checksum_delimiter"`
+    (the sentence ends before its `*`; `ChecksumPolicy.OPTIONAL` says when
+    a parser yields such a sentence), `"invalid_checksum_digits"` (what
+    follows the `*` is not two hex digits), `"checksum_mismatch"` (the
+    checksum sent is not the one computed from the sentence; the message
+    gives both), `"invalid_utf8_in_sentence_type"` (the sentence type is
+    not UTF-8), `"talker_too_short"` (the address of the sentence, what
+    stands before its first comma, has fewer than two bytes),
+    `"malformed_tag_block"` (a TAG block is malformed or unclosed, or
+    something other than a sentence, a line end or another TAG block
+    follows it; a line end after a TAG block must end the input, except
+    in a streaming parser) or `"line_too_long"` (a line ran past the
+    maximum line length, the `max_line_len` of a streaming parser; only a
+    streaming parser raises it)."""
+
     variant: Literal[
         "missing_start_delimiter",
         "missing_checksum_delimiter",

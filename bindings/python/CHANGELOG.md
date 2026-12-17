@@ -225,6 +225,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   described under Changed (BREAKING).
 - Each `decode` function of `marlin.nmea` has a docstring, at runtime
   and in the stub.
+- `MarlinError`, `marlin.envelope.EnvelopeError`, `marlin.ais.AisError`
+  and `marlin.ais.ReassemblyError` have a docstring, at runtime and in
+  the stub. `help()` and an editor showed none. The docstring of
+  `EnvelopeError` lists its eight `variant` tags.
 
 ### Fixed
 

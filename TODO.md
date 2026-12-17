@@ -7,13 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Give the four undocumented exceptions a docstring
-  `MarlinError`, `EnvelopeError`, `AisError` and `ReassemblyError` have
-  no docstring, at runtime or in a stub: `help()` and an editor show
-  nothing, where the other exceptions say what raises them. Pass each
-  a docstring in its `create_exception!` in
-  `bindings/python/src/errors.rs` and write the same in the stub. A
-  runtime change, so it takes a changelog entry. [py][ready]
+- [ ] Give ReassemblyError the discard record of its partial
+  A `ReassemblyError` for a discarded partial gives the cause and the
+  fragment count in its message alone, so a caller that counts discards
+  by cause matches strings. `GroupDiscardedError` gives its discard
+  record as `group`. Bind `DiscardedPartial` and set it on the
+  exception, `None` for a fragment out of order. This sets aside the
+  choice of message text only, made before `GroupDiscardedError`
+  existed. [py][draft]
 - [ ] Give each stub class the docstring it has at runtime
   32 classes have a docstring at runtime and none in their stub, so
   `help()` describes them and an editor shows nothing: 26 of
@@ -62,8 +63,7 @@ commit that closes them.
   `EnvelopeError`). A test holds the eleven variant classes equal since
   0.4.0. Decide the source first: generate the stub text from the
   runtime, or hold the two equal by a test. May not need doing where a
-  stub is short on purpose; the four error classes need a docstring
-  either way. [py][draft]
+  stub is short on purpose. [py][draft]
 - [ ] Replace lint allows with expect and a reason
   A lint is suppressed with `#[allow(...)]` and a comment for the reason,
   104 times in `crates/` and 28 in the Python bindings (2026-12-12).
