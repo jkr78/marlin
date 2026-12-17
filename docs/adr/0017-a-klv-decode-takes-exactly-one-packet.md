@@ -25,8 +25,8 @@ exactly one packet:
   declared end, which is the length of the packet.
 - An item whose length octets or value run past the declared end fails
   with `KlvDecodeError::ItemOverrun { tag, offset }`. `offset` is the
-  item's tag byte. An item whose own length is the indefinite form or is
-  too large for the platform stays `LengthOverflow`.
+  first byte of the item. An item whose own length is the indefinite
+  form or is too large for the platform stays `LengthOverflow`.
 - `Truncated` means only that the input is shorter than the key or the
   outer length demands. It is the one framing fault more input can cure.
 - Both faults are framing, and framing is reported in the order it is

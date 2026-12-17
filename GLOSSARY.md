@@ -368,6 +368,16 @@ The BER length after a **packet**'s key. It declares where the packet's
 value ends.
 _Avoid_: set length, total length
 
+**Item**:
+One **tag**, its length and its value in a local set.
+_Avoid_: TLV, triplet, element, field (what the decoder returns)
+
+**Tag**:
+The number that names an **item** of a local set. On the wire a tag below
+128 is one byte and a larger one is two or more.
+_Avoid_: key (a **packet** has one), local tag, tag byte, multi-byte tag
+(say "a tag of 128 or above")
+
 **Framing order**:
 The item order `marlin_klv::encode` emits: Tag 2, Tag 65, the scaled tags in
 ascending tag order, then the items kept as bytes in their original order

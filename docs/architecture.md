@@ -167,7 +167,11 @@ The states a tag can be in:
   tag.
 
 Unrecognised tags round-trip verbatim through
-`St0601::unknown: Vec<(u8, Vec<u8>)>`, preserved in wire order.
+`St0601::unknown: Vec<(u32, Vec<u8>)>`, preserved in wire order. A tag
+is a BER-OID number, one byte below 128 and two or more above, read
+strictly into a `u32` (ADR-0029): one with a leading `0x80` byte, or
+above `u32::MAX`, is `BadTag`, and `encode` writes a tag in the fewest
+bytes.
 `unknown` is unvalidated: a typed tag pushed there by hand, beside a
 field that holds a value or a sender error, is emitted twice and decodes
 as invalid, and a Tag 1 or Tag 2 pushed there encodes to a packet
@@ -198,7 +202,8 @@ as invalid, and a Tag 1 or Tag 2 pushed there encodes to a packet
 - **One packet.** The input to `decode` and to `precision_timestamp_us`
   is exactly one packet (ADR-0017). Bytes after the end the outer
   length declares are `TrailingBytes`, a second packet included, and an
-  item whose length octets or value run past that end is `ItemOverrun`.
+  item whose tag, length octets or value run past that end is
+  `ItemOverrun`.
   `Truncated` is left for an input shorter than the key or the outer
   length demands.
 - **Several packets in one buffer.** `packets` splits a buffer into its

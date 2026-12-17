@@ -90,7 +90,7 @@ macro_rules! st0601_methods {
             /// length, and every occurrence of a scaled tag or of Tag 65 that
             /// occurs more than once in the set. Read-only.
             #[getter]
-            fn unknown(&self, py: Python<'_>) -> Vec<(u8, Py<PyAny>)> {
+            fn unknown(&self, py: Python<'_>) -> Vec<(u32, Py<PyAny>)> {
                 self.inner
                     .unknown
                     .iter()
@@ -174,7 +174,7 @@ st0601_methods! {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyTagInfo {
     #[pyo3(get)]
-    number: u8,
+    number: u32,
     #[pyo3(get)]
     name: String,
     #[pyo3(get)]
@@ -321,13 +321,13 @@ fn tags() -> Vec<PyTagInfo> {
 
 /// Wire tag number for a field base name (e.g. `"sensor_latitude"`), or `None`.
 #[pyfunction]
-fn tag_number(name: &str) -> Option<u8> {
+fn tag_number(name: &str) -> Option<u32> {
     marlin_klv::tag_number(name)
 }
 
 /// Field base name for a wire tag number, or `None` if untyped by this codec.
 #[pyfunction]
-fn tag_name(number: u8) -> Option<String> {
+fn tag_name(number: u32) -> Option<String> {
     marlin_klv::tag_name(number).map(Into::into)
 }
 

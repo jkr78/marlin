@@ -80,6 +80,16 @@ impl Cursor<'_> {
         }
     }
 
+    /// A tag drawn from a `u8`, a `u16` or a `u32`, so that every width on the
+    /// wire is reached, one byte to five.
+    fn tag(&mut self) -> u32 {
+        match self.u8() % 3 {
+            0 => self.u8().into(),
+            1 => self.u16().into(),
+            _ => u32::from_le_bytes(std::array::from_fn(|_| self.u8())),
+        }
+    }
+
     fn set(&mut self) -> St0601 {
         let mut set = St0601::new(u64::from_le_bytes(std::array::from_fn(|_| self.u8())));
         set.version = self.state(Self::u8);
@@ -108,7 +118,7 @@ impl Cursor<'_> {
             *field = self.state(Self::f64);
         }
         for _ in 0..self.u8() % 4 {
-            let tag = self.u8();
+            let tag = self.tag();
             let len = usize::from(self.u8() % 8);
             let value: Vec<u8> = (0..len).map(|_| self.u8()).collect();
             // Tag 1 is framing and the typed tags would collide with their fields.

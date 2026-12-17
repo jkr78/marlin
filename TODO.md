@@ -7,16 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Read KLV tags above 127
-  `decode` reads every tag as one byte. ST 0601 encodes a tag as
-  BER-OID, where 128 and above take two bytes or more, so a set that
-  carries Tag 130 as `81 02` fails with `length_overflow` or
-  `item_overrun` (probed 2026-12-16). The fix widens `u8` in
-  `St0601::unknown`, `TagInfo::number`, `tag_name`, `tag_number` and
-  four error fields, so it is breaking: land it in 0.4.0. A consumer
-  that pushes to `unknown` follows. Decide the tag type first, and read
-  the encoding rule in ST 0107 and ST 0601: it has not been checked
-  against either. Typed fields above 127 can follow. [klv][draft]
 - [ ] Make the Python message constructors keyword-only
   A message class takes its fields as positional arguments, so a field
   added among them moves every argument after it: 0.4.0 does that for

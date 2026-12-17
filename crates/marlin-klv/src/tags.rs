@@ -20,8 +20,8 @@ use crate::st0601::St0601;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TagInfo {
-    /// ST 0601 tag number as it appears on the wire.
-    pub number: u8,
+    /// ST 0601 tag number.
+    pub number: u32,
     /// [`St0601`] field base name, e.g. `"sensor_latitude"`.
     pub name: &'static str,
     /// Engineering unit, as the token that ends the field name: `"deg"`
@@ -108,7 +108,7 @@ macro_rules! scaled_tags {
         /// `Invalid(Unparsable)`, so re-encode stays lossless and re-decodes to the
         /// same set.
         pub(crate) fn decode_scaled(
-            tag: u8,
+            tag: u32,
             value: &[u8],
             repeated: bool,
             set: &mut St0601,
@@ -288,14 +288,14 @@ pub fn tags() -> &'static [TagInfo] {
 /// Wire tag number for a field base name (e.g. `"sensor_latitude"`), or `None`
 /// if no typed tag carries that name.
 #[must_use]
-pub fn tag_number(name: &str) -> Option<u8> {
+pub fn tag_number(name: &str) -> Option<u32> {
     TAGS.iter().find(|t| t.name == name).map(|t| t.number)
 }
 
 /// Field base name for a wire tag number, or `None` if the tag is not one this
 /// crate types.
 #[must_use]
-pub fn tag_name(number: u8) -> Option<&'static str> {
+pub fn tag_name(number: u32) -> Option<&'static str> {
     TAGS.iter().find(|t| t.number == number).map(|t| t.name)
 }
 
