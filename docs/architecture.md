@@ -507,7 +507,9 @@ not public: the state a field is in is on the field.
 
 Enum fields follow the same rule: `NavStatus`, `ManoeuvreIndicator` and
 `EpfdType` lost their not-available and reserved members, which are
-the `NotAvailable` and invalid states on the field. Strings are
+the `NotAvailable` and invalid states on the field. An enum that has
+`code()` carries the code of each variant as its discriminant, so a
+numeric cast gives the code too (ADR-0031). Strings are
 `FieldState<String>`, `NotAvailable` when all padding.
 
 `ship_type` is `FieldState<ShipType>`, read against ITU-R M.1371-6

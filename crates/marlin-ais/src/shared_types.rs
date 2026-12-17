@@ -177,22 +177,19 @@ pub enum Timestamp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PositioningStatus {
     /// 61 — positioning system in manual input mode.
-    ManualInput,
+    ManualInput = sentinel::TIMESTAMP_MANUAL_INPUT as isize,
     /// 62 — positioning system in estimated (dead reckoning) mode.
-    DeadReckoning,
+    DeadReckoning = sentinel::TIMESTAMP_DEAD_RECKONING as isize,
     /// 63 — positioning system inoperative.
-    Inoperative,
+    Inoperative = sentinel::TIMESTAMP_INOPERATIVE as isize,
 }
 
 impl PositioningStatus {
-    /// The 6-bit timestamp code this status was decoded from.
+    /// The 6-bit timestamp code this status was decoded from. It is the
+    /// discriminant of the variant, so a numeric cast gives it too.
     #[must_use]
     pub const fn code(self) -> u8 {
-        match self {
-            Self::ManualInput => sentinel::TIMESTAMP_MANUAL_INPUT,
-            Self::DeadReckoning => sentinel::TIMESTAMP_DEAD_RECKONING,
-            Self::Inoperative => sentinel::TIMESTAMP_INOPERATIVE,
-        }
+        self as u8
     }
 
     /// The variant for a status code; `None` for every other timestamp
@@ -261,57 +258,44 @@ pub struct Dimensions {
 #[non_exhaustive]
 pub enum EpfdType {
     /// 1 — GPS.
-    Gps,
+    Gps = 1,
     /// 2 — GLONASS.
-    Glonass,
+    Glonass = 2,
     /// 3 — combined GNSS. Edition 5 gave it as combined GPS/GLONASS.
     #[doc(alias = "CombinedGpsGlonass")]
-    CombinedGnss,
+    CombinedGnss = 3,
     /// 4 — Loran. Edition 5 gave it as Loran-C.
     #[doc(alias = "LoranC")]
-    Loran,
+    Loran = 4,
     /// 5 — Chayka.
-    Chayka,
+    Chayka = 5,
     /// 6 — integrated navigation system, which edition 6 abbreviates
     /// INS. Code 13 is the inertial navigation system.
-    IntegratedNavigation,
+    IntegratedNavigation = 6,
     /// 7 — manually inputted: a surveyed or charted position.
-    Surveyed,
+    Surveyed = 7,
     /// 8 — Galileo.
-    Galileo,
+    Galileo = 8,
     /// 9 — BDS, the BeiDou navigation satellite system.
     #[doc(alias = "BeiDou")]
-    Bds,
+    Bds = 9,
     /// 12 — integrated PNT (positioning, navigation and timing) system.
-    IntegratedPnt,
+    IntegratedPnt = 12,
     /// 13 — inertial navigation system. Code 6 is the integrated
     /// navigation system.
-    InertialNavigation,
+    InertialNavigation = 13,
     /// 14 — terrestrial radio navigation system.
-    TerrestrialRadioNavigation,
+    TerrestrialRadioNavigation = 14,
     /// 15 — internal GNSS.
-    InternalGnss,
+    InternalGnss = 15,
 }
 
 impl EpfdType {
-    /// The 4-bit wire code this variant was decoded from.
+    /// The 4-bit wire code this variant was decoded from. It is the
+    /// discriminant of the variant, so a numeric cast gives it too.
     #[must_use]
     pub const fn code(self) -> u8 {
-        match self {
-            Self::Gps => 1,
-            Self::Glonass => 2,
-            Self::CombinedGnss => 3,
-            Self::Loran => 4,
-            Self::Chayka => 5,
-            Self::IntegratedNavigation => 6,
-            Self::Surveyed => 7,
-            Self::Galileo => 8,
-            Self::Bds => 9,
-            Self::IntegratedPnt => 12,
-            Self::InertialNavigation => 13,
-            Self::TerrestrialRadioNavigation => 14,
-            Self::InternalGnss => 15,
-        }
+        self as u8
     }
 
     /// The variant for a defined 4-bit code; `None` for the
@@ -573,6 +557,30 @@ mod tests {
         assert_eq!(PositioningStatus::ManualInput.code(), 61);
         assert_eq!(PositioningStatus::DeadReckoning.code(), 62);
         assert_eq!(PositioningStatus::Inoperative.code(), 63);
+    }
+
+    #[test]
+    fn a_numeric_cast_of_an_epfd_type_is_its_code() {
+        let mut variants = 0;
+        for code in 0..=u8::MAX {
+            if let Some(epfd) = EpfdType::from_code(code) {
+                assert_eq!(epfd as u8, code);
+                variants += 1;
+            }
+        }
+        assert_eq!(variants, 13);
+    }
+
+    #[test]
+    fn a_numeric_cast_of_a_positioning_status_is_its_code() {
+        let mut variants = 0;
+        for code in 0..=u8::MAX {
+            if let Some(status) = PositioningStatus::from_code(code) {
+                assert_eq!(status as u8, code);
+                variants += 1;
+            }
+        }
+        assert_eq!(variants, 3);
     }
 
     #[test]

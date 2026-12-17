@@ -17,16 +17,6 @@ commit that closes them.
   takes the attribute over the comment. A `just` that does not know
   `[doc]` fails to parse the file: find the version that added it and
   name it in the header. [ci][ready]
-- [ ] Give each enum that has code() its codes as discriminants
-  A numeric cast of `NavStatus`, `EpfdType`, `ManoeuvreIndicator` or
-  `PositioningStatus` gives the position of the variant, and a variant
-  added before another moves its number: `NavStatus::AisSartActive as
-  u8` was 9 in 0.3.0 and is 11, where `code()` is 14. The Python enums
-  already hold the code as their integer. Give each variant of the
-  five enums that have `code()` (`AtonType` too) its code as its
-  discriminant, with a test that the cast equals `code()`, an ADR and
-  a breaking changelog entry. A changed discriminant is breaking and
-  silent, so before 0.4.0. [ais][ready]
 - [ ] Run cargo-semver-checks at a release
   `just release-check` runs `cargo semver-checks --workspace` after
   the version fields are checked: against the latest version on
