@@ -3,6 +3,42 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Try cargo-semver-checks on the breaks of 0.4.0 **DONE 2026-12-17**
+  Nothing compares the public API of a release with the one before it:
+  a field added to an unmarked variant, a removed item or a changed
+  signature is found by whoever reads the diff, or not at all. Run
+  `cargo semver-checks` on the five crates against 0.3.0 and compare
+  what it reports with the breaking entries of the changelogs. Done
+  when the result is written here: a card to add it to
+  `just release-check`, or why it does not fit. [crates]
+  Result: version 0.52.0, with `--release-type minor` against the
+  `v0.3.0` tag, reported 98 items in four crates and none in
+  `marlin-field`. 96 are in a breaking changelog entry, the nine
+  released variants marked `#[non_exhaustive]` among them. Two are in
+  none: a numeric cast of `NavStatus::AisSartActive` went from 9 to 11
+  and of `EpfdType::InternalGnss` from 8 to 12, since variants were
+  added before them. It reported no changed type: none of the `f32`
+  fields that are `f64`, the `ship_type` fields, or the `u8` tags that
+  are `u32`, the parameter of `tag_name` among them. So it finds a
+  field added to an unmarked variant and a removed item, and not a
+  changed signature. Between 0.3.0 and a tree at 0.4.0 it runs no
+  check, since the version allows every break; between 0.3.0 and 0.3.1
+  it runs them all. It fits as a gate for a release that is not
+  breaking, and as a list to read against the changelogs for one that
+  is. Two cards are open for it: `just release-check` with
+  `just semver-report`, and the discriminants of the enums that have
+  `code()`.
+- [x] Diff the public API with cargo-public-api at a breaking release **CANCELLED 2026-12-17** it found nothing the changelogs lack; reopen when a type change ships without a changelog entry
+  `cargo-semver-checks` reports no changed type. `cargo public-api
+  diff 0.3.0` on each crate (version 0.53.0, on nightly) lists every
+  one: the `f32` fields that are `f64`, the three `ship_type` fields,
+  `RateOfTurn::DegPerMin`, and the six `u8` that are `u32` in
+  `marlin-klv`. Every item it lists as changed or removed is in a
+  changelog; its lists of added items were not compared. It does not
+  say which change breaks, does not see a discriminant, and prints the
+  unchanged `next_sentence` of `OneShot` and `Streaming` as removed
+  and added. It would be a second tool, on nightly, for what review
+  has caught so far. [crates]
 - [x] Decide whether the Other and Raw variants are non-exhaustive **DONE 2026-12-17**
   `AisMessageBody::Other { .. }` and `PrdidData::Raw { .. }` are struct
   variants of non-exhaustive enums and are not marked themselves, so

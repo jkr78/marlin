@@ -7,14 +7,27 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Try cargo-semver-checks on the breaks of 0.4.0
-  Nothing compares the public API of a release with the one before it:
-  a field added to an unmarked variant, a removed item or a changed
-  signature is found by whoever reads the diff, or not at all. Run
-  `cargo semver-checks` on the five crates against 0.3.0 and compare
-  what it reports with the breaking entries of the changelogs. Done
-  when the result is written here: a card to add it to
-  `just release-check`, or why it does not fit. [crates][draft]
+- [ ] Give each enum that has code() its codes as discriminants
+  A numeric cast of `NavStatus`, `EpfdType`, `ManoeuvreIndicator` or
+  `PositioningStatus` gives the position of the variant, and a variant
+  added before another moves its number: `NavStatus::AisSartActive as
+  u8` was 9 in 0.3.0 and is 11, where `code()` is 14. The Python enums
+  already hold the code as their integer. Give each variant of the
+  five enums that have `code()` (`AtonType` too) its code as its
+  discriminant, with a test that the cast equals `code()`, an ADR and
+  a breaking changelog entry. A changed discriminant is breaking and
+  silent, so before 0.4.0. [ais][ready]
+- [ ] Run cargo-semver-checks at a release
+  `just release-check` runs `cargo semver-checks --workspace` after
+  the version fields are checked: against the latest version on
+  crates.io it fails a release that is not breaking and holds a break
+  the tool can see, and runs no check for a breaking one. A second
+  recipe, `just semver-report`, runs it with `--release-type minor`
+  and lists every such break since the last release; the prepare step
+  of `docs/release.md` has each one read against the changelogs. The
+  tool sees no changed type and no change of behaviour: say so in
+  both places. Not in `just ci`: main fails it from the first breaking
+  commit until the version moves. [ci][ready]
 - [ ] Name the enum defaults of the AIS constructors in the docstrings
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`
