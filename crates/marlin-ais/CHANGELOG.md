@@ -299,6 +299,10 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   or the part number is `PayloadTooShort`. `decode_message`, `decode`
   and `AisFragmentParser` pick the decoder by the message type and
   never return either variant.
+- `StaticDataB::Reserved { part_code }` is `{ part_number }`: the field
+  has the name ITU-R M.1371 gives it, which the new
+  `AisError::WrongPartNumber` also uses. Its value is unchanged, 2 or 3.
+  A search of the docs for `part_code` finds the field.
 
 ## [0.3.0] - 2026-10-09
 

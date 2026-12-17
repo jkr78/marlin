@@ -80,6 +80,9 @@ A body decoder of `marlin-ais` such as `decode_position_report_b`, which
 the Python bindings do not have, no longer reads a payload of another
 message type; see
 [A body decoder takes its own message type](#a-body-decoder-takes-its-own-message-type).
+The field of `StaticDataB::Reserved`, which the Python bindings do not
+have either, is renamed; see
+[`StaticDataB::Reserved` holds a part number](#staticdatabreserved-holds-a-part-number).
 
 ```rust
 #[non_exhaustive]
@@ -1233,6 +1236,27 @@ that goes through them needs no change. Neither does a dispatcher that
 reads the message type and calls the decoder of that type. `AisError` is
 `#[non_exhaustive]`, so a `match` on it has a wildcard arm already and
 compiles as it is.
+
+## `StaticDataB::Reserved` holds a part number
+
+`decode_static_data_b` returns `StaticDataB::Reserved` for a Type 24
+whose part number is 2 or 3. The field that holds the number was
+`part_code` and is `part_number`, the name ITU-R M.1371 gives it and
+the one `AisError::WrongPartNumber` uses:
+
+```rust
+// 0.3
+StaticDataB::Reserved { mmsi, part_code } => { /* ... */ }
+// 0.4
+StaticDataB::Reserved { mmsi, part_number } => { /* ... */ }
+```
+
+Code that names `part_code` no longer compiles; rename it. There is no
+deprecated alias, and a search of the docs for `part_code` finds the
+field. The value is unchanged, and an arm written
+`StaticDataB::Reserved { .. }` needs no change. `decode_message` turns
+the variant into `AisMessageBody::Other`, so code that goes through it
+never saw the field.
 
 ## Python
 

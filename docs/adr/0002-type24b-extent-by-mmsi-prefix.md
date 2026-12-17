@@ -15,5 +15,5 @@ of `Dimensions` reads every code as one state: 0 as not available, the top code
 as an over-range bound, any other as a value),
 and the sentence can be re-read at bit level with `parse_aivdm_wrapper`,
 `armor::decode` and `BitReader`, the crate's documented escape hatch. A Type 24
-Part B payload never reaches `AisMessageBody::Other`; only reserved part codes 2
-and 3 do.
+Part B payload never reaches `AisMessageBody::Other`; only the reserved part
+numbers 2 and 3 do.

@@ -524,7 +524,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Reserved Type 24 part code routes to Other (falls through — the
+    // Reserved Type 24 part number routes to Other (falls through — the
     // part-A/B dispatcher surfaces Reserved, and we bucket it into
     // Other so callers only need one catch-all arm for unknowns).
     // -----------------------------------------------------------------
@@ -535,7 +535,7 @@ mod tests {
         w.u(6, 24);
         w.u(2, 0);
         w.u(30, 99);
-        w.u(2, 2); // reserved part code
+        w.u(2, 2); // reserved part number
                    // Pad to 168 bits: 128 more.
         w.u(64, 0);
         w.u(64, 0);
