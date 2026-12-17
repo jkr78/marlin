@@ -180,9 +180,9 @@ open groups that waited longer than that for their next line. A group
 is known by its group code alone, so one assembler takes the lines of
 one sender. The answers, the groups and the records compare and hash
 by what they hold, and none of them has a dataclass mirror: convert the
-lines of a group one by one. `grouping()` on a `TagBlocks` or a `TagBlock` reads a `g:`
-field without an assembler, as a `Grouping` with `line`, `total` and
-`code`.
+lines of a group one by one. `grouping()` on a `TagBlocks` or a
+`TagBlock` reads a `g:` field without an assembler, as a `Grouping`
+with `line`, `total` and `code`.
 
 ---
 
@@ -253,11 +253,11 @@ while chunk := source.read(4096):
 ```
 
 `Nmea0183Parser` decodes GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN,
-and PRDID into typed classes. Anything it doesn't recognise, AIVDM included, surfaces
-as `Unknown`, which holds the talker and the sentence type and none of
-the fields. Match `Unknown` to see what else a feed sends, or skip it
-if you only care about typed messages. To read such a sentence, pull it
-from a `marlin.envelope` parser, as in
+and PRDID into typed classes. Anything it doesn't recognise, AIVDM
+included, surfaces as `Unknown`, which holds the talker and the
+sentence type and none of the fields. Match `Unknown` to see what else
+a feed sends, or skip it if you only care about typed messages. To
+read such a sentence, pull it from a `marlin.envelope` parser, as in
 [section 1](#1-streaming-with-the-iterator-protocol).
 
 The list can grow. A later version can decode a sentence type that is
@@ -361,8 +361,8 @@ not a breaking change: the message no longer arrives as `Other`. End a
 chain over the body classes or the type tags with a branch for one it
 does not name.
 
-For deterministic replay or tests that patch `time`, set `clock="manual"`
-and drive the clock yourself:
+For deterministic replay or tests that patch `time`, set
+`clock="manual"` and drive the clock yourself:
 
 ```python
 parser = AisParser.streaming(timeout_ms=60_000, clock="manual")
@@ -700,11 +700,12 @@ gain a field takes its arguments in position: a value type such as
 [ADR-0030](../../docs/adr/0030-a-binding-class-that-can-grow-takes-its-fields-by-keyword.md).
 
 `repr()` of a message prints every property under the property's own
-name: `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. The text
-is for a person to read, in a log or a debugger, and may change in any
-release. Code reads the properties, or a mirror. The classes that hold
-bytes or lines as sent (`RawSentence`, `TagBlock`, `TagBlocks`, `TagBlockGroup`,
-`DiscardedGroup`, `marlin.klv.Packet`) print a summary:
+name: `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`.
+The text is for a person to read, in a log or a debugger, and may
+change in any release. Code reads the properties, or a mirror. The
+classes that hold bytes or lines as sent (`RawSentence`, `TagBlock`,
+`TagBlocks`, `TagBlockGroup`, `DiscardedGroup`, `marlin.klv.Packet`)
+print a summary:
 `RawSentence(talker=b'GP', sentence_type='GGA', 14 fields, checksum_ok=True)`.
 
 ---
@@ -717,5 +718,5 @@ bytes or lines as sent (`RawSentence`, `TagBlock`, `TagBlocks`, `TagBlockGroup`,
 - `README.md` covers install, the error hierarchy, and AIS timeouts and
   clock modes.
 - `CHANGELOG.md` tracks per-version changes.
-- `python/marlin/*/__init__.pyi` has exact type signatures for every public
-  symbol.
+- `python/marlin/*/__init__.pyi` has exact type signatures for every
+  public symbol.
