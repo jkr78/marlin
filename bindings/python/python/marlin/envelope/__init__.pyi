@@ -49,9 +49,10 @@ class EnvelopeError(MarlinError):
 class EnvelopeGroupError(MarlinError):
     """A line cannot join the TAG block group its `g:` field claims. Raised
     by `TagBlockGroupAssembler.feed`, and by `grouping()` on a `TagBlock`
-    or a `TagBlocks`. Raised by `AisParser.next_tagged_message` too, for a
-    line of the feed, which is then not decoded. It is no `EnvelopeError`:
-    no parser of `marlin.envelope` raises it.
+    or a `TagBlocks`. Raised by `AisParser.next_tagged_message` and
+    `AisParser.tagged(strict=True)` too, for a line of the feed, which is
+    then not decoded. It is no `EnvelopeError`: no parser of
+    `marlin.envelope` raises it.
 
     `variant` says why: `"invalid_grouping"` (the `g:` field is not three
     whole numbers below 2**32 joined by hyphens, with the line number from

@@ -222,7 +222,8 @@ the submodule of its name: `marlin.envelope`, `marlin.nmea`
 - `EnvelopeError` — framing or checksum failure
 - `EnvelopeGroupError` — a line that cannot join the TAG block group
   its `g:` field claims, from `TagBlockGroupAssembler.feed`,
-  `grouping()` or `AisParser.next_tagged_message()`
+  `grouping()`, `AisParser.next_tagged_message()` or
+  `AisParser.tagged(strict=True)`
 - `Nmea0183DecodeError` — a typed NMEA sentence with fewer fields than
   its decoder's floor, or one of another sentence type given to a
   sentence decoder such as `decode_gga`; a bad field is a field state,
@@ -235,9 +236,10 @@ the submodule of its name: `marlin.envelope`, `marlin.nmea`
   reassembler discarded (replaced, timed out, evicted, or broken by a
   fragment out of order); the message names the cause and how many
   fragments the partial held
-- `GroupDiscardedError` — an open TAG block group that
-  `AisParser.next_tagged_message()` discarded, none of whose lines was
-  decoded; `group` is the discard record, with the cause and the lines
+- `GroupDiscardedError` — an open TAG block group that an `AisParser`
+  discarded, none of whose lines was decoded, from
+  `next_tagged_message()` or `tagged(strict=True)`; `group` is the
+  discard record, with the cause and the lines
 - `KlvError` — the base class of the KLV errors below; the bindings
   raise one of those, never `KlvError` itself
 - `KlvDecodeError` (a `KlvError`) — a KLV decode failed for a fault, a

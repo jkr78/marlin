@@ -54,8 +54,9 @@ class ReassemblyError(AisError):
 
 class GroupDiscardedError(AisError):
     """An open TAG block group was discarded before it completed, and none
-    of its lines was decoded. Raised by `AisParser.next_tagged_message`,
-    once for each group it discards.
+    of its lines was decoded. Raised by `AisParser.next_tagged_message`
+    and `AisParser.tagged(strict=True)`, once for each group the parser
+    discards.
 
     `group` is the discard record, a `marlin.envelope.DiscardedGroup`: its
     `cause`, its group code and the lines the group held.
