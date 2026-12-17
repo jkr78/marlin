@@ -3,6 +3,29 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give each recipe a one-line description for just --list **DONE 2026-12-17**
+  `just --list` shows the last line of the comment above a recipe, so
+  of 38 recipes about 24 are described by a fragment ("release.",
+  "comments alone.") and 5 by nothing. The justfile's header sends the
+  reader to that list. Put a `[doc("...")]` attribute with a one-line
+  summary on each recipe whose comment has more than one line, and on
+  the five without a comment; the long comment stays. just 1.59.0
+  takes the attribute over the comment. A `just` that does not know
+  `[doc]` fails to parse the file: find the version that added it and
+  name it in the header. [ci]
+  Landed: the count was 40 listed recipes, 25 described by a fragment
+  and 5 by nothing. 26 carry a `[doc("...")]`, each one whose comment
+  runs past one line, `py-setup` among them though its last line read
+  well already. The five without a comment (`py-dev`, `py-build`,
+  `py-test`, `py-golden-regenerate`, `py-ci-all`) take a one-line
+  comment in place of the attribute the card asked for: a single line
+  lists as written, as the nine that listed well do. The private
+  `semver-tool-check` is not listed and takes neither. `[doc]` came
+  with just 1.27.0: 1.26.0 stops at the attribute with "Unknown
+  attribute `doc`", and the header names 1.27.0 as the minimum and
+  states the rule. Before this the file parsed on 1.26.0. Nothing
+  checks the rule: a later comment of two lines without the attribute
+  lists as a fragment again.
 - [x] Show the default limits as numbers in the Python signatures **DONE 2026-12-17**
   `max_line_len`, `max_open_groups`, `max_group_lines` and `max_lines`
   default to a Rust constant, which pyo3 renders as `...`: `help()` and
