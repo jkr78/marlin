@@ -243,7 +243,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that `DiscardedGroup.cause` and `marlin.ais.DiscardedPartial.cause`
   return: `"replaced"`, `"timed_out"`, `"evicted"` and
   `"out_of_order"`. It is an alias to annotate with, as
-  `marlin.field.Kind` is.
+  `marlin.field.Kind` is. A later version can add a string.
 
 ### Fixed
 
