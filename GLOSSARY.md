@@ -138,9 +138,11 @@ _Avoid_: slot eviction, timeout (a different cause), drop
 A fragment that is not the one reassembly expects next on its channel and
 sequential id: its number is not the next one, its fragment count differs
 from the partial's, or no partial is open for it. A repeated fragment is
-out of order. A partial open on the key is discarded. A line of a
-**TAG block group** is out of order by the same tests on its **group
-code**: its line number, its total, or no **open group** for it.
+out of order. A partial open on the key is discarded. A fragment numbered
+1 is never out of order: it opens a partial, and replaces one open on its
+key. A line of a **TAG block group** is out of order by the same tests on
+its **group code**: its line number, its total, or no **open group** for
+it; a line numbered 1 never is.
 _Avoid_: duplicate fragment, repeated fragment (as a cause of its own),
 sequence error
 
