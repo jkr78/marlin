@@ -3,6 +3,16 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Share one constant per sentence type between decode and its decoder **CANCELLED 2026-12-17** tests hold the two strings together; reopen when a mismatch passes the tests or a third place needs the string
+  `marlin-nmea-0183` writes each sentence type twice: in the arm of
+  `decode_with` that picks a sentence decoder, and in the decoder,
+  which compares the sentence type of its sentence with it. A mismatch
+  cannot pass: `decode` would return `WrongSentenceType` for every
+  sentence of that type, which fails each dispatch test of the type
+  and the fuzz target. One constant for both would need a re-export
+  for each of the ten modules and const patterns in the `match`, to
+  make structural what the tests already hold. Found by the review of
+  the sentence type check.
 - [x] Let Python decode a vendor sentence with a standard layout **CANCELLED 2026-12-17** no consumer has one; reopen when a consumer has such a sentence to decode from Python
   A sentence decoder of `marlin.nmea` takes a sentence of its own
   sentence type and no other. A device that sends a standard layout
