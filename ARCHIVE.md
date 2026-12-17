@@ -3,6 +3,28 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Check the message type an AIS body decoder takes **DONE 2026-12-17**
+  The nine public body decoders of `marlin-ais`
+  (`decode_position_report_a` to `decode_static_data_b_24b`) take the
+  bits of a payload, skip its message type and never compare it, nor
+  the part number of a Type 24: the payload of another message type is
+  read by the wrong layout. The sentence decoders of `marlin-nmea-0183`
+  check their sentence type from 0.4.0. Decide whether these follow: an
+  `AisError` variant, Types 1, 2 and 3 under one decoder, the two parts
+  of Type 24. Breaking for a Rust caller of a body decoder alone;
+  `decode_message` is unchanged and Python has none of them. Decide
+  before 0.4.0. [ais][draft]
+  Landed: the check. Each of the nine body decoders returns the new
+  `AisError::WrongMessageType { got }` for a payload of another message
+  type; `decode_position_report_a` takes Types 1, 2 and 3. The two part
+  decoders of Type 24 return `AisError::WrongPartNumber { got }` for
+  another part number, and `decode_static_data_b` takes every part
+  number. The message type is reported before the part number and the
+  length, and a payload too short to hold the field compared is
+  `PayloadTooShort`. Neither variant names what the decoder takes:
+  `AisError` stays within 16 bytes. `decode_message` never returns
+  either; a unit test and the `ais_parser` fuzz target hold that. The
+  glossary gains **Message type** and **Body decoder**.
 - [x] Share one constant per sentence type between decode and its decoder **CANCELLED 2026-12-17** tests hold the two strings together; reopen when a mismatch passes the tests or a third place needs the string
   `marlin-nmea-0183` writes each sentence type twice: in the arm of
   `decode_with` that picks a sentence decoder, and in the decoder,
