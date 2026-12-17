@@ -169,16 +169,16 @@ class Gga:
     def __new__(
         cls,
         talker: bytes | None,
-        utc: FieldState[UtcTime] | UtcTime | None = ...,
-        latitude_deg: FieldState[float] | float | None = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        fix_quality: FieldState[GgaFixQuality] | GgaFixQuality | None = ...,
-        satellites_used: FieldState[int] | int | None = ...,
-        hdop: FieldState[float] | float | None = ...,
-        altitude_m: FieldState[float] | float | None = ...,
-        geoid_separation_m: FieldState[float] | float | None = ...,
-        dgps_age_s: FieldState[float] | float | None = ...,
-        dgps_station_id: FieldState[int] | int | None = ...,
+        utc: FieldState[UtcTime] | UtcTime | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        longitude_deg: FieldState[float] | float | None = None,
+        fix_quality: FieldState[GgaFixQuality] | GgaFixQuality | None = None,
+        satellites_used: FieldState[int] | int | None = None,
+        hdop: FieldState[float] | float | None = None,
+        altitude_m: FieldState[float] | float | None = None,
+        geoid_separation_m: FieldState[float] | float | None = None,
+        dgps_age_s: FieldState[float] | float | None = None,
+        dgps_station_id: FieldState[int] | int | None = None,
     ) -> Gga: ...
     @property
     def talker(self) -> bytes | None: ...
@@ -210,11 +210,11 @@ class Vtg:
     def __new__(
         cls,
         talker: bytes | None,
-        course_true_deg: FieldState[float] | float | None = ...,
-        course_magnetic_deg: FieldState[float] | float | None = ...,
-        speed_kn: FieldState[float] | float | None = ...,
-        speed_kmh: FieldState[float] | float | None = ...,
-        mode: FieldState[VtgMode] | VtgMode | None = ...,
+        course_true_deg: FieldState[float] | float | None = None,
+        course_magnetic_deg: FieldState[float] | float | None = None,
+        speed_kn: FieldState[float] | float | None = None,
+        speed_kmh: FieldState[float] | float | None = None,
+        mode: FieldState[VtgMode] | VtgMode | None = None,
     ) -> Vtg: ...
     @property
     def talker(self) -> bytes | None: ...
@@ -236,7 +236,7 @@ class Hdt:
     def __new__(
         cls,
         talker: bytes | None,
-        heading_true_deg: FieldState[float] | float | None = ...,
+        heading_true_deg: FieldState[float] | float | None = None,
     ) -> Hdt: ...
     @property
     def talker(self) -> bytes | None: ...
@@ -250,9 +250,9 @@ class Hdg:
     def __new__(
         cls,
         talker: bytes | None,
-        heading_magnetic_deg: FieldState[float] | float | None = ...,
-        deviation_deg: FieldState[float] | float | None = ...,
-        variation_deg: FieldState[float] | float | None = ...,
+        heading_magnetic_deg: FieldState[float] | float | None = None,
+        deviation_deg: FieldState[float] | float | None = None,
+        variation_deg: FieldState[float] | float | None = None,
     ) -> Hdg: ...
     @property
     def talker(self) -> bytes | None: ...
@@ -328,16 +328,16 @@ class Rmc:
     def __new__(
         cls,
         talker: bytes | None,
-        utc: FieldState[UtcTime] | UtcTime | None = ...,
-        status: FieldState[DataStatus] | DataStatus | None = ...,
-        latitude_deg: FieldState[float] | float | None = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        speed_kn: FieldState[float] | float | None = ...,
-        course_true_deg: FieldState[float] | float | None = ...,
-        date: FieldState[UtcDate] | UtcDate | None = ...,
-        magnetic_variation_deg: FieldState[float] | float | None = ...,
-        mode: FieldState[VtgMode] | VtgMode | None = ...,
-        nav_status: FieldState[RmcNavStatus] | RmcNavStatus | None = ...,
+        utc: FieldState[UtcTime] | UtcTime | None = None,
+        status: FieldState[DataStatus] | DataStatus | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        longitude_deg: FieldState[float] | float | None = None,
+        speed_kn: FieldState[float] | float | None = None,
+        course_true_deg: FieldState[float] | float | None = None,
+        date: FieldState[UtcDate] | UtcDate | None = None,
+        magnetic_variation_deg: FieldState[float] | float | None = None,
+        mode: FieldState[VtgMode] | VtgMode | None = None,
+        nav_status: FieldState[RmcNavStatus] | RmcNavStatus | None = None,
     ) -> Rmc: ...
     @property
     def talker(self) -> bytes | None: ...
@@ -369,11 +369,11 @@ class Gll:
     def __new__(
         cls,
         talker: bytes | None,
-        latitude_deg: FieldState[float] | float | None = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        utc: FieldState[UtcTime] | UtcTime | None = ...,
-        status: FieldState[DataStatus] | DataStatus | None = ...,
-        mode: FieldState[VtgMode] | VtgMode | None = ...,
+        latitude_deg: FieldState[float] | float | None = None,
+        longitude_deg: FieldState[float] | float | None = None,
+        utc: FieldState[UtcTime] | UtcTime | None = None,
+        status: FieldState[DataStatus] | DataStatus | None = None,
+        mode: FieldState[VtgMode] | VtgMode | None = None,
     ) -> Gll: ...
     @property
     def talker(self) -> bytes | None: ...
@@ -406,11 +406,11 @@ class Unknown:
 class Psxn:
     def __new__(
         cls,
-        id: FieldState[int] | int | None = ...,
-        token: FieldState[bytes] | bytes | None = ...,
-        roll_deg: FieldState[float] | float | None = ...,
-        pitch_deg: FieldState[float] | float | None = ...,
-        heave_m: FieldState[float] | float | None = ...,
+        id: FieldState[int] | int | None = None,
+        token: FieldState[bytes] | bytes | None = None,
+        roll_deg: FieldState[float] | float | None = None,
+        pitch_deg: FieldState[float] | float | None = None,
+        heave_m: FieldState[float] | float | None = None,
     ) -> Psxn: ...
     @property
     def id(self) -> FieldState[int]: ...
@@ -429,9 +429,9 @@ class Psxn:
 class PrdidPitchRollHeading:
     def __new__(
         cls,
-        pitch_deg: FieldState[float] | float | None = ...,
-        roll_deg: FieldState[float] | float | None = ...,
-        heading_deg: FieldState[float] | float | None = ...,
+        pitch_deg: FieldState[float] | float | None = None,
+        roll_deg: FieldState[float] | float | None = None,
+        heading_deg: FieldState[float] | float | None = None,
     ) -> PrdidPitchRollHeading: ...
     @property
     def pitch_deg(self) -> FieldState[float]: ...
@@ -446,9 +446,9 @@ class PrdidPitchRollHeading:
 class PrdidRollPitchHeading:
     def __new__(
         cls,
-        roll_deg: FieldState[float] | float | None = ...,
-        pitch_deg: FieldState[float] | float | None = ...,
-        heading_deg: FieldState[float] | float | None = ...,
+        roll_deg: FieldState[float] | float | None = None,
+        pitch_deg: FieldState[float] | float | None = None,
+        heading_deg: FieldState[float] | float | None = None,
     ) -> PrdidRollPitchHeading: ...
     @property
     def roll_deg(self) -> FieldState[float]: ...
@@ -474,15 +474,15 @@ PrdidVariant: TypeAlias = Literal["pitch_roll_heading", "roll_pitch_heading", "r
 class Prdid:
     @staticmethod
     def pitch_roll_heading(
-        pitch_deg: FieldState[float] | float | None = ...,
-        roll_deg: FieldState[float] | float | None = ...,
-        heading_deg: FieldState[float] | float | None = ...,
+        pitch_deg: FieldState[float] | float | None = None,
+        roll_deg: FieldState[float] | float | None = None,
+        heading_deg: FieldState[float] | float | None = None,
     ) -> Prdid: ...
     @staticmethod
     def roll_pitch_heading(
-        roll_deg: FieldState[float] | float | None = ...,
-        pitch_deg: FieldState[float] | float | None = ...,
-        heading_deg: FieldState[float] | float | None = ...,
+        roll_deg: FieldState[float] | float | None = None,
+        pitch_deg: FieldState[float] | float | None = None,
+        heading_deg: FieldState[float] | float | None = None,
     ) -> Prdid: ...
     @staticmethod
     def raw(fields: list[bytes]) -> Prdid: ...
@@ -519,13 +519,13 @@ class Nmea0183Parser:
 
     @staticmethod
     def one_shot(
-        options: DecodeOptions | None = ...,
+        options: DecodeOptions | None = None,
         *,
         checksum: ChecksumPolicy = ...,
     ) -> Nmea0183Parser: ...
     @staticmethod
     def streaming(
-        options: DecodeOptions | None = ...,
+        options: DecodeOptions | None = None,
         *,
         max_line_len: int = ...,
         checksum: ChecksumPolicy = ...,
@@ -533,7 +533,7 @@ class Nmea0183Parser:
     def feed(self, data: bytes) -> None: ...
     def next_message(self) -> Nmea0183Message | None: ...
     def __iter__(self) -> Iterator[Nmea0183Message]: ...
-    def iter(self, strict: bool = ...) -> Iterator[Nmea0183Message]:
+    def iter(self, strict: bool = False) -> Iterator[Nmea0183Message]:
         """Iterate over the messages. Lenient iteration, the default and what
         `for msg in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the

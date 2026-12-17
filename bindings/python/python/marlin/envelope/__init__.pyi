@@ -214,13 +214,13 @@ class OneShotParser:
         """The next line: a sentence, or a `TagBlocks` for a lone TAG block
         run, which `next_sentence` does not return. `None` when there is
         nothing to yield."""
-    def lines(self, strict: bool = ...) -> Iterator[Line]:
+    def lines(self, strict: bool = False) -> Iterator[Line]:
         """Iterate over the lines: each sentence, and each lone TAG block run
         as a `TagBlocks`. Lenient iteration, the default, skips a
         `MarlinError` and raises any other exception. Strict iteration
         (`strict=True`) raises the `MarlinError` too."""
     def __iter__(self) -> Iterator[RawSentence]: ...
-    def iter(self, strict: bool = ...) -> Iterator[RawSentence]:
+    def iter(self, strict: bool = False) -> Iterator[RawSentence]:
         """Iterate over the sentences. Lenient iteration, the default and what
         `for sentence in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the
@@ -255,13 +255,13 @@ class StreamingParser:
         """The next line: a sentence, or a `TagBlocks` for a lone TAG block
         run, which `next_sentence` does not return. `None` when there is
         nothing to yield."""
-    def lines(self, strict: bool = ...) -> Iterator[Line]:
+    def lines(self, strict: bool = False) -> Iterator[Line]:
         """Iterate over the lines: each sentence, and each lone TAG block run
         as a `TagBlocks`. Lenient iteration, the default, skips a
         `MarlinError` and raises any other exception. Strict iteration
         (`strict=True`) raises the `MarlinError` too."""
     def __iter__(self) -> Iterator[RawSentence]: ...
-    def iter(self, strict: bool = ...) -> Iterator[RawSentence]:
+    def iter(self, strict: bool = False) -> Iterator[RawSentence]:
         """Iterate over the sentences. Lenient iteration, the default and what
         `for sentence in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the
@@ -405,7 +405,7 @@ class TagBlockGroupAssembler:
         cls,
         max_open_groups: int = ...,
         max_lines: int = ...,
-        timeout_ms: int | None = ...,
+        timeout_ms: int | None = None,
     ) -> TagBlockGroupAssembler: ...
     @property
     def max_open_groups(self) -> int: ...

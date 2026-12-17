@@ -666,6 +666,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 - An `EnvelopeError` with `variant` `"talker_too_short"` has the
   message "talker is shorter than 2 bytes", where it said "talker ID is
   shorter than 2 bytes". What raises it is unchanged.
+- The stubs write the default of a parameter where the runtime signature
+  shows one: `None`, `False` or `0`, where they said `...`. An editor
+  or a type checker now shows `mmsi: int = 0`, `strict: bool = False`
+  and `utc: FieldState[UtcTime] | UtcTime | None = None`, as `help()`
+  does. A default that is an enum member or a limit of the library
+  (`checksum`, `transmit_power`, `max_line_len`, `max_open_groups`)
+  stays `...` in both. Nothing changes at runtime.
 
 ## [0.3.0] - 2026-10-09
 

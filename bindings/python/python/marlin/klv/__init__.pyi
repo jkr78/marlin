@@ -128,7 +128,7 @@ class St0601:
     def __new__(
         cls,
         timestamp_us: int,
-        version: FieldState[int] | int | None = ...,
+        version: FieldState[int] | int | None = None,
     ) -> St0601: ...
     # Tag 2: precision timestamp, microseconds since the UNIX epoch (UTC). Mandatory.
     timestamp_us: int
