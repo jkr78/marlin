@@ -7,6 +7,20 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Describe the reassembly errors in the Python guide
+  The guide says that an `AisParser` reassembles a message and names
+  none of `ReassemblyError`, `PartialDiscardedError` and
+  `DiscardedPartial`, which the README lists. Say in the AIS section
+  what each is raised for, as the tagged pull has `EnvelopeGroupError`
+  and `GroupDiscardedError`, with the four `cause` strings and the
+  sentence that a later version can add one. [py][ready]
+- [ ] Give each stub property the docstring it has at runtime
+  31 properties have a docstring at runtime and none in their stub, so
+  `help()` describes them and a hover shows the type alone: 26 of
+  `marlin.envelope` in 7 classes, 3 of `marlin.field.FieldState` and 2
+  of `marlin.klv.St0601`. Measured 2026-12-17. Copy each from the doc
+  comment of its getter, as `DiscardedGroup` and
+  `marlin.ais.DiscardedPartial` have theirs. [py][ready]
 - [ ] Check the cause of a discarded group before raising its error
   `DiscardedGroup` reads its cause when `.cause` or `repr` is asked.
   So for a `GroupDiscardCause` the bindings do not know, `ais_err`
@@ -60,8 +74,9 @@ commit that closes them.
   that `help()` shows, and the one in the `.pyi` that an editor shows.
   Measured 2026-12-13 over the 71 public classes: none identical, 30
   worded differently, 37 documented at runtime with none in the stub,
-  and 4 with none at all (`MarlinError`, `AisError`, `ReassemblyError`,
-  `EnvelopeError`). A test holds the eleven variant classes equal since
+  and 4 exceptions with none at all, which have the same words in both
+  since. `DiscardedGroup` and `marlin.ais.DiscardedPartial` are
+  identical since. A test holds the eleven variant classes equal since
   0.4.0. Decide the source first: generate the stub text from the
   runtime, or hold the two equal by a test. May not need doing where a
   stub is short on purpose. [py][draft]
