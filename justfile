@@ -224,9 +224,36 @@ release:
 
 # Gate for the `release: prepare vX.Y.Z` commit: every version field agrees
 # with the workspace version and every CHANGELOG carries a dated section for
-# it with nothing left under [Unreleased]. The full order is docs/release.md.
-release-check:
+# it with nothing left under [Unreleased]. Then cargo-semver-checks compares
+# the public API of each crate with its latest version on crates.io: a
+# release whose version says it is not breaking fails when it holds a break
+# the tool can see. It does not see every break, so a pass is a floor. For a
+# breaking release the tool runs no check; read `just semver-report` for
+# that one. The full order, and what the tool misses, is docs/release.md.
+release-check: semver-tool-check
     python3 scripts/check_release.py
+    cargo semver-checks --workspace
+
+# Every break that cargo-semver-checks can see between the latest version on
+# crates.io and this tree, whatever the version here says. Each one needs an
+# entry under "Changed (BREAKING)" in a changelog. A report and no gate: it
+# fails when it lists a break. The tool does not see every break, so an
+# empty report does not say that nothing breaks; docs/release.md names what
+# it misses.
+semver-report: semver-tool-check
+    cargo semver-checks --workspace --release-type minor
+
+# Fails when cargo-semver-checks is not installed. The tool reads rustdoc
+# JSON, whose format follows the stable rustc, so no version of it is
+# pinned: after a new stable it may need installing again.
+[private]
+semver-tool-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! cargo semver-checks --version >/dev/null 2>&1; then
+        echo "needs cargo-semver-checks: cargo install cargo-semver-checks --locked" >&2
+        exit 1
+    fi
 
 # --- Python bindings ---
 #
