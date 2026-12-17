@@ -7,14 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Rename part_code of StaticDataB::Reserved to part_number
-  `StaticDataB::Reserved { part_code }` names the two bits a "part
-  code". ITU-R M.1371-6 Table 76 names the field the part number, and
-  so do `AisError::WrongPartNumber` and the docs of the two part
-  decoders. A public rename that only a direct caller of
-  `decode_static_data_b` sees: `decode_message` turns the variant into
-  `AisMessageBody::Other`, and Python has no such field. Decide before
-  0.4.0, which is breaking already. [ais][draft]
 - [ ] Write the literal defaults in the Python stubs
   The stubs write nearly every default as `= ...`; `clock`,
   `repeat_indicator` and `strict` have a literal. stubtest compares a

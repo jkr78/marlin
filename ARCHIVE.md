@@ -3,6 +3,19 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Rename part_code of StaticDataB::Reserved to part_number **DONE 2026-12-17**
+  `StaticDataB::Reserved { part_code }` names the two bits a "part
+  code". ITU-R M.1371-6 Table 76 names the field the part number, and
+  so do `AisError::WrongPartNumber` and the docs of the two part
+  decoders. A public rename that only a direct caller of
+  `decode_static_data_b` sees: `decode_message` turns the variant into
+  `AisMessageBody::Other`, and Python has no such field. Decide before
+  0.4.0, which is breaking already. [ais][draft]
+  Landed: the rename. The field is `part_number`, with a doc alias of
+  the old name and no deprecated alias. "Part code" is "part number" in
+  the docs of the variant, the tests and ADR-0002; the 0.2.0 changelog
+  entry keeps the name that release shipped. The glossary gains **Part
+  number**, with "part code" under _Avoid_.
 - [x] Check the message type an AIS body decoder takes **DONE 2026-12-17**
   The nine public body decoders of `marlin-ais`
   (`decode_position_report_a` to `decode_static_data_b_24b`) take the

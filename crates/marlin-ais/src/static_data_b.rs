@@ -224,13 +224,14 @@ pub enum StaticDataB {
     PartA(StaticDataB24A),
     /// Part B content.
     PartB(StaticDataB24B),
-    /// Reserved part codes (2 or 3). The MMSI is preserved; the
+    /// Reserved part numbers (2 and 3). The MMSI is preserved; the
     /// payload is otherwise opaque to this crate.
     Reserved {
         /// Preserved MMSI so callers can correlate with other messages.
         mmsi: u32,
-        /// Part code as emitted on the wire.
-        part_code: u8,
+        /// The part number of the payload: 2 or 3.
+        #[doc(alias = "part_code")]
+        part_number: u8,
     },
 }
 
@@ -264,7 +265,7 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
         PART_B => decode_static_data_b_24b(bits, total_bits).map(StaticDataB::PartB),
         other => Ok(StaticDataB::Reserved {
             mmsi: (mmsi_preview & 0xFFFF_FFFF) as u32,
-            part_code: (other & 0x03) as u8,
+            part_number: (other & 0x03) as u8,
         }),
     }
 }
@@ -899,7 +900,7 @@ mod tests {
     }
 
     #[test]
-    fn dispatcher_surfaces_reserved_part_code() {
+    fn dispatcher_surfaces_reserved_part_number() {
         let mut w = BitWriter::new();
         w.u(6, 24);
         w.u(2, 0);
@@ -911,9 +912,9 @@ mod tests {
         w.u(64, 0);
         let (bits, total) = w.finish();
         match decode_static_data_b(&bits, total).unwrap() {
-            StaticDataB::Reserved { mmsi, part_code } => {
+            StaticDataB::Reserved { mmsi, part_number } => {
                 assert_eq!(mmsi, 42);
-                assert_eq!(part_code, 2);
+                assert_eq!(part_number, 2);
             }
             other => panic!("expected Reserved, got {other:?}"),
         }
