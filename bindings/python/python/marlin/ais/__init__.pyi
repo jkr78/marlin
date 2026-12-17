@@ -353,10 +353,10 @@ class Dimensions:
 
     def __new__(
         cls,
-        to_bow_m: FieldState[int] | int | None = ...,
-        to_stern_m: FieldState[int] | int | None = ...,
-        to_port_m: FieldState[int] | int | None = ...,
-        to_starboard_m: FieldState[int] | int | None = ...,
+        to_bow_m: FieldState[int] | int | None = None,
+        to_stern_m: FieldState[int] | int | None = None,
+        to_port_m: FieldState[int] | int | None = None,
+        to_starboard_m: FieldState[int] | int | None = None,
     ) -> Dimensions: ...
     @property
     def to_bow_m(self) -> FieldState[int]: ...
@@ -381,10 +381,10 @@ class Eta:
 
     def __new__(
         cls,
-        month: FieldState[int] | int | None = ...,
-        day: FieldState[int] | int | None = ...,
-        hour: FieldState[int] | int | None = ...,
-        minute: FieldState[int] | int | None = ...,
+        month: FieldState[int] | int | None = None,
+        day: FieldState[int] | int | None = None,
+        hour: FieldState[int] | int | None = None,
+        minute: FieldState[int] | int | None = None,
     ) -> Eta: ...
     @property
     def month(self) -> FieldState[int]: ...
@@ -412,9 +412,9 @@ class ManufacturerId:
 
     def __new__(
         cls,
-        mnemonic_code: FieldState[str] | str | None = ...,
-        unit_model_code: FieldState[int] | int | None = ...,
-        unit_serial_number: FieldState[int] | int | None = ...,
+        mnemonic_code: FieldState[str] | str | None = None,
+        unit_model_code: FieldState[int] | int | None = None,
+        unit_serial_number: FieldState[int] | int | None = None,
     ) -> ManufacturerId: ...
     @property
     def mnemonic_code(self) -> FieldState[str]: ...
@@ -540,20 +540,20 @@ class PositionReportA:
 
     def __new__(
         cls,
-        mmsi: int = ...,
-        navigation_status: FieldState[NavStatus] | NavStatus | None = ...,
-        rate_of_turn: FieldState[RateOfTurn] | RateOfTurn | None = ...,
-        speed_over_ground_kn: FieldState[float] | float | None = ...,
-        position_accuracy: bool = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground_deg: FieldState[float] | float | None = ...,
-        true_heading_deg: FieldState[int] | int | None = ...,
-        timestamp: FieldState[Timestamp] | Timestamp | None = ...,
-        special_manoeuvre: FieldState[ManoeuvreIndicator] | ManoeuvreIndicator | None = ...,
+        mmsi: int = 0,
+        navigation_status: FieldState[NavStatus] | NavStatus | None = None,
+        rate_of_turn: FieldState[RateOfTurn] | RateOfTurn | None = None,
+        speed_over_ground_kn: FieldState[float] | float | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        course_over_ground_deg: FieldState[float] | float | None = None,
+        true_heading_deg: FieldState[int] | int | None = None,
+        timestamp: FieldState[Timestamp] | Timestamp | None = None,
+        special_manoeuvre: FieldState[ManoeuvreIndicator] | ManoeuvreIndicator | None = None,
         transmit_power: TransmitPower = ...,
-        raim: bool = ...,
-        radio_status: int = ...,
+        raim: bool = False,
+        radio_status: int = 0,
     ) -> PositionReportA: ...
     @property
     def mmsi(self) -> int: ...
@@ -600,18 +600,18 @@ class StaticAndVoyageA:
 
     def __new__(
         cls,
-        mmsi: int = ...,
+        mmsi: int = 0,
         ais_version: AisVersion = ...,
-        imo_number: FieldState[int] | int | None = ...,
-        call_sign: FieldState[str] | str | None = ...,
-        vessel_name: FieldState[str] | str | None = ...,
-        ship_type: FieldState[ShipType] | ShipType | None = ...,
-        dimensions: Dimensions | None = ...,
-        epfd: FieldState[EpfdType] | EpfdType | None = ...,
-        eta: Eta | None = ...,
-        draught_m: FieldState[float] | float | None = ...,
-        destination: FieldState[str] | str | None = ...,
-        dte: FieldState[bool] | bool | None = ...,
+        imo_number: FieldState[int] | int | None = None,
+        call_sign: FieldState[str] | str | None = None,
+        vessel_name: FieldState[str] | str | None = None,
+        ship_type: FieldState[ShipType] | ShipType | None = None,
+        dimensions: Dimensions | None = None,
+        epfd: FieldState[EpfdType] | EpfdType | None = None,
+        eta: Eta | None = None,
+        draught_m: FieldState[float] | float | None = None,
+        destination: FieldState[str] | str | None = None,
+        dte: FieldState[bool] | bool | None = None,
     ) -> StaticAndVoyageA: ...
     @property
     def mmsi(self) -> int: ...
@@ -653,19 +653,19 @@ class SarAircraftPositionReport:
 
     def __new__(
         cls,
-        mmsi: int = ...,
-        altitude_m: FieldState[int] | int | None = ...,
-        speed_over_ground_kn: FieldState[int] | int | None = ...,
-        position_accuracy: bool = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground_deg: FieldState[float] | float | None = ...,
-        timestamp: FieldState[Timestamp] | Timestamp | None = ...,
+        mmsi: int = 0,
+        altitude_m: FieldState[int] | int | None = None,
+        speed_over_ground_kn: FieldState[int] | int | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        course_over_ground_deg: FieldState[float] | float | None = None,
+        timestamp: FieldState[Timestamp] | Timestamp | None = None,
         altitude_sensor: AltitudeSensor = ...,
-        dte: bool = ...,
-        assigned_flag: bool = ...,
-        raim: bool = ...,
-        radio_status: int = ...,
+        dte: bool = False,
+        assigned_flag: bool = False,
+        raim: bool = False,
+        radio_status: int = 0,
     ) -> SarAircraftPositionReport: ...
     @property
     def mmsi(self) -> int: ...
@@ -705,23 +705,23 @@ class PositionReportB:
 
     def __new__(
         cls,
-        mmsi: int = ...,
-        speed_over_ground_kn: FieldState[float] | float | None = ...,
-        position_accuracy: bool = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground_deg: FieldState[float] | float | None = ...,
-        true_heading_deg: FieldState[int] | int | None = ...,
-        timestamp: FieldState[Timestamp] | Timestamp | None = ...,
+        mmsi: int = 0,
+        speed_over_ground_kn: FieldState[float] | float | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        course_over_ground_deg: FieldState[float] | float | None = None,
+        true_heading_deg: FieldState[int] | int | None = None,
+        timestamp: FieldState[Timestamp] | Timestamp | None = None,
         transmit_power: TransmitPower = ...,
-        class_b_cs_flag: bool = ...,
-        class_b_display_flag: bool = ...,
-        class_b_dsc_flag: bool = ...,
-        class_b_band_flag: bool = ...,
-        class_b_message22_flag: bool = ...,
-        assigned_flag: bool = ...,
-        raim: bool = ...,
-        radio_status: int = ...,
+        class_b_cs_flag: bool = False,
+        class_b_display_flag: bool = False,
+        class_b_dsc_flag: bool = False,
+        class_b_band_flag: bool = False,
+        class_b_message22_flag: bool = False,
+        assigned_flag: bool = False,
+        raim: bool = False,
+        radio_status: int = 0,
     ) -> PositionReportB: ...
     @property
     def mmsi(self) -> int: ...
@@ -768,21 +768,21 @@ class ExtendedPositionReportB:
 
     def __new__(
         cls,
-        mmsi: int = ...,
-        speed_over_ground_kn: FieldState[float] | float | None = ...,
-        position_accuracy: bool = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        latitude_deg: FieldState[float] | float | None = ...,
-        course_over_ground_deg: FieldState[float] | float | None = ...,
-        true_heading_deg: FieldState[int] | int | None = ...,
-        timestamp: FieldState[Timestamp] | Timestamp | None = ...,
-        vessel_name: FieldState[str] | str | None = ...,
-        ship_type: FieldState[ShipType] | ShipType | None = ...,
-        dimensions: Dimensions | None = ...,
-        epfd: FieldState[EpfdType] | EpfdType | None = ...,
-        raim: bool = ...,
-        dte: bool = ...,
-        assigned_flag: bool = ...,
+        mmsi: int = 0,
+        speed_over_ground_kn: FieldState[float] | float | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        course_over_ground_deg: FieldState[float] | float | None = None,
+        true_heading_deg: FieldState[int] | int | None = None,
+        timestamp: FieldState[Timestamp] | Timestamp | None = None,
+        vessel_name: FieldState[str] | str | None = None,
+        ship_type: FieldState[ShipType] | ShipType | None = None,
+        dimensions: Dimensions | None = None,
+        epfd: FieldState[EpfdType] | EpfdType | None = None,
+        raim: bool = False,
+        dte: bool = False,
+        assigned_flag: bool = False,
     ) -> ExtendedPositionReportB: ...
     @property
     def mmsi(self) -> int: ...
@@ -834,21 +834,21 @@ class AidToNavigationReport:
 
     def __new__(
         cls,
-        mmsi: int = ...,
+        mmsi: int = 0,
         aton_type: AtonType = ...,
-        name: FieldState[str] | str | None = ...,
-        label: FieldState[str] | str | None = ...,
-        position_accuracy: bool = ...,
-        longitude_deg: FieldState[float] | float | None = ...,
-        latitude_deg: FieldState[float] | float | None = ...,
-        dimensions: Dimensions | None = ...,
-        epfd: FieldState[EpfdType] | EpfdType | None = ...,
-        timestamp: FieldState[Timestamp] | Timestamp | None = ...,
-        off_position: bool = ...,
-        aton_status: int = ...,
-        raim: bool = ...,
-        virtual_aton: bool = ...,
-        assigned_flag: bool = ...,
+        name: FieldState[str] | str | None = None,
+        label: FieldState[str] | str | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        dimensions: Dimensions | None = None,
+        epfd: FieldState[EpfdType] | EpfdType | None = None,
+        timestamp: FieldState[Timestamp] | Timestamp | None = None,
+        off_position: bool = False,
+        aton_status: int = 0,
+        raim: bool = False,
+        virtual_aton: bool = False,
+        assigned_flag: bool = False,
     ) -> AidToNavigationReport: ...
     @property
     def mmsi(self) -> int: ...
@@ -887,8 +887,8 @@ class AidToNavigationReport:
 class StaticDataB24A:
     def __new__(
         cls,
-        mmsi: int = ...,
-        vessel_name: FieldState[str] | str | None = ...,
+        mmsi: int = 0,
+        vessel_name: FieldState[str] | str | None = None,
     ) -> StaticDataB24A: ...
     @property
     def mmsi(self) -> int: ...
@@ -909,13 +909,13 @@ class StaticDataB24B:
 
     def __new__(
         cls,
-        mmsi: int = ...,
-        ship_type: FieldState[ShipType] | ShipType | None = ...,
-        vendor_id: FieldState[str] | str | None = ...,
-        manufacturer_id: ManufacturerId | None = ...,
-        call_sign: FieldState[str] | str | None = ...,
-        extent: Type24BExtent | None = ...,
-        epfd: FieldState[EpfdType] | EpfdType | None = ...,
+        mmsi: int = 0,
+        ship_type: FieldState[ShipType] | ShipType | None = None,
+        vendor_id: FieldState[str] | str | None = None,
+        manufacturer_id: ManufacturerId | None = None,
+        call_sign: FieldState[str] | str | None = None,
+        extent: Type24BExtent | None = None,
+        epfd: FieldState[EpfdType] | EpfdType | None = None,
         vdes_capabilities: VdesCapabilities = ...,
     ) -> StaticDataB24B: ...
     @property
@@ -941,9 +941,9 @@ class StaticDataB24B:
 class Other:
     def __new__(
         cls,
-        msg_type: int = ...,
-        raw_payload: bytes | None = ...,
-        total_bits: int = ...,
+        msg_type: int = 0,
+        raw_payload: bytes | None = None,
+        total_bits: int = 0,
     ) -> Other: ...
     @property
     def msg_type(self) -> int: ...
@@ -1071,23 +1071,23 @@ class AisParser:
 
     @staticmethod
     def one_shot(
-        timeout_ms: int | None = ...,
+        timeout_ms: int | None = None,
         *,
         clock: ClockMode = "auto",
         max_open_groups: int = ...,
         max_group_lines: int = ...,
-        group_timeout_ms: int | None = ...,
+        group_timeout_ms: int | None = None,
         checksum: ChecksumPolicy = ...,
     ) -> AisParser: ...
     @staticmethod
     def streaming(
-        timeout_ms: int | None = ...,
+        timeout_ms: int | None = None,
         *,
         clock: ClockMode = "auto",
         max_line_len: int = ...,
         max_open_groups: int = ...,
         max_group_lines: int = ...,
-        group_timeout_ms: int | None = ...,
+        group_timeout_ms: int | None = None,
         checksum: ChecksumPolicy = ...,
     ) -> AisParser: ...
     def feed(self, data: bytes) -> None: ...
@@ -1125,13 +1125,13 @@ class AisParser:
         `GroupDiscardedError`, once for each open group that is discarded,
         with the lines the group held. `next_message()` ignores `g:` and
         decodes every sentence."""
-    def tagged(self, strict: bool = ...) -> Iterator[TaggedAisMessage]:
+    def tagged(self, strict: bool = False) -> Iterator[TaggedAisMessage]:
         """Iterate over the tagged messages, as `iter()` does over the
         messages. Lenient iteration, the default, skips a `MarlinError` and
         raises any other exception. Strict iteration (`strict=True`) raises
         the `MarlinError` too."""
     def __iter__(self) -> Iterator[AisMessage]: ...
-    def iter(self, strict: bool = ...) -> Iterator[AisMessage]:
+    def iter(self, strict: bool = False) -> Iterator[AisMessage]:
         """Iterate over the messages. Lenient iteration, the default and what
         `for msg in parser` does, skips a `MarlinError` and raises any
         other exception. Strict iteration (`strict=True`) raises the

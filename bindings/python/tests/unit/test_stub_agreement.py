@@ -2,6 +2,7 @@
 
 import ast
 import importlib
+import inspect
 import typing
 from pathlib import Path
 
@@ -102,6 +103,46 @@ def runtime_nested_class_docstrings(module_name: str) -> dict[str, str | None]:
     return docstrings
 
 
+def stub_parameter_defaults(
+    stub: ast.Module | ast.ClassDef, prefix: str = ""
+) -> dict[str, str]:
+    """Map each parameter a stub gives a default to that default as written.
+
+    The key is dotted (`AisParser.one_shot.clock`, `packets.strict`); a
+    constructor is `__new__`.
+    """
+    defaults = {}
+    for node in stub.body:
+        if isinstance(node, ast.ClassDef):
+            defaults.update(stub_parameter_defaults(node, f"{prefix}{node.name}."))
+        elif isinstance(node, ast.FunctionDef):
+            positional = node.args.posonlyargs + node.args.args
+            last_positional = positional[len(positional) - len(node.args.defaults) :]
+            pairs = [
+                *zip(last_positional, node.args.defaults),
+                *zip(node.args.kwonlyargs, node.args.kw_defaults),
+            ]
+            for parameter, default in pairs:
+                if default is not None:
+                    key = f"{prefix}{node.name}.{parameter.arg}"
+                    # Two `@overload`s would share a key, and the runtime
+                    # shows one signature for both.
+                    assert key not in defaults, key
+                    defaults[key] = ast.unparse(default)
+    return defaults
+
+
+def runtime_parameter_default(module_name: str, dotted: str) -> object:
+    """The default the runtime signature shows for a parameter, keyed as above."""
+    *owner_path, function_name, parameter = dotted.split(".")
+    owner: typing.Any = importlib.import_module(module_name)
+    for name in owner_path:
+        owner = getattr(owner, name)
+    # pyo3 puts the signature of a constructor on the class.
+    function = owner if function_name == "__new__" else getattr(owner, function_name)
+    return inspect.signature(function).parameters[parameter].default
+
+
 def test_the_glob_finds_every_public_stub() -> None:
     assert set(STUBBED_MODULES) >= {
         "marlin",
@@ -172,3 +213,34 @@ def test_a_variant_class_has_its_stub_docstring_at_runtime(module_name: str) -> 
     for dotted, runtime_docstring in runtime.items():
         assert runtime_docstring, dotted
         assert runtime_docstring == stub[dotted], dotted
+
+
+def test_the_stub_and_the_runtime_defaults_are_read() -> None:
+    # Guards the test below against passing on no parameter at all, and on
+    # a runtime default that reads as `...` whatever it is.
+    module_name = "marlin.envelope"
+    stub = stub_parameter_defaults(parse_stub(module_name))
+
+    assert stub["OneShotParser.__new__.checksum"] == "..."
+    assert stub["OneShotParser.iter.strict"] == "False"
+    assert (
+        runtime_parameter_default(module_name, "OneShotParser.__new__.checksum") is ...
+    )
+    assert runtime_parameter_default(module_name, "OneShotParser.iter.strict") is False
+    # A literal default of a constructor, which is read from the class.
+    timeout_ms = "TagBlockGroupAssembler.__new__.timeout_ms"
+    assert stub[timeout_ms] == "None"
+    assert runtime_parameter_default(module_name, timeout_ms) is None
+
+
+@pytest.mark.parametrize("module_name", STUBBED_MODULES)
+def test_a_stub_elides_a_default_only_where_the_runtime_does(module_name: str) -> None:
+    # stubtest compares a literal default with the runtime's and accepts
+    # `= ...` over any default, so nothing else keeps a default the runtime
+    # shows from being written `= ...`. The runtime shows `...` for a
+    # default pyo3 cannot render: an enum member or a Rust constant.
+    stub = stub_parameter_defaults(parse_stub(module_name))
+
+    for dotted, written in stub.items():
+        if written == "...":
+            assert runtime_parameter_default(module_name, dotted) is ..., dotted
