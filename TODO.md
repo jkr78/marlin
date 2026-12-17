@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Give each recipe a one-line description for just --list
+  `just --list` shows the last line of the comment above a recipe, so
+  of 38 recipes about 24 are described by a fragment ("release.",
+  "comments alone.") and 5 by nothing. The justfile's header sends the
+  reader to that list. Put a `[doc("...")]` attribute with a one-line
+  summary on each recipe whose comment has more than one line, and on
+  the five without a comment; the long comment stays. just 1.59.0
+  takes the attribute over the comment. A `just` that does not know
+  `[doc]` fails to parse the file: find the version that added it and
+  name it in the header. [ci][ready]
 - [ ] Give each enum that has code() its codes as discriminants
   A numeric cast of `NavStatus`, `EpfdType`, `ManoeuvreIndicator` or
   `PositioningStatus` gives the position of the variant, and a variant
