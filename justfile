@@ -310,12 +310,12 @@ py-build:
 py-test: py-dev
     cd bindings/python && {{py}} -m pytest tests/ -v
 
-# stubtest compares the public stubs with the built extension, so run
-# `just py-dev` first. Needs mypy >= 1.19, which the dev extra and CI
+# stubtest compares the public stubs with the built extension, which
+# `py-dev` builds first. Needs mypy >= 1.19, which the dev extra and CI
 # require (verified with 2.4.0 on Python 3.10 and 3.14). Findings that are
 # not stub bugs live in bindings/python/stubtest-allowlist.txt.
 [doc("Run mypy, pyright and stubtest over the Python bindings.")]
-py-type-check:
+py-type-check: py-dev
     cd bindings/python && {{py}} -m mypy --strict .
     cd bindings/python && {{py}} -m pyright
     cd bindings/python && {{py}} -m mypy.stubtest marlin --ignore-missing-stub --allowlist stubtest-allowlist.txt
