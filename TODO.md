@@ -7,16 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Give each recipe a one-line description for just --list
-  `just --list` shows the last line of the comment above a recipe, so
-  of 38 recipes about 24 are described by a fragment ("release.",
-  "comments alone.") and 5 by nothing. The justfile's header sends the
-  reader to that list. Put a `[doc("...")]` attribute with a one-line
-  summary on each recipe whose comment has more than one line, and on
-  the five without a comment; the long comment stays. just 1.59.0
-  takes the attribute over the comment. A `just` that does not know
-  `[doc]` fails to parse the file: find the version that added it and
-  name it in the header. [ci][ready]
 - [ ] Name the enum defaults of the AIS constructors in the docstrings
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`

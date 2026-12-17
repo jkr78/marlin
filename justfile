@@ -3,6 +3,10 @@
 # Run `just` with no args to list recipes. All recipes are thin wrappers
 # around cargo so that normal `cargo`-level commands still work; this is
 # just a cheat sheet with the right args pre-filled.
+#
+# Needs just 1.27.0 or newer, for the `[doc]` attribute. The list shows
+# the last line of the comment above a recipe, so a recipe whose comment
+# runs past one line carries a `[doc("...")]` with its one-line summary.
 
 # Default fuzz duration in seconds. Override on the CLI: `just fuzz 300`.
 fuzz_time := "60"
@@ -21,18 +25,21 @@ build:
 
 # Run the test suite with the default features (unit + integration +
 # doctests).
+[doc("Run the tests with the default features.")]
 test:
     cargo test --workspace --all-targets
     cargo test --workspace --doc
 
 # Run the envelope tests with the `tracing` feature on. A quick local
 # check; `test-all-features` is the gate.
+[doc("Run the envelope tests with the `tracing` feature on.")]
 test-tracing:
     cargo test -p marlin-nmea-envelope --features tracing
 
 # Run the tests with every cargo feature on (`tracing` in the envelope,
 # `bytes` in marlin-klv). `test` builds with the default features, so the
 # code and the tests behind a feature are compiled and run only here.
+[doc("Run the tests with every cargo feature on.")]
 test-all-features:
     cargo test --workspace --all-targets --all-features
     cargo test --workspace --doc --all-features
@@ -41,6 +48,7 @@ test-all-features:
 # the default features and then with every feature: an unused item shows
 # only without the feature that uses it, and feature-gated code is linted
 # only with it. This is the same gate the CI uses.
+[doc("Run clippy with the default features, then with every feature.")]
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -56,6 +64,7 @@ fmt: py-fmt
 # Build rustdoc with warnings promoted to errors, with every feature on,
 # as docs.rs builds it: an item behind a feature is documented only then.
 # Matches CI.
+[doc("Build rustdoc with every feature on and warnings as errors.")]
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 
@@ -70,12 +79,14 @@ doc-open:
 # here: `just msrv` (Rust 1.82) and the nightly fuzz smoke (`just fuzz
 # envelope 30`). The Python bindings have a workflow of their own;
 # `just py-ci` is its local gate.
+[doc("Run what the CI check job runs, with the toolchain and commit checks.")]
 ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check spell-check commit-check
 
 # Build with the minimum supported Rust version, as CI's msrv job does:
 # with the default features, then with every feature. The version is
 # `rust-version` in the workspace Cargo.toml. Needs the toolchain:
 # `rustup toolchain install 1.82`.
+[doc("Build with the minimum supported Rust version, as CI's msrv job does.")]
 msrv:
     RUSTFLAGS="-D warnings" cargo +1.82 build --workspace --all-targets
     RUSTFLAGS="-D warnings" cargo +1.82 build --workspace --all-targets --all-features
@@ -83,6 +94,7 @@ msrv:
 # CI builds with the newest stable rustc, so a local stable that is behind
 # it can pass here and go red there (a new clippy lint for 0.2.0, a changed
 # std error message for 0.3.0). Fails when rustup reports a stable update.
+[doc("Fail when the local stable rustc is behind the newest stable.")]
 toolchain-check:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -100,6 +112,7 @@ todo-check:
 
 # Rustdoc comment lines within the crate's prose width; rustfmt leaves
 # comments alone.
+[doc("Check that rustdoc comment lines fit the crate's prose width.")]
 doc-width-check:
     python3 scripts/check_doc_width.py
 
@@ -117,6 +130,7 @@ spell_american := "crates/marlin-nmea-envelope crates/marlin-nmea-0183 crates/ma
 # runs exempt. British does not flag "meters", which is also a British
 # word. Needs typos-cli at `typos_version`; a run without it prints the
 # install command.
+[doc("Check spelling: American in the NMEA and KLV paths, British elsewhere.")]
 spell-check:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -133,6 +147,7 @@ spell-check:
 
 # Commit subjects on this branch: `[scope] lowercase subject`. Skipped when
 # `main` is not a local ref.
+[doc("Check the commit subjects on this branch: `[scope] lowercase subject`.")]
 commit-check:
     python3 scripts/check_commits.py main..HEAD
 
@@ -142,17 +157,20 @@ commit-check:
 
 # Build all fuzz targets. Catches compile errors without actually
 # fuzzing. Useful after API changes.
+[doc("Build all fuzz targets without fuzzing.")]
 fuzz-build:
     cd fuzz && cargo +nightly fuzz build
 
 # Check formatting of the fuzz crate. It's workspace-excluded, so
 # `just fmt-check` never sees it. Runs on stable — fmt needs no nightly.
+[doc("Check formatting of the fuzz crate.")]
 fuzz-fmt-check:
     cd fuzz && cargo fmt --check
 
 # Clippy the fuzz targets with warnings as errors. Workspace-excluded,
 # so `just lint` skips them. Runs on stable: cargo-fuzz's nightly is only
 # needed to *run* the fuzzer (sanitizers), not to check/lint the harnesses.
+[doc("Run clippy on the fuzz targets with warnings as errors.")]
 fuzz-lint:
     cd fuzz && cargo clippy --all-targets -- -D warnings
 
@@ -160,6 +178,7 @@ fuzz-lint:
 # seeds at fuzz/seeds/<target>/. Idempotent: cp -n preserves any better
 # minimisations libfuzzer may have produced since the seed was curated.
 # Auto-invoked by `just fuzz`.
+[doc("Copy the regression seeds into the working corpus of `target`.")]
 fuzz-bootstrap target="envelope":
     @mkdir -p fuzz/corpus/{{target}}
     @cp -n fuzz/seeds/{{target}}/* fuzz/corpus/{{target}}/ 2>/dev/null || :
@@ -171,11 +190,13 @@ fuzz-bootstrap target="envelope":
 # Bootstraps the corpus from fuzz/seeds/ first so the regression suite
 # is always part of the working set.
 # Usage: `just fuzz envelope 300`, `just fuzz ais_parser`.
+[doc("Run one fuzz target for `duration` seconds.")]
 fuzz target="envelope" duration=fuzz_time: (fuzz-bootstrap target)
     cd fuzz && cargo +nightly fuzz run {{target}} -- -max_total_time={{duration}} -print_final_stats=1
 
 # Smoke-test every target for 30 s each. CI runs one of them,
 # `envelope`, on a push to `main` and on a pull request.
+[doc("Smoke-test every fuzz target for 30 s each.")]
 fuzz-smoke-all:
     @just fuzz envelope 30
     @just fuzz ais_armor 30
@@ -191,6 +212,7 @@ fuzz-smoke-all:
 
 # Long-form fuzz run (one CPU-hour per target) — required before a
 # release.
+[doc("Fuzz every target for one CPU-hour each, as a release requires.")]
 fuzz-release:
     @just fuzz envelope 3600
     @just fuzz ais_armor 3600
@@ -206,11 +228,13 @@ fuzz-release:
 
 # List the current fuzz corpus size (number of inputs libfuzzer has kept)
 # for the given target.
+[doc("Count the inputs in the working corpus of `target`.")]
 fuzz-corpus-size target="envelope":
     @ls fuzz/corpus/{{target}} 2>/dev/null | wc -l
 
 # Delete every fuzz corpus and any crash artifacts. Use when starting
 # fresh after large parser changes would invalidate accumulated coverage.
+[doc("Delete every working corpus and any crash artifacts.")]
 fuzz-clean:
     rm -rf fuzz/corpus fuzz/artifacts
 
@@ -230,6 +254,7 @@ release:
 # the tool can see. It does not see every break, so a pass is a floor. For a
 # breaking release the tool runs no check; read `just semver-report` for
 # that one. The full order, and what the tool misses, is docs/release.md.
+[doc("Gate the release prepare commit: versions, changelogs, semver.")]
 release-check: semver-tool-check
     python3 scripts/check_release.py
     cargo semver-checks --workspace
@@ -240,6 +265,7 @@ release-check: semver-tool-check
 # fails when it lists a break. The tool does not see every break, so an
 # empty report does not say that nothing breaks; docs/release.md names what
 # it misses.
+[doc("List every break cargo-semver-checks sees against crates.io.")]
 semver-report: semver-tool-check
     cargo semver-checks --workspace --release-type minor
 
@@ -266,17 +292,21 @@ py := py_venv / "bin/python"
 
 # The dev tools are the `dev` extra: maturin, pytest, hypothesis, mypy, pyright.
 # Create the Python virtualenv if missing and install the dev tools into it.
+[doc("Create the Python virtualenv if missing and install the dev tools.")]
 py-setup:
     test -x {{py}} || python3 -m venv {{py_venv}}
     {{py}} -m pip install --quiet --upgrade pip
     {{py}} -m pip install --quiet -e 'bindings/python[dev]'
 
+# Build the extension and install it into the virtualenv.
 py-dev:
     cd bindings/python && VIRTUAL_ENV={{py_venv}} {{py}} -m maturin develop --release
 
+# Build a release wheel of the Python bindings.
 py-build:
     cd bindings/python && {{py}} -m maturin build --release
 
+# Run the Python tests against a fresh build of the extension.
 py-test: py-dev
     cd bindings/python && {{py}} -m pytest tests/ -v
 
@@ -284,6 +314,7 @@ py-test: py-dev
 # `just py-dev` first. Needs mypy >= 1.19, which the dev extra and CI
 # require (verified with 2.4.0 on Python 3.10 and 3.14). Findings that are
 # not stub bugs live in bindings/python/stubtest-allowlist.txt.
+[doc("Run mypy, pyright and stubtest over the Python bindings.")]
 py-type-check:
     cd bindings/python && {{py}} -m mypy --strict .
     cd bindings/python && {{py}} -m pyright
@@ -295,15 +326,18 @@ py-fmt:
 
 # Check formatting of the bindings crate Rust. The crate is workspace-
 # excluded, so `just fmt-check` never sees it.
+[doc("Check formatting of the bindings crate Rust.")]
 py-fmt-check:
     cd bindings/python && cargo fmt --check
 
 # Clippy the bindings crate Rust with warnings as errors. Workspace-
 # excluded, so `just lint` skips it. Compiling the PyO3 extension links
 # libpython, so a Python interpreter must be on PATH.
+[doc("Run clippy on the bindings crate Rust with warnings as errors.")]
 py-lint:
     cd bindings/python && cargo clippy --all-targets -- -D warnings
 
+# Regenerate the golden files of the Python tests.
 py-golden-regenerate: py-dev
     cd bindings/python && MARLIN_REGENERATE_GOLDENS=1 {{py}} -m pytest tests/golden -v
 
@@ -315,6 +349,7 @@ py-ci: py-fmt-check py-lint py-dev py-test py-type-check
 # doubles the gate's time, so not part of `py-ci`.
 py_matrix := "3.10 3.14"
 
+# Run `py-ci` on each Python version of the CI matrix.
 py-ci-all:
     #!/usr/bin/env bash
     set -euo pipefail
