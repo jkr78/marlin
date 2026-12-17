@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Say in the docs that number 1 is never out of order
+  The glossary says that a fragment or a line numbered 1 is never out
+  of order: it opens a partial or a group, and replaces one open on
+  its key. These give the tests, or "a repeated one", for any number:
+  `marlin-nmea-envelope` `error.rs:148`, `group.rs:82` and `:580`;
+  `marlin-ais` `reassembly.rs:162` and `:193`, which leaves out the
+  fragment-count test too; in `bindings/python`, `src/ais.rs:3085`,
+  `src/envelope.rs:997` and `src/errors.rs:45` with their stubs, and
+  `GUIDE.md:164`. Found 2026-12-17 in the review of the glossary
+  entry. [docs][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of
