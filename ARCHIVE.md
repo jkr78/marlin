@@ -3,6 +3,12 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Read every def of a stub in the elided-default test **CANCELLED 2026-12-17** no stub has an async def or a def under an if; reopen when one gains either
+  `stub_parameter_defaults` in `test_stub_agreement.py` reads a `def`
+  that sits directly in a module or a class. It skips an `async def`
+  and a `def` under an `if` (a version check), so a default written
+  `= ...` there would go unchecked. A review finding on the commit that
+  added the test. [py]
 - [x] Write the literal defaults in the Python stubs **DONE 2026-12-17**
   The stubs write nearly every default as `= ...`; `clock`,
   `repeat_indicator` and `strict` have a literal. stubtest compares a

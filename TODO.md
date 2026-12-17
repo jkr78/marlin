@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Name the enum defaults of the AIS constructors in the docstrings
+  Five constructor parameters default to an enum member, which pyo3
+  renders as `...`, and no docstring names it: `transmit_power`
+  (`TransmitPower.HIGH`) of `PositionReportA` and `PositionReportB`,
+  `ais_version` (`AisVersion.ITU1371V1`) of `StaticAndVoyageA`,
+  `altitude_sensor` (`AltitudeSensor.GNSS`) of
+  `SarAircraftPositionReport`, `aton_type` (`AtonType.NOT_SPECIFIED`)
+  of `AidToNavigationReport`, `vdes_capabilities`
+  (`VdesCapabilities.AIS_ONLY`) of `StaticDataB24B`. Each is the member
+  of wire code 0. Say it in the class docstring, in the stub and the
+  Rust doc comment alike. [py][ready]
 - [ ] Show the default limits as numbers in the Python signatures
   `max_line_len`, `max_open_groups`, `max_group_lines` and `max_lines`
   default to a Rust constant, which pyo3 renders as `...`: `help()` and
