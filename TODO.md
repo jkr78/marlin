@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Say in the discard record docstrings that a cause can be added
+  `marlin.envelope.DiscardCause` says "A later version can add a
+  string" in the comment of the alias and in the changelog alone, and
+  neither `help()` nor an editor hover on `.cause` shows a comment. A
+  caller who writes an exhaustive `match` on `cause` reads the class
+  docstring. `TypeTag` has its note in the `AisMessage` docstring and
+  in the guide. Add the sentence to the docstrings of
+  `DiscardedPartial` and `DiscardedGroup`, at runtime and in the stub,
+  and to the guide where it lists the four strings. [py][ready]
 - [ ] Check the cause of a discarded group before raising its error
   `DiscardedGroup` reads its cause when `.cause` or `repr` is asked.
   So for a `GroupDiscardCause` the bindings do not know, `ais_err`
