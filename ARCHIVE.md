@@ -3,6 +3,27 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Name the enum defaults of the AIS constructors in the docstrings **DONE 2026-12-17**
+  Five constructor parameters default to an enum member, which pyo3
+  renders as `...`, and no docstring names it: `transmit_power`
+  (`TransmitPower.HIGH`) of `PositionReportA` and `PositionReportB`,
+  `ais_version` (`AisVersion.ITU1371V1`) of `StaticAndVoyageA`,
+  `altitude_sensor` (`AltitudeSensor.GNSS`) of
+  `SarAircraftPositionReport`, `aton_type` (`AtonType.NOT_SPECIFIED`)
+  of `AidToNavigationReport`, `vdes_capabilities`
+  (`VdesCapabilities.AIS_ONLY`) of `StaticDataB24B`. Each is the member
+  of wire code 0. Say it in the class docstring, in the stub and the
+  Rust doc comment alike. [py][ready]
+  Landed: six parameters, with `transmit_power` counted once per
+  class. The Rust doc comments of `StaticAndVoyageA` and
+  `StaticDataB24B` named the default already, so ten sentences were
+  missing: four Rust doc comments and all six stub docstrings. Each
+  says the parameter defaults to `<Enum>.<MEMBER>`, the wire code 0. A
+  test in `test_stub_agreement.py` builds each class with no argument
+  and requires the `repr()` of the member in the runtime `__doc__` and
+  in the stub docstring, for every elided `__new__` default of the
+  `marlin.ais` stub. The unreleased changelog entry on the stub
+  defaults says the class docstring names the member.
 - [x] Give each recipe a one-line description for just --list **DONE 2026-12-17**
   `just --list` shows the last line of the comment above a recipe, so
   of 38 recipes about 24 are described by a fragment ("release.",

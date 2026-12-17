@@ -538,7 +538,8 @@ class PositionReportA:
     `speed_over_ground_kn` (`FieldState.AtLeast(102.2)` on the over-range
     code), `longitude_deg`, `latitude_deg`, `course_over_ground_deg`,
     `true_heading_deg`, `timestamp`, `special_manoeuvre`. The flags, `mmsi`,
-    `transmit_power` and `radio_status` are plain.
+    `transmit_power` and `radio_status` are plain. `transmit_power` defaults
+    to `TransmitPower.HIGH`, the wire code 0.
     """
 
     def __new__(
@@ -599,7 +600,8 @@ class StaticAndVoyageA:
     over-range code), `destination` and `dte`, which is
     `FieldState.NotAvailable()` on a 420- or 422-bit payload that ends
     before the DTE bit. `dimensions` and `eta` carry a field state per
-    member.
+    member. `ais_version` defaults to `AisVersion.ITU1371V1`, the wire
+    code 0.
     """
 
     def __new__(
@@ -653,7 +655,8 @@ class SarAircraftPositionReport:
     metres / whole knots: 4095 / 1023 are `FieldState.NotAvailable()`, the
     over-range codes 4094 / 1022 are `FieldState.AtLeast(4094)` /
     `FieldState.AtLeast(1022)`. No heading, rate of turn or navigational
-    status exists; `dte` is a plain `bool`.
+    status exists; `dte` is a plain `bool`. `altitude_sensor` defaults to
+    `AltitudeSensor.GNSS`, the wire code 0.
     """
 
     def __new__(
@@ -707,7 +710,8 @@ class PositionReportB:
     """Class B CS position report (Type 18). The position, speed, course,
     heading and timestamp attributes are field states as on
     `PositionReportA`; `transmit_power` and the Class B capability flags
-    are plain."""
+    are plain. `transmit_power` defaults to `TransmitPower.HIGH`, the wire
+    code 0."""
 
     def __new__(
         cls,
@@ -837,7 +841,8 @@ class AidToNavigationReport:
     name, and `name` is then the 20-character name alone. `dimensions`
     carries a field state per member and is all not available for
     virtual AtoN and reference points. `aton_status` is the plain 8-bit
-    field.
+    field. `aton_type` defaults to `AtonType.NOT_SPECIFIED`, the wire
+    code 0.
     """
 
     def __new__(
@@ -915,7 +920,8 @@ class StaticDataB24B:
     member not available. `vendor_id` and `manufacturer_id` are two
     readings of one 42-bit field: seven characters of text, and a
     `ManufacturerId`, which defaults to every member not available.
-    `vdes_capabilities` is plain."""
+    `vdes_capabilities` is plain and defaults to
+    `VdesCapabilities.AIS_ONLY`, the wire code 0."""
 
     def __new__(
         cls,

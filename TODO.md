@@ -7,17 +7,21 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Name the enum defaults of the AIS constructors in the docstrings
-  Five constructor parameters default to an enum member, which pyo3
-  renders as `...`, and no docstring names it: `transmit_power`
-  (`TransmitPower.HIGH`) of `PositionReportA` and `PositionReportB`,
-  `ais_version` (`AisVersion.ITU1371V1`) of `StaticAndVoyageA`,
-  `altitude_sensor` (`AltitudeSensor.GNSS`) of
-  `SarAircraftPositionReport`, `aton_type` (`AtonType.NOT_SPECIFIED`)
-  of `AidToNavigationReport`, `vdes_capabilities`
-  (`VdesCapabilities.AIS_ONLY`) of `StaticDataB24B`. Each is the member
-  of wire code 0. Say it in the class docstring, in the stub and the
-  Rust doc comment alike. [py][ready]
+- [ ] Give the four undocumented exceptions a docstring
+  `MarlinError`, `EnvelopeError`, `AisError` and `ReassemblyError` have
+  no docstring, at runtime or in a stub: `help()` and an editor show
+  nothing, where the other exceptions say what raises them. Pass each
+  a docstring in its `create_exception!` in
+  `bindings/python/src/errors.rs` and write the same in the stub. A
+  runtime change, so it takes a changelog entry. [py][ready]
+- [ ] Give each stub class the docstring it has at runtime
+  32 classes have a docstring at runtime and none in their stub, so
+  `help()` describes them and an editor shows nothing: 26 of
+  `marlin.nmea` (enums, `UtcTime`, `UtcDate`, the sentence classes,
+  `DecodeOptions`), 5 of `marlin.ais` (`AisVersion`, `StaticDataB24A`,
+  `Other`, `AisMessage`, `BitReader`) and `RawSentence` of
+  `marlin.envelope`. Write each stub docstring from the Rust doc
+  comment, as the other stub classes have theirs. [py][ready]
 - [ ] Give each Python exception its public module as __module__
   Every marlin exception has `__module__` `"_core"`: a traceback reads
   `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with
