@@ -386,9 +386,11 @@ pub enum PyAtonType {
     LightVessel = 31,
 }
 
-impl From<RustAtonType> for PyAtonType {
-    fn from(v: RustAtonType) -> Self {
-        match v {
+impl TryFrom<RustAtonType> for PyAtonType {
+    type Error = PyErr;
+
+    fn try_from(v: RustAtonType) -> PyResult<Self> {
+        Ok(match v {
             RustAtonType::NotSpecified => Self::NotSpecified,
             RustAtonType::ReferencePoint => Self::ReferencePoint,
             RustAtonType::RaconOrMaton => Self::RaconOrMaton,
@@ -423,7 +425,8 @@ impl From<RustAtonType> for PyAtonType {
             RustAtonType::SafeWater => Self::SafeWater,
             RustAtonType::SpecialMark => Self::SpecialMark,
             RustAtonType::LightVessel => Self::LightVessel,
-        }
+            other => return Err(unsupported_variant("AtonType", &other)),
+        })
     }
 }
 
@@ -2379,7 +2382,7 @@ impl TryFrom<RustAidToNavigationReport> for PyAidToNavigationReport {
     fn try_from(d: RustAidToNavigationReport) -> PyResult<Self> {
         Ok(Self {
             mmsi: d.mmsi,
-            aton_type: d.aton_type.into(),
+            aton_type: d.aton_type.try_into()?,
             name: d.name,
             label: d.label,
             position_accuracy: d.position_accuracy,

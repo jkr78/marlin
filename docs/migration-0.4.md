@@ -57,6 +57,8 @@ without a compile error; see
 A Type 21 name extension can be a label, and two AtoN types are
 renamed; see
 [An AtoN name extension can be a label](#an-aton-name-extension-can-be-a-label).
+A `match` on `AtonType` needs a wildcard arm; see
+[`AtonType` is `#[non_exhaustive]`](#atontype-is-non_exhaustive).
 Edition 6 turns spare bits into two fields, which marlin-ais decodes;
 see
 [Transmit power and VDES capabilities](#transmit-power-and-vdes-capabilities).
@@ -939,6 +941,39 @@ no deprecated alias:
 A MAtoN is a mobile AtoN, which edition 6 adds. `off_position` now has
 a meaning for a fixed AtoN too: its own GNSS position is outside the
 zone set at installation, which suggests a GNSS anomaly.
+
+## `AtonType` is `#[non_exhaustive]`
+
+A `match` on `AtonType` that names every variant no longer compiles
+outside the crate. It needs a wildcard arm:
+
+```rust
+// 0.3
+let shown = match report.aton_type {
+    AtonType::NotSpecified => "AtoN",
+    AtonType::LightVessel => "light vessel",
+    // ... and the 30 other variants, each named
+};
+
+// 0.4
+let shown = match report.aton_type {
+    AtonType::NotSpecified => "AtoN",
+    AtonType::LightVessel => "light vessel",
+    // ... and the 30 other variants, each named
+    _ => "AtoN of a type this match does not name",
+};
+```
+
+No variant reaches the new arm in 0.4: Table 72 of ITU-R M.1371-6
+names every code of the 5-bit field of Type 21, and a Type 21 report
+decodes to one of the 32 variants as before. `code()`, `is_fixed()` and
+`is_floating()` are unchanged.
+
+The attribute is there for Type 28, the single-slot AtoN report that
+edition 6 adds and marlin-ais does not decode. Its AtoN type is a 7-bit
+field, and Table 85 continues Table 72 for it: codes 32 to 50 are
+mobile AtoN types. A later version can name those codes in `AtonType`
+without a breaking release.
 
 ## Transmit power and VDES capabilities
 

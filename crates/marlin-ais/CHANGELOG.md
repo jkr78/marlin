@@ -214,6 +214,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `AtonType::FixedStructure` replaces `FixedStructureOffshore`
   (code 3), as edition 6 widens both; the old names are removed. What
   decodes to them is unchanged.
+- `AtonType` is `#[non_exhaustive]`: a `match` on it outside the crate
+  needs a wildcard arm. A Type 21 report still decodes to one of the 32
+  variants, since Table 72 names every code of its 5-bit field. Table
+  85 of edition 6 continues the table with codes 32 to 50 for the 7-bit
+  field of Type 28, which the crate does not decode, and a later
+  version can now name those codes without a breaking release.
 - `AidToNavigationReport::name` is the 20-character name alone when the
   name extension starts with `@@@`, which is then the new `label`; the
   extension was joined to the name, `@@@` included. Before any other
