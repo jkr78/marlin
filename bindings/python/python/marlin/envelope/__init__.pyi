@@ -246,7 +246,7 @@ class StreamingParser:
     given."""
 
     def __new__(
-        cls, *, max_line_len: int = ..., checksum: ChecksumPolicy = ...
+        cls, *, max_line_len: int = 4096, checksum: ChecksumPolicy = ...
     ) -> StreamingParser: ...
     def feed(self, data: bytes) -> None: ...
     def clear(self) -> int: ...
@@ -396,17 +396,18 @@ class TagBlockGroupAssembler:
 
     The constructor takes its three arguments by keyword only.
     `max_open_groups` is how many groups may be open before the oldest is
-    evicted, and `max_lines` how many lines one group may have; 0 is taken
-    as 1 for either. `timeout_ms` is the age limit in milliseconds past
-    which `tick` discards an open group that waits for its next line;
-    `None`, the default, means no group times out. A group is known by its
-    group code alone, so one assembler takes the lines of one sender."""
+    evicted, and `max_lines` how many lines one group may have. Each is 16
+    unless given, and 0 is taken as 1. `timeout_ms` is the age limit in
+    milliseconds past which `tick` discards an open group that waits for
+    its next line; `None`, the default, means no group times out. A group
+    is known by its group code alone, so one assembler takes the lines of
+    one sender."""
 
     def __new__(
         cls,
         *,
-        max_open_groups: int = ...,
-        max_lines: int = ...,
+        max_open_groups: int = 16,
+        max_lines: int = 16,
         timeout_ms: int | None = None,
     ) -> TagBlockGroupAssembler: ...
     @property

@@ -28,14 +28,6 @@ commit that closes them.
   (`VdesCapabilities.AIS_ONLY`) of `StaticDataB24B`. Each is the member
   of wire code 0. Say it in the class docstring, in the stub and the
   Rust doc comment alike. [py][ready]
-- [ ] Show the default limits as numbers in the Python signatures
-  `max_line_len`, `max_open_groups`, `max_group_lines` and `max_lines`
-  default to a Rust constant, which pyo3 renders as `...`: `help()` and
-  the stubs show `max_line_len: int = ...` on nine parameters, and no
-  docstring gives the 16 of the three group limits. Write the number in
-  each pyo3 signature (4096, 16, 16), each held to its constant by a
-  compile-time assert, and the same number in the stubs: stubtest
-  reports a stub that differs. Not breaking. [py][ready]
 - [ ] Give each Python exception its public module as __module__
   Every marlin exception has `__module__` `"_core"`: a traceback reads
   `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with

@@ -3171,8 +3171,8 @@ impl PyAisParser {
         timeout_ms = None,
         *,
         clock = "auto",
-        max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
-        max_group_lines = DEFAULT_MAX_GROUP_LINES,
+        max_open_groups = 16,
+        max_group_lines = 16,
         group_timeout_ms = None,
         checksum = PyChecksumPolicy::Required,
     ))]
@@ -3184,6 +3184,9 @@ impl PyAisParser {
         group_timeout_ms: Option<u64>,
         checksum: PyChecksumPolicy,
     ) -> PyResult<Self> {
+        // The signature writes the number, for Python to show it.
+        const _: () = assert!(DEFAULT_MAX_OPEN_GROUPS == 16);
+        const _: () = assert!(DEFAULT_MAX_GROUP_LINES == 16);
         Self::build(
             Parser::one_shot().with_checksum_policy(checksum.into()),
             timeout_ms,
@@ -3199,9 +3202,9 @@ impl PyAisParser {
         timeout_ms = None,
         *,
         clock = "auto",
-        max_line_len = DEFAULT_MAX_LINE_LEN,
-        max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
-        max_group_lines = DEFAULT_MAX_GROUP_LINES,
+        max_line_len = 4096,
+        max_open_groups = 16,
+        max_group_lines = 16,
         group_timeout_ms = None,
         checksum = PyChecksumPolicy::Required,
     ))]
@@ -3214,6 +3217,10 @@ impl PyAisParser {
         group_timeout_ms: Option<u64>,
         checksum: PyChecksumPolicy,
     ) -> PyResult<Self> {
+        // The signature writes the number, for Python to show it.
+        const _: () = assert!(DEFAULT_MAX_LINE_LEN == 4096);
+        const _: () = assert!(DEFAULT_MAX_OPEN_GROUPS == 16);
+        const _: () = assert!(DEFAULT_MAX_GROUP_LINES == 16);
         Self::build(
             Parser::from(Streaming::new().with_max_line_len(max_line_len))
                 .with_checksum_policy(checksum.into()),

@@ -1906,7 +1906,7 @@ impl PyNmea0183Parser {
     #[pyo3(signature = (
         options = None,
         *,
-        max_line_len = DEFAULT_MAX_LINE_LEN,
+        max_line_len = 4096,
         checksum = PyChecksumPolicy::Required,
     ))]
     fn streaming(
@@ -1914,6 +1914,8 @@ impl PyNmea0183Parser {
         max_line_len: usize,
         checksum: PyChecksumPolicy,
     ) -> Self {
+        // The signature writes the number, for Python to show it.
+        const _: () = assert!(DEFAULT_MAX_LINE_LEN == 4096);
         let opts = options.map(|o| o.inner).unwrap_or_default();
         let source = Parser::from(Streaming::new().with_max_line_len(max_line_len))
             .with_checksum_policy(checksum.into());
