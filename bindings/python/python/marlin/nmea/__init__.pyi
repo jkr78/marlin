@@ -13,11 +13,22 @@ from ..envelope import ChecksumPolicy, RawSentence
 from ..field import FieldState
 
 class Nmea0183DecodeError(MarlinError):
-    """A typed decode failed: the sentence has fewer fields than its decoder's floor.
+    """A typed NMEA 0183 decode failed for a fault, a structural defect of
+    the sentence. A field's value never fails one, it decodes to a
+    `FieldState`.
 
-    The one reason a typed decode fails; a field's value never does, it
-    decodes to a `FieldState`.
+    `variant` says why: `"not_enough_fields"` (the sentence has fewer
+    fields than its decoder's floor) or `"wrong_sentence_type"` (a
+    sentence decoder such as `decode_gga` was given a sentence of another
+    sentence type). `decode`, `decode_with` and `Nmea0183Parser` pick the
+    sentence decoder by the sentence type and never raise the second.
+
+    A sentence with both faults raises one of them, picked by the fault
+    order of the Rust type:
+    https://docs.rs/marlin-nmea-0183/latest/marlin_nmea_0183/enum.Nmea0183DecodeError.html
     """
+
+    variant: Literal["not_enough_fields", "wrong_sentence_type"]
 
 @final
 class GgaFixQuality:
@@ -535,18 +546,109 @@ class Nmea0183Parser:
         exc_tb: TracebackType | None,
     ) -> Literal[False]: ...
 
-def decode(raw: RawSentence) -> Nmea0183Message: ...
-def decode_with(raw: RawSentence, options: DecodeOptions) -> Nmea0183Message: ...
-def decode_gga(raw: RawSentence) -> Gga: ...
-def decode_gll(raw: RawSentence) -> Gll: ...
-def decode_vtg(raw: RawSentence) -> Vtg: ...
-def decode_hdt(raw: RawSentence) -> Hdt: ...
-def decode_hdg(raw: RawSentence) -> Hdg: ...
-def decode_ttm(raw: RawSentence) -> Ttm: ...
-def decode_tll(raw: RawSentence) -> Tll: ...
-def decode_rmc(raw: RawSentence) -> Rmc: ...
-def decode_psxn(raw: RawSentence, layout: PsxnLayout) -> Psxn: ...
-def decode_prdid(raw: RawSentence, dialect: PrdidDialect) -> Prdid: ...
+def decode(raw: RawSentence) -> Nmea0183Message:
+    """Decode a sentence into the message of its sentence type.
+
+    The sentence type alone picks the sentence decoder: the talker is kept
+    on the message and not read. A sentence type the module does not
+    decode returns an `Unknown`. Decodes with the default `DecodeOptions`;
+    `decode_with` takes others.
+
+    Raises `Nmea0183DecodeError` for a sentence with fewer fields than the
+    floor of its decoder.
+    """
+
+def decode_with(raw: RawSentence, options: DecodeOptions) -> Nmea0183Message:
+    """Decode a sentence as `decode` does, with `options` for the sentences
+    whose layout the bytes do not settle: the PSXN layout and the PRDID
+    dialect.
+
+    Raises `Nmea0183DecodeError` for a sentence with fewer fields than the
+    floor of its decoder.
+    """
+
+def decode_gga(raw: RawSentence) -> Gga:
+    """Decode a GGA sentence into a `Gga`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_gll(raw: RawSentence) -> Gll:
+    """Decode a GLL sentence into a `Gll`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_vtg(raw: RawSentence) -> Vtg:
+    """Decode a VTG sentence into a `Vtg`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_hdt(raw: RawSentence) -> Hdt:
+    """Decode an HDT sentence into an `Hdt`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_hdg(raw: RawSentence) -> Hdg:
+    """Decode an HDG sentence into an `Hdg`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_ttm(raw: RawSentence) -> Ttm:
+    """Decode a TTM sentence into a `Ttm`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_tll(raw: RawSentence) -> Tll:
+    """Decode a TLL sentence into a `Tll`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_rmc(raw: RawSentence) -> Rmc:
+    """Decode an RMC sentence into an `Rmc`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_psxn(raw: RawSentence, layout: PsxnLayout) -> Psxn:
+    """Decode a PSXN sentence into a `Psxn`, reading its data fields by
+    `layout`.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
+
+def decode_prdid(raw: RawSentence, dialect: PrdidDialect) -> Prdid:
+    """Decode a PRDID sentence into a `Prdid`, reading its fields by
+    `dialect`. `PrdidDialect.UNKNOWN` keeps the fields as sent and has no
+    floor.
+
+    Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+    and for one with fewer fields than the decoder's floor; its `variant`
+    says which.
+    """
 
 __all__ = [
     "AcquisitionType",

@@ -37,7 +37,7 @@ create_exception!(
     _core,
     Nmea0183DecodeError,
     MarlinError,
-    "A typed NMEA 0183 decode failed: the sentence has fewer fields than its decoder's floor. The one reason a typed decode fails; a field's value never does, it decodes to a FieldState."
+    "A typed NMEA 0183 decode failed for a fault, a structural defect of the sentence. A field's value never fails one, it decodes to a `FieldState`.\n\n`variant` says why: `\"not_enough_fields\"` (the sentence has fewer fields than its decoder's floor) or `\"wrong_sentence_type\"` (a sentence decoder such as `decode_gga` was given a sentence of another sentence type). `decode`, `decode_with` and `Nmea0183Parser` pick the sentence decoder by the sentence type and never raise the second.\n\nA sentence with both faults raises one of them, picked by the fault order of the Rust type: https://docs.rs/marlin-nmea-0183/latest/marlin_nmea_0183/enum.Nmea0183DecodeError.html"
 );
 create_exception!(_core, AisError, MarlinError);
 create_exception!(_core, ReassemblyError, AisError);
@@ -143,14 +143,17 @@ pub(crate) fn envelope_group_err(py: Python<'_>, err: RustEnvelopeGroupError) ->
 }
 
 /// Convert a marlin-nmea-0183 `Nmea0183DecodeError` into the Python
-/// `Nmea0183DecodeError`.
-pub(crate) fn nmea0183_decode_err(err: RustNmea0183DecodeError) -> PyErr {
-    match err {
-        RustNmea0183DecodeError::NotEnoughFields { .. } => {
-            Nmea0183DecodeError::new_err(err.to_string())
-        }
-        _ => unsupported_variant("Nmea0183DecodeError", &err),
-    }
+/// `Nmea0183DecodeError` with a `variant` attribute.
+pub(crate) fn nmea0183_decode_err(py: Python<'_>, err: RustNmea0183DecodeError) -> PyErr {
+    let variant = match err {
+        RustNmea0183DecodeError::NotEnoughFields { .. } => "not_enough_fields",
+        RustNmea0183DecodeError::WrongSentenceType { .. } => "wrong_sentence_type",
+        _ => return unsupported_variant("Nmea0183DecodeError", &err),
+    };
+    let pyerr = Nmea0183DecodeError::new_err(err.to_string());
+    // Same setattr-infallibility rationale as envelope_err above.
+    let _ = pyerr.value(py).setattr("variant", variant);
+    pyerr
 }
 
 /// Convert a marlin-ais `AisError` into the appropriate Py exception.

@@ -2038,7 +2038,7 @@ impl TryFrom<Nmea0183Message<'_>> for OwnedMessage {
 fn convert_nmea_err(py: Python<'_>, e: Nmea0183Error) -> PyErr {
     match e {
         Nmea0183Error::Envelope(inner) => envelope_err(py, inner),
-        Nmea0183Error::Decode(inner) => nmea0183_decode_err(inner),
+        Nmea0183Error::Decode(inner) => nmea0183_decode_err(py, inner),
         other => unsupported_variant("Nmea0183Error", &other),
     }
 }
@@ -2070,16 +2070,31 @@ impl PyNmea0183MessageIterator {
 // Nmea0183Message<'a> borrow on `raw` drops before the Python object
 // is materialized (same trick PyNmea0183Parser::next_message uses).
 
+/// Decode a sentence into the message of its sentence type.
+///
+/// The sentence type alone picks the sentence decoder: the talker is kept
+/// on the message and not read. A sentence type the module does not
+/// decode returns an `Unknown`. Decodes with the default `DecodeOptions`;
+/// `decode_with` takes others.
+///
+/// Raises `Nmea0183DecodeError` for a sentence with fewer fields than the
+/// floor of its decoder.
 #[pyfunction]
 #[pyo3(name = "decode")]
 fn py_decode(py: Python<'_>, raw: &PyRawSentence) -> PyResult<Py<PyAny>> {
     let rust_raw = raw.to_rust()?;
     match rust_decode(&rust_raw) {
         Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
-        Err(e) => Err(nmea0183_decode_err(e)),
+        Err(e) => Err(nmea0183_decode_err(py, e)),
     }
 }
 
+/// Decode a sentence as `decode` does, with `options` for the sentences
+/// whose layout the bytes do not settle: the PSXN layout and the PRDID
+/// dialect.
+///
+/// Raises `Nmea0183DecodeError` for a sentence with fewer fields than the
+/// floor of its decoder.
 #[pyfunction]
 #[pyo3(name = "decode_with")]
 fn py_decode_with(
@@ -2090,96 +2105,154 @@ fn py_decode_with(
     let rust_raw = raw.to_rust()?;
     match rust_decode_with(&rust_raw, &options.inner) {
         Ok(msg) => OwnedMessage::try_from(msg)?.into_pyany(py),
-        Err(e) => Err(nmea0183_decode_err(e)),
+        Err(e) => Err(nmea0183_decode_err(py, e)),
     }
 }
 
+/// Decode a GGA sentence into a `Gga`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_gga")]
-fn py_decode_gga(raw: &PyRawSentence) -> PyResult<PyGga> {
+fn py_decode_gga(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyGga> {
     let rust_raw = raw.to_rust()?;
     rust_decode_gga(&rust_raw)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
         .and_then(PyGga::try_from)
 }
 
+/// Decode a VTG sentence into a `Vtg`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_vtg")]
-fn py_decode_vtg(raw: &PyRawSentence) -> PyResult<PyVtg> {
+fn py_decode_vtg(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyVtg> {
     let rust_raw = raw.to_rust()?;
     rust_decode_vtg(&rust_raw)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
         .and_then(PyVtg::try_from)
 }
 
+/// Decode an HDT sentence into an `Hdt`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_hdt")]
-fn py_decode_hdt(raw: &PyRawSentence) -> PyResult<PyHdt> {
+fn py_decode_hdt(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyHdt> {
     let rust_raw = raw.to_rust()?;
     rust_decode_hdt(&rust_raw)
         .map(PyHdt::from)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
 }
 
+/// Decode an HDG sentence into an `Hdg`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_hdg")]
-fn py_decode_hdg(raw: &PyRawSentence) -> PyResult<PyHdg> {
+fn py_decode_hdg(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyHdg> {
     let rust_raw = raw.to_rust()?;
     rust_decode_hdg(&rust_raw)
         .map(PyHdg::from)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
 }
 
+/// Decode a TTM sentence into a `Ttm`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_ttm")]
-fn py_decode_ttm(raw: &PyRawSentence) -> PyResult<PyTtm> {
+fn py_decode_ttm(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyTtm> {
     let rust_raw = raw.to_rust()?;
     rust_decode_ttm(&rust_raw)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
         .and_then(PyTtm::try_from)
 }
 
+/// Decode a TLL sentence into a `Tll`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_tll")]
-fn py_decode_tll(raw: &PyRawSentence) -> PyResult<PyTll> {
+fn py_decode_tll(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyTll> {
     let rust_raw = raw.to_rust()?;
     rust_decode_tll(&rust_raw)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
         .and_then(PyTll::try_from)
 }
 
+/// Decode an RMC sentence into an `Rmc`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_rmc")]
-fn py_decode_rmc(raw: &PyRawSentence) -> PyResult<PyRmc> {
+fn py_decode_rmc(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyRmc> {
     let rust_raw = raw.to_rust()?;
     rust_decode_rmc(&rust_raw)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
         .and_then(PyRmc::try_from)
 }
 
+/// Decode a GLL sentence into a `Gll`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_gll")]
-fn py_decode_gll(raw: &PyRawSentence) -> PyResult<PyGll> {
+fn py_decode_gll(py: Python<'_>, raw: &PyRawSentence) -> PyResult<PyGll> {
     let rust_raw = raw.to_rust()?;
     rust_decode_gll(&rust_raw)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
         .and_then(PyGll::try_from)
 }
 
+/// Decode a PSXN sentence into a `Psxn`, reading its data fields by
+/// `layout`.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_psxn")]
-fn py_decode_psxn(raw: &PyRawSentence, layout: &PyPsxnLayout) -> PyResult<PyPsxn> {
+fn py_decode_psxn(py: Python<'_>, raw: &PyRawSentence, layout: &PyPsxnLayout) -> PyResult<PyPsxn> {
     let rust_raw = raw.to_rust()?;
     rust_decode_psxn(&rust_raw, &layout.inner)
         .map(PyPsxn::from)
-        .map_err(nmea0183_decode_err)
+        .map_err(|e| nmea0183_decode_err(py, e))
 }
 
+/// Decode a PRDID sentence into a `Prdid`, reading its fields by
+/// `dialect`. `PrdidDialect.UNKNOWN` keeps the fields as sent and has no
+/// floor.
+///
+/// Raises `Nmea0183DecodeError` for a sentence of another sentence type,
+/// and for one with fewer fields than the decoder's floor; its `variant`
+/// says which.
 #[pyfunction]
 #[pyo3(name = "decode_prdid")]
-fn py_decode_prdid(raw: &PyRawSentence, dialect: PyPrdidDialect) -> PyResult<PyPrdid> {
+fn py_decode_prdid(
+    py: Python<'_>,
+    raw: &PyRawSentence,
+    dialect: PyPrdidDialect,
+) -> PyResult<PyPrdid> {
     let rust_raw = raw.to_rust()?;
-    let data = rust_decode_prdid(&rust_raw, dialect.into()).map_err(nmea0183_decode_err)?;
+    let data =
+        rust_decode_prdid(&rust_raw, dialect.into()).map_err(|e| nmea0183_decode_err(py, e))?;
     PyPrdid::try_from(data)
 }
 

@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Check the message type an AIS body decoder takes
+  The nine public body decoders of `marlin-ais`
+  (`decode_position_report_a` to `decode_static_data_b_24b`) take the
+  bits of a payload, skip its message type and never compare it, nor
+  the part number of a Type 24: the payload of another message type is
+  read by the wrong layout. The sentence decoders of `marlin-nmea-0183`
+  check their sentence type from 0.4.0. Decide whether these follow: an
+  `AisError` variant, Types 1, 2 and 3 under one decoder, the two parts
+  of Type 24. Breaking for a Rust caller of a body decoder alone;
+  `decode_message` is unchanged and Python has none of them. Decide
+  before 0.4.0. [ais][draft]
 - [ ] Write the literal defaults in the Python stubs
   The stubs write nearly every default as `= ...`; `clock`,
   `repeat_indicator` and `strict` have a literal. stubtest compares a
@@ -15,16 +26,6 @@ commit that closes them.
   wherever the runtime shows one: `None` (126 of the 182), an int, a
   bool. Keep `= ...` where the runtime shows `...` too, for an enum
   member or a Rust constant. Not breaking. [py][ready]
-- [ ] Say or check the sentence type a typed NMEA decoder takes
-  `marlin.nmea.decode_gga` and its nine siblings do not read the
-  sentence type: `decode_hdt` on a GGA sentence returns
-  `Hdt(heading_true_deg=123519.0)`. The Rust doc puts the check on the
-  caller; no Python doc says so, and the `decode_*` functions have no
-  docstring in the stub. Decide: say it on the Python side (docstrings
-  and the guide), or have the binding raise for another type, which is
-  breaking and parts from Rust. The docs may be all it needs: `decode`
-  dispatches on the type, and a caller of `decode_gga` has usually
-  read it. [py][draft]
 - [ ] Give each Python exception its public module as __module__
   Every marlin exception has `__module__` `"_core"`: a traceback reads
   `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with

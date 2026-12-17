@@ -56,15 +56,15 @@ const GLL_MIN_FIELDS: usize = 6;
 
 /// Decode a GLL sentence into typed fields.
 ///
-/// The caller asserts the type by calling this — the top-level
-/// [`decode`](crate::decode) dispatcher does so.
-///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `GLL`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if the payload has fewer than 6
 ///   fields.
 #[allow(clippy::indexing_slicing)] // field count validated above
 pub fn decode_gll(raw: &RawSentence<'_>) -> Result<GllData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "GLL")?;
     let f = raw.fields.as_slice();
     if f.len() < GLL_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -250,5 +250,20 @@ mod tests {
             }) => {}
             other => panic!("expected NotEnoughFields, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn decode_gll_fails_another_sentence_type() {
+        // A GGA sentence has the six fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_gll(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "GLL",
+                got: "GGA".into(),
+            })
+        );
     }
 }

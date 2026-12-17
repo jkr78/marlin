@@ -116,6 +116,23 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   A sine-encoded roll beside a direct pitch took the cosine of the
   pitch as radians with the flag set; the pitch is degrees there and is
   now converted first, so the roll changes too.
+- A sentence decoder takes a sentence of its own sentence type and no
+  other. `decode_gga`, `decode_gll`, `decode_hdg`, `decode_hdt`,
+  `decode_rmc`, `decode_tll`, `decode_ttm`, `decode_vtg`, `decode_psxn`,
+  `decode_prdid`, `decode_prdid_pitch_roll_heading` and
+  `decode_prdid_roll_pitch_heading` return the new
+  `Nmea0183DecodeError::WrongSentenceType { expected, got }` for a
+  sentence of another sentence type. Each read the fields of any
+  sentence that had enough of them: `decode_hdt` on a GGA sentence
+  returned its UTC time as the heading, in a value state. `decode_prdid`
+  with `PrdidDialect::Unknown`, which never failed, fails for a sentence
+  that is not PRDID. The sentence type is compared as `decode` matches
+  it, so the talker and the start delimiter are not read; a sentence
+  that has too few fields as well reports the sentence type. `decode`,
+  `decode_with` and `Nmea0183Parser` pick the decoder by the sentence
+  type and never return the variant. To decode a sentence that carries
+  a standard layout under another address, set `sentence_type` on a
+  clone of the sentence.
 
 ### Changed
 

@@ -37,12 +37,13 @@ from marlin.klv import (
     encode,
     packets,
 )
+from marlin.nmea import Nmea0183DecodeError, decode_hdt
 
 from .test_envelope_groups import _sentence, _tagged
 from .test_klv import TIMESTAMP_ITEM, _packet
 from .test_stub_agreement import STUBBED_MODULES, parse_stub
 
-VariantError = Union[KlvError, EnvelopeError, EnvelopeGroupError]
+VariantError = Union[KlvError, EnvelopeError, EnvelopeGroupError, Nmea0183DecodeError]
 
 
 def _decode_a_wrong_checksum() -> None:
@@ -137,6 +138,14 @@ ROWS: list[tuple[type[VariantError], str, Callable[[], object]]] = [
         lambda: TagBlockGroupAssembler(max_lines=2).feed(
             parse_line(_tagged(b"g:1-3-7", b"GPGGA,1"))
         ),
+    ),
+    # A sentence decoder of `marlin.nmea`: an HDT sentence with no field.
+    (Nmea0183DecodeError, "not_enough_fields", lambda: decode_hdt(parse(_sentence(b"GPHDT")))),
+    # A GGA sentence with the two fields an HDT needs.
+    (
+        Nmea0183DecodeError,
+        "wrong_sentence_type",
+        lambda: decode_hdt(parse(_sentence(b"GPGGA,123519,4807.038"))),
     ),
 ]
 

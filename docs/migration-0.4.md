@@ -72,6 +72,9 @@ longer decodes; see
 A KLV input with bytes after its packet, or with an item that runs past
 the end of the packet, no longer decodes; see
 [A KLV decode takes exactly one packet](#a-klv-decode-takes-exactly-one-packet).
+A sentence decoder such as `decode_gga` no longer reads a sentence of
+another sentence type; see
+[A sentence decoder takes its own sentence type](#a-sentence-decoder-takes-its-own-sentence-type).
 The Python bindings follow each of these; see [Python](#python).
 
 ```rust
@@ -1134,6 +1137,54 @@ is too small is `TrailingBytes` whatever the checksum says, and
 `precision_timestamp_us` reports the same two faults, `ItemOverrun` for
 an item up to the first Tag 2.
 
+## A sentence decoder takes its own sentence type
+
+Each sentence type that `marlin-nmea-0183` decodes has a public sentence
+decoder: `decode_gga`, `decode_hdt` and the rest. Through 0.3 a decoder
+read the fields of whatever sentence it was given and failed only for
+too few of them, so the caller had to check the sentence type first.
+`decode_hdt` on a GGA sentence returned its UTC time as the heading:
+
+```rust
+let raw = marlin_nmea_envelope::parse(
+    b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47",
+)?;
+
+// 0.3: Ok, with heading_true_deg FieldState::Value(123519.0)
+// 0.4: Err(WrongSentenceType { expected: "HDT", got: "GGA".into() })
+let hdt = marlin_nmea_0183::decode_hdt(&raw);
+```
+
+From 0.4 every sentence decoder compares the sentence type with its own
+and returns `Nmea0183DecodeError::WrongSentenceType { expected, got }`
+for another. The twelve are `decode_gga`, `decode_gll`, `decode_hdg`,
+`decode_hdt`, `decode_rmc`, `decode_tll`, `decode_ttm`, `decode_vtg`,
+`decode_psxn`, `decode_prdid` and the two PRDID dialect functions.
+`decode_prdid` with `PrdidDialect::Unknown` never failed, and now fails
+for a sentence that is not PRDID.
+
+The comparison is the one `decode` makes to pick a decoder: the letters
+of `sentence_type` as sent, with no regard to the talker or the start
+delimiter. So `decode`, `decode_with` and `Nmea0183Parser` never return
+the variant, and code that goes through them needs no change. Neither
+does a dispatcher that matches `raw.sentence_type` and calls the decoder
+of that type, as the crate's README shows.
+
+`Nmea0183DecodeError` is `#[non_exhaustive]`, so a `match` on it has a
+wildcard arm already and compiles as it is. A sentence that has too few
+fields as well reports the sentence type.
+
+A device that sends a standard layout under another address, a
+proprietary one for instance, was decoded by calling the decoder of the
+layout. Name the sentence type on a clone of the sentence:
+
+```rust
+// `$PXYZ,...` with the fields of a GGA
+let mut restated = raw.clone();
+restated.sentence_type = "GGA";
+let gga = marlin_nmea_0183::decode_gga(&restated)?;
+```
+
 ## Python
 
 `marlin.ais.ReassemblyError` is raised once per discarded partial, with
@@ -1444,6 +1495,30 @@ An import of the old name raises `ImportError`. Read as an attribute,
 only when an exception reaches that clause. The `AttributeError` then
 replaces that exception, whichever it is, one the handler would have
 let pass included. Search for the name; a type checker reports it too.
+
+The ten sentence decoders of `marlin.nmea`, `decode_gga` to
+`decode_prdid`, raise `Nmea0183DecodeError` for a sentence of another
+sentence type, as in
+[A sentence decoder takes its own sentence type](#a-sentence-decoder-takes-its-own-sentence-type).
+The exception has a `variant` to tell its two reasons apart:
+
+```python
+raw = parse(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47")
+
+# 0.3: Hdt(talker=b'GP', heading_true_deg=FieldState.Value(123519.0))
+# 0.4: Nmea0183DecodeError: expected sentence type HDT, got GGA
+try:
+    hdt = decode_hdt(raw)
+except Nmea0183DecodeError as e:
+    if e.variant == "wrong_sentence_type":
+        raise  # the wrong decoder was called
+    ...  # "not_enough_fields": the sentence is cut short
+```
+
+`decode`, `decode_with` and `Nmea0183Parser` pick the decoder by the
+sentence type and raise only `"not_enough_fields"`. A `RawSentence` is
+read-only in Python, so a sentence that carries a standard layout under
+another address cannot be given to the decoder of the layout.
 
 `AisParser.one_shot` and `AisParser.streaming` take `clock` by keyword
 alone, and `None` is not a clock mode. In 0.3 `clock=None` meant

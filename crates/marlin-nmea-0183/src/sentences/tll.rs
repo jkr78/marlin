@@ -49,9 +49,12 @@ const TLL_MIN_FIELDS: usize = 5;
 ///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `TLL`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if fewer than 5 fields.
 #[allow(clippy::indexing_slicing)] // indices 0..5 validated; 5..9 via get
 pub fn decode_tll(raw: &RawSentence<'_>) -> Result<TllData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "TLL")?;
     let f = raw.fields.as_slice();
     if f.len() < TLL_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -231,6 +234,21 @@ mod tests {
         assert_eq!(
             tll.reference_target,
             FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn decode_tll_fails_another_sentence_type() {
+        // A GGA sentence has the five fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_tll(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "TLL",
+                got: "GGA".into(),
+            })
         );
     }
 }

@@ -212,6 +212,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   more well-formed TAG blocks and no sentence, where it raised
   `EnvelopeError` (`variant` `"malformed_tag_block"`). The one-shot
   `Nmea0183Parser` and `AisParser` follow.
+- `marlin.nmea.Nmea0183DecodeError` has a `variant`, typed as a
+  `Literal` in the stub: `"not_enough_fields"` for a sentence below the
+  floor of its decoder, and `"wrong_sentence_type"` for the error
+  described under Changed (BREAKING).
+- Each `decode` function of `marlin.nmea` has a docstring, at runtime
+  and in the stub.
 
 ### Fixed
 
@@ -284,6 +290,20 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   of it raises `ImportError`, and `marlin.nmea.DecodeError` raises
   `AttributeError`, in an `except` clause only when an exception
   reaches that clause.
+- A sentence decoder of `marlin.nmea` takes a sentence of its own
+  sentence type and no other. `decode_gga`, `decode_gll`, `decode_hdg`,
+  `decode_hdt`, `decode_rmc`, `decode_tll`, `decode_ttm`, `decode_vtg`,
+  `decode_psxn` and `decode_prdid` raise `Nmea0183DecodeError`
+  (`variant` `"wrong_sentence_type"`) for a sentence of another
+  sentence type, with a message such as "expected sentence type HDT,
+  got GGA". Each read the fields of any sentence that had enough of
+  them: `decode_hdt` on a GGA sentence returned
+  `Hdt(talker=b'GP', heading_true_deg=FieldState.Value(123519.0))`.
+  `decode_prdid` with `PrdidDialect.UNKNOWN`, which never raised,
+  raises for a sentence that is not PRDID. A sentence that has too few
+  fields as well raises for its sentence type. `decode`, `decode_with`
+  and `Nmea0183Parser` pick the decoder by the sentence type and never
+  raise the variant.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
   the message lists the eleven. The stub types the `type_tag` argument

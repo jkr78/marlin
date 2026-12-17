@@ -39,9 +39,12 @@ const HDG_MIN_FIELDS: usize = 5;
 ///
 /// # Errors
 ///
+/// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
+///   not `HDG`.
 /// - [`Nmea0183DecodeError::NotEnoughFields`] if fewer than 5 fields.
 #[allow(clippy::indexing_slicing)] // field count validated above
 pub fn decode_hdg(raw: &RawSentence<'_>) -> Result<HdgData, Nmea0183DecodeError> {
+    super::check_sentence_type(raw, "HDG")?;
     let f = raw.fields.as_slice();
     if f.len() < HDG_MIN_FIELDS {
         return Err(Nmea0183DecodeError::NotEnoughFields {
@@ -198,5 +201,20 @@ mod tests {
             FieldState::Invalid(Invalid::Unparsable)
         );
         assert!((hdg.variation_deg.value().unwrap() - -12.6).abs() < 0.01);
+    }
+
+    #[test]
+    fn decode_hdg_fails_another_sentence_type() {
+        // A GGA sentence has the five fields the decoder needs, so only
+        // its sentence type can fail it.
+        let bytes = build(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_hdg(&raw).err(),
+            Some(Nmea0183DecodeError::WrongSentenceType {
+                expected: "HDG",
+                got: "GGA".into(),
+            })
+        );
     }
 }
