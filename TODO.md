@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Decide whether the Other and Raw variants are non-exhaustive
+  `AisMessageBody::Other { .. }` and `PrdidData::Raw { .. }` are struct
+  variants of non-exhaustive enums and are not marked themselves, so
+  neither can gain a field without a breaking release. ADR-0013 marks
+  the structs a decoder returns and says nothing of a variant. Marking
+  one later is breaking too, so decide before 0.4.0. `Other` could gain
+  what every message type has, such as the MMSI; `Raw` hardly. A marked
+  variant needs `..` in a pattern outside its crate: the bindings name
+  every field of both, and a consumer that matches `Other { .. }` is
+  unaffected. [crates][draft]
 - [ ] Name the enum defaults of the AIS constructors in the docstrings
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`
