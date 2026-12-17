@@ -23,8 +23,34 @@ from .. import MarlinError
 from ..envelope import ChecksumPolicy, DiscardedGroup, TagBlocks
 from ..field import FieldState
 
-class AisError(MarlinError): ...
-class ReassemblyError(AisError): ...
+class AisError(MarlinError):
+    """A sentence could not be decoded as an AIS message. Raised by an
+    `AisParser`: the sentence is not an AIS sentence (it does not begin
+    with `!`, or its sentence type is not `VDM` or `VDO`), the fields
+    around its payload are malformed, the payload has a character outside
+    the armor alphabet, the fill-bits count is above 5, or the payload is
+    too short for its message type.
+
+    An envelope failure is an `AisError` too, with the `EnvelopeError` as
+    its `__cause__`; read `variant` there.
+
+    It has no `variant` of its own: the message names the fault.
+    `ReassemblyError` and `GroupDiscardedError` are its subclasses, so
+    catching it catches them."""
+
+class ReassemblyError(AisError):
+    """Reassembly could not place a fragment, or discarded a partial before
+    it completed. Raised by an `AisParser`: once for a fragment out of
+    order, and once for each partial the reassembler discards.
+
+    The message of a discard names the cause (replaced, timed out,
+    evicted, out of order) and how many fragments the partial held. A
+    fragment out of order that finds a partial open on its channel and
+    sequential id raises twice, for the fragment and for the partial it
+    discards.
+
+    It is no `GroupDiscardedError`: that one is for a TAG block group,
+    which links lines."""
 
 class GroupDiscardedError(AisError):
     """An open TAG block group was discarded before it completed, and none

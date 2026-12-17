@@ -227,7 +227,10 @@ the submodule of its name: `marlin.envelope`, `marlin.nmea`
   its decoder's floor, or one of another sentence type given to a
   sentence decoder such as `decode_gga`; a bad field is a field state,
   never an error
-- `AisError` — AIS armor or bit-level decode failure
+- `AisError` — a sentence that is not an AIS sentence, malformed fields
+  around its payload, a bad armor character or fill-bits count, or a
+  payload too short for its message type; an envelope failure too, with
+  the `EnvelopeError` as its cause
 - `ReassemblyError` — a fragment out of order, or a partial the
   reassembler discarded (replaced, timed out, evicted, or broken by a
   fragment out of order); the message names the cause and how many

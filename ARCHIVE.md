@@ -3,6 +3,22 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give the four undocumented exceptions a docstring **DONE 2026-12-17**
+  `MarlinError`, `EnvelopeError`, `AisError` and `ReassemblyError` have
+  no docstring, at runtime or in a stub: `help()` and an editor show
+  nothing, where the other exceptions say what raises them. Pass each
+  a docstring in its `create_exception!` in
+  `bindings/python/src/errors.rs` and write the same in the stub. A
+  runtime change, so it takes a changelog entry. [py][ready]
+  Landed: each of the four has its docstring at runtime and in its
+  public stub, the same text in both; `_core.pyi` documents no
+  exception and stays so. `EnvelopeError` lists its eight `variant`
+  tags and who raises it; `AisError` names its kinds of fault and says
+  that an envelope failure is its cause; `ReassemblyError` says when a
+  fragment out of order raises twice. The `AisError` line of the README
+  says the same as the docstring. No test: a guard for docstrings is
+  the question of the card "Hold the Python stub docstrings to the
+  runtime ones", which no longer asks for these four.
 - [x] Name the enum defaults of the AIS constructors in the docstrings **DONE 2026-12-17**
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`

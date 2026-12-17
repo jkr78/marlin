@@ -25,8 +25,18 @@ use marlin_nmea_envelope::EnvelopeGroupError as RustEnvelopeGroupError;
 use crate::envelope::PyDiscardedGroup;
 use crate::field::unsupported_variant;
 
-create_exception!(_core, MarlinError, PyException);
-create_exception!(_core, EnvelopeError, MarlinError);
+create_exception!(
+    _core,
+    MarlinError,
+    PyException,
+    "Base class of every exception marlin defines. The bindings raise a subclass, never this class itself; catch it to handle them all. Lenient iteration over a parser or over `marlin.klv.packets` skips it, and strict iteration raises it.\n\nA `RuntimeError` that names an unsupported variant is not one: it reports a bug in the bindings, never bad input."
+);
+create_exception!(
+    _core,
+    EnvelopeError,
+    MarlinError,
+    "A line could not be framed as a sentence, or the checksum of its sentence did not verify. Raised by `parse`, `parse_line`, `OneShotParser`, `StreamingParser` and `Nmea0183Parser`. An `AisParser` raises an `AisError` with this as its cause.\n\n`variant` says why: `\"missing_start_delimiter\"` (the input does not begin with `$`, `!` or a TAG block; `parse` raises it for input with no sentence too, and `parse_line` for blank input; a streaming parser skips such bytes and never raises it), `\"missing_checksum_delimiter\"` (the sentence ends before its `*`; `ChecksumPolicy.OPTIONAL` says when a parser yields such a sentence), `\"invalid_checksum_digits\"` (what follows the `*` is not two hex digits), `\"checksum_mismatch\"` (the checksum sent is not the one computed from the sentence; the message gives both), `\"invalid_utf8_in_sentence_type\"` (the sentence type is not UTF-8), `\"talker_too_short\"` (the address of the sentence, what stands before its first comma, has fewer than two bytes), `\"malformed_tag_block\"` (a TAG block is malformed or unclosed, or something other than a sentence, a line end or another TAG block follows it; a line end after a TAG block must end the input, except in a streaming parser) or `\"line_too_long\"` (a line ran past the maximum line length, the `max_line_len` of a streaming parser; only a streaming parser raises it)."
+);
 create_exception!(
     _core,
     EnvelopeGroupError,
@@ -39,8 +49,18 @@ create_exception!(
     MarlinError,
     "A typed NMEA 0183 decode failed for a fault, a structural defect of the sentence. A field's value never fails one, it decodes to a `FieldState`.\n\n`variant` says why: `\"not_enough_fields\"` (the sentence has fewer fields than its decoder's floor) or `\"wrong_sentence_type\"` (a sentence decoder such as `decode_gga` was given a sentence of another sentence type). `decode`, `decode_with` and `Nmea0183Parser` pick the sentence decoder by the sentence type and never raise the second.\n\nA sentence with both faults raises one of them, picked by the fault order of the Rust type: https://docs.rs/marlin-nmea-0183/latest/marlin_nmea_0183/enum.Nmea0183DecodeError.html"
 );
-create_exception!(_core, AisError, MarlinError);
-create_exception!(_core, ReassemblyError, AisError);
+create_exception!(
+    _core,
+    AisError,
+    MarlinError,
+    "A sentence could not be decoded as an AIS message. Raised by an `AisParser`: the sentence is not an AIS sentence (it does not begin with `!`, or its sentence type is not `VDM` or `VDO`), the fields around its payload are malformed, the payload has a character outside the armor alphabet, the fill-bits count is above 5, or the payload is too short for its message type.\n\nAn envelope failure is an `AisError` too, with the `EnvelopeError` as its `__cause__`; read `variant` there.\n\nIt has no `variant` of its own: the message names the fault. `ReassemblyError` and `GroupDiscardedError` are its subclasses, so catching it catches them."
+);
+create_exception!(
+    _core,
+    ReassemblyError,
+    AisError,
+    "Reassembly could not place a fragment, or discarded a partial before it completed. Raised by an `AisParser`: once for a fragment out of order, and once for each partial the reassembler discards.\n\nThe message of a discard names the cause (replaced, timed out, evicted, out of order) and how many fragments the partial held. A fragment out of order that finds a partial open on its channel and sequential id raises twice, for the fragment and for the partial it discards.\n\nIt is no `GroupDiscardedError`: that one is for a TAG block group, which links lines."
+);
 create_exception!(
     _core,
     GroupDiscardedError,
