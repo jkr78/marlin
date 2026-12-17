@@ -17,17 +17,6 @@ commit that closes them.
   takes the attribute over the comment. A `just` that does not know
   `[doc]` fails to parse the file: find the version that added it and
   name it in the header. [ci][ready]
-- [ ] Run cargo-semver-checks at a release
-  `just release-check` runs `cargo semver-checks --workspace` after
-  the version fields are checked: against the latest version on
-  crates.io it fails a release that is not breaking and holds a break
-  the tool can see, and runs no check for a breaking one. A second
-  recipe, `just semver-report`, runs it with `--release-type minor`
-  and lists every such break since the last release; the prepare step
-  of `docs/release.md` has each one read against the changelogs. The
-  tool sees no changed type and no change of behaviour: say so in
-  both places. Not in `just ci`: main fails it from the first breaking
-  commit until the version moves. [ci][ready]
 - [ ] Name the enum defaults of the AIS constructors in the docstrings
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`

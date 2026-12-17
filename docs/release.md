@@ -13,7 +13,22 @@ part that matters; each step's command is in the justfile.
    CHANGELOG's `[Unreleased]` content under `## [X.Y.Z] - yyyy-mm-dd`,
    leaving `[Unreleased]` empty, with a "lockstep bump, no behavioural
    change" entry for a crate without changes. `cargo update -w` refreshes
-   the lockfile. `just release-check` confirms the fields agree.
+   the lockfile. `just release-check` confirms the fields agree and
+   has `cargo-semver-checks` compare the public API of each crate with
+   its latest version on crates.io. A release whose version says it is
+   not breaking fails there when it holds a break the tool can see. For
+   a breaking release the tool runs no check: read `just semver-report`
+   instead, which lists every such break since that version, and find
+   each one under "Changed (BREAKING)" in a changelog. The tool sees a
+   type, function, method, constant, field or variant that was removed
+   or renamed, a `#[non_exhaustive]` that was added, a field or a
+   variant added to a type that is not marked, and a changed
+   discriminant. It does not see every break: not a changed type, such
+   as that of a field or a parameter, not a removed trait impl that
+   was written by hand, and no change of behaviour. So a pass or an
+   empty report does not say that the release breaks nothing. Install
+   it with `cargo install cargo-semver-checks --locked`, and again when
+   a new stable rustc is ahead of it.
 3. **Gate.** `just ci` and `just py-ci-all` green: the Rust gate starts by
    confirming the local stable rustc is the one CI runs, and the Python
    gate runs on the floor and the latest interpreter, as the CI matrix

@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Run cargo-semver-checks at a release **DONE 2026-12-17**
+  `just release-check` runs `cargo semver-checks --workspace` after
+  the version fields are checked: against the latest version on
+  crates.io it fails a release that is not breaking and holds a break
+  the tool can see, and runs no check for a breaking one. A second
+  recipe, `just semver-report`, runs it with `--release-type minor`
+  and lists every such break since the last release; the prepare step
+  of `docs/release.md` has each one read against the changelogs. The
+  tool sees no changed type and no change of behaviour: say so in
+  both places. Not in `just ci`: main fails it from the first breaking
+  commit until the version moves. [ci]
+  Landed: both recipes, with a third that fails either when the tool
+  is missing and prints the install command. Run on trees prepared as
+  a release: one at 0.4.0 passed with no check run, one at 0.3.1
+  failed with the breaks of this cycle listed. The report on the tree
+  with the discriminants in place lists the cast of
+  `NavStatus::AisSartActive` as 9 to 14. `docs/release.md` has the
+  prepare step read the report against the changelogs and says what
+  the tool sees and what it misses: a changed type, a change of
+  behaviour, and a trait impl written by hand that was removed, which
+  the review measured on a copy without `From<T>` for `FieldState<T>`.
+  The tool is not pinned: it follows the rustdoc JSON of the stable
+  rustc. Not built: a check that it knows that format, and anything in
+  `just ci`.
 - [x] Give each enum that has code() its codes as discriminants **DONE 2026-12-17**
   A numeric cast of `NavStatus`, `EpfdType`, `ManoeuvreIndicator` or
   `PositioningStatus` gives the position of the variant, and a variant
