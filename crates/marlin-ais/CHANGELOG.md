@@ -319,6 +319,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   has the name ITU-R M.1371 gives it, which the new
   `AisError::WrongPartNumber` also uses. Its value is unchanged, 2 or 3.
   A search of the docs for `part_code` finds the field.
+- A numeric cast of a `NavStatus`, an `EpfdType`, a
+  `ManoeuvreIndicator` or a `PositioningStatus` gives the code of the
+  variant, which is what `code()` returns (ADR-0031). It gave the
+  position of the variant in the enum. Code that holds such a cast
+  compiles as before and gets another number, for every variant of
+  the last three and for `NavStatus::AisSartActive`:
+  `EpfdType::Gps as u8` was 0 and is 1, `EpfdType::InternalGnss as u8`
+  was 8 and is 15, `ManoeuvreIndicator::NoSpecial as u8` was 0 and is
+  1, `PositioningStatus::ManualInput as u8` was 0 and is 61, and
+  `NavStatus::AisSartActive as u8` was 9 and is 14. The cast of every
+  other variant of `NavStatus` that 0.3 had, and of an `AtonType`, was
+  its code already. `code()` returns what it did.
 
 ## [0.3.0] - 2026-10-09
 

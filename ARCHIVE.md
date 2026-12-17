@@ -3,6 +3,26 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give each enum that has code() its codes as discriminants **DONE 2026-12-17**
+  A numeric cast of `NavStatus`, `EpfdType`, `ManoeuvreIndicator` or
+  `PositioningStatus` gives the position of the variant, and a variant
+  added before another moves its number: `NavStatus::AisSartActive as
+  u8` was 9 in 0.3.0 and is 11, where `code()` is 14. The Python enums
+  already hold the code as their integer. Give each variant of the
+  five enums that have `code()` (`AtonType` too) its code as its
+  discriminant, with a test that the cast equals `code()`, an ADR and
+  a breaking changelog entry. A changed discriminant is breaking and
+  silent, so before 0.4.0. [ais]
+  Landed: every variant of `NavStatus`, `EpfdType`,
+  `ManoeuvreIndicator`, `PositioningStatus` and `AtonType` has its
+  code as its discriminant, and `code()` is the cast. No `#[repr]`.
+  Against 0.3.0 the cast changes for every variant of `EpfdType`,
+  `ManoeuvreIndicator` and `PositioningStatus` and for
+  `NavStatus::AisSartActive`; a probe crate against both versions
+  printed the numbers the changelog gives. ADR-0031 holds the rule.
+  The other 21 public fieldless enums are left: none has `code()`. A
+  new variant without a discriminant compiles, so that is checked at
+  review.
 - [x] Try cargo-semver-checks on the breaks of 0.4.0 **DONE 2026-12-17**
   Nothing compares the public API of a release with the one before it:
   a field added to an unmarked variant, a removed item or a changed

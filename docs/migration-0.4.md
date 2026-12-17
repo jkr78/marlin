@@ -90,6 +90,9 @@ message type; see
 The field of `StaticDataB::Reserved`, which the Python bindings do not
 have either, is renamed; see
 [`StaticDataB::Reserved` holds a part number](#staticdatabreserved-holds-a-part-number).
+A numeric cast of four AIS enums gives the code of the variant, where
+it gave its position, with no compile error; see
+[A numeric cast of an enum that has `code()` is its code](#a-numeric-cast-of-an-enum-that-has-code-is-its-code).
 
 ```rust
 #[non_exhaustive]
@@ -1423,6 +1426,36 @@ field. The value is unchanged, and an arm written
 `StaticDataB::Reserved { .. }` needs no change. `decode_message` turns
 the variant into `AisMessageBody::Other`, so code that goes through it
 never saw the field.
+
+## A numeric cast of an enum that has `code()` is its code
+
+Five enums of `marlin-ais` have `code()`, which returns the code a
+variant was decoded from: `NavStatus`, `EpfdType`, `ManoeuvreIndicator`,
+`PositioningStatus` and `AtonType`. From 0.4 each variant of the five
+has that code as its discriminant, so a numeric cast gives the code
+too (ADR-0031). Through 0.3 the cast gave the position of the variant
+in the enum:
+
+| Cast to `u8` | 0.3 | 0.4 |
+|---|---|---|
+| `NavStatus::Underway` to `UnderwaySailing` | 0 to 8 | 0 to 8 |
+| `NavStatus::AisSartActive` | 9 | 14 |
+| `EpfdType::Gps` to `Galileo` | 0 to 7 | 1 to 8 |
+| `EpfdType::InternalGnss` | 8 | 15 |
+| `ManoeuvreIndicator::NoSpecial`, `Special` | 0, 1 | 1, 2 |
+| `PositioningStatus::ManualInput`, `DeadReckoning`, `Inoperative` | 0, 1, 2 | 61, 62, 63 |
+| any `AtonType` | 0 to 31 | 0 to 31 |
+
+The rows use the 0.4 names. Nothing here fails to compile: code that
+casts one of these compiles as before and gets the number in the right
+column. `code()` returns what it did, so code that calls it needs no
+change. A caller that stored or sent the 0.3 number of a cast, or
+compares a cast with a literal, changes the literal or converts what
+it stored. The compiler points at none of these: search for a cast
+(`as u8`, `as i32` and the like) of a value of the first four enums.
+
+In Python the integer of a member was the code already:
+`int(NavStatus.AIS_SART_ACTIVE)` is 14 in 0.3 and in 0.4.
 
 ## Python
 

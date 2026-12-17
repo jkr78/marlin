@@ -140,33 +140,33 @@ pub enum TurnDirection {
 pub enum NavStatus {
     /// 0 — under way. Edition 5 gave it as under way using engine.
     #[doc(alias = "UnderwayUsingEngine")]
-    Underway,
+    Underway = 0,
     /// 1 — at anchor.
-    AtAnchor,
+    AtAnchor = 1,
     /// 2 — not under command.
-    NotUnderCommand,
+    NotUnderCommand = 2,
     /// 3 — restricted manoeuvrability.
     #[doc(alias("maneuver", "RestrictedManeuverability"))]
-    RestrictedManoeuvrability,
+    RestrictedManoeuvrability = 3,
     /// 4 — constrained by her draught.
     #[doc(alias("draft", "ConstrainedByDraft"))]
-    ConstrainedByDraught,
+    ConstrainedByDraught = 4,
     /// 5 — moored.
-    Moored,
+    Moored = 5,
     /// 6 — aground.
-    Aground,
+    Aground = 6,
     /// 7 — engaged in fishing.
-    EngagedInFishing,
+    EngagedInFishing = 7,
     /// 8 — under way under sailing only.
-    UnderwaySailing,
+    UnderwaySailing = 8,
     /// 11 — power-driven vessel towing astern (regional use).
-    TowingAstern,
+    TowingAstern = 11,
     /// 12 — power-driven vessel pushing ahead or towing alongside
     /// (regional use).
-    PushingAheadOrTowingAlongside,
+    PushingAheadOrTowingAlongside = 12,
     /// 14 — an active AIS-SART (search-and-rescue transmitter),
     /// MOB-AIS or EPIRB-AIS.
-    AisSartActive,
+    AisSartActive = 14,
 }
 
 impl NavStatus {
@@ -190,23 +190,11 @@ impl NavStatus {
         }
     }
 
-    /// The 4-bit wire code this variant was decoded from.
+    /// The 4-bit wire code this variant was decoded from. It is the
+    /// discriminant of the variant, so a numeric cast gives it too.
     #[must_use]
     pub const fn code(self) -> u8 {
-        match self {
-            Self::Underway => 0,
-            Self::AtAnchor => 1,
-            Self::NotUnderCommand => 2,
-            Self::RestrictedManoeuvrability => 3,
-            Self::ConstrainedByDraught => 4,
-            Self::Moored => 5,
-            Self::Aground => 6,
-            Self::EngagedInFishing => 7,
-            Self::UnderwaySailing => 8,
-            Self::TowingAstern => 11,
-            Self::PushingAheadOrTowingAlongside => 12,
-            Self::AisSartActive => 14,
-        }
+        self as u8
     }
 }
 
@@ -220,9 +208,9 @@ impl NavStatus {
 #[doc(alias("maneuver", "ManeuverIndicator"))]
 pub enum ManoeuvreIndicator {
     /// 1 — no special manoeuvre.
-    NoSpecial,
+    NoSpecial = 1,
     /// 2 — special manoeuvre (e.g. regional passing arrangement).
-    Special,
+    Special = 2,
 }
 
 impl ManoeuvreIndicator {
@@ -236,13 +224,11 @@ impl ManoeuvreIndicator {
         }
     }
 
-    /// The 2-bit wire code this variant was decoded from.
+    /// The 2-bit wire code this variant was decoded from. It is the
+    /// discriminant of the variant, so a numeric cast gives it too.
     #[must_use]
     pub const fn code(self) -> u8 {
-        match self {
-            Self::NoSpecial => 1,
-            Self::Special => 2,
-        }
+        self as u8
     }
 }
 
@@ -835,6 +821,30 @@ mod tests {
         }
         assert_eq!(ManoeuvreIndicator::NoSpecial.code(), 1);
         assert_eq!(ManoeuvreIndicator::Special.code(), 2);
+    }
+
+    #[test]
+    fn a_numeric_cast_of_a_navigation_status_is_its_code() {
+        let mut variants = 0;
+        for code in 0..=u8::MAX {
+            if let Some(status) = NavStatus::from_code(code) {
+                assert_eq!(status as u8, code);
+                variants += 1;
+            }
+        }
+        assert_eq!(variants, 12);
+    }
+
+    #[test]
+    fn a_numeric_cast_of_a_manoeuvre_indicator_is_its_code() {
+        let mut variants = 0;
+        for code in 0..=u8::MAX {
+            if let Some(indicator) = ManoeuvreIndicator::from_code(code) {
+                assert_eq!(indicator as u8, code);
+                variants += 1;
+            }
+        }
+        assert_eq!(variants, 2);
     }
 
     // -----------------------------------------------------------------

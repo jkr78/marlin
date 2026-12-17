@@ -49,74 +49,74 @@ const LABEL_PREFIX: &str = "@@@";
 #[non_exhaustive]
 pub enum AtonType {
     /// 0 — default, type of AtoN not specified.
-    NotSpecified,
+    NotSpecified = 0,
     /// 1 — reference point.
-    ReferencePoint,
+    ReferencePoint = 1,
     /// 2 — RACON (radar transponder marking a navigation hazard) or
     /// MAtoN (mobile AtoN). Edition 5 gave it as RACON alone.
     #[doc(alias = "Racon")]
-    RaconOrMaton,
+    RaconOrMaton = 2,
     /// 3 — fixed structure, such as oil platforms and wind farms.
     /// Edition 5 gave it as a fixed structure off-shore.
     #[doc(alias = "FixedStructureOffshore")]
-    FixedStructure,
+    FixedStructure = 3,
     /// 4 — emergency wreck marking buoy.
-    EmergencyWreckMarkingBuoy,
+    EmergencyWreckMarkingBuoy = 4,
     /// 5 — light, without sectors.
-    LightWithoutSectors,
+    LightWithoutSectors = 5,
     /// 6 — light, with sectors.
-    LightWithSectors,
+    LightWithSectors = 6,
     /// 7 — leading light front.
-    LeadingLightFront,
+    LeadingLightFront = 7,
     /// 8 — leading light rear.
-    LeadingLightRear,
+    LeadingLightRear = 8,
     /// 9 — beacon, cardinal N.
-    BeaconCardinalNorth,
+    BeaconCardinalNorth = 9,
     /// 10 — beacon, cardinal E.
-    BeaconCardinalEast,
+    BeaconCardinalEast = 10,
     /// 11 — beacon, cardinal S.
-    BeaconCardinalSouth,
+    BeaconCardinalSouth = 11,
     /// 12 — beacon, cardinal W.
-    BeaconCardinalWest,
+    BeaconCardinalWest = 12,
     /// 13 — beacon, port hand.
-    BeaconPortHand,
+    BeaconPortHand = 13,
     /// 14 — beacon, starboard hand.
-    BeaconStarboardHand,
+    BeaconStarboardHand = 14,
     /// 15 — beacon, preferred channel port hand.
-    BeaconPreferredChannelPortHand,
+    BeaconPreferredChannelPortHand = 15,
     /// 16 — beacon, preferred channel starboard hand.
-    BeaconPreferredChannelStarboardHand,
+    BeaconPreferredChannelStarboardHand = 16,
     /// 17 — beacon, isolated danger.
-    BeaconIsolatedDanger,
+    BeaconIsolatedDanger = 17,
     /// 18 — beacon, safe water.
-    BeaconSafeWater,
+    BeaconSafeWater = 18,
     /// 19 — beacon, special mark.
-    BeaconSpecialMark,
+    BeaconSpecialMark = 19,
     /// 20 — cardinal mark N.
-    CardinalMarkNorth,
+    CardinalMarkNorth = 20,
     /// 21 — cardinal mark E.
-    CardinalMarkEast,
+    CardinalMarkEast = 21,
     /// 22 — cardinal mark S.
-    CardinalMarkSouth,
+    CardinalMarkSouth = 22,
     /// 23 — cardinal mark W.
-    CardinalMarkWest,
+    CardinalMarkWest = 23,
     /// 24 — port hand mark.
-    PortHandMark,
+    PortHandMark = 24,
     /// 25 — starboard hand mark.
-    StarboardHandMark,
+    StarboardHandMark = 25,
     /// 26 — preferred channel port hand.
-    PreferredChannelPortHand,
+    PreferredChannelPortHand = 26,
     /// 27 — preferred channel starboard hand.
-    PreferredChannelStarboardHand,
+    PreferredChannelStarboardHand = 27,
     /// 28 — isolated danger.
-    IsolatedDanger,
+    IsolatedDanger = 28,
     /// 29 — safe water.
-    SafeWater,
+    SafeWater = 29,
     /// 30 — special mark.
-    SpecialMark,
+    SpecialMark = 30,
     /// 31 — light vessel / LANBY / rigs. Edition 6: only while moored
     /// and functioning as an AtoN.
-    LightVessel,
+    LightVessel = 31,
 }
 
 impl AtonType {
@@ -160,43 +160,11 @@ impl AtonType {
         }
     }
 
-    /// The 5-bit wire code this variant was decoded from (Table 72).
+    /// The 5-bit wire code this variant was decoded from (Table 72). It
+    /// is the discriminant of the variant, so a numeric cast gives it too.
     #[must_use]
     pub const fn code(self) -> u8 {
-        match self {
-            Self::NotSpecified => 0,
-            Self::ReferencePoint => 1,
-            Self::RaconOrMaton => 2,
-            Self::FixedStructure => 3,
-            Self::EmergencyWreckMarkingBuoy => 4,
-            Self::LightWithoutSectors => 5,
-            Self::LightWithSectors => 6,
-            Self::LeadingLightFront => 7,
-            Self::LeadingLightRear => 8,
-            Self::BeaconCardinalNorth => 9,
-            Self::BeaconCardinalEast => 10,
-            Self::BeaconCardinalSouth => 11,
-            Self::BeaconCardinalWest => 12,
-            Self::BeaconPortHand => 13,
-            Self::BeaconStarboardHand => 14,
-            Self::BeaconPreferredChannelPortHand => 15,
-            Self::BeaconPreferredChannelStarboardHand => 16,
-            Self::BeaconIsolatedDanger => 17,
-            Self::BeaconSafeWater => 18,
-            Self::BeaconSpecialMark => 19,
-            Self::CardinalMarkNorth => 20,
-            Self::CardinalMarkEast => 21,
-            Self::CardinalMarkSouth => 22,
-            Self::CardinalMarkWest => 23,
-            Self::PortHandMark => 24,
-            Self::StarboardHandMark => 25,
-            Self::PreferredChannelPortHand => 26,
-            Self::PreferredChannelStarboardHand => 27,
-            Self::IsolatedDanger => 28,
-            Self::SafeWater => 29,
-            Self::SpecialMark => 30,
-            Self::LightVessel => 31,
-        }
+        self as u8
     }
 
     /// Codes 5–19: Table 72's "fixed AtoN" group (lights and beacons).
@@ -847,6 +815,13 @@ mod tests {
         assert_eq!(AtonType::from_u5(0b10_0000 | 31), AtonType::LightVessel);
         assert_eq!(AtonType::NotSpecified.code(), 0);
         assert_eq!(AtonType::LightVessel.code(), 31);
+    }
+
+    #[test]
+    fn a_numeric_cast_of_an_aton_type_is_its_code() {
+        for code in 0u8..32 {
+            assert_eq!(AtonType::from_u5(code) as u8, code);
+        }
     }
 
     #[test]
