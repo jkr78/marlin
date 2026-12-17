@@ -507,7 +507,7 @@ while chunk := source.read(4096):
     nmea.feed(chunk)
     ais.feed(chunk)
     for msg in nmea:
-        ...   # typed NMEA, AIVDM filtered out
+        ...   # typed NMEA, an AIVDM sentence as Unknown
     for msg in ais:
         ...   # decoded AIS, NMEA filtered out
 ```
