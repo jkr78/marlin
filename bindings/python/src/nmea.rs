@@ -452,6 +452,7 @@ impl PyGga {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
+        *,
         talker,
         utc = None,
         latitude_deg = None,
@@ -602,6 +603,7 @@ pub struct PyVtg {
 impl PyVtg {
     #[new]
     #[pyo3(signature = (
+        *,
         talker,
         course_true_deg = None,
         course_magnetic_deg = None,
@@ -701,7 +703,7 @@ pub struct PyHdt {
 #[pymethods]
 impl PyHdt {
     #[new]
-    #[pyo3(signature = (talker, heading_true_deg = None))]
+    #[pyo3(signature = (*, talker, heading_true_deg = None))]
     fn new(talker: Option<&[u8]>, heading_true_deg: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         Ok(Self {
             talker: normalize_talker(talker)?,
@@ -757,7 +759,13 @@ pub struct PyHdg {
 #[pymethods]
 impl PyHdg {
     #[new]
-    #[pyo3(signature = (talker, heading_magnetic_deg = None, deviation_deg = None, variation_deg = None))]
+    #[pyo3(signature = (
+        *,
+        talker,
+        heading_magnetic_deg = None,
+        deviation_deg = None,
+        variation_deg = None,
+    ))]
     fn new(
         talker: Option<&[u8]>,
         heading_magnetic_deg: Option<&Bound<'_, PyAny>>,
@@ -1086,6 +1094,7 @@ impl PyRmc {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
+        *,
         talker,
         utc = None,
         status = None,
@@ -1238,6 +1247,7 @@ pub struct PyGll {
 impl PyGll {
     #[new]
     #[pyo3(signature = (
+        *,
         talker,
         latitude_deg = None,
         longitude_deg = None,
@@ -1338,6 +1348,7 @@ pub struct PyUnknown {
 #[pymethods]
 impl PyUnknown {
     #[new]
+    #[pyo3(signature = (*, talker, sentence_type))]
     fn new(talker: Option<&[u8]>, sentence_type: String) -> PyResult<Self> {
         let talker = normalize_talker(talker)?;
         Ok(Self {
@@ -1514,7 +1525,14 @@ pub struct PyPsxn {
 #[pymethods]
 impl PyPsxn {
     #[new]
-    #[pyo3(signature = (id = None, token = None, roll_deg = None, pitch_deg = None, heave_m = None))]
+    #[pyo3(signature = (
+        *,
+        id = None,
+        token = None,
+        roll_deg = None,
+        pitch_deg = None,
+        heave_m = None,
+    ))]
     fn new(
         id: Option<&Bound<'_, PyAny>>,
         token: Option<&Bound<'_, PyAny>>,
@@ -1595,7 +1613,7 @@ pub struct PyPrdidPitchRollHeading {
 #[pymethods]
 impl PyPrdidPitchRollHeading {
     #[new]
-    #[pyo3(signature = (pitch_deg = None, roll_deg = None, heading_deg = None))]
+    #[pyo3(signature = (*, pitch_deg = None, roll_deg = None, heading_deg = None))]
     fn new(
         pitch_deg: Option<&Bound<'_, PyAny>>,
         roll_deg: Option<&Bound<'_, PyAny>>,
@@ -1659,7 +1677,7 @@ pub struct PyPrdidRollPitchHeading {
 #[pymethods]
 impl PyPrdidRollPitchHeading {
     #[new]
-    #[pyo3(signature = (roll_deg = None, pitch_deg = None, heading_deg = None))]
+    #[pyo3(signature = (*, roll_deg = None, pitch_deg = None, heading_deg = None))]
     fn new(
         roll_deg: Option<&Bound<'_, PyAny>>,
         pitch_deg: Option<&Bound<'_, PyAny>>,
@@ -1720,6 +1738,7 @@ pub struct PyPrdidRaw {
 #[pymethods]
 impl PyPrdidRaw {
     #[new]
+    #[pyo3(signature = (*, fields))]
     fn new(fields: Vec<Vec<u8>>) -> Self {
         Self { fields }
     }
@@ -1757,7 +1776,7 @@ pub struct PyPrdid {
 #[pymethods]
 impl PyPrdid {
     #[staticmethod]
-    #[pyo3(signature = (pitch_deg = None, roll_deg = None, heading_deg = None))]
+    #[pyo3(signature = (*, pitch_deg = None, roll_deg = None, heading_deg = None))]
     fn pitch_roll_heading(
         pitch_deg: Option<&Bound<'_, PyAny>>,
         roll_deg: Option<&Bound<'_, PyAny>>,
@@ -1773,7 +1792,7 @@ impl PyPrdid {
     }
 
     #[staticmethod]
-    #[pyo3(signature = (roll_deg = None, pitch_deg = None, heading_deg = None))]
+    #[pyo3(signature = (*, roll_deg = None, pitch_deg = None, heading_deg = None))]
     fn roll_pitch_heading(
         roll_deg: Option<&Bound<'_, PyAny>>,
         pitch_deg: Option<&Bound<'_, PyAny>>,
@@ -1789,6 +1808,7 @@ impl PyPrdid {
     }
 
     #[staticmethod]
+    #[pyo3(signature = (*, fields))]
     fn raw(fields: Vec<Vec<u8>>) -> Self {
         Self {
             variant: PrdidVariant::Raw(PyPrdidRaw::new(fields)),

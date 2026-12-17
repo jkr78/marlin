@@ -4,8 +4,11 @@ Every message attribute the wire can leave without a value is a
 `marlin.field.FieldState`. The getter returns `FieldState[T]` only; the
 constructor accepts `FieldState[T] | T | None` and coerces a bare value to
 `FieldState.Value` and `None` to `FieldState.NotAvailable()`, which is also
-the keyword default. `RateOfTurn`, `Timestamp` and `Type24BExtent` are sum
-types with one nested variant class each per Rust variant (ADR-0009).
+the keyword default. The constructor of a body class and of `AisMessage`
+takes its arguments by keyword only; `Dimensions`, `Eta`, `ManufacturerId`,
+`ShipType` and the variant classes also take theirs in position.
+`RateOfTurn`, `Timestamp` and `Type24BExtent` are sum types with one nested
+variant class each per Rust variant (ADR-0009).
 """
 
 from __future__ import annotations
@@ -540,6 +543,7 @@ class PositionReportA:
 
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         navigation_status: FieldState[NavStatus] | NavStatus | None = None,
         rate_of_turn: FieldState[RateOfTurn] | RateOfTurn | None = None,
@@ -600,6 +604,7 @@ class StaticAndVoyageA:
 
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         ais_version: AisVersion = ...,
         imo_number: FieldState[int] | int | None = None,
@@ -653,6 +658,7 @@ class SarAircraftPositionReport:
 
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         altitude_m: FieldState[int] | int | None = None,
         speed_over_ground_kn: FieldState[int] | int | None = None,
@@ -705,6 +711,7 @@ class PositionReportB:
 
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         speed_over_ground_kn: FieldState[float] | float | None = None,
         position_accuracy: bool = False,
@@ -768,6 +775,7 @@ class ExtendedPositionReportB:
 
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         speed_over_ground_kn: FieldState[float] | float | None = None,
         position_accuracy: bool = False,
@@ -834,6 +842,7 @@ class AidToNavigationReport:
 
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         aton_type: AtonType = ...,
         name: FieldState[str] | str | None = None,
@@ -887,6 +896,7 @@ class AidToNavigationReport:
 class StaticDataB24A:
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         vessel_name: FieldState[str] | str | None = None,
     ) -> StaticDataB24A: ...
@@ -909,6 +919,7 @@ class StaticDataB24B:
 
     def __new__(
         cls,
+        *,
         mmsi: int = 0,
         ship_type: FieldState[ShipType] | ShipType | None = None,
         vendor_id: FieldState[str] | str | None = None,
@@ -941,6 +952,7 @@ class StaticDataB24B:
 class Other:
     def __new__(
         cls,
+        *,
         msg_type: int = 0,
         raw_payload: bytes | None = None,
         total_bits: int = 0,
@@ -989,6 +1001,7 @@ TypeTag: TypeAlias = Literal[
 class AisMessage:
     def __new__(
         cls,
+        *,
         is_own_ship: bool,
         type_tag: TypeTag,
         body: AisMessageBody,

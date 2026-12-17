@@ -100,30 +100,35 @@ def test_gga_field_state_kwargs_default_to_not_available() -> None:
 
 
 def test_field_state_argument_passes_through() -> None:
-    assert Hdt(b"IN", FieldState.Value(1.5)).heading_true_deg == FieldState.Value(1.5)
-    assert Hdt(b"IN", FieldState.AtLeast(1.5)).heading_true_deg == FieldState.AtLeast(1.5)
-    assert Hdt(b"IN", FieldState.NotAvailable()).heading_true_deg == FieldState.NotAvailable()
-    assert Hdt(b"IN", FieldState.SenderError(-1)).heading_true_deg == FieldState.SenderError(-1)
-    assert Hdt(b"IN", FieldState.Invalid(9)).heading_true_deg == FieldState.Invalid(9)
-    assert Hdt(b"IN", FieldState.Invalid(None)).heading_true_deg == FieldState.Invalid(None)
+    states: list[FieldState[float]] = [
+        FieldState.Value(1.5),
+        FieldState.AtLeast(1.5),
+        FieldState.NotAvailable(),
+        FieldState.SenderError(-1),
+        FieldState.Invalid(9),
+        FieldState.Invalid(None),
+    ]
+
+    for state in states:
+        assert Hdt(talker=b"IN", heading_true_deg=state).heading_true_deg == state
 
 
 def test_none_argument_is_not_available() -> None:
-    assert Hdt(b"IN", None).heading_true_deg == FieldState.NotAvailable()
+    assert Hdt(talker=b"IN", heading_true_deg=None).heading_true_deg == FieldState.NotAvailable()
 
 
 def test_bare_argument_is_a_value() -> None:
-    assert Hdt(b"IN", 180.25).heading_true_deg == FieldState.Value(180.25)
-    assert Hdt(b"IN", 180).heading_true_deg == FieldState.Value(180.0)
+    assert Hdt(talker=b"IN", heading_true_deg=180.25).heading_true_deg == FieldState.Value(180.25)
+    assert Hdt(talker=b"IN", heading_true_deg=180).heading_true_deg == FieldState.Value(180.0)
 
 
 def test_wrong_payload_type_raises_type_error_as_is() -> None:
     with pytest.raises(TypeError, match="must be real number, not str"):
-        Hdt(b"IN", "north")  # type: ignore[arg-type]
+        Hdt(talker=b"IN", heading_true_deg="north")  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="must be real number, not str"):
-        Hdt(b"IN", FieldState.Value("north"))  # type: ignore[arg-type]
+        Hdt(talker=b"IN", heading_true_deg=FieldState.Value("north"))  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="must be real number, not str"):
-        Hdt(b"IN", FieldState.AtLeast("north"))  # type: ignore[arg-type]
+        Hdt(talker=b"IN", heading_true_deg=FieldState.AtLeast("north"))  # type: ignore[arg-type]
 
 
 def test_out_of_range_int_raises_overflow_error_as_is() -> None:
@@ -220,8 +225,8 @@ def test_a_decoded_decimal_equals_its_literal() -> None:
 def test_a_constructor_keeps_the_double_it_is_given() -> None:
     # 0.1 + 0.2 is not the double 0.3, and 1e39 is beyond a 32-bit float:
     # the property returns each as given.
-    assert Hdt(b"HE", 0.1 + 0.2).heading_true_deg.value == 0.1 + 0.2
-    assert Hdt(b"HE", 1e39).heading_true_deg.value == 1e39
+    assert Hdt(talker=b"HE", heading_true_deg=0.1 + 0.2).heading_true_deg.value == 0.1 + 0.2
+    assert Hdt(talker=b"HE", heading_true_deg=1e39).heading_true_deg.value == 1e39
 
 
 def test_psxn_layout_from_str_rphx() -> None:

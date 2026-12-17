@@ -183,7 +183,7 @@ def instances() -> list[object]:
         nmea.Psxn(id=23, token=b"1.5", roll_deg=1.5, heave_m=-0.25),
         nmea.PrdidPitchRollHeading(pitch_deg=1.0, roll_deg=-0.5, heading_deg=180.0),
         nmea.PrdidRollPitchHeading(roll_deg=-0.5, pitch_deg=1.0, heading_deg=180.0),
-        nmea.PrdidRaw([b"+01.0", b"-00.5"]),
+        nmea.PrdidRaw(fields=[b"+01.0", b"-00.5"]),
         nmea.Prdid.pitch_roll_heading(pitch_deg=1.0, roll_deg=-0.5, heading_deg=180.0),
         st0601(),
         klv.tags()[0],

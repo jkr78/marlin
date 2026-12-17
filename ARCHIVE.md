@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Make the Python message constructors keyword-only **DONE 2026-12-17**
+  A message class takes its fields as positional arguments, so a field
+  added among them moves every argument after it: 0.4.0 does that for
+  `transmit_power`, `label` and `manufacturer_id`. Make the constructors
+  keyword-only and the dataclass mirrors `kw_only=True`, so that a later
+  field is additive, as `#[non_exhaustive]` makes it in Rust. Itself
+  breaking: 0.4.0, or the next breaking release. Decide first which
+  constructors stay positional (`ShipType(code)`, `UtcTime`,
+  `Dimensions`, the `FieldState` variants). [py]
+  Landed: the constructor of the binding class of a message takes
+  every argument by keyword only, the required ones included
+  (ADR-0030): the nine body classes, `AisMessage`, eleven classes of
+  `marlin.nmea` and `St0601`, and the three factories of `Prdid`. The
+  line is the one ADR-0013 draws, so `UtcTime`, `UtcDate`,
+  `Dimensions`, `Eta`, `ManufacturerId`, `ShipType`, `BitReader` and
+  the variant classes stay positional. `Other` and `PrdidRaw` bind an
+  enum variant that is not marked in Rust and follow the other bodies.
+  The mirrors of the keyword-only classes, and of `Ttm`, `Tll`,
+  `Prdid`, `RawSentence` and `TagBlock`, are `kw_only`, so a
+  positional class pattern on one raises. A field added later has a
+  default, in the constructor and in the mirror. `test_keyword_only.py`
+  makes keyword-only the default for a new class. The glossary gained
+  **Value type**. `TagBlockGroupAssembler`, new in 0.4.0, takes its
+  limits by keyword only as well, in a commit of its own.
 - [x] Read KLV tags above 127 **DONE 2026-12-17**
   `decode` reads every tag as one byte. ST 0601 encodes a tag as
   BER-OID, where 128 and above take two bytes or more, so a set that

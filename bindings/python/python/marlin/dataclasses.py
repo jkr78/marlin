@@ -1,7 +1,12 @@
 """Frozen dataclass mirrors of marlin's typed messages.
 
 Useful for pattern matching and any tooling that consumes plain Python
-dataclasses (msgspec, pydantic-via-validators, attrs adapters). For
+dataclasses (msgspec, pydantic-via-validators, attrs adapters). The
+dataclass mirror of a message takes its fields by keyword only, in a
+call and in a class pattern (`case Hdt(talker=t)`): a later version can
+add a field between two others, with a default. The mirror of a value
+type, such as `UtcTime`, and the mirror of a variant class take theirs
+in position. For
 JSON, pair `dataclasses.asdict()` with a `default=` handler — several
 mirrors carry `bytes` fields (`RawSentence.fields`, `TagBlock.content`,
 `Psxn.token`, `PrdidRaw.fields`, `Other.raw_payload`) which `json.dumps`
@@ -243,7 +248,7 @@ class Type24BExtent:
 # ---------- envelope dataclass mirror ----------
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class TagBlock:
     """Dataclass mirror of marlin.envelope.TagBlock."""
 
@@ -254,7 +259,7 @@ class TagBlock:
     fields: Tuple[Tuple[bytes, bytes], ...]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RawSentence:
     """Dataclass mirror of marlin.envelope.RawSentence.
 
@@ -283,7 +288,7 @@ class RawSentence:
 # `FieldState[GgaFixQuality]`.
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Gga:
     """Dataclass mirror of marlin.nmea.Gga.
 
@@ -304,7 +309,7 @@ class Gga:
     dgps_station_id: FieldState[int]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Vtg:
     """Dataclass mirror of marlin.nmea.Vtg.
 
@@ -319,7 +324,7 @@ class Vtg:
     mode: FieldState[int]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Hdt:
     """Dataclass mirror of marlin.nmea.Hdt."""
 
@@ -327,7 +332,7 @@ class Hdt:
     heading_true_deg: FieldState[float]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Rmc:
     """Dataclass mirror of marlin.nmea.Rmc.
 
@@ -349,7 +354,7 @@ class Rmc:
     nav_status: FieldState[int]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Gll:
     """Dataclass mirror of marlin.nmea.Gll.
 
@@ -365,7 +370,7 @@ class Gll:
     mode: FieldState[int]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Hdg:
     """Dataclass mirror of marlin.nmea.Hdg."""
 
@@ -375,7 +380,7 @@ class Hdg:
     variation_deg: FieldState[float]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Ttm:
     """Dataclass mirror of marlin.nmea.Ttm.
 
@@ -402,7 +407,7 @@ class Ttm:
     acquisition: FieldState[int]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Tll:
     """Dataclass mirror of marlin.nmea.Tll.
 
@@ -419,7 +424,7 @@ class Tll:
     reference_target: FieldState[bool]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Unknown:
     """Dataclass mirror of marlin.nmea.Unknown."""
 
@@ -427,7 +432,7 @@ class Unknown:
     sentence_type: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Psxn:
     """Dataclass mirror of marlin.nmea.Psxn."""
 
@@ -438,7 +443,7 @@ class Psxn:
     heave_m: FieldState[float]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PrdidPitchRollHeading:
     """Dataclass mirror of marlin.nmea.PrdidPitchRollHeading."""
 
@@ -447,7 +452,7 @@ class PrdidPitchRollHeading:
     heading_deg: FieldState[float]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PrdidRollPitchHeading:
     """Dataclass mirror of marlin.nmea.PrdidRollPitchHeading."""
 
@@ -456,7 +461,7 @@ class PrdidRollPitchHeading:
     heading_deg: FieldState[float]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PrdidRaw:
     """Dataclass mirror of marlin.nmea.PrdidRaw.
 
@@ -466,7 +471,7 @@ class PrdidRaw:
     fields: Tuple[bytes, ...]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Prdid:
     """Dataclass mirror of marlin.nmea.Prdid (tagged union).
 
@@ -485,7 +490,7 @@ class Prdid:
 # mirror; an enum payload is stored as the member's integer value.
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PositionReportA:
     """Dataclass mirror of marlin.ais.PositionReportA (Types 1/2/3).
 
@@ -510,7 +515,7 @@ class PositionReportA:
     radio_status: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class StaticAndVoyageA:
     """Dataclass mirror of marlin.ais.StaticAndVoyageA (Type 5).
 
@@ -534,7 +539,7 @@ class StaticAndVoyageA:
     dte: FieldState[bool]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class SarAircraftPositionReport:
     """Dataclass mirror of marlin.ais.SarAircraftPositionReport (Type 9).
 
@@ -558,7 +563,7 @@ class SarAircraftPositionReport:
     radio_status: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class PositionReportB:
     """Dataclass mirror of marlin.ais.PositionReportB (Type 18).
 
@@ -584,7 +589,7 @@ class PositionReportB:
     radio_status: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ExtendedPositionReportB:
     """Dataclass mirror of marlin.ais.ExtendedPositionReportB (Type 19).
 
@@ -609,7 +614,7 @@ class ExtendedPositionReportB:
     assigned_flag: bool
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class AidToNavigationReport:
     """Dataclass mirror of marlin.ais.AidToNavigationReport (Type 21).
 
@@ -637,7 +642,7 @@ class AidToNavigationReport:
     assigned_flag: bool
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class StaticDataB24A:
     """Dataclass mirror of marlin.ais.StaticDataB24A (Type 24 Part A)."""
 
@@ -645,7 +650,7 @@ class StaticDataB24A:
     vessel_name: FieldState[str]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class StaticDataB24B:
     """Dataclass mirror of marlin.ais.StaticDataB24B (Type 24 Part B).
 
@@ -666,7 +671,7 @@ class StaticDataB24B:
     vdes_capabilities: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Other:
     """Dataclass mirror of marlin.ais.Other (the body of a message that is not decoded)."""
 
@@ -689,7 +694,7 @@ AisMessageBody = Union[
 ]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class AisMessage:
     """Dataclass mirror of marlin.ais.AisMessage.
 

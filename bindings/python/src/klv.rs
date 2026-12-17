@@ -42,7 +42,7 @@ macro_rules! st0601_methods {
         #[pymethods]
         impl PySt0601 {
             #[new]
-            #[pyo3(signature = (timestamp_us, version = None))]
+            #[pyo3(signature = (*, timestamp_us, version = None))]
             fn new(timestamp_us: u64, version: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
                 let mut inner = RustSt0601::new(timestamp_us);
                 inner.version = field_arg(version)?;

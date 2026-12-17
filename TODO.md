@@ -7,15 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Make the Python message constructors keyword-only
-  A message class takes its fields as positional arguments, so a field
-  added among them moves every argument after it: 0.4.0 does that for
-  `transmit_power`, `label` and `manufacturer_id`. Make the constructors
-  keyword-only and the dataclass mirrors `kw_only=True`, so that a later
-  field is additive, as `#[non_exhaustive]` makes it in Rust. Itself
-  breaking: 0.4.0, or the next breaking release. Decide first which
-  constructors stay positional (`ShipType(code)`, `UtcTime`,
-  `Dimensions`, the `FieldState` variants). [py][draft]
 - [ ] Name the enum defaults of the AIS constructors in the docstrings
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`

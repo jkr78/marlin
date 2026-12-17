@@ -301,6 +301,13 @@ flag, the **repeat indicator** or an opaque bit block, so it is decoded
 without a field state.
 _Avoid_: raw field, bare field, flag (as a category)
 
+**Value type**:
+A type that is complete by what it is, so it never gains a field: a time
+of day, a date, the dimensions of a hull, an ETA, a manufacturer ID. A
+caller builds one and takes one apart. A sentence or a **message body** is
+not one: its standard can add a field to it later.
+_Avoid_: value object, plain struct, composite type
+
 **Status field**:
 A field whose value qualifies other fields in the same message rather than
 measuring anything, such as the 0183 `A`/`V` data status or GGA fix quality.

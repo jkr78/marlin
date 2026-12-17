@@ -360,8 +360,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   stored as `inf`.
 - A binding class compares and hashes by what it holds (ADR-0026). Two
   objects of the same class are equal when every property is, so
-  `Gga(b"GP") == Gga(b"GP")` is `True`, where `==` compared by identity
-  and gave `False`. That changes the classes of a message
+  `Gga(talker=b"GP") == Gga(talker=b"GP")` is `True`, where `==` gave
+  `False`, comparing by identity. That changes the classes of a message
   (`marlin.nmea.Gga`, `Vtg`, `Hdt`, `Hdg`, `Ttm`, `Tll`, `Rmc`, `Gll`,
   `Psxn`, `Prdid` and its three bodies; `marlin.ais.PositionReportA`,
   `StaticAndVoyageA`, `SarAircraftPositionReport`, `PositionReportB`,
@@ -439,16 +439,38 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   extension is appended, the `@` padding of a name shorter than 20
   characters is dropped: `NORTH CARDINAL` with the extension `LB1` is
   `NORTH CARDINALLB1`, where it was `NORTH CARDINAL@@@@@@LB1`.
-- Three of the four new keywords stand inside a signature, where the
-  Rust fields stand, so positional arguments after them move by one:
-  `transmit_power` stands before `raim` in `PositionReportA` and
-  before `class_b_cs_flag` in `PositionReportB`, its place on the
-  wire, `label` after `name` in `AidToNavigationReport`, and
-  `manufacturer_id` after `vendor_id` in `StaticDataB24B`, which moves
-  a positional `call_sign`, `extent` or `epfd`. `vdes_capabilities` is
-  the last keyword of `StaticDataB24B`. A positional call past one of
-  those points raises `TypeError`; a call by keyword is unchanged. The
-  dataclass mirrors gain the fields in the same places.
+- The constructor of a message takes its arguments by keyword only
+  (ADR-0030): `Hdt(talker=b"HE", heading_true_deg=12.5)`, where
+  `Hdt(b"HE", 12.5)` now raises `TypeError`. That holds for the body
+  classes of `marlin.ais` (`PositionReportA`, `StaticAndVoyageA`,
+  `SarAircraftPositionReport`, `PositionReportB`,
+  `ExtendedPositionReportB`, `AidToNavigationReport`, `StaticDataB24A`,
+  `StaticDataB24B`, `Other`) and `AisMessage`, for `Gga`, `Gll`, `Hdg`,
+  `Hdt`, `Rmc`, `Vtg`, `Unknown`, `Psxn`, `PrdidPitchRollHeading`,
+  `PrdidRollPitchHeading` and `PrdidRaw` of `marlin.nmea`, and for
+  `marlin.klv.St0601`. The three factories of `Prdid` follow its bodies:
+  `Prdid.raw(fields=[...])`. A required argument is keyword-only too:
+  `AisMessage(is_own_ship=False, type_tag="type1", body=body)`,
+  `St0601(timestamp_us=0)`. A later version can add a field to any of
+  these where the wire has it, and a call by keyword does not move. This
+  release does it in four signatures: `transmit_power` stands before
+  `raim` in `PositionReportA` and before `class_b_cs_flag` in
+  `PositionReportB`, `label` after `name` in `AidToNavigationReport`,
+  and `manufacturer_id` after `vendor_id` in `StaticDataB24B`.
+  `UtcTime`, `UtcDate`, `Dimensions`, `Eta`, `ManufacturerId`,
+  `ShipType`, `BitReader` and the variant classes take positional
+  arguments as before: none can gain a field.
+- The dataclass mirrors of the classes that became keyword-only, and of
+  `Ttm`, `Tll`, `Prdid`, `RawSentence` and `TagBlock`, take their fields
+  by keyword only. A positional argument raises `TypeError`, and
+  `__match_args__` is empty, so a class pattern that named no field,
+  `case Hdt(talker, heading)`, raises `TypeError` as well: write `case
+  Hdt(talker=talker, heading_true_deg=heading)`. The four fields this
+  release adds stand in the mirrors where they stand on the wire, so
+  `dataclasses.astuple()` and the order of `dataclasses.fields()` move
+  for `PositionReportA`, `PositionReportB`, `AidToNavigationReport` and
+  `StaticDataB24B`; read a field by name. A field added to one of these
+  mirrors by a later version has a default.
 - `marlin.ais.StaticAndVoyageA()` defaults `ais_version` to
   `AisVersion.ITU1371V1`, the wire code 0, as the other plain keywords
   default to theirs. It defaulted to code 3. A call that passes

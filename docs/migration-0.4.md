@@ -1483,7 +1483,7 @@ the class of a message compared by identity:
 
 ```python
 # 0.3: False, two objects. 0.4: True, every property is equal.
-Gga(b"GP", latitude_deg=60.5) == Gga(b"GP", latitude_deg=60.5)
+Gga(talker=b"GP", latitude_deg=60.5) == Gga(talker=b"GP", latitude_deg=60.5)
 ```
 
 That holds for the AIS message classes with `Other`, `AisMessage` and
@@ -1582,18 +1582,55 @@ value has `{"kind": "value", "value": code}` in
 `TransmitPower`, default `HIGH`), `StaticDataB24B` gains
 `vdes_capabilities` (a `VdesCapabilities`, default `AIS_ONLY`) and
 `AidToNavigationReport` gains `label` (a `FieldState[str]`, default
-not available). The first two classes and the last take the new
-keyword inside the signature, where the Rust field stands, so a
-positional argument after it moves by one: `transmit_power` stands
-before `raim` and before `class_b_cs_flag`, and `label` after `name`.
-Pass those arguments by keyword.
-
-`StaticDataB24B` also gains `manufacturer_id` (a
+not available). `StaticDataB24B` also gains `manufacturer_id` (a
 `marlin.ais.ManufacturerId`, default every member not available), as in
 [Type 24 Part B has a manufacturer ID](#type-24-part-b-has-a-manufacturer-id).
-It stands after `vendor_id`, so a positional `call_sign`, `extent` or
-`epfd` moves by one; pass them by keyword. The dataclass mirror gains
-the field in the same place.
+Each stands where the Rust field stands: `transmit_power` before `raim`
+and before `class_b_cs_flag`, `label` after `name`, `manufacturer_id`
+after `vendor_id`, `vdes_capabilities` last.
+
+A field in the middle of a signature is why the constructor of a
+message now takes its arguments by keyword only
+([ADR-0030](adr/0030-a-binding-class-that-can-grow-takes-its-fields-by-keyword.md)):
+
+```python
+# 0.3
+Hdt(b"HE", 12.5)
+AisMessage(False, "type1", body)
+St0601(1_700_000_000_000_000)
+
+# 0.4: each of those raises TypeError
+Hdt(talker=b"HE", heading_true_deg=12.5)
+AisMessage(is_own_ship=False, type_tag="type1", body=body)
+St0601(timestamp_us=1_700_000_000_000_000)
+```
+
+That holds for the body classes of `marlin.ais` with `Other`, for
+`AisMessage`, for `Gga`, `Gll`, `Hdg`, `Hdt`, `Rmc`, `Vtg`, `Unknown`,
+`Psxn` and the three bodies of `Prdid`, and for `marlin.klv.St0601`. The
+factories of `Prdid` follow: `Prdid.raw(fields=[...])`. A call by
+keyword is unchanged, and stays so when a later version adds a field.
+`UtcTime`, `UtcDate`, `Dimensions`, `Eta`, `ManufacturerId`, `ShipType`,
+`BitReader` and the variant classes (`FieldState.Value(1)`) take
+positional arguments as they did: none can gain a field.
+
+The dataclass mirrors of the classes that became keyword-only, and of
+`Ttm`, `Tll`, `Prdid`, `RawSentence` and `TagBlock`, follow. A mirror
+built by position raises `TypeError`, and so does a class pattern that
+names no field:
+
+```python
+match to_dataclass(message):
+    # 0.3
+    case marlin.dataclasses.Hdt(talker, heading): ...
+    # 0.4
+    case marlin.dataclasses.Hdt(talker=talker, heading_true_deg=heading): ...
+```
+
+The new fields stand in the mirrors where they stand in the
+constructors, so `dataclasses.astuple()` and the order of
+`dataclasses.fields()` move for the four classes above. Read a field by
+name: a later version can add another, with a default.
 
 Four names of `marlin.ais` are spelled as ITU-R M.1371 spells them, as
 in Rust: `ManoeuvreIndicator` for `ManeuverIndicator`,
@@ -1653,7 +1690,10 @@ flipped = AisMessage(not m.is_own_ship, "type1", m.body)
 
 # 0.4
 flipped = AisMessage(
-    not m.is_own_ship, m.type_tag, m.body, m.repeat_indicator
+    is_own_ship=not m.is_own_ship,
+    type_tag=m.type_tag,
+    body=m.body,
+    repeat_indicator=m.repeat_indicator,
 )
 ```
 

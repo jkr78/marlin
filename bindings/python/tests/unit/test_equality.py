@@ -135,7 +135,7 @@ def _tagged(run: bytes) -> object:
 
 
 def _local_set(latitude_deg: float) -> klv.St0601:
-    local_set = klv.St0601(1_700_000_000_000_000)
+    local_set = klv.St0601(timestamp_us=1_700_000_000_000_000)
     local_set.sensor_latitude_deg = latitude_deg
     return local_set
 
@@ -148,20 +148,20 @@ TLL = b"RATLL,7,4807.038,N,01131.000,E,TGT7,123519,T,R"
 # is two objects.
 ROWS: dict[str, tuple[Callable[[], object], Callable[[], object]]] = {
     "Gga": (
-        lambda: nmea.Gga(b"GP", latitude_deg=60.5, hdop=1.2),
-        lambda: nmea.Gga(b"GP", latitude_deg=60.5, hdop=1.3),
+        lambda: nmea.Gga(talker=b"GP", latitude_deg=60.5, hdop=1.2),
+        lambda: nmea.Gga(talker=b"GP", latitude_deg=60.5, hdop=1.3),
     ),
     "Vtg": (
-        lambda: nmea.Vtg(b"GP", speed_kn=5.5),
-        lambda: nmea.Vtg(b"GP", speed_kn=5.6),
+        lambda: nmea.Vtg(talker=b"GP", speed_kn=5.5),
+        lambda: nmea.Vtg(talker=b"GP", speed_kn=5.6),
     ),
     "Hdt": (
-        lambda: nmea.Hdt(b"HE", 12.5),
-        lambda: nmea.Hdt(b"GP", 12.5),
+        lambda: nmea.Hdt(talker=b"HE", heading_true_deg=12.5),
+        lambda: nmea.Hdt(talker=b"GP", heading_true_deg=12.5),
     ),
     "Hdg": (
-        lambda: nmea.Hdg(b"HC", heading_magnetic_deg=98.3, variation_deg=-12.6),
-        lambda: nmea.Hdg(b"HC", heading_magnetic_deg=98.3, variation_deg=12.6),
+        lambda: nmea.Hdg(talker=b"HC", heading_magnetic_deg=98.3, variation_deg=-12.6),
+        lambda: nmea.Hdg(talker=b"HC", heading_magnetic_deg=98.3, variation_deg=12.6),
     ),
     "Ttm": (
         lambda: _decode(_frame(TTM)),
@@ -172,32 +172,32 @@ ROWS: dict[str, tuple[Callable[[], object], Callable[[], object]]] = {
         lambda: _decode(_frame(TLL.replace(b"4807.038", b"4807.039"))),
     ),
     "Rmc": (
-        lambda: nmea.Rmc(b"GP", speed_kn=22.4, magnetic_variation_deg=3.1),
-        lambda: nmea.Rmc(b"GP", speed_kn=22.4, magnetic_variation_deg=-3.1),
+        lambda: nmea.Rmc(talker=b"GP", speed_kn=22.4, magnetic_variation_deg=3.1),
+        lambda: nmea.Rmc(talker=b"GP", speed_kn=22.4, magnetic_variation_deg=-3.1),
     ),
     "Gll": (
-        lambda: nmea.Gll(b"GP", latitude_deg=49.27, longitude_deg=-123.18),
-        lambda: nmea.Gll(b"GP", latitude_deg=49.27, longitude_deg=123.18),
+        lambda: nmea.Gll(talker=b"GP", latitude_deg=49.27, longitude_deg=-123.18),
+        lambda: nmea.Gll(talker=b"GP", latitude_deg=49.27, longitude_deg=123.18),
     ),
     "Psxn": (
         lambda: nmea.Psxn(id=10, token=b"tok", roll_deg=1.5),
         lambda: nmea.Psxn(id=10, token=b"tok", heave_m=1.5),
     ),
     "Prdid": (
-        lambda: nmea.Prdid.pitch_roll_heading(1.0, 2.0, 3.0),
-        lambda: nmea.Prdid.roll_pitch_heading(1.0, 2.0, 3.0),
+        lambda: nmea.Prdid.pitch_roll_heading(pitch_deg=1.0, roll_deg=2.0, heading_deg=3.0),
+        lambda: nmea.Prdid.roll_pitch_heading(roll_deg=1.0, pitch_deg=2.0, heading_deg=3.0),
     ),
     "PrdidPitchRollHeading": (
-        lambda: nmea.PrdidPitchRollHeading(1.0, 2.0, 3.0),
-        lambda: nmea.PrdidPitchRollHeading(1.0, 2.0, 3.5),
+        lambda: nmea.PrdidPitchRollHeading(pitch_deg=1.0, roll_deg=2.0, heading_deg=3.0),
+        lambda: nmea.PrdidPitchRollHeading(pitch_deg=1.0, roll_deg=2.0, heading_deg=3.5),
     ),
     "PrdidRollPitchHeading": (
-        lambda: nmea.PrdidRollPitchHeading(1.0, 2.0, 3.0),
-        lambda: nmea.PrdidRollPitchHeading(1.5, 2.0, 3.0),
+        lambda: nmea.PrdidRollPitchHeading(roll_deg=1.0, pitch_deg=2.0, heading_deg=3.0),
+        lambda: nmea.PrdidRollPitchHeading(roll_deg=1.5, pitch_deg=2.0, heading_deg=3.0),
     ),
     "PrdidRaw": (
-        lambda: nmea.PrdidRaw([b"1.0", b"2.0"]),
-        lambda: nmea.PrdidRaw([b"1.0", b"2.0", b""]),
+        lambda: nmea.PrdidRaw(fields=[b"1.0", b"2.0"]),
+        lambda: nmea.PrdidRaw(fields=[b"1.0", b"2.0", b""]),
     ),
     "PsxnLayout": (
         lambda: nmea.PsxnLayout.from_str("rph"),
@@ -248,8 +248,12 @@ ROWS: dict[str, tuple[Callable[[], object], Callable[[], object]]] = {
         lambda: ais.Other(msg_type=27, raw_payload=b"\x6c\x00", total_bits=13),
     ),
     "AisMessage": (
-        lambda: ais.AisMessage(False, "type1", ais.PositionReportA(mmsi=227006760)),
-        lambda: ais.AisMessage(False, "type1", ais.PositionReportA(mmsi=227006761)),
+        lambda: ais.AisMessage(
+            is_own_ship=False, type_tag="type1", body=ais.PositionReportA(mmsi=227006760)
+        ),
+        lambda: ais.AisMessage(
+            is_own_ship=False, type_tag="type1", body=ais.PositionReportA(mmsi=227006761)
+        ),
     ),
     "TaggedAisMessage": (
         lambda: _tagged(tag_block(b"s:r1,c:1577836800")),
@@ -295,32 +299,36 @@ def test_equal_objects_hash_alike_and_stand_once_in_a_set(name: str) -> None:
 
 
 def test_a_binding_object_is_not_equal_to_its_dataclass_mirror() -> None:
-    message = nmea.Hdt(b"HE", 12.5)
+    message = nmea.Hdt(talker=b"HE", heading_true_deg=12.5)
     mirror = to_dataclass(message)
 
     assert message != mirror
     assert mirror != message
-    assert to_dataclass(nmea.Hdt(b"HE", 12.5)) == mirror
+    assert to_dataclass(nmea.Hdt(talker=b"HE", heading_true_deg=12.5)) == mirror
 
 
 def test_a_binding_object_is_not_equal_to_one_of_another_class() -> None:
     # The two bodies of `Prdid` hold the same three numbers under other names.
-    assert nmea.PrdidPitchRollHeading(1.0, 2.0, 3.0) != nmea.PrdidRollPitchHeading(1.0, 2.0, 3.0)
-    assert nmea.Hdt(b"HE", 12.5) != 12.5
+    pitch_first = nmea.PrdidPitchRollHeading(pitch_deg=1.0, roll_deg=2.0, heading_deg=3.0)
+    roll_first = nmea.PrdidRollPitchHeading(roll_deg=1.0, pitch_deg=2.0, heading_deg=3.0)
+
+    assert pitch_first != roll_first
+    assert nmea.Hdt(talker=b"HE", heading_true_deg=12.5) != 12.5
 
 
 # ---------- floats ----------
 
 
 def test_zero_and_negative_zero_are_equal_and_hash_alike() -> None:
-    plus, minus = nmea.Hdt(b"HE", 0.0), nmea.Hdt(b"HE", -0.0)
+    plus = nmea.Hdt(talker=b"HE", heading_true_deg=0.0)
+    minus = nmea.Hdt(talker=b"HE", heading_true_deg=-0.0)
 
     assert plus == minus
     assert hash(plus) == hash(minus)
 
 
 def test_a_message_that_holds_a_nan_is_unequal_to_itself() -> None:
-    message = nmea.Hdt(b"HE", float("nan"))
+    message = nmea.Hdt(talker=b"HE", heading_true_deg=float("nan"))
 
     assert message != message
     # A list looks at identity first, so the message is still found there.
@@ -332,7 +340,7 @@ def test_a_message_built_from_a_decimal_equals_the_decoded_one() -> None:
     # Both hold the double nearest to 12.3: the decoder reads the wire
     # text to it, and the constructor keeps the double it is given.
     decoded = _decode(_frame(b"HEHDT,12.3,T"))
-    built = nmea.Hdt(b"HE", 12.3)
+    built = nmea.Hdt(talker=b"HE", heading_true_deg=12.3)
 
     assert built.heading_true_deg.value == 12.3
     assert decoded == built
@@ -342,7 +350,9 @@ def test_a_message_built_from_a_decimal_equals_the_decoded_one() -> None:
 def test_messages_built_from_two_close_doubles_are_unequal() -> None:
     # 0.1 + 0.2 and 0.3 are two doubles that part at the seventeenth
     # digit. A 32-bit float held them as one number.
-    assert nmea.Hdt(b"HE", 0.1 + 0.2) != nmea.Hdt(b"HE", 0.3)
+    sum_of_two = nmea.Hdt(talker=b"HE", heading_true_deg=0.1 + 0.2)
+
+    assert sum_of_two != nmea.Hdt(talker=b"HE", heading_true_deg=0.3)
 
 
 # ---------- AisMessage and TaggedAisMessage ----------
@@ -357,7 +367,10 @@ def test_an_ais_message_compares_each_of_its_four_properties() -> None:
         repeat_indicator: int = 0,
     ) -> ais.AisMessage:
         return ais.AisMessage(
-            is_own_ship, type_tag, ais.PositionReportA(mmsi=mmsi), repeat_indicator
+            is_own_ship=is_own_ship,
+            type_tag=type_tag,
+            body=ais.PositionReportA(mmsi=mmsi),
+            repeat_indicator=repeat_indicator,
         )
 
     assert message() == message()
@@ -368,8 +381,9 @@ def test_an_ais_message_compares_each_of_its_four_properties() -> None:
 
 
 def test_types_1_and_2_over_one_body_are_unequal_messages_with_equal_bodies() -> None:
-    type1 = ais.AisMessage(False, "type1", ais.PositionReportA(mmsi=227006760))
-    type2 = ais.AisMessage(False, "type2", ais.PositionReportA(mmsi=227006760))
+    body = ais.PositionReportA(mmsi=227006760)
+    type1 = ais.AisMessage(is_own_ship=False, type_tag="type1", body=body)
+    type2 = ais.AisMessage(is_own_ship=False, type_tag="type2", body=body)
 
     assert type1 != type2
     assert type1.body == type2.body
