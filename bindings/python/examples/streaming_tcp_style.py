@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Parse a TCP-style byte stream where sentences may straddle feed() boundaries.
 
-Demonstrates: a real TCP receiver gets bytes in arbitrary chunks; the
-parser reassembles cross-chunk sentences correctly.
+Demonstrates: a real TCP receiver gets bytes in arbitrary chunks; a
+sentence split across chunks is yielded whole.
 """
 
 from marlin.envelope import StreamingParser

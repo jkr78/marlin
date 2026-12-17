@@ -11,9 +11,9 @@ stubs in `python/marlin/*/__init__.pyi`.
 
 ## 1. Streaming with the iterator protocol
 
-Feed bytes in chunks. Iterate for completed sentences. The parser
-reassembles sentences split across `feed()` calls, so chunk boundaries
-don't matter.
+Feed bytes in chunks. Iterate for completed sentences. A sentence split
+across `feed()` calls is yielded whole, so chunk boundaries don't
+matter.
 
 ```python
 from marlin.envelope import StreamingParser
@@ -345,9 +345,10 @@ match body.rate_of_turn:
         pass
 ```
 
-`AisParser` filters non-AIS sentences out, so you only see decoded AIS
-messages. It also handles multi-fragment reassembly: a Type 5 split
-across two `!AIVDM` lines arrives as a single `AisMessage`.
+Lenient iteration over an `AisParser` skips the sentences that are not
+AIS, so you only see decoded AIS messages. The parser also handles
+multi-fragment reassembly: a Type 5 split across two `!AIVDM` sentences
+arrives as a single `AisMessage`.
 
 The `body` attribute holds the message body. `msg.type_tag` is one of
 the `marlin.ais.TypeTag` strings, such as `"type1"`, `"type5"` or
@@ -377,6 +378,71 @@ for now_ms, chunk in replay_log():
 In this mode the binding makes zero `time.monotonic_ns()` calls, which
 is why a test that patches `time` still gets reproducible
 fragment-timeout behaviour.
+
+Reassembly holds a partial, a message whose fragments have not all
+arrived, by its channel and sequential id, and a parser holds up to 16
+of them. These errors say when fragments were not decoded, each skipped
+by lenient iteration and raised by `iter(strict=True)` and
+`next_message()`:
+
+- `ReassemblyError`: a fragment is out of order. Its number is not the
+  next one of the partial open on its channel and sequential id, its
+  fragment count differs from the partial's, or no partial is open for
+  it. A repeated fragment (2 again while 3 is expected) is out of order
+  too. A first fragment never is.
+- `PartialDiscardedError`, a subclass of `ReassemblyError`: a partial
+  was discarded before it completed, and none of its fragments was
+  decoded. `partial` is the discard record, a `DiscardedPartial` with
+  its `cause`, the count of `fragments` it held, its `channel` and its
+  `sequential_id`.
+
+The `cause` of a `DiscardedPartial` is one of four strings:
+
+- `"replaced"`: a new first fragment arrived on its channel and
+  sequential id.
+- `"timed_out"`: it waited longer than `timeout_ms` for its next
+  fragment. No partial times out unless `timeout_ms` is given.
+- `"evicted"`: it was the oldest of 16 when a new partial opened.
+- `"out_of_order"`: a fragment out of order arrived on its channel and
+  sequential id.
+
+A later version can add a `cause` string, and that is not a breaking
+change. End a chain or a `match` over the causes with a branch for one
+it does not name.
+
+A fragment out of order that finds a partial open raises twice: a
+`ReassemblyError` for the fragment and a `PartialDiscardedError` for
+the partial, whose `fragments` leaves that fragment out. To see every
+error, pull with `next_message()` until it returns `None`, and catch
+the subclass first:
+
+```python
+from marlin.ais import (
+    AisError, AisParser, PartialDiscardedError, ReassemblyError,
+)
+
+parser = AisParser.streaming(timeout_ms=60_000)
+
+while chunk := source.read(4096):
+    parser.feed(chunk)
+    while True:
+        try:
+            msg = parser.next_message()
+        except PartialDiscardedError as error:
+            record = error.partial
+            log(record.cause, record.fragments, record.channel)
+        except ReassemblyError:
+            log("a fragment out of order")
+        except AisError:
+            pass                   # not an AIS sentence, or a bad one
+        else:
+            if msg is None:
+                break              # nothing more until the next feed
+            handle(msg)
+```
+
+A `for` loop over `iter(strict=True)` ends at the error it raises;
+`next()` on the iterator again, or a new loop, goes on after it.
 
 A feed that puts a TAG block before its sentences says there which
 receiver heard a message (`s:`) and when (`c:`). `for msg in parser`
@@ -415,6 +481,9 @@ decoded for that, each skipped by lenient iteration and raised by
   discard record, a `DiscardedGroup` with its `cause`, its group code
   and the lines the group held.
 
+The tagged pull raises the reassembly errors too, from
+`tagged(strict=True)` and `next_tagged_message()`.
+
 The keyword arguments `max_open_groups`, `max_group_lines` and
 `group_timeout_ms` set the limits of the groups, as the arguments of
 `TagBlockGroupAssembler` do; one clock serves `timeout_ms` and
@@ -438,7 +507,7 @@ while chunk := source.read(4096):
     nmea.feed(chunk)
     ais.feed(chunk)
     for msg in nmea:
-        ...   # typed NMEA, AIVDM filtered out
+        ...   # typed NMEA, an AIVDM sentence as Unknown
     for msg in ais:
         ...   # decoded AIS, NMEA filtered out
 ```

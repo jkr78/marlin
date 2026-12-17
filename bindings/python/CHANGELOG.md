@@ -251,6 +251,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   elsewhere". An `Unknown` holds the talker and the sentence type and
   none of the fields, so the guide now says that, and points to a
   `marlin.envelope` parser for the sentence itself.
+- The guide said that an `AisParser` filters non-AIS sentences out.
+  Lenient iteration skips them, and the guide now says so;
+  `next_message()` and strict iteration raise `AisError` for one.
+- A comment in the guide said that an `Nmea0183Parser` filters AIVDM
+  out. It yields an `Unknown` for one, and the comment now says so.
 - The docstring of `marlin.ais.Other` says that a Type 24 with a
   reserved part number arrives as one too, which it left out.
 - The docstring of `AisParser` says that a `clock` string other than

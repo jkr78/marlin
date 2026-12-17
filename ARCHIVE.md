@@ -3,6 +3,23 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Describe the reassembly errors in the Python guide **DONE 2026-12-17**
+  The guide says that an `AisParser` reassembles a message and names
+  none of `ReassemblyError`, `PartialDiscardedError` and
+  `DiscardedPartial`, which the README lists. Say in the AIS section
+  what each is raised for, as the tagged pull has `EnvelopeGroupError`
+  and `GroupDiscardedError`, with the four `cause` strings and the
+  sentence that a later version can add one. [py][ready]
+  Landed: the AIS section lists the two errors after the clock
+  passage, with what the four `cause` strings mean for a partial, the
+  limit of 16 partials and the growth sentences of the assembler
+  paragraph. An example pulls with `next_message()` until `None` and
+  catches the subclass first, since lenient iteration skips these
+  errors and a strict `for` loop ends at the first. The tagged pull
+  says it raises them too. The sentence that an `AisParser` filters
+  the sentences that are not AIS now says lenient iteration does:
+  `next_message()` and strict iteration raise `AisError` for one, and
+  the changelog has that under Fixed.
 - [x] Give the message properties a docstring **CANCELLED 2026-12-17** the name, the type and the class docstring say it; reopen when a user asks what a property means, or a range or a sentinel is in the Rust source alone
   205 properties have no docstring at runtime or in the stub: 118 of
   `marlin.ais` and 87 of `marlin.nmea`. Measured 2026-12-17. A getter

@@ -35,7 +35,7 @@ def test_parse_log_file_runs() -> None:
 def test_streaming_tcp_style_runs() -> None:
     result = _run_example("streaming_tcp_style.py")
     assert b"total sentences:" in result.stdout
-    # 3 sentences in the inline payload — must reassemble cleanly across chunks.
+    # 3 sentences in the inline payload, none lost to a chunk boundary.
     assert b"total sentences: 3" in result.stdout
 
 
