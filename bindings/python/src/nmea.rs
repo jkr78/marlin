@@ -1856,7 +1856,7 @@ impl TryFrom<PrdidData> for PyPrdid {
         let variant = match d {
             PrdidData::PitchRollHeading(inner) => PrdidVariant::PitchRollHeading(inner.into()),
             PrdidData::RollPitchHeading(inner) => PrdidVariant::RollPitchHeading(inner.into()),
-            PrdidData::Raw { fields } => PrdidVariant::Raw(PyPrdidRaw { fields }),
+            PrdidData::Raw { fields, .. } => PrdidVariant::Raw(PyPrdidRaw { fields }),
             other => return Err(unsupported_variant("PrdidData", &other)),
         };
         Ok(Self { variant })

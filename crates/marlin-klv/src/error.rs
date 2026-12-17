@@ -17,6 +17,9 @@ use marlin_field::Kind;
 /// reports one of them, picked by the fault order, which each function
 /// states under `# Errors`: [`decode`](crate::decode#errors) and
 /// [`precision_timestamp_us`](crate::precision_timestamp_us#errors).
+///
+/// A variant with named fields is `#[non_exhaustive]` too, so that it
+/// can gain a field in a minor version: a pattern on one ends in `..`.
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KlvDecodeError {
@@ -25,6 +28,7 @@ pub enum KlvDecodeError {
     /// complete the packet; an item that runs past the declared end is
     /// [`ItemOverrun`](Self::ItemOverrun) instead.
     #[error("input truncated: needed {needed} bytes at offset {offset}, had {available}")]
+    #[non_exhaustive]
     Truncated {
         /// Byte offset into the input where the missing data was expected.
         offset: usize,
@@ -42,6 +46,7 @@ pub enum KlvDecodeError {
     /// [`crate::decode`] takes exactly one packet. A caller that holds
     /// several back to back splits the input with [`crate::packets`] first.
     #[error("{count} bytes after the packet's declared end at offset {offset}")]
+    #[non_exhaustive]
     TrailingBytes {
         /// Byte offset of the end the outer length declares, which is the
         /// length of the packet.
@@ -54,6 +59,7 @@ pub enum KlvDecodeError {
     /// disagree. The input ends at the declared end, and more input cannot
     /// complete the packet.
     #[error("{}item at offset {offset} runs past the packet's declared end", TagPrefix(*tag))]
+    #[non_exhaustive]
     ItemOverrun {
         /// The tag of the item, or `None` when the declared end falls
         /// inside the tag.
@@ -66,6 +72,7 @@ pub enum KlvDecodeError {
     /// forbids: a tag is encoded in the fewest bytes. Or its number is above
     /// `u32::MAX`.
     #[error("tag at offset {offset} has a leading 0x80 byte or does not fit in 32 bits")]
+    #[non_exhaustive]
     BadTag {
         /// Byte offset of the first byte of the tag.
         offset: usize,
@@ -73,6 +80,7 @@ pub enum KlvDecodeError {
     /// The Tag 1 checksum in the final item does not match the BCC computed
     /// over every byte before its value, an earlier Tag 1 included.
     #[error("checksum mismatch: computed {computed:#06x}, embedded {embedded:#06x}")]
+    #[non_exhaustive]
     BadChecksum {
         /// Checksum computed over the input bytes.
         computed: u16,
@@ -88,6 +96,7 @@ pub enum KlvDecodeError {
     /// counted whatever their lengths, so a wrong-length Tag 2 beside a
     /// readable one is this and not [`BadTimestamp`](Self::BadTimestamp).
     #[error("Tag {tag} occurs more than once in the set")]
+    #[non_exhaustive]
     RepeatedTag {
         /// The tag that is repeated: 1 or 2.
         tag: u32,
@@ -108,6 +117,9 @@ pub enum KlvDecodeError {
 /// and `count` is its length. The walk goes on after the span, so an error costs
 /// only the bytes it covers. [`packets`](crate::packets) states where each span
 /// ends.
+///
+/// A variant with named fields is `#[non_exhaustive]` too, so that it
+/// can gain a field in a minor version: a pattern on one ends in `..`.
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KlvSplitError {
@@ -115,6 +127,7 @@ pub enum KlvSplitError {
     /// key begins with: padding, bytes of another format, or what a wrong outer
     /// length left behind.
     #[error("{count} bytes at offset {offset} do not begin with a key")]
+    #[non_exhaustive]
     NotAKey {
         /// Byte offset of the first byte that is not part of a packet.
         offset: usize,
@@ -129,6 +142,7 @@ pub enum KlvSplitError {
     /// first one and carries its bytes over: [`packets`](crate::packets) has the
     /// rule.
     #[error("packet at offset {offset} runs past the end of the buffer: {count} bytes not framed")]
+    #[non_exhaustive]
     Truncated {
         /// Byte offset of the first byte of the key.
         offset: usize,
@@ -141,6 +155,7 @@ pub enum KlvSplitError {
     #[error(
         "outer length of the packet at offset {offset} is too large: {count} bytes not framed"
     )]
+    #[non_exhaustive]
     LengthOverflow {
         /// Byte offset of the first byte of the key.
         offset: usize,
@@ -176,6 +191,9 @@ impl KlvSplitError {
 /// Every field state [`crate::decode`] can produce re-encodes; a state it
 /// cannot produce, or a value the tag's wire range cannot hold, is one of
 /// these. On `Err` the output buffer is untouched.
+///
+/// A variant with named fields is `#[non_exhaustive]` too, so that it
+/// can gain a field in a minor version: a pattern on one ends in `..`.
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KlvEncodeError {
@@ -184,6 +202,7 @@ pub enum KlvEncodeError {
     /// error whose raw code is not the tag's own sentinel, including
     /// any sender error on an unsigned tag or on Tag 65.
     #[error("tag {tag} cannot carry the {} state {kind:?}", kind.name())]
+    #[non_exhaustive]
     Unencodable {
         /// ST 0601 tag number of the field.
         tag: u32,
@@ -193,6 +212,7 @@ pub enum KlvEncodeError {
     /// The field's value lies outside the tag's engineering range (inclusive
     /// at both ends), or is NaN.
     #[error("tag {tag} value is outside the tag's range or NaN")]
+    #[non_exhaustive]
     OutOfRange {
         /// ST 0601 tag number of the field.
         tag: u32,

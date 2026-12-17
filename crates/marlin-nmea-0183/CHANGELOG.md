@@ -98,6 +98,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   returns. `Err(ParseUtcTimeError)` can no longer be written outside the
   crate; match `Err(ParseUtcTimeError { .. })`. `UtcTime` and `UtcDate`
   are unchanged.
+- `PrdidData::Raw` and `Nmea0183DecodeError::NotEnoughFields` are
+  `#[non_exhaustive]` on the variant (ADR-0013), so a later version can
+  add a field to one. Outside the crate a pattern that names every
+  field needs `..`, as in `PrdidData::Raw { fields, .. }`, and neither
+  can be built: a test that compared a result with a `NotEnoughFields`
+  it built uses `matches!`.
 - Three fields end in the token of their unit, as ADR-0014 names
   numbers: `RmcData::speed_knots` and `VtgData::speed_knots` are
   `speed_kn`, and `TtmData::tcpa`, which is in minutes, is `tcpa_min`.
@@ -130,7 +136,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   it, so the talker and the start delimiter are not read; a sentence
   that has too few fields as well reports the sentence type. `decode`,
   `decode_with` and `Nmea0183Parser` pick the decoder by the sentence
-  type and never return the variant. To decode a sentence that carries
+  type and never return the variant, which is `#[non_exhaustive]`: a
+  pattern on it ends in `..`. To decode a sentence that carries
   a standard layout under another address, set `sentence_type` on a
   clone of the sentence.
 

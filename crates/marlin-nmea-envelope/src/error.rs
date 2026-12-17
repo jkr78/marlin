@@ -9,6 +9,9 @@
 ///
 /// The parser is panic-free on all input; every malformed byte sequence
 /// produces a variant of this enum instead.
+///
+/// A variant with named fields is `#[non_exhaustive]` too, so that it
+/// can gain a field in a minor version: a pattern on one ends in `..`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum EnvelopeError {
@@ -57,6 +60,7 @@ pub enum EnvelopeError {
     /// checksum declared after `*` in the sentence; `found` is the checksum
     /// computed from the body by XOR.
     #[error("checksum mismatch: expected {expected:#04x}, computed {found:#04x}")]
+    #[non_exhaustive]
     ChecksumMismatch {
         /// The checksum declared by the sentence (hex digits after `*`).
         expected: u8,
@@ -115,6 +119,7 @@ pub enum EnvelopeError {
     /// line is measured and where scanning resumes. `OneShot` and `parse`
     /// never yield it: a frame is as long as the caller makes it.
     #[error("line ran past the maximum line length of {max_line_len} bytes")]
+    #[non_exhaustive]
     LineTooLong {
         /// The maximum,
         /// [`Streaming::max_line_len`](crate::Streaming::max_line_len).
@@ -128,6 +133,9 @@ pub enum EnvelopeError {
 ///
 /// It is apart from [`EnvelopeError`], which is what parsing a line
 /// yields: no parser returns one of these.
+///
+/// A variant with named fields is `#[non_exhaustive]` too, so that it
+/// can gain a field in a minor version: a pattern on one ends in `..`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum EnvelopeGroupError {
@@ -151,6 +159,7 @@ pub enum EnvelopeGroupError {
     /// number of lines the assembler takes in one group. No group is
     /// opened.
     #[error("TAG block group of {total} lines is above the limit of {max_lines}")]
+    #[non_exhaustive]
     TooManyLines {
         /// The total the line gave.
         total: u32,

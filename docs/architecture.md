@@ -9,8 +9,10 @@ version can add a field. A closed value type such as `UtcTime` is not. A
 struct that a public function takes as input can still be built outside
 its crate, through a `new` that takes what has no default. The workspace
 denies `clippy::exhaustive_structs`, so each new public struct makes the
-choice where it is declared. ADR-0013 has the rule, the structs on each
-side of it and the options weighed.
+choice where it is declared. A variant with named fields follows the
+same rule and carries the attribute itself; no lint reads a variant, so
+that one is held at review. ADR-0013 has the rule, the structs and
+variants on each side of it and the options weighed.
 
 ## Numeric names
 
@@ -485,7 +487,8 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 | `static_data_b` | 24 | `StaticDataB24A`, `StaticDataB24B`, `ManufacturerId`, `VdesCapabilities` | §A7-3.22, Tables 76 to 78 |
 
 Any other message type becomes `AisMessageBody::Other { msg_type,
-raw_payload, total_bits }`, so a caller can decode it with `BitReader`.
+raw_payload, total_bits, .. }`, so a caller can decode it with
+`BitReader`.
 
 ### Field state
 

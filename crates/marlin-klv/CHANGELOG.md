@@ -29,7 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   walk tile the buffer. A caller that reads a stream in chunks stops at
   the first `Truncated` and carries the bytes from its `offset` over to
   the next chunk; the doc of `packets` has the rule. `offset()` and
-  `count()` answer for any variant.
+  `count()` answer for any variant, and each variant is
+  `#[non_exhaustive]` itself, so a pattern on one ends in `..`.
 - `KlvDecodeError::RepeatedTag { tag }`: Tag 1 or Tag 2 occurs more than
   once in the set.
 - `KlvDecodeError::TrailingBytes { offset, count }`: the input holds
@@ -41,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `KlvDecodeError::BadTag { offset }`: the tag of an item has a leading
   `0x80` byte or is above `u32::MAX`; see Changed. `offset` is the first
   byte of the tag.
+- Each of the four new variants of `KlvDecodeError` is
+  `#[non_exhaustive]` itself, so a pattern on one ends in `..`.
 
 ### Changed (BREAKING)
 
@@ -52,6 +55,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   and a pattern needs `..`; reading and assigning a field are unchanged.
   Build a set with `St0601::new` and assign its fields; a `TagInfo`
   comes from `tags()`.
+- `KlvDecodeError::Truncated`, `KlvDecodeError::BadChecksum`,
+  `KlvEncodeError::Unencodable` and `KlvEncodeError::OutOfRange` are
+  `#[non_exhaustive]` on the variant (ADR-0013), so a later version can
+  add a field to one. Outside the crate a pattern that names every
+  field needs `..`, as in `BadChecksum { computed, embedded, .. }`, and
+  none can be built: a test that compared a result with an error it
+  built uses `matches!`. A variant without named fields is unchanged.
 - The scaled fields of `St0601` end in a short token for their unit, as
   ADR-0014 names numbers: the fourteen in `_degrees` end in `_deg`
   (`sensor_latitude_deg`) and the five in `_meters` end in `_m`

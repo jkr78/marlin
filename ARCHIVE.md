@@ -3,6 +3,33 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide whether the Other and Raw variants are non-exhaustive **DONE 2026-12-17**
+  `AisMessageBody::Other { .. }` and `PrdidData::Raw { .. }` are struct
+  variants of non-exhaustive enums and are not marked themselves, so
+  neither can gain a field without a breaking release. ADR-0013 marks
+  the structs a decoder returns and says nothing of a variant. Marking
+  one later is breaking too, so decide before 0.4.0. `Other` could gain
+  what every message type has, such as the MMSI; `Raw` hardly. A marked
+  variant needs `..` in a pattern outside its crate: the bindings name
+  every field of both, and a consumer that matches `Other { .. }` is
+  unaffected. [crates]
+  Landed: both are `#[non_exhaustive]` on the variant, and so is every
+  other variant with named fields in a public enum:
+  `StaticDataB::Reserved` and the eighteen of the seven error enums,
+  which the card had not counted. `StaticDataB` is marked as an enum,
+  since an edition can assign part number 2 or 3. Unit and tuple
+  variants are not marked: one that needs data gets a variant beside
+  it. No constructor was added, so a `SentenceSource` outside
+  `marlin-nmea-envelope` cannot return `ChecksumMismatch` or
+  `LineTooLong`; add one when a caller needs it. ADR-0013 holds the
+  rule and ADR-0030 lost its exception for `Other` and `PrdidRaw`. No
+  lint reads a variant, so a new one is checked at review.
+- [x] Give AisMessageBody an mmsi accessor **CANCELLED 2026-12-17** no consumer needs it; reopen when one needs the MMSI of a message marlin does not decode
+  Every AIS message type has the MMSI in bits 8 to 37, and
+  `AisMessageBody::Other` holds the whole payload from bit 0. An
+  `mmsi()` over every body would give the MMSI of a message marlin does
+  not decode with no field on `Other`, which is the field the card on
+  the `Other` and `Raw` variants expected `Other` to gain. [crates]
 - [x] Make the Python message constructors keyword-only **DONE 2026-12-17**
   A message class takes its fields as positional arguments, so a field
   added among them moves every argument after it: 0.4.0 does that for

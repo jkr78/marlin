@@ -127,9 +127,9 @@ pub(crate) fn envelope_group_err(py: Python<'_>, err: RustEnvelopeGroupError) ->
     let (variant, limits) = match &err {
         RustEnvelopeGroupError::InvalidGrouping => ("invalid_grouping", None),
         RustEnvelopeGroupError::LineOutOfOrder => ("line_out_of_order", None),
-        RustEnvelopeGroupError::TooManyLines { total, max_lines } => {
-            ("too_many_lines", Some((*total, *max_lines)))
-        }
+        RustEnvelopeGroupError::TooManyLines {
+            total, max_lines, ..
+        } => ("too_many_lines", Some((*total, *max_lines))),
         _ => return unsupported_variant("EnvelopeGroupError", &err),
     };
     let pyerr = EnvelopeGroupError::new_err(err.to_string());
@@ -237,8 +237,10 @@ pub(crate) fn klv_decode_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
 /// `variant`, `tag` and `kind` attributes.
 pub(crate) fn klv_encode_err(py: Python<'_>, err: RustKlvEncodeError) -> PyErr {
     let (variant, tag, kind) = match err {
-        RustKlvEncodeError::Unencodable { tag, kind } => ("unencodable", tag, Some(kind.name())),
-        RustKlvEncodeError::OutOfRange { tag } => ("out_of_range", tag, None),
+        RustKlvEncodeError::Unencodable { tag, kind, .. } => {
+            ("unencodable", tag, Some(kind.name()))
+        }
+        RustKlvEncodeError::OutOfRange { tag, .. } => ("out_of_range", tag, None),
         _ => return unsupported_variant("KlvEncodeError", &err),
     };
     let pyerr = KlvEncodeError::new_err(err.to_string());

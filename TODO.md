@@ -7,16 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Decide whether the Other and Raw variants are non-exhaustive
-  `AisMessageBody::Other { .. }` and `PrdidData::Raw { .. }` are struct
-  variants of non-exhaustive enums and are not marked themselves, so
-  neither can gain a field without a breaking release. ADR-0013 marks
-  the structs a decoder returns and says nothing of a variant. Marking
-  one later is breaking too, so decide before 0.4.0. `Other` could gain
-  what every message type has, such as the MMSI; `Raw` hardly. A marked
-  variant needs `..` in a pattern outside its crate: the bindings name
-  every field of both, and a consumer that matches `Other { .. }` is
-  unaffected. [crates][draft]
+- [ ] Try cargo-semver-checks on the breaks of 0.4.0
+  Nothing compares the public API of a release with the one before it:
+  a field added to an unmarked variant, a removed item or a changed
+  signature is found by whoever reads the diff, or not at all. Run
+  `cargo semver-checks` on the five crates against 0.3.0 and compare
+  what it reports with the breaking entries of the changelogs. Done
+  when the result is written here: a card to add it to
+  `just release-check`, or why it does not fit. [crates][draft]
 - [ ] Name the enum defaults of the AIS constructors in the docstrings
   Five constructor parameters default to an enum member, which pyo3
   renders as `...`, and no docstring names it: `transmit_power`

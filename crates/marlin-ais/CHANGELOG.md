@@ -155,7 +155,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   or the reassembler answers `AisError::MalformedWrapper`.
 - `AisError::WrongMessageType { got }` and
   `AisError::WrongPartNumber { got }`, which a body decoder returns for
-  a payload that is not its own. See Changed.
+  a payload that is not its own. Each is `#[non_exhaustive]` on the
+  variant, so a pattern on one ends in `..`. See Changed.
 
 ### Changed (BREAKING)
 
@@ -285,6 +286,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   unchanged. Build an `AivdmHeader` with `AivdmHeader::new`; the others
   are what the reassembler and the decoder return. `Dimensions` and
   `Eta` are unchanged.
+- `AisMessageBody::Other` and `StaticDataB::Reserved` are
+  `#[non_exhaustive]` on the variant (ADR-0013), so a later version can
+  add a field to one. Outside the crate a pattern that names every
+  field needs `..`, as in
+  `Other { msg_type, raw_payload, total_bits, .. }`, and neither can be
+  built. An arm written `Other { .. }` is unchanged.
+- `StaticDataB` is `#[non_exhaustive]`: part numbers 2 and 3 are
+  reserved, and an edition that assigns one adds a variant. A `match`
+  on it outside the crate needs a wildcard arm.
 
 - A body decoder fails a payload of another message type.
   `decode_position_report_a`, `decode_static_and_voyage_a`,
