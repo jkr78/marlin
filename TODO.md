@@ -7,14 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Give ReassemblyError the discard record of its partial
-  A `ReassemblyError` for a discarded partial gives the cause and the
-  fragment count in its message alone, so a caller that counts discards
-  by cause matches strings. `GroupDiscardedError` gives its discard
-  record as `group`. Bind `DiscardedPartial` and set it on the
-  exception, `None` for a fragment out of order. This sets aside the
-  choice of message text only, made before `GroupDiscardedError`
-  existed. [py][draft]
+- [ ] Check the cause of a discarded group before raising its error
+  `DiscardedGroup` reads its cause when `.cause` or `repr` is asked.
+  So for a `GroupDiscardCause` the bindings do not know, `ais_err`
+  raises a `GroupDiscardedError`, which lenient iteration skips, and
+  the `RuntimeError` of an unsupported variant shows only later. An
+  unsupported variant must never pass for a `MarlinError`. Check the
+  cause in `ais_err` first, as it does for `PartialDiscardedError`.
+  All four causes are bound today, so no test reaches it. [py][ready]
 - [ ] Give each stub class the docstring it has at runtime
   32 classes have a docstring at runtime and none in their stub, so
   `help()` describes them and an editor shows nothing: 26 of
@@ -30,9 +30,10 @@ commit that closes them.
   or `concurrent.futures` cannot hand one back. The message classes
   name `marlin.nmea` and the like. Name the public module in each
   `create_exception!`: pyo3 0.27 stringifies the module expression
-  (read in the macro, not built). Decide `GroupDiscardedError` first:
-  its `group` is a binding class, and none of those pickles. Changes
-  traceback text, so land it before 0.4.0. [py][draft]
+  (read in the macro, not built). Decide `GroupDiscardedError` and
+  `PartialDiscardedError` first: `group` and `partial` are binding
+  classes, and none of those pickles. Changes traceback text, so land
+  it before 0.4.0. [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,

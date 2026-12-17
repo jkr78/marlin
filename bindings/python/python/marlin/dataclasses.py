@@ -36,7 +36,9 @@ assembler (`Grouping`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`)
 are working objects and have none: `to_dataclass` raises `TypeError`
 for one, and the lines of a group convert one by one.
 `marlin.ais.TaggedAisMessage` has none either: convert its `message`
-and its `tag_blocks`. To add a message,
+and its `tag_blocks`. `marlin.ais.DiscardedPartial`, the discard
+record of a `PartialDiscardedError`, is a working object too and has
+none. To add a message,
 write its dataclass here and export it.
 `tests/unit/test_dataclass_agreement.py` checks the pairing.
 """

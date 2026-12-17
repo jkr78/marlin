@@ -22,6 +22,7 @@ use marlin_nmea_0183::Nmea0183DecodeError as RustNmea0183DecodeError;
 use marlin_nmea_envelope::EnvelopeError as RustEnvelopeError;
 use marlin_nmea_envelope::EnvelopeGroupError as RustEnvelopeGroupError;
 
+use crate::ais::PyDiscardedPartial;
 use crate::envelope::PyDiscardedGroup;
 use crate::field::unsupported_variant;
 
@@ -59,7 +60,13 @@ create_exception!(
     _core,
     ReassemblyError,
     AisError,
-    "Reassembly could not place a fragment, or discarded a partial before it completed. Raised by an `AisParser`: once for a fragment out of order, and once for each partial the reassembler discards.\n\nThe message of a discard names the cause (replaced, timed out, evicted, out of order) and how many fragments the partial held. A fragment out of order that finds a partial open on its channel and sequential id raises twice, for the fragment and for the partial it discards.\n\nIt is no `GroupDiscardedError`: that one is for a TAG block group, which links lines."
+    "Reassembly could not place a fragment, or discarded a partial before it completed. Raised by an `AisParser`: as this class for a fragment out of order, and as a `PartialDiscardedError`, its subclass, once for each partial the reassembler discards. Catching it catches both.\n\nA fragment out of order that finds a partial open on its channel and sequential id raises twice, for the fragment and for the partial it discards.\n\nIt is no `GroupDiscardedError`: that one is for a TAG block group, which links lines."
+);
+create_exception!(
+    _core,
+    PartialDiscardedError,
+    ReassemblyError,
+    "The reassembler discarded a partial before it completed, and none of its fragments was decoded. Raised by an `AisParser`, once for each partial it discards.\n\n`partial` is the discard record, a `DiscardedPartial`: its `cause`, how many fragments the partial held, its channel and its sequential id. The message names the cause and the count too.\n\nIt speaks for the partial alone: a fragment out of order raises a `ReassemblyError` of its own."
 );
 create_exception!(
     _core,
@@ -100,6 +107,10 @@ pub(crate) fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> 
     m.add("Nmea0183DecodeError", py.get_type::<Nmea0183DecodeError>())?;
     m.add("AisError", py.get_type::<AisError>())?;
     m.add("ReassemblyError", py.get_type::<ReassemblyError>())?;
+    m.add(
+        "PartialDiscardedError",
+        py.get_type::<PartialDiscardedError>(),
+    )?;
     m.add("GroupDiscardedError", py.get_type::<GroupDiscardedError>())?;
     m.add("KlvError", py.get_type::<KlvError>())?;
     m.add("KlvDecodeError", py.get_type::<KlvDecodeError>())?;
@@ -177,8 +188,14 @@ pub(crate) fn nmea0183_decode_err(py: Python<'_>, err: RustNmea0183DecodeError) 
 }
 
 /// Convert a marlin-ais `AisError` into the appropriate Py exception.
-/// Reassembly-related variants map to `ReassemblyError`; the other known
-/// variants to `AisError`. Envelope-wrapped failures preserve `__cause__`.
+/// A fragment out of order maps to `ReassemblyError` and a discarded
+/// partial to its subclass `PartialDiscardedError`, whose `partial` is
+/// the record; the other known variants map to `AisError`.
+/// Envelope-wrapped failures preserve `__cause__`.
+///
+/// A discarded partial whose cause these bindings do not know is an
+/// unsupported variant: the cause is checked before the exception is
+/// made, so it never passes for a `PartialDiscardedError`.
 ///
 /// The errors of a TAG block group, which only the tagged pull yields:
 /// a line that cannot join its group is the `EnvelopeGroupError`
@@ -192,7 +209,20 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
     };
     let msg = err.to_string();
     match err {
-        ReassemblyDiscarded(_) | ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
+        ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
+        ReassemblyDiscarded(record) => {
+            let Some(partial) = PyDiscardedPartial::from_rust(record) else {
+                return unsupported_variant("DiscardCause", &record.cause);
+            };
+            let partial = match Py::new(py, partial) {
+                Ok(partial) => partial,
+                Err(e) => return e,
+            };
+            let pyerr = PartialDiscardedError::new_err(msg);
+            // Same setattr-infallibility rationale as envelope_err above.
+            let _ = pyerr.value(py).setattr("partial", partial);
+            pyerr
+        }
         Group(inner) => envelope_group_err(py, inner),
         GroupDiscarded(record) => {
             let group = match Py::new(py, PyDiscardedGroup::from_rust(*record)) {

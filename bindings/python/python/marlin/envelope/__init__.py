@@ -1,6 +1,6 @@
 """Raw NMEA sentence parsing (any shape, typed or untyped)."""
 
-from typing import Union
+from typing import Literal, Union
 
 from .. import _core
 
@@ -20,6 +20,11 @@ StreamingParser = _core.envelope.StreamingParser
 parse = _core.envelope.parse
 parse_line = _core.envelope.parse_line
 
+# The `cause` of a discard record, of `DiscardedGroup` here and of
+# `marlin.ais.DiscardedPartial`: why the open group or the partial was
+# discarded.
+DiscardCause = Literal["replaced", "timed_out", "evicted", "out_of_order"]
+
 # What `next_line()`, `lines()` and `parse_line()` yield: a sentence, or a
 # lone TAG block run.
 Line = Union[RawSentence, TagBlocks]
@@ -35,6 +40,7 @@ __all__ = [
     "Grouping",
     "TagBlockGroup",
     "DiscardedGroup",
+    "DiscardCause",
     "Grouped",
     "TagBlockGroupAssembler",
     "OneShotParser",

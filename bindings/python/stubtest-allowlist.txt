@@ -7,5 +7,6 @@
 # not a Union".
 marlin\.ais\.ClockMode
 marlin\.ais\.TypeTag
+marlin\.envelope\.DiscardCause
 marlin\.field\.Kind
 marlin\.nmea\.PrdidVariant

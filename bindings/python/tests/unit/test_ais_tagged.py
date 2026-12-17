@@ -12,7 +12,9 @@ from marlin.ais import (
     AisError,
     AisMessage,
     AisParser,
+    DiscardedPartial,
     GroupDiscardedError,
+    PartialDiscardedError,
     PositionReportA,
     ReassemblyError,
     StaticAndVoyageA,
@@ -279,8 +281,14 @@ def test_one_manual_tick_times_out_a_partial_and_an_open_group_alike() -> None:
 
     p.tick(now_ms=5_000)
 
-    with pytest.raises(ReassemblyError, match=r"timed out, fragments held: 1"):
+    with pytest.raises(PartialDiscardedError, match=r"timed out, fragments held: 1") as raised:
         p.next_tagged_message()
+    record = raised.value.partial
+    assert isinstance(record, DiscardedPartial)
+    assert record.cause == "timed_out"
+    assert record.fragments == 1
+    assert record.channel == b"B"
+    assert record.sequential_id == 1
     with pytest.raises(GroupDiscardedError, match=r"discarded \(timed out\)"):
         p.next_tagged_message()
     assert p.next_tagged_message() is None

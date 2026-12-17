@@ -20,6 +20,9 @@ class EnvelopeGroupError(MarlinError):
 class Nmea0183DecodeError(MarlinError): ...
 class AisError(MarlinError): ...
 class ReassemblyError(AisError): ...
+class PartialDiscardedError(ReassemblyError):
+    partial: Any
+
 class GroupDiscardedError(AisError):
     group: Any
 

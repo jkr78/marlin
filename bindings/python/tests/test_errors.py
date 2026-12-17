@@ -2,7 +2,7 @@ import pytest
 from marlin import MarlinError
 from marlin.envelope import EnvelopeError
 from marlin.nmea import Nmea0183DecodeError
-from marlin.ais import AisError, ReassemblyError
+from marlin.ais import AisError, PartialDiscardedError, ReassemblyError
 
 
 def test_hierarchy():
@@ -10,6 +10,7 @@ def test_hierarchy():
     assert issubclass(Nmea0183DecodeError, MarlinError)
     assert issubclass(AisError, MarlinError)
     assert issubclass(ReassemblyError, AisError)
+    assert issubclass(PartialDiscardedError, ReassemblyError)
 
 
 def test_envelope_error_variant_attribute():

@@ -30,10 +30,10 @@ or a `repr()` prints the class name alone. A class with no enum behind
 it has a name of its own: `MarlinError`, the base class of all;
 `KlvError`, the base class of `KlvDecodeError`, `KlvEncodeError` and
 `KlvSplitError`, in a hierarchy a Rust enum does not have;
-`ReassemblyError` and `GroupDiscardedError`, the subclasses of
-`AisError` that the bindings raise for its reassembly and group-discard
-variants. `Nmea0183Error` has no class: a parser raises the error it
-wraps.
+`ReassemblyError`, its subclass `PartialDiscardedError` and
+`GroupDiscardedError`, the subclasses of `AisError` that the bindings
+raise for its reassembly and group-discard variants. `Nmea0183Error`
+has no class: a parser raises the error it wraps.
 
 Consequences: `marlin_nmea_envelope::Error` becomes `EnvelopeError`,
 `marlin_klv::Error` becomes `KlvDecodeError`, the `EncodeError` that

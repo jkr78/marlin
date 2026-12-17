@@ -658,7 +658,8 @@ other classes of the assembler (`Grouping`, `TagBlockGroup`,
 `DiscardedGroup`) are working objects with no dataclass mirror.
 `marlin.ais.TaggedAisMessage`, what the tagged pull of `AisParser`
 yields, has none either: its `message` and its `tag_blocks` each
-convert.
+convert. `marlin.ais.DiscardedPartial`, the discard record of a
+`PartialDiscardedError`, is a working object too and has none.
 
 A binding class compares and hashes by what it holds: the classes of a
 message, the value types, the enums, the sum types, the classes of

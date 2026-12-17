@@ -1459,11 +1459,13 @@ In Python the integer of a member was the code already:
 
 ## Python
 
-`marlin.ais.ReassemblyError` is raised once per discarded partial, with
-the cause and the fragment count in its message; it has no new
-attributes. A replaced partial raises where it was silent, so
-`iter(strict=True)` stops on it, and a fragment out of order on an open
-partial raises twice.
+A discarded partial raises `marlin.ais.PartialDiscardedError`, a
+subclass of `ReassemblyError`, once per partial. Its `partial` is the
+discard record, a `marlin.ais.DiscardedPartial` with the cause, the
+fragment count, the channel and the sequential id; the message names
+the cause and the count too. A replaced partial raises where it was
+silent, so `iter(strict=True)` stops on it, and a fragment out of order
+on an open partial raises twice, once as each class.
 
 `StreamingParser` and `Nmea0183Parser.streaming()` raise `EnvelopeError`
 for each unfinished sentence described above, and `AisParser.streaming()`

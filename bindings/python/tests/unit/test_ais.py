@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import get_args
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ from marlin.ais import (
     BitReader,
     ClockMode,
     Dimensions,
+    DiscardedPartial,
     EpfdType,
     Eta,
     ExtendedPositionReportB,
@@ -28,6 +30,7 @@ from marlin.ais import (
     ManufacturerId,
     NavStatus,
     Other,
+    PartialDiscardedError,
     PositioningStatus,
     PositionReportA,
     PositionReportB,
@@ -49,7 +52,7 @@ from marlin.ais import (
 )
 from marlin.dataclasses import AisMessage as AisMessageMirror
 from marlin.dataclasses import to_dataclass
-from marlin.envelope import EnvelopeError
+from marlin.envelope import DiscardCause, EnvelopeError
 from marlin.field import FieldState
 from marlin.nmea import Hdt
 
@@ -1627,14 +1630,20 @@ def test_ais_parser_takes_the_clock_by_keyword_alone() -> None:
 def test_ais_manual_tick_past_timeout_raises_on_next_message() -> None:
     # Fragment 1 of a 2-fragment message at t=0; the clock then jumps past
     # the timeout. tick() discards the partial and the timeout surfaces
-    # as ReassemblyError from the next next_message().
+    # as PartialDiscardedError from the next next_message().
     p = AisParser.streaming(timeout_ms=1_000, clock="manual")
     p.tick(now_ms=0)
     p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
     assert p.next_message() is None
     p.tick(now_ms=5_000)
-    with pytest.raises(ReassemblyError, match=r"timed out, fragments held: 1"):
+    with pytest.raises(PartialDiscardedError, match=r"timed out, fragments held: 1") as raised:
         p.next_message()
+    record = raised.value.partial
+    assert isinstance(record, DiscardedPartial)
+    assert record.cause == "timed_out"
+    assert record.fragments == 1
+    assert record.channel == b"A"
+    assert record.sequential_id == 1
     assert p.next_message() is None
 
 
@@ -1646,8 +1655,14 @@ def test_ais_replaced_partial_raises_with_cause_and_fragment_count() -> None:
     p.feed(aivdm(3, 1, 1, "A", b"XXXXXXX", 0))
     p.feed(aivdm(3, 2, 1, "A", b"XXXXXXX", 0))
     p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
-    with pytest.raises(ReassemblyError, match=r"replaced, fragments held: 2"):
+    with pytest.raises(PartialDiscardedError, match=r"replaced, fragments held: 2") as raised:
         p.next_message()
+    record = raised.value.partial
+    assert isinstance(record, DiscardedPartial)
+    assert record.cause == "replaced"
+    assert record.fragments == 2
+    assert record.channel == b"A"
+    assert record.sequential_id == 1
     assert p.next_message() is None
 
 
@@ -1657,11 +1672,147 @@ def test_ais_out_of_order_on_a_partial_raises_twice() -> None:
     p = AisParser.streaming()
     p.feed(aivdm(3, 1, 1, "A", b"XXXXXXX", 0))
     p.feed(aivdm(3, 3, 1, "A", b"XXXXXXX", 0))
+    with pytest.raises(ReassemblyError, match=r"fragments out of order") as raised:
+        p.next_message()
+    assert type(raised.value) is ReassemblyError
+    with pytest.raises(
+        PartialDiscardedError, match=r"out of order, fragments held: 1"
+    ) as discarded:
+        p.next_message()
+    record = discarded.value.partial
+    assert isinstance(record, DiscardedPartial)
+    assert record.cause == "out_of_order"
+    assert record.fragments == 1
+    assert record.channel == b"A"
+    assert record.sequential_id == 1
+    assert p.next_message() is None
+
+
+def test_ais_evicted_partial_raises_with_its_discard_record() -> None:
+    # A parser holds 16 partials. The first fragments of 17 messages, each
+    # on its own channel and sequential id, evict the oldest partial.
+    keys = [("A", seq_id) for seq_id in range(10)] + [("B", seq_id) for seq_id in range(7)]
+    p = AisParser.streaming()
+    for channel, seq_id in keys:
+        p.feed(aivdm(2, 1, seq_id, channel, b"XXXXXXX", 0))
+    with pytest.raises(PartialDiscardedError, match=r"evicted, fragments held: 1") as raised:
+        p.next_message()
+    record = raised.value.partial
+    assert isinstance(record, DiscardedPartial)
+    assert record.cause == "evicted"
+    assert record.fragments == 1
+    assert record.channel == b"A"
+    assert record.sequential_id == 0
+    assert p.next_message() is None
+
+
+def test_ais_fragment_out_of_order_with_no_partial_open_discards_nothing() -> None:
+    # Fragment 2 with no partial open on its channel and sequential id:
+    # the error of the fragment, and no discard record after it.
+    p = AisParser.streaming()
+    p.feed(aivdm(2, 2, 1, "A", b"XXXXXXX", 0))
+    with pytest.raises(ReassemblyError, match=r"fragments out of order") as raised:
+        p.next_message()
+    assert type(raised.value) is ReassemblyError
+    assert p.next_message() is None
+
+
+def test_ais_discard_record_of_a_partial_with_no_channel_has_none() -> None:
+    # The channel field is empty in both sentences; the second replaces
+    # the partial the first opened.
+    p = AisParser.streaming()
+    p.feed(aivdm(2, 1, 1, None, b"XXXXXXX", 0))
+    p.feed(aivdm(2, 1, 1, None, b"XXXXXXX", 0))
+    with pytest.raises(PartialDiscardedError, match=r"replaced, fragments held: 1") as raised:
+        p.next_message()
+    assert raised.value.partial.channel is None
+    assert raised.value.partial.sequential_id == 1
+
+
+def _replaced_partial(seq_id: int) -> DiscardedPartial:
+    # The discard record of a partial of two fragments, replaced.
+    p = AisParser.streaming()
+    p.feed(aivdm(3, 1, seq_id, "A", b"XXXXXXX", 0))
+    p.feed(aivdm(3, 2, seq_id, "A", b"XXXXXXX", 0))
+    p.feed(aivdm(2, 1, seq_id, "A", b"XXXXXXX", 0))
+    with pytest.raises(PartialDiscardedError, match=r"replaced, fragments held: 2") as raised:
+        p.next_message()
+    return raised.value.partial
+
+
+def _parser_that_replaced_a_partial() -> AisParser:
+    p = AisParser.streaming()
+    p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
+    p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
+    return p
+
+
+def _parser_that_timed_out_a_partial() -> AisParser:
+    # The pull before the tick is what opens the partial.
+    p = AisParser.streaming(timeout_ms=1_000, clock="manual")
+    p.tick(now_ms=0)
+    p.feed(aivdm(2, 1, 1, "A", b"XXXXXXX", 0))
+    assert p.next_message() is None
+    p.tick(now_ms=5_000)
+    return p
+
+
+def _parser_that_evicted_a_partial() -> AisParser:
+    p = AisParser.streaming()
+    for channel, seq_id in [("A", n) for n in range(10)] + [("B", n) for n in range(7)]:
+        p.feed(aivdm(2, 1, seq_id, channel, b"XXXXXXX", 0))
+    return p
+
+
+def _parser_that_fed_a_partial_a_fragment_out_of_order() -> AisParser:
+    p = AisParser.streaming()
+    p.feed(aivdm(3, 1, 1, "A", b"XXXXXXX", 0))
+    p.feed(aivdm(3, 3, 1, "A", b"XXXXXXX", 0))
     with pytest.raises(ReassemblyError, match=r"fragments out of order"):
         p.next_message()
-    with pytest.raises(ReassemblyError, match=r"out of order, fragments held: 1"):
+    return p
+
+
+PARSER_WITH_A_DISCARD: dict[DiscardCause, Callable[[], AisParser]] = {
+    "replaced": _parser_that_replaced_a_partial,
+    "timed_out": _parser_that_timed_out_a_partial,
+    "evicted": _parser_that_evicted_a_partial,
+    "out_of_order": _parser_that_fed_a_partial_a_fragment_out_of_order,
+}
+
+
+@pytest.mark.parametrize("cause", get_args(DiscardCause))
+def test_ais_partial_is_discarded_for_each_discard_cause(cause: DiscardCause) -> None:
+    """`DiscardCause` is a copy of the strings the bindings return; this
+    holds each member to a discarded partial. A string the bindings gain
+    is not caught: they export no list of what they return."""
+    p = PARSER_WITH_A_DISCARD[cause]()
+    with pytest.raises(PartialDiscardedError, match=r"discarded a partial") as raised:
         p.next_message()
-    assert p.next_message() is None
+    # The annotation is checked too: mypy and pyright fail this line when
+    # the stub types `cause` as anything wider than the alias.
+    read_back: DiscardCause = raised.value.partial.cause
+    assert read_back == cause
+
+
+def test_ais_discard_record_repr_names_its_four_properties() -> None:
+    assert (
+        repr(_replaced_partial(3))
+        == "DiscardedPartial(cause='replaced', fragments=2, channel=b'A', sequential_id=3)"
+    )
+
+
+def test_ais_discard_record_is_frozen_and_only_a_parser_makes_one() -> None:
+    record = _replaced_partial(3)
+    with pytest.raises(
+        AttributeError,
+        match="attribute 'fragments' of 'marlin.ais.DiscardedPartial' objects is not writable",
+    ):
+        record.fragments = 5  # type: ignore[misc]
+    with pytest.raises(
+        TypeError, match="cannot create 'marlin.ais.DiscardedPartial' instances"
+    ):
+        DiscardedPartial()
 
 
 def test_ais_manual_clock_starts_at_zero() -> None:

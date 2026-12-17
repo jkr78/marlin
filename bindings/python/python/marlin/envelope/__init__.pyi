@@ -331,6 +331,11 @@ class TagBlockGroup:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
+# The `cause` of a discard record, of `DiscardedGroup` here and of
+# `marlin.ais.DiscardedPartial`: why the open group or the partial was
+# discarded.
+DiscardCause: TypeAlias = Literal["replaced", "timed_out", "evicted", "out_of_order"]
+
 @final
 class DiscardedGroup:
     """A discard record: the report of one open group, a TAG block group
@@ -351,7 +356,7 @@ class DiscardedGroup:
 
     def __len__(self) -> int: ...
     @property
-    def cause(self) -> Literal["replaced", "timed_out", "evicted", "out_of_order"]: ...
+    def cause(self) -> DiscardCause: ...
     @property
     def code(self) -> int: ...
     @property
@@ -479,6 +484,7 @@ __all__ = [
     "Grouping",
     "TagBlockGroup",
     "DiscardedGroup",
+    "DiscardCause",
     "Grouped",
     "TagBlockGroupAssembler",
     "OneShotParser",

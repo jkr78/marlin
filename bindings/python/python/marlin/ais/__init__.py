@@ -6,6 +6,7 @@ from .. import _core
 
 AisError: type[Exception] = _core.AisError
 ReassemblyError: type[Exception] = _core.ReassemblyError
+PartialDiscardedError: type[Exception] = _core.PartialDiscardedError
 GroupDiscardedError: type[Exception] = _core.GroupDiscardedError
 
 # Data enums
@@ -86,6 +87,9 @@ TypeTag = Literal[
 # A message with the TAG blocks of the lines that carried it
 TaggedAisMessage = _core.ais.TaggedAisMessage
 
+# The discard record of a `PartialDiscardedError`
+DiscardedPartial = _core.ais.DiscardedPartial
+
 # Parser
 # The `clock` argument of `AisParser`: who drives its two age limits.
 ClockMode = Literal["auto", "manual"]
@@ -103,6 +107,7 @@ __all__ = [
     "BitReader",
     "ClockMode",
     "Dimensions",
+    "DiscardedPartial",
     "EpfdType",
     "Eta",
     "ExtendedPositionReportB",
@@ -112,6 +117,7 @@ __all__ = [
     "ManufacturerId",
     "NavStatus",
     "Other",
+    "PartialDiscardedError",
     "PositionReportA",
     "PositionReportB",
     "PositioningStatus",
