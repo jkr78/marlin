@@ -2647,6 +2647,7 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
             msg_type,
             raw_payload,
             total_bits,
+            ..
         } => Py::new(
             py,
             PyOther {

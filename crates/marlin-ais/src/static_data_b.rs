@@ -218,7 +218,13 @@ pub struct StaticDataB24B {
 }
 
 /// Dispatch result from [`decode_static_data_b`].
+///
+/// `#[non_exhaustive]` because part numbers 2 and 3 are reserved, and
+/// an edition that assigns one adds a variant. `Reserved` is
+/// `#[non_exhaustive]` too, so that it can gain a field: a pattern on
+/// it ends in `..`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum StaticDataB {
     /// Part A content.
     PartA(StaticDataB24A),
@@ -226,6 +232,7 @@ pub enum StaticDataB {
     PartB(StaticDataB24B),
     /// Reserved part numbers (2 and 3). The MMSI is preserved; the
     /// payload is otherwise opaque to this crate.
+    #[non_exhaustive]
     Reserved {
         /// Preserved MMSI so callers can correlate with other messages.
         mmsi: u32,

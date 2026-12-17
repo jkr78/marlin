@@ -1732,12 +1732,18 @@ mod tests {
             );
         }
         for results in tagged_results_of_each_source(&[&above_the_limit]) {
-            assert_eq!(
-                results,
-                [Err(AisError::Group(EnvelopeGroupError::TooManyLines {
-                    total: 17,
-                    max_lines: 16
-                }))]
+            // The variant is non-exhaustive, so this crate cannot build
+            // one to compare with.
+            assert!(
+                matches!(
+                    results.as_slice(),
+                    [Err(AisError::Group(EnvelopeGroupError::TooManyLines {
+                        total: 17,
+                        max_lines: 16,
+                        ..
+                    }))]
+                ),
+                "{results:?}"
             );
         }
     }

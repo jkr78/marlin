@@ -15,14 +15,10 @@ more field breaks no caller. The Python classes had none. From 0.4.0:
 - The binding class of a message takes every argument of its
   constructor by keyword only: a body class, `AisMessage`, a class of
   `marlin.nmea` that holds a decoded sentence or the body of one, and
-  `St0601`. The line is the one ADR-0013 draws: all but two of these
-  bind a struct that is `#[non_exhaustive]`. The number of fields plays
-  no part: `Hdt` has two and takes both by keyword.
-- `Other` and `PrdidRaw` are the two. Each binds a variant of a
-  non-exhaustive enum, and the variant is not marked itself. They are
-  bodies among bodies, so they follow the rest: a caller has one rule,
-  that a message is built by keyword, and the choice costs nothing to
-  take back.
+  `St0601`. The line is the one ADR-0013 draws: each of these binds a
+  struct that is `#[non_exhaustive]`, or, for `Other` and `PrdidRaw`, a
+  variant with named fields that is. The number of fields plays no
+  part: `Hdt` has two and takes both by keyword.
 - The three factories of `Prdid` take the fields of its bodies and
   follow them: `Prdid.raw(fields=[...])`.
 - A value type keeps its positional arguments: `UtcTime`, `UtcDate`,

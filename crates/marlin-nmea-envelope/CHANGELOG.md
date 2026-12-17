@@ -89,7 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     open groups, the oldest evicted when a new one opens with every
     slot full, and `DEFAULT_MAX_GROUP_LINES` (16) lines in one group, a
     first line with a larger total being
-    `EnvelopeGroupError::TooManyLines`. `tick(now_ms)` advances the
+    `EnvelopeGroupError::TooManyLines`, a variant that is
+    `#[non_exhaustive]` itself. `tick(now_ms)` advances the
     clock and discards open groups older than the age limit, when one
     is set with `with_timeout_ms` or `set_timeout_ms`.
   - Every discarded group is a `DiscardedGroup` from `take_discard()`,
@@ -212,7 +213,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `Streaming::max_line_len()` returns it. A sentence or a TAG block
   run longer than the maximum yields
   `EnvelopeError::LineTooLong { max_line_len }`, whether or not the
-  rest of it has arrived, and the source scans on. The `Streaming`
+  rest of it has arrived, and the source scans on. The variant is
+  `#[non_exhaustive]`, so a pattern on it ends in `..`. The `Streaming`
   docs say how a line is counted and where scanning resumes, in the
   section "Maximum line length". Bytes that begin no sentence and no
   TAG block never raise it, however many they are; a flood of them fed
@@ -235,6 +237,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `RawSentence::new`. `TagBlock`, new in this release, is
   `#[non_exhaustive]` from the start. It is only returned, so it has no
   constructor.
+- `EnvelopeError::ChecksumMismatch` is `#[non_exhaustive]` on the
+  variant (ADR-0013), so a later version can add a field to it. Outside
+  the crate a pattern that names its fields needs `..`, as in
+  `ChecksumMismatch { expected, found, .. }`, and the variant can no
+  longer be built: a test that compared a result with one uses
+  `matches!`. A variant without named fields is unchanged.
 
 ### Changed
 

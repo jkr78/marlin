@@ -18,11 +18,15 @@ use alloc::string::String;
 ///
 /// `#[non_exhaustive]` so new variants can be added in minor versions
 /// without a breaking change. Consumers must include a wildcard arm.
+///
+/// A variant with named fields is `#[non_exhaustive]` too, so that it
+/// can gain a field in a minor version: a pattern on one ends in `..`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Nmea0183DecodeError {
     /// The sentence had fewer fields than the decoder requires.
     #[error("expected at least {expected} fields, got {got}")]
+    #[non_exhaustive]
     NotEnoughFields {
         /// Minimum field count the decoder needed.
         expected: usize,
@@ -39,6 +43,7 @@ pub enum Nmea0183DecodeError {
     /// the letters are compared as sent, and the talker and the start
     /// delimiter are not read. `decode` never returns this.
     #[error("expected sentence type {expected}, got {got}")]
+    #[non_exhaustive]
     WrongSentenceType {
         /// The sentence type the decoder takes.
         expected: &'static str,

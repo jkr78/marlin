@@ -23,7 +23,7 @@
 //!
 //! The default [`PrdidDialect::Unknown`] **refuses to guess**. The
 //! top-level [`crate::decode`] emits
-//! `Nmea0183Message::Prdid(PrdidData::Raw { fields })`
+//! `Nmea0183Message::Prdid(PrdidData::Raw { fields, .. })`
 //! for PRDID sentences until the caller configures a dialect via
 //! [`crate::DecodeOptions::with_prdid_dialect`]. This protects against
 //! silent field-order bugs when hardware is unknown or heterogeneous.
@@ -122,6 +122,10 @@ pub enum PrdidData {
     /// [`PrdidDialect::Unknown`]). The PRDID field bytes are preserved
     /// as owned `Vec<u8>` so callers can handle them with their own
     /// logic without re-parsing the envelope.
+    ///
+    /// `#[non_exhaustive]` as the dialect structs are: a pattern
+    /// on it ends in `..`.
+    #[non_exhaustive]
     Raw {
         /// Owned copies of the sentence's fields (`data0..dataN`).
         /// Empty fields are preserved as empty `Vec<u8>`, matching the

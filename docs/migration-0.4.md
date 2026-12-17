@@ -33,6 +33,9 @@ see
 The public structs that can grow become `#[non_exhaustive]` in all four
 decoder crates; see
 [Structs that are `#[non_exhaustive]`](#structs-that-are-non_exhaustive).
+So do the variants that have named fields, the error variants among
+them; see
+[Variants with named fields are `#[non_exhaustive]`](#variants-with-named-fields-are-non_exhaustive).
 Numbers are named for their unit in one way across the crates, which
 renames fields; see
 [Numbers end in a unit token](#numbers-end-in-a-unit-token).
@@ -575,6 +578,61 @@ assert_eq!(text.parse::<UtcTime>(), Err(ParseUtcTimeError));
 // 0.4
 assert!(matches!(text.parse::<UtcTime>(), Err(ParseUtcTimeError { .. })));
 ```
+
+## Variants with named fields are `#[non_exhaustive]`
+
+A variant with named fields carries the attribute itself, so that a
+later version can add a field to it (ADR-0013). Of the variants 0.3 had,
+these are marked:
+
+| Crate | Variants |
+|---|---|
+| `marlin-nmea-envelope` | `EnvelopeError::ChecksumMismatch` |
+| `marlin-klv` | `KlvDecodeError::Truncated`, `KlvDecodeError::BadChecksum`, `KlvEncodeError::Unencodable`, `KlvEncodeError::OutOfRange` |
+| `marlin-ais` | `AisMessageBody::Other`, `StaticDataB::Reserved` |
+| `marlin-nmea-0183` | `PrdidData::Raw`, `Nmea0183DecodeError::NotEnoughFields` |
+
+Every variant with named fields that 0.4.0 adds is marked from the
+start. A unit variant and a tuple variant are unchanged, and so is an
+arm that already ends in `..`, such as `AisMessageBody::Other { .. }`.
+
+Outside the crate that defines it, a pattern that names every field of
+such a variant needs `..`:
+
+```rust
+// 0.3
+Err(KlvDecodeError::BadChecksum { computed, embedded }) => { /* ... */ }
+AisMessageBody::Other { msg_type, raw_payload, total_bits } => { /* ... */ }
+
+// 0.4
+Err(KlvDecodeError::BadChecksum { computed, embedded, .. }) => { /* ... */ }
+AisMessageBody::Other { msg_type, raw_payload, total_bits, .. } => { /* ... */ }
+```
+
+The variant can no longer be built there either. A test that compared a
+result with an error it built matches the result:
+
+```rust
+// 0.3
+assert_eq!(
+    marlin_nmea_envelope::parse(line),
+    Err(EnvelopeError::ChecksumMismatch { expected: 0x47, found: 0x46 }),
+);
+
+// 0.4
+assert!(matches!(
+    marlin_nmea_envelope::parse(line),
+    Err(EnvelopeError::ChecksumMismatch { expected: 0x47, found: 0x46, .. }),
+));
+```
+
+None of these has a constructor: each is what the crate returns. A
+test that needs an `AisMessageBody::Other` decodes a payload
+of a message type ITU-R M.1371 does not define, such as 0.
+
+`StaticDataB` is `#[non_exhaustive]` as an enum too: part numbers 2 and
+3 are reserved, and an edition that assigns one adds a variant. A
+`match` on it outside `marlin-ais` needs a wildcard arm.
 
 ## Numbers end in a unit token
 
@@ -1353,10 +1411,13 @@ the one `AisError::WrongPartNumber` uses:
 // 0.3
 StaticDataB::Reserved { mmsi, part_code } => { /* ... */ }
 // 0.4
-StaticDataB::Reserved { mmsi, part_number } => { /* ... */ }
+StaticDataB::Reserved { mmsi, part_number, .. } => { /* ... */ }
 ```
 
-Code that names `part_code` no longer compiles; rename it. There is no
+Code that names `part_code` no longer compiles; rename it. The `..` is
+there because the variant is `#[non_exhaustive]`; see
+[Variants with named fields are `#[non_exhaustive]`](#variants-with-named-fields-are-non_exhaustive).
+There is no
 deprecated alias, and a search of the docs for `part_code` finds the
 field. The value is unchanged, and an arm written
 `StaticDataB::Reserved { .. }` needs no change. `decode_message` turns

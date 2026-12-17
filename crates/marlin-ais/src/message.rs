@@ -98,6 +98,10 @@ pub enum AisMessageBody {
     /// Any message type this crate does not yet decode. The raw bit
     /// buffer is preserved so callers can plug in their own decoder or
     /// log the payload for later inspection.
+    ///
+    /// `#[non_exhaustive]` so that it can gain a field in a minor
+    /// version: a pattern on it ends in `..`.
+    #[non_exhaustive]
     Other {
         /// 6-bit message-type field from the start of the payload.
         msg_type: u8,

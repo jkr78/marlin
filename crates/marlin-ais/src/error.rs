@@ -22,6 +22,9 @@
 ///
 /// `#[non_exhaustive]` so new variants can be added in minor versions
 /// without a breaking change. Consumers must include a wildcard arm.
+///
+/// A variant with named fields is `#[non_exhaustive]` too, so that it
+/// can gain a field in a minor version: a pattern on one ends in `..`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AisError {
@@ -76,6 +79,7 @@ pub enum AisError {
     /// [`decode_position_report_a`](crate::decode_position_report_a)
     /// takes three.
     #[error("the chosen decoder does not take message type {got}")]
+    #[non_exhaustive]
     WrongMessageType {
         /// The message type of the payload.
         got: u8,
@@ -92,6 +96,7 @@ pub enum AisError {
     /// every part number and never returns this, nor does
     /// [`decode_message`](crate::decode_message).
     #[error("the chosen decoder does not take part number {got}")]
+    #[non_exhaustive]
     WrongPartNumber {
         /// The part number of the payload: 0 for Part A, 1 for Part B,
         /// 2 and 3 reserved.
