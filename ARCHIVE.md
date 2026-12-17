@@ -3,6 +3,24 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Say in the discard record docstrings that a cause can be added **DONE 2026-12-17**
+  `marlin.envelope.DiscardCause` says "A later version can add a
+  string" in the comment of the alias and in the changelog alone, and
+  neither `help()` nor an editor hover on `.cause` shows a comment. A
+  caller who writes an exhaustive `match` on `cause` reads the class
+  docstring. `TypeTag` has its note in the `AisMessage` docstring and
+  in the guide. Add the sentence to the docstrings of
+  `DiscardedPartial` and `DiscardedGroup`, at runtime and in the stub,
+  and to the guide where it lists the four strings. [py][ready]
+  Landed: the sentence follows the four strings in the class docstring
+  of both records and in the docstring of their `cause` property too,
+  which is the one a hover on `.cause` shows. The guide adds that a
+  new string is not a breaking change and says to end a chain or a
+  `match` over the causes with a branch for one it does not name. The
+  note does not say whether a new string can take discards that one of
+  the four names today. The stub of `DiscardedGroup` has the class
+  docstring of the runtime, which it had worded differently, and a
+  docstring for `cause`, `code` and `lines`, which it had none for.
 - [x] Give ReassemblyError the discard record of its partial **DONE 2026-12-17**
   A `ReassemblyError` for a discarded partial gives the cause and the
   fragment count in its message alone, so a caller that counts discards

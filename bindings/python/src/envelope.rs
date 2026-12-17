@@ -995,10 +995,11 @@ impl PyTagBlockGroup {
 /// code), `"timed_out"` (it waited longer than the age limit for its
 /// next line), `"evicted"` (it was the oldest when a new group opened
 /// with every slot full) or `"out_of_order"` (a line arrived on its
-/// group code with a line number or a total it did not expect). `code`
-/// is its group code. `lines` is a tuple of the lines it held, in the
-/// order sent, and `len(record)` is how many; a line that was out of
-/// order is not among them, it raised its own `EnvelopeGroupError`.
+/// group code with a line number or a total it did not expect). A later
+/// version can add a string. `code` is its group code. `lines` is a
+/// tuple of the lines it held, in the order sent, and `len(record)` is
+/// how many; a line that was out of order is not among them, it raised
+/// its own `EnvelopeGroupError`.
 ///
 /// NMEA 0183 rules that no line of a group is used unless the whole
 /// group is. The lines are handed back all the same: a caller that
@@ -1037,7 +1038,7 @@ impl PyDiscardedGroup {
     }
 
     /// Why the open group was discarded: `"replaced"`, `"timed_out"`,
-    /// `"evicted"` or `"out_of_order"`.
+    /// `"evicted"` or `"out_of_order"`. A later version can add a string.
     #[getter]
     fn cause(&self) -> PyResult<&'static str> {
         self.cause_name()

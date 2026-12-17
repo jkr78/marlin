@@ -165,11 +165,13 @@ last `s:` and `c:` winning. The lines of a group arrive in order; a
 line that is not the next one raises `EnvelopeGroupError` and the open
 group is given up. Every group that is given up is a `DiscardedGroup`
 from `take_discard()`, with its `cause` (`"replaced"`, `"timed_out"`,
-`"evicted"` or `"out_of_order"`) and the `lines` it held. NMEA 0183
-rules that no line of a group is used unless the whole group is; the
-lines are handed back all the same, and following the rule means
-dropping them. The records wait in a queue with no limit, so take
-them after every `feed` and every `tick`.
+`"evicted"` or `"out_of_order"`) and the `lines` it held. A later
+version can add a `cause` string, and that is not a breaking change.
+End a chain or a `match` over the causes with a branch for one it does
+not name. NMEA 0183 rules that no line of a group is used unless the
+whole group is; the lines are handed back all the same, and following
+the rule means dropping them. The records wait in a queue with no
+limit, so take them after every `feed` and every `tick`.
 
 The assembler holds 16 open groups and takes 16 lines in one group
 unless `max_open_groups` and `max_lines` say otherwise. It reads no
@@ -178,9 +180,9 @@ open groups that waited longer than that for their next line. A group
 is known by its group code alone, so one assembler takes the lines of
 one sender. The answers, the groups and the records compare and hash
 by what they hold, and none of them has a dataclass mirror: convert the
-lines of a group one by one. `grouping()` on a `TagBlocks` or a `TagBlock` reads a `g:`
-field without an assembler, as a `Grouping` with `line`, `total` and
-`code`.
+lines of a group one by one. `grouping()` on a `TagBlocks` or a
+`TagBlock` reads a `g:` field without an assembler, as a `Grouping`
+with `line`, `total` and `code`.
 
 ---
 
@@ -251,11 +253,11 @@ while chunk := source.read(4096):
 ```
 
 `Nmea0183Parser` decodes GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN,
-and PRDID into typed classes. Anything it doesn't recognise, AIVDM included, surfaces
-as `Unknown`, which holds the talker and the sentence type and none of
-the fields. Match `Unknown` to see what else a feed sends, or skip it
-if you only care about typed messages. To read such a sentence, pull it
-from a `marlin.envelope` parser, as in
+and PRDID into typed classes. Anything it doesn't recognise, AIVDM
+included, surfaces as `Unknown`, which holds the talker and the
+sentence type and none of the fields. Match `Unknown` to see what else
+a feed sends, or skip it if you only care about typed messages. To
+read such a sentence, pull it from a `marlin.envelope` parser, as in
 [section 1](#1-streaming-with-the-iterator-protocol).
 
 The list can grow. A later version can decode a sentence type that is
@@ -359,8 +361,8 @@ not a breaking change: the message no longer arrives as `Other`. End a
 chain over the body classes or the type tags with a branch for one it
 does not name.
 
-For deterministic replay or tests that patch `time`, set `clock="manual"`
-and drive the clock yourself:
+For deterministic replay or tests that patch `time`, set
+`clock="manual"` and drive the clock yourself:
 
 ```python
 parser = AisParser.streaming(timeout_ms=60_000, clock="manual")
@@ -698,11 +700,12 @@ gain a field takes its arguments in position: a value type such as
 [ADR-0030](../../docs/adr/0030-a-binding-class-that-can-grow-takes-its-fields-by-keyword.md).
 
 `repr()` of a message prints every property under the property's own
-name: `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`. The text
-is for a person to read, in a log or a debugger, and may change in any
-release. Code reads the properties, or a mirror. The classes that hold
-bytes or lines as sent (`RawSentence`, `TagBlock`, `TagBlocks`, `TagBlockGroup`,
-`DiscardedGroup`, `marlin.klv.Packet`) print a summary:
+name: `Hdt(talker=b'HE', heading_true_deg=FieldState.Value(12.5))`.
+The text is for a person to read, in a log or a debugger, and may
+change in any release. Code reads the properties, or a mirror. The
+classes that hold bytes or lines as sent (`RawSentence`, `TagBlock`,
+`TagBlocks`, `TagBlockGroup`, `DiscardedGroup`, `marlin.klv.Packet`)
+print a summary:
 `RawSentence(talker=b'GP', sentence_type='GGA', 14 fields, checksum_ok=True)`.
 
 ---
@@ -715,5 +718,5 @@ bytes or lines as sent (`RawSentence`, `TagBlock`, `TagBlocks`, `TagBlockGroup`,
 - `README.md` covers install, the error hierarchy, and AIS timeouts and
   clock modes.
 - `CHANGELOG.md` tracks per-version changes.
-- `python/marlin/*/__init__.pyi` has exact type signatures for every public
-  symbol.
+- `python/marlin/*/__init__.pyi` has exact type signatures for every
+  public symbol.

@@ -1101,11 +1101,12 @@ class DiscardedPartial:
     age limit for its next fragment), `"evicted"` (it was the oldest when
     a new partial opened with every slot full) or `"out_of_order"` (a
     fragment arrived on its channel and sequential id with a fragment
-    number or a fragment count it did not expect). `fragments` is how
-    many fragments it held; a fragment that was out of order is not among
-    them, it raised its own `ReassemblyError`. `channel` is its channel
-    as one byte, as a rule `b"A"` or `b"B"`, or `None` when its sentences
-    gave none. `sequential_id` is its sequential id.
+    number or a fragment count it did not expect). A later version can
+    add a string. `fragments` is how many fragments it held; a fragment
+    that was out of order is not among them, it raised its own
+    `ReassemblyError`. `channel` is its channel as one byte, as a rule
+    `b"A"` or `b"B"`, or `None` when its sentences gave none.
+    `sequential_id` is its sequential id.
 
     Two records are equal when they have the same cause, the same count
     of fragments, the same channel and the same sequential id."""
@@ -1113,7 +1114,7 @@ class DiscardedPartial:
     @property
     def cause(self) -> DiscardCause:
         """Why the partial was discarded: `"replaced"`, `"timed_out"`,
-        `"evicted"` or `"out_of_order"`."""
+        `"evicted"` or `"out_of_order"`. A later version can add a string."""
     @property
     def fragments(self) -> int:
         """How many fragments the partial held."""
