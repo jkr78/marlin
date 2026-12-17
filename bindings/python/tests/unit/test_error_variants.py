@@ -86,6 +86,8 @@ ROWS: list[tuple[type[VariantError], str, Callable[[], object]]] = [
         "item_overrun",
         lambda: decode(_packet(TIMESTAMP_ITEM + bytes([5, 2, 0x71]), checksum=False)),
     ),
+    # 80 05 spells Tag 5 with a leading 0x80 byte.
+    (KlvDecodeError, "bad_tag", lambda: decode(_packet(TIMESTAMP_ITEM + bytes([0x80, 5, 0])))),
     (KlvDecodeError, "bad_checksum", _decode_a_wrong_checksum),
     (KlvDecodeError, "missing_checksum", lambda: decode(_packet(TIMESTAMP_ITEM, checksum=False))),
     (KlvDecodeError, "repeated_tag", lambda: decode(_packet(TIMESTAMP_ITEM + TIMESTAMP_ITEM))),

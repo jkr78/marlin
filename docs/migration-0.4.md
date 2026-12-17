@@ -74,6 +74,8 @@ longer decodes; see
 A KLV input with bytes after its packet, or with an item that runs past
 the end of the packet, no longer decodes; see
 [A KLV decode takes exactly one packet](#a-klv-decode-takes-exactly-one-packet).
+A KLV tag is a `u32`, and a set with a tag of 128 or above decodes; see
+[A KLV tag is a `u32`](#a-klv-tag-is-a-u32).
 A sentence decoder such as `decode_gga` no longer reads a sentence of
 another sentence type; see
 [A sentence decoder takes its own sentence type](#a-sentence-decoder-takes-its-own-sentence-type).
@@ -1055,7 +1057,7 @@ tells them apart. A caller that still wants the last occurrence reads
 it there:
 
 ```rust
-const SENSOR_LATITUDE: u8 = 13;
+const SENSOR_LATITUDE: u32 = 13;
 
 let occurrences: Vec<&[u8]> = set
     .unknown
@@ -1099,7 +1101,7 @@ state to carry the fault: the timestamp is a plain `u64`.
 Where a row ends with Tag 1, that Tag 1 verifies. The checksum is the
 one in the final item and covers every byte before its value, an earlier
 Tag 1 included. When it mismatches the result is `BadChecksum`, whatever is
-repeated: one flipped bit can turn any tag byte into 1 or 2, and that is
+repeated: one flipped bit can turn a tag into 1 or 2, and that is
 corruption, not a repeat. A set with several faults reports the first
 of framing, `MissingChecksum`, `BadChecksum`, `RepeatedTag` for Tag 1,
 `RepeatedTag` for Tag 2, `BadTimestamp`.
@@ -1139,7 +1141,9 @@ input to `decode` and to `precision_timestamp_us` is exactly one packet
 
 `TrailingBytes.offset` is the end the outer length declares, which is
 the length of the first packet, and `count` is the number of bytes after
-it. `ItemOverrun.offset` is the item's tag byte. `Truncated` now means
+it. `ItemOverrun.offset` is the first byte of the item, and
+`ItemOverrun.tag` is an `Option`; see
+[A KLV tag is a `u32`](#a-klv-tag-is-a-u32). `Truncated` now means
 only that the input is shorter than the key or the outer length demands,
 so it is the one framing fault that more input can cure.
 
@@ -1178,6 +1182,72 @@ is too small is `TrailingBytes` whatever the checksum says, and
 `ItemOverrun` is reached only when the input ends at the declared end.
 `precision_timestamp_us` reports the same two faults, `ItemOverrun` for
 an item up to the first Tag 2.
+
+## A KLV tag is a `u32`
+
+ST 0601 encodes the tag of an item as BER-OID: one byte for a tag below
+128, two or more above it, seven bits of the number to a byte with the
+top bit set on every byte but the last (ST 0601.19, 7.1). Tag 130 is
+`81 02`. Through 0.3 `decode` read every tag as one byte, so a set with
+one of Tags 128 to 143 failed or decoded to items the sender never
+wrote. From 0.4 a tag is read whole and held as a `u32` (ADR-0029).
+
+For a set with Tag 2, then the item below, then Tag 1:
+
+| Item                                     | 0.3                               | 0.4                             |
+| ---------------------------------------- | --------------------------------- | ------------------------------- |
+| `70 01 AA`                               | `unknown` holds `(0x70, [AA])`    | unchanged                       |
+| `81 02 01 AA`, Tag 130                   | `unknown` holds `(0x81, [01 AA])` | `unknown` holds `(130, [AA])`   |
+| `81 08 01 1E`, Tag 136 of 30 s           | `Truncated`                       | `unknown` holds `(136, [1E])`   |
+| `80 05 00`, a padded Tag 5               | `MissingChecksum`                 | `BadTag { offset }`             |
+| `90 80 80 80 00 01 AA`, above `u32::MAX` | `LengthOverflow`                  | `BadTag { offset }`             |
+| `81`, and the packet ends with no Tag 1  | `Truncated`                       | `ItemOverrun { tag: None, .. }` |
+
+So a byte of `0x80` or above where a tag starts is no longer a tag of
+that number: it is the first byte of a longer tag. 0.3 took the next
+byte for the length, and the second row shows what that gave when the
+lengths happened to fit: a tag and bytes the sender never wrote, with
+no error. An entry of `unknown` that 0.3 returned under a tag of 128 or
+above was read that way.
+
+The type changes wherever the crate names a tag:
+
+| Item                                      | 0.3          | 0.4                  |
+| ----------------------------------------- | ------------ | -------------------- |
+| `St0601::unknown`                         | `Vec<(u8, Vec<u8>)>` | `Vec<(u32, Vec<u8>)>` |
+| `TagInfo::number`                         | `u8`         | `u32`                |
+| `tag_name(number)`                        | takes a `u8` | takes a `u32`        |
+| `tag_number(name)`                        | `Option<u8>` | `Option<u32>`        |
+| `KlvDecodeError::RepeatedTag::tag`        | new in 0.4   | `u32`                |
+| `KlvDecodeError::ItemOverrun::tag`        | new in 0.4   | `Option<u32>`        |
+| `KlvEncodeError::Unencodable::tag`, `OutOfRange::tag` | `u8` | `u32`            |
+
+An integer literal still compiles: `set.unknown.push((11, bytes))` needs
+no change. A variable, a constant or a parameter declared `u8` is
+declared `u32`, or converted with `u32::from(tag)`.
+
+`BadTag { offset }` is a new variant of `KlvDecodeError`, with `offset`
+the first byte of the tag. It has two causes. A first byte of `0x80` is
+a leading group of zeros, which the coding forbids: a tag is encoded in
+the fewest bytes (ITU-T X.690, 8.19.2), so `80 02` is no Tag 2. And a
+number above `u32::MAX` is one the crate does not hold; no standard
+defines a tag above 143. `jmisb` and most other decoders read a padded
+tag as the number it spells.
+
+`ItemOverrun.tag` is `None` when the end the outer length declares
+falls inside the tag, and `Some` when it falls in the length octets or
+in the value.
+
+`BadTag` is a framing fault of an item, as `ItemOverrun` and
+`LengthOverflow` are: an item is read from its first byte on, tag then
+length then value, and the first thing wrong with the first such item
+decides. `precision_timestamp_us` reports it for an item up to the
+first Tag 2.
+
+`encode` writes a tag from `unknown` in the fewest bytes, whatever its
+number, so a set with a tag of 128 or above re-encodes and decodes to
+an equal set. No field of `St0601` is typed for Tags 128 to 143 yet;
+each is in `unknown` under its number.
 
 ## A sentence decoder takes its own sentence type
 
@@ -1552,6 +1622,14 @@ packet, as in Rust. `KlvDecodeError.variant` is `"trailing_bytes"` for
 bytes after the end the outer length declares and `"item_overrun"` for
 an item that runs past it. The error has no attribute for the offset;
 the message carries it.
+
+`marlin.klv.decode` reads a tag of 128 or above, as Rust does, and
+`St0601.unknown` holds it under its number: `(130, b"...")`. A tag was
+an `int` and is one still, so no annotation changes. A tag with a
+leading `0x80` byte, or above 2**32 - 1, raises `KlvDecodeError` with
+the new `variant` `"bad_tag"`. `marlin.klv.tag_name` takes a number up
+to 2**32 - 1 and returns `None` for one no typed tag has, where a number
+above 255 raised `OverflowError`; one above 2**32 - 1 still does.
 
 `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
 not one of the eleven `marlin.ais.TypeTag` strings, where 0.3 took any

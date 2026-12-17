@@ -1,3 +1,5 @@
+use core::fmt;
+
 use marlin_field::Kind;
 
 /// Errors returned by [`crate::decode`] and [`crate::precision_timestamp_us`].
@@ -47,15 +49,25 @@ pub enum KlvDecodeError {
         /// Number of bytes from `offset` to the end of the input.
         count: usize,
     },
-    /// An item's length octets or its value run past the end the outer
-    /// length declares, so the item lengths and the outer length disagree.
-    /// The input ends at the declared end, and more input cannot complete
-    /// the packet.
-    #[error("Tag {tag} item at offset {offset} runs past the packet's declared end")]
+    /// An item's tag, its length octets or its value run past the end the
+    /// outer length declares, so the item lengths and the outer length
+    /// disagree. The input ends at the declared end, and more input cannot
+    /// complete the packet.
+    #[error("{}item at offset {offset} runs past the packet's declared end", TagPrefix(*tag))]
     ItemOverrun {
-        /// The tag of the item.
-        tag: u8,
-        /// Byte offset of the item's tag byte.
+        /// The tag of the item, or `None` when the declared end falls
+        /// inside the tag.
+        tag: Option<u32>,
+        /// Byte offset of the first byte of the item.
+        offset: usize,
+    },
+    /// An item's tag cannot be read as a number this crate holds. Its first
+    /// byte is `0x80`, a leading group of zeros that the BER-OID coding
+    /// forbids: a tag is encoded in the fewest bytes. Or its number is above
+    /// `u32::MAX`.
+    #[error("tag at offset {offset} has a leading 0x80 byte or does not fit in 32 bits")]
+    BadTag {
+        /// Byte offset of the first byte of the tag.
         offset: usize,
     },
     /// The Tag 1 checksum in the final item does not match the BCC computed
@@ -78,7 +90,7 @@ pub enum KlvDecodeError {
     #[error("Tag {tag} occurs more than once in the set")]
     RepeatedTag {
         /// The tag that is repeated: 1 or 2.
-        tag: u8,
+        tag: u32,
     },
     /// The set carries no readable Tag 2 precision timestamp, the one mandatory
     /// field: the item is absent, or its value is not 8 bytes.
@@ -174,7 +186,7 @@ pub enum KlvEncodeError {
     #[error("tag {tag} cannot carry the {} state {kind:?}", kind.name())]
     Unencodable {
         /// ST 0601 tag number of the field.
-        tag: u8,
+        tag: u32,
         /// The state the tag cannot carry.
         kind: Kind,
     },
@@ -183,6 +195,50 @@ pub enum KlvEncodeError {
     #[error("tag {tag} value is outside the tag's range or NaN")]
     OutOfRange {
         /// ST 0601 tag number of the field.
-        tag: u8,
+        tag: u32,
     },
+}
+
+/// The words that name an item's tag in a message, or nothing when the tag
+/// was not read.
+struct TagPrefix(Option<u32>);
+
+impl fmt::Display for TagPrefix {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(tag) => write!(f, "Tag {tag} "),
+            None => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::string::ToString;
+
+    use super::*;
+
+    #[test]
+    fn item_overrun_message_names_the_tag_that_was_read() {
+        let err = KlvDecodeError::ItemOverrun {
+            tag: Some(130),
+            offset: 27,
+        };
+        assert_eq!(
+            err.to_string(),
+            "Tag 130 item at offset 27 runs past the packet's declared end"
+        );
+    }
+
+    #[test]
+    fn item_overrun_message_names_no_tag_when_the_end_falls_inside_it() {
+        let err = KlvDecodeError::ItemOverrun {
+            tag: None,
+            offset: 27,
+        };
+        assert_eq!(
+            err.to_string(),
+            "item at offset 27 runs past the packet's declared end"
+        );
+    }
 }

@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Read KLV tags above 127 **DONE 2026-12-17**
+  `decode` reads every tag as one byte. ST 0601 encodes a tag as
+  BER-OID, where 128 and above take two bytes or more, so a set that
+  carries Tag 130 as `81 02` fails with `length_overflow` or
+  `item_overrun` (probed 2026-12-16). The fix widens `u8` in
+  `St0601::unknown`, `TagInfo::number`, `tag_name`, `tag_number` and
+  four error fields, so it is breaking: land it in 0.4.0. A consumer
+  that pushes to `unknown` follows. Decide the tag type first, and read
+  the encoding rule in ST 0107 and ST 0601: it has not been checked
+  against either. Typed fields above 127 can follow. [klv]
+  Landed: `decode` and `precision_timestamp_us` read a BER-OID tag of
+  any length that fits a `u32`, and `encode` writes one in the fewest
+  bytes (ADR-0029). The rule was read in ST 0601.19 7.1, ST 0107.5
+  6.3.1, SMPTE ST 336:2017 Table 5 and ITU-T X.690 8.19.2. The tag is a
+  `u32` in the eight places the card names. A tag with a leading `0x80`
+  byte or above `u32::MAX` is the new `KlvDecodeError::BadTag`, and the
+  `tag` of `ItemOverrun` is an `Option<u32>`, `None` for a tag the
+  packet's end cuts off. Not landed: a typed field for any of Tags 128
+  to 143, which the tag coverage card holds.
 - [x] Read every def of a stub in the elided-default test **CANCELLED 2026-12-17** no stub has an async def or a def under an if; reopen when one gains either
   `stub_parameter_defaults` in `test_stub_agreement.py` reads a `def`
   that sits directly in a module or a class. It skips an `async def`

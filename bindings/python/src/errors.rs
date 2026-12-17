@@ -57,7 +57,7 @@ create_exception!(
     _core,
     KlvDecodeError,
     KlvError,
-    "A KLV decode failed for a fault, a structural defect of the packet: in the framing, the Tag 1 checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp. A field's value never fails the set, it decodes to a `FieldState`.\n\n`variant` names the fault, as the name of the Rust `KlvDecodeError` variant in snake case. The nine, in no order: `\"bad_checksum\"`, `\"bad_key\"`, `\"bad_timestamp\"` (Tag 2 absent or not 8 bytes), `\"item_overrun\"` (an item runs past the end the outer length declares; the message names its tag), `\"length_overflow\"`, `\"missing_checksum\"` (Tag 1 absent, not the final item, or not 2 bytes), `\"repeated_tag\"` (Tag 1 or Tag 2 more than once; the message names the tag), `\"trailing_bytes\"` (bytes after the end the outer length declares; `decode` takes exactly one packet) and `\"truncated\"`.\n\nA packet with several faults raises one of them, picked by the fault order of `decode`: https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors\n\nA `KlvSplitError` has a `\"truncated\"` and a `\"length_overflow\"` too, and there they are about a buffer, not a packet."
+    "A KLV decode failed for a fault, a structural defect of the packet: in the framing, the Tag 1 checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp. A field's value never fails the set, it decodes to a `FieldState`.\n\n`variant` names the fault, as the name of the Rust `KlvDecodeError` variant in snake case. The ten, in no order: `\"bad_checksum\"`, `\"bad_key\"`, `\"bad_tag\"` (the tag of an item has a leading `0x80` byte or is above 2**32 - 1), `\"bad_timestamp\"` (Tag 2 absent or not 8 bytes), `\"item_overrun\"` (an item runs past the end the outer length declares; the message names its tag, unless that end falls inside the tag), `\"length_overflow\"`, `\"missing_checksum\"` (Tag 1 absent, not the final item, or not 2 bytes), `\"repeated_tag\"` (Tag 1 or Tag 2 more than once; the message names the tag), `\"trailing_bytes\"` (bytes after the end the outer length declares; `decode` takes exactly one packet) and `\"truncated\"`.\n\nA packet with several faults raises one of them, picked by the fault order of `decode`: https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors\n\nA `KlvSplitError` has a `\"truncated\"` and a `\"length_overflow\"` too, and there they are about a buffer, not a packet."
 );
 create_exception!(
     _core,
@@ -219,6 +219,7 @@ pub(crate) fn klv_decode_err(py: Python<'_>, err: RustKlvDecodeError) -> PyErr {
         RustKlvDecodeError::LengthOverflow => "length_overflow",
         RustKlvDecodeError::TrailingBytes { .. } => "trailing_bytes",
         RustKlvDecodeError::ItemOverrun { .. } => "item_overrun",
+        RustKlvDecodeError::BadTag { .. } => "bad_tag",
         RustKlvDecodeError::BadChecksum { .. } => "bad_checksum",
         RustKlvDecodeError::MissingChecksum => "missing_checksum",
         RustKlvDecodeError::RepeatedTag { .. } => "repeated_tag",

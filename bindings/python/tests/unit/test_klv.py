@@ -279,6 +279,49 @@ def test_known_tag_does_not_leak_into_unknown() -> None:
     assert got.unknown == []
 
 
+def test_tag_cut_off_by_the_declared_end_raises_item_overrun_with_no_tag() -> None:
+    # 81 is the first byte of a tag of 128 or above and the last of the packet.
+    packet = _packet(TIMESTAMP_ITEM + bytes([0x81]), checksum=False)
+    with pytest.raises(KlvDecodeError, match="^item at offset 27 runs past") as ei:
+        decode(packet)
+    assert ei.value.variant == "item_overrun"
+
+
+def test_tag_with_a_leading_0x80_byte_raises_bad_tag() -> None:
+    # 80 02 spells Tag 2 with a leading 0x80 byte: it is no timestamp.
+    packet = _packet(bytes([0x80, 2, 8]) + (7).to_bytes(8, "big"))
+    with pytest.raises(KlvDecodeError, match="tag at offset 17") as ei:
+        decode(packet)
+    assert ei.value.variant == "bad_tag"
+    with pytest.raises(KlvDecodeError) as ei:
+        precision_timestamp_us(packet)
+    assert ei.value.variant == "bad_tag"
+
+
+def test_tag_above_the_largest_raises_bad_tag() -> None:
+    # 8F FF FF FF 7F is 2**32 - 1, the largest tag; 90 80 80 80 00 is one above.
+    largest = _packet(TIMESTAMP_ITEM + bytes([0x8F, 0xFF, 0xFF, 0xFF, 0x7F, 1, 0xAA]))
+    assert decode(largest).unknown == [(2**32 - 1, b"\xaa")]
+    above = _packet(TIMESTAMP_ITEM + bytes([0x90, 0x80, 0x80, 0x80, 0x00, 1, 0xAA]))
+    with pytest.raises(KlvDecodeError) as ei:
+        decode(above)
+    assert ei.value.variant == "bad_tag"
+
+
+def test_tag_of_128_or_above_round_trips() -> None:
+    # The examples of ST 0601.19 for Item 130 (Airbase Locations), 81 02 on
+    # the wire with a value of 24 bytes, and Item 136 (Leap Seconds) of 30 s.
+    airbases = bytes.fromhex("0B406BC20919BDA554070E000B40783CB819A2927407C600")
+    packet = _packet(
+        TIMESTAMP_ITEM + bytes([0x81, 0x02, 0x18]) + airbases + bytes([0x81, 0x08, 0x01, 0x1E])
+    )
+    got = decode(packet)
+    assert got.timestamp_us == 7
+    assert got.unknown == [(130, airbases), (136, b"\x1e")]
+    assert encode(got) == packet
+    assert precision_timestamp_us(packet) == 7
+
+
 def test_unknown_tag_round_trips() -> None:
     # Golden packet: ts=7 plus unknown tags 0x70=[DE AD] and 0x71=[01],
     # with a correct BCC-16 (0x1D14). A tag this crate does not type surfaces
@@ -350,6 +393,15 @@ def test_tag_lookups_return_none_for_unknown() -> None:
     assert tag_number("sensor_latitude_deg") is None  # field, not base name
     assert tag_name(1) is None  # checksum tag
     assert tag_name(200) is None
+    assert tag_name(300) is None
+    assert tag_name(2**32 - 1) is None
+
+
+def test_tag_name_of_a_number_no_tag_can_be_raises_overflow_error() -> None:
+    with pytest.raises(OverflowError, match="number too large to fit in target type"):
+        tag_name(2**32)
+    with pytest.raises(OverflowError, match="number too small to fit in target type"):
+        tag_name(-1)
 
 
 def test_every_scaled_tag_has_a_property_named_from_the_registry() -> None:

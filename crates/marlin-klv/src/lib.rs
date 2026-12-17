@@ -6,8 +6,8 @@
 //! returns `Result<_, KlvEncodeError>` on a set the wire cannot carry.
 //!
 //! Wire format: the 16-byte UAS Datalink LS key, BER lengths (short + long form),
-//! big-endian values, framed with Tag 2 (precision timestamp, first) and Tag 1
-//! (16-bit BCC checksum, last).
+//! BER-OID tags (one byte below 128, two or more above), big-endian values, framed
+//! with Tag 2 (precision timestamp, first) and Tag 1 (16-bit BCC checksum, last).
 //!
 //! # Design
 //! - **Engineering units:** every scaled [`St0601`] tag is a [`FieldState<f64>`] in
@@ -18,7 +18,7 @@
 //!   known tag with the wrong wire length is `Invalid(Unparsable)` with its bytes kept
 //!   in [`St0601::unknown`], and so is a scaled tag or Tag 65 that occurs more than
 //!   once in a set, with every occurrence kept. Unknown tags round-trip verbatim via
-//!   `unknown`.
+//!   `unknown`, whatever their number: a tag is a `u32`.
 //! - **Structural failures only:** `decode` fails for a fault of four kinds: the
 //!   framing, the Tag 1 checksum, a Tag 1 or a Tag 2 that occurs more than once, and
 //!   the mandatory Tag 2 timestamp; a field's value never fails the set. Its

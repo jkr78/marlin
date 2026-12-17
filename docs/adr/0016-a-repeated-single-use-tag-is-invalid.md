@@ -32,7 +32,7 @@ Tag 1 and Tag 2 fail the set instead:
 - When a set has several faults the caller sees, in order: framing,
   `MissingChecksum`, `BadChecksum`, `RepeatedTag` for Tag 1,
   `RepeatedTag` for Tag 2, `BadTimestamp`. The mismatch comes before the
-  repeats because one flipped bit can turn any tag byte into 1 or 2, and
+  repeats because one flipped bit can turn a tag into 1 or 2, and
   corruption should not be reported as a repeat.
 
 ADR-0008 lists the structural reasons a decode fails. This ADR adds two

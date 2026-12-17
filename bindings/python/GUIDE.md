@@ -488,7 +488,7 @@ of the packet, of four kinds: the framing, the Tag 1 checksum, a
 repeated Tag 1 or Tag 2, and the mandatory Tag 2 timestamp; a field's
 value never fails the set. `variant` names the fault: it is the name of
 the Rust `KlvDecodeError` variant in snake case, and the `marlin.klv`
-stub lists the nine on the class. A packet with several faults raises
+stub lists the ten on the class. A packet with several faults raises
 one of them, picked by the fault order that the Rust crate states for
 [`decode`](https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors).
 `precision_timestamp_us` takes exactly one packet too, stops at the

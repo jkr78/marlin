@@ -3,7 +3,8 @@ use alloc::vec::Vec;
 use marlin_field::{FieldState, Invalid};
 
 use crate::ber::{
-    ber_decode_len, ber_encode_len, push_item, read_bytes, read_u16, read_u64, read_u8,
+    ber_decode_len, ber_encode_len, ber_oid_decode, push_item, read_bytes, read_u16, read_u64,
+    read_u8,
 };
 use crate::checksum::bcc;
 use crate::error::{KlvDecodeError, KlvEncodeError};
@@ -20,9 +21,9 @@ pub const UAS_LS_KEY: [u8; 16] = [
 /// with its bytes kept in [`St0601::unknown`]. ST 0601 lets a set carry each
 /// of these tags once (requirement ST 0601.13-24), so one that occurs more
 /// than once is `Invalid(Unparsable)` too, with every occurrence kept in
-/// [`St0601::unknown`]: the decoder does not pick one. Unrecognized 1-byte
-/// tags round-trip via [`St0601::unknown`], so broadening the typed set is
-/// additive.
+/// [`St0601::unknown`]: the decoder does not pick one. Unrecognized tags,
+/// those of 128 and above included, round-trip via [`St0601::unknown`], so
+/// broadening the typed set is additive.
 ///
 /// Build one with [`St0601::new`] and assign the fields directly:
 /// `set.sensor_latitude_deg = FieldState::Value(60.1768)`.
@@ -96,7 +97,8 @@ pub struct St0601 {
     /// wrong length fails the whole decode instead. One pushed here by hand is
     /// emitted beside the item `encode` writes itself, in a packet `decode`
     /// refuses.
-    pub unknown: Vec<(u8, Vec<u8>)>,
+    /// A tag is a `u32`, and `encode` writes any of them in the fewest bytes.
+    pub unknown: Vec<(u32, Vec<u8>)>,
 }
 
 impl St0601 {
@@ -136,13 +138,14 @@ impl St0601 {
 /// bytes in the input.
 #[derive(Clone, Copy)]
 struct Item<'a> {
-    tag: u8,
+    tag: u32,
     value: &'a [u8],
     value_start: usize,
 }
 
-/// The items of a packet, in wire order. An item that runs past the end of the
-/// packet is yielded as its error, and the walk ends there.
+/// The items of a packet, in wire order. An item that cannot be read, for a tag
+/// that is no number or for running past the end of the packet, is yielded as
+/// its error, and the walk ends there.
 #[derive(Clone)]
 struct Items<'a> {
     /// The whole packet: [`frame`] takes an input that ends where the outer
@@ -156,22 +159,10 @@ impl<'a> Iterator for Items<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let offset = self.offset;
-        let tag = *self.packet.get(offset)?;
-        let item = ber_decode_len(self.packet, offset + 1)
-            .and_then(|(len, value_start)| {
-                let value = read_bytes(self.packet, value_start, len)?;
-                Ok(Item {
-                    tag,
-                    value,
-                    value_start,
-                })
-            })
-            // The readers report a read past the end of their slice as
-            // `Truncated`. Here the slice ends at the packet's declared end.
-            .map_err(|err| match err {
-                KlvDecodeError::Truncated { .. } => KlvDecodeError::ItemOverrun { tag, offset },
-                other => other,
-            });
+        if offset >= self.packet.len() {
+            return None;
+        }
+        let item = read_item(self.packet, offset);
         self.offset = match &item {
             Ok(item) => item.value_start + item.value.len(),
             Err(_) => self.packet.len(),
@@ -180,31 +171,37 @@ impl<'a> Iterator for Items<'a> {
     }
 }
 
-/// A set of tag numbers, one bit per tag.
+/// A set of the tag numbers below 256, one bit per tag. It finds the repeats,
+/// which matter for a tag the decoder reads into a field and for Tag 1, and each
+/// of those is below 256.
 #[derive(Default)]
 struct TagSet([u64; 4]);
 
 impl TagSet {
-    /// Add `tag`; `true` when it was not in the set.
-    fn insert(&mut self, tag: u8) -> bool {
-        let (word, bit) = Self::place(tag);
-        // `place` gives a word below 4, so the word is always there.
+    /// Add `tag`; `true` when it was not in the set. A tag of 256 or above is
+    /// never in the set.
+    fn insert(&mut self, tag: u32) -> bool {
+        let (word, bit) = Self::word_and_bit(tag);
         let Some(word) = self.0.get_mut(word) else {
-            return false;
+            return true;
         };
         let added = *word & bit == 0;
         *word |= bit;
         added
     }
 
-    fn contains(&self, tag: u8) -> bool {
-        let (word, bit) = Self::place(tag);
+    fn contains(&self, tag: u32) -> bool {
+        let (word, bit) = Self::word_and_bit(tag);
         self.0.get(word).is_some_and(|word| word & bit != 0)
     }
 
-    /// The index of the word that holds `tag`, and the tag's bit in that word.
-    fn place(tag: u8) -> (usize, u64) {
-        (usize::from(tag >> 6), 1 << (tag & 63))
+    /// The index of the word that would hold `tag`, which is past the last word
+    /// for a tag of 256 or above, and the tag's bit in that word.
+    fn word_and_bit(tag: u32) -> (usize, u64) {
+        (
+            usize::try_from(tag >> 6).unwrap_or(usize::MAX),
+            1 << (tag & 63),
+        )
     }
 }
 
@@ -286,10 +283,11 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
 ///    declares an end past `usize::MAX`.
 /// 4. Framing: [`TrailingBytes`](KlvDecodeError::TrailingBytes), the input holds
 ///    bytes after the end the outer length declares.
-/// 5. Framing, for the first item that has one:
-///    [`ItemOverrun`](KlvDecodeError::ItemOverrun), its length octets or its value
-///    run past that end; `LengthOverflow`, its own length is one of the three in
-///    step 3.
+/// 5. Framing, for the first item that has one: [`BadTag`](KlvDecodeError::BadTag),
+///    its tag has a leading `0x80` byte or is above `u32::MAX`;
+///    [`ItemOverrun`](KlvDecodeError::ItemOverrun), its tag, its length octets or
+///    its value run past that end; `LengthOverflow`, its own length is one of the
+///    three in step 3.
 /// 6. Checksum: [`MissingChecksum`](KlvDecodeError::MissingChecksum), the packet has
 ///    no item, or its final item is not a 2-byte Tag 1.
 /// 7. Checksum: [`BadChecksum`](KlvDecodeError::BadChecksum), the Tag 1 value does
@@ -301,13 +299,13 @@ pub fn encode(set: &St0601, out: &mut Vec<u8>) -> Result<(), KlvEncodeError> {
 ///     Tag 2 is absent or not 8 bytes.
 ///
 /// The two variants of step 3 are not ranked against each other, and neither are
-/// those of step 5: a length is read from its first octet on, and the first thing
-/// wrong with it decides.
+/// the three of step 5: a length is read from its first octet on, and so is an
+/// item, tag then length then value, and the first thing wrong with it decides.
 ///
 /// Framing is reported in the order it is read, and the checksum cannot come before
 /// it, because the final item is found through the outer length (ADR-0017). The
-/// mismatch comes before the repeats because one flipped bit can turn any tag byte
-/// into 1 or 2, and corruption is not reported as a repeat (ADR-0016).
+/// mismatch comes before the repeats because one flipped bit can turn a tag into 1
+/// or 2, and corruption is not reported as a repeat (ADR-0016).
 ///
 /// So no item after a Tag 1 is ever decoded into a returned set, and a returned set
 /// had exactly one Tag 2. Where Tag 2 sits among the items is not checked.
@@ -353,8 +351,8 @@ pub fn decode(input: &[u8]) -> Result<St0601, KlvDecodeError> {
     if computed != embedded {
         return Err(KlvDecodeError::BadChecksum { computed, embedded });
     }
-    // The repeats come after the checksum: a flipped bit can turn any tag byte
-    // into 1 or 2, and corruption is not reported as a repeat.
+    // The repeats come after the checksum: a flipped bit can turn a tag into 1
+    // or 2, and corruption is not reported as a repeat.
     if let Some(tag) = [1, 2].into_iter().find(|tag| repeated.contains(*tag)) {
         return Err(KlvDecodeError::RepeatedTag { tag });
     }
@@ -402,6 +400,32 @@ pub fn encode_to_bytes(set: &St0601) -> Result<bytes::Bytes, KlvEncodeError> {
     Ok(bytes::Bytes::from(out))
 }
 
+/// Read the item that starts at `offset` in `packet`, which ends at the end the
+/// outer length declares.
+fn read_item(packet: &[u8], offset: usize) -> Result<Item<'_>, KlvDecodeError> {
+    let (tag, length_start) =
+        ber_oid_decode(packet, offset).map_err(|err| overrun(err, None, offset))?;
+    let (len, value_start) =
+        ber_decode_len(packet, length_start).map_err(|err| overrun(err, Some(tag), offset))?;
+    let value =
+        read_bytes(packet, value_start, len).map_err(|err| overrun(err, Some(tag), offset))?;
+    Ok(Item {
+        tag,
+        value,
+        value_start,
+    })
+}
+
+/// The readers report a read past the end of their slice as `Truncated`. For an
+/// item the slice ends at the packet's declared end, so that is an overrun of the
+/// item that starts at `offset`; `tag` is `None` when the end falls inside the tag.
+fn overrun(err: KlvDecodeError, tag: Option<u32>, offset: usize) -> KlvDecodeError {
+    match err {
+        KlvDecodeError::Truncated { .. } => KlvDecodeError::ItemOverrun { tag, offset },
+        other => other,
+    }
+}
+
 /// Verify the UAS LS key and the outer length, and that the input ends where the
 /// outer length declares; return the items of the packet.
 fn frame(input: &[u8]) -> Result<Items<'_>, KlvDecodeError> {
@@ -432,8 +456,7 @@ fn frame(input: &[u8]) -> Result<Items<'_>, KlvDecodeError> {
 }
 
 /// The tags that occur more than once among `items`. The walk stops at an item that
-/// runs past the end of the packet; `decode` reports that item's error when it
-/// reaches it.
+/// cannot be read; `decode` reports that item's error when it reaches it.
 fn repeated_tags(items: Items<'_>) -> TagSet {
     let mut seen = TagSet::default();
     let mut repeated = TagSet::default();
@@ -548,6 +571,27 @@ mod encode_tests {
         encode(&St0601::new(1), &mut bare).expect("encode");
         assert_eq!(out, bare);
     }
+
+    #[test]
+    fn unknown_tag_of_128_or_above_is_written_in_the_fewest_bytes() {
+        let mut set = St0601::new(7);
+        set.unknown = vec![
+            (130, vec![0xAA]),
+            (23_298, vec![0xBB]),
+            (u32::MAX, vec![0xCC]),
+        ];
+        let mut out = Vec::new();
+        encode(&set, &mut out).expect("encode");
+        // The key, the outer length and the 10 bytes of Tag 2 come first.
+        assert_eq!(
+            out[27..out.len() - 4],
+            [
+                0x81, 0x02, 0x01, 0xAA, // Tag 130
+                0x81, 0xB6, 0x02, 0x01, 0xBB, // Tag 23298
+                0x8F, 0xFF, 0xFF, 0xFF, 0x7F, 0x01, 0xCC, // Tag u32::MAX
+            ]
+        );
+    }
 }
 
 #[cfg(test)]
@@ -589,6 +633,203 @@ mod decode_tests {
             "unknown tags preserved in original order"
         );
         assert_eq!(decoded, set);
+    }
+
+    #[test]
+    fn tags_of_128_and_above_are_kept_in_unknown_under_their_numbers() {
+        // The items are the examples of ST 0601.19, written out as the standard
+        // has them: Item 128 (Wavelengths List), Item 129 (Target ID), Item 130
+        // (Airbase Locations), Item 136 (Leap Seconds) and Item 143 (Metadata
+        // Substream ID Pack).
+        let wavelengths: [u8; 14] = [
+            0x0D, 0x15, 0x00, 0x00, 0x07, 0xD0, 0x00, 0x00, 0x0F, 0xA0, 0x4E, 0x4E, 0x49, 0x52,
+        ];
+        let airbases: [u8; 24] = [
+            0x0B, 0x40, 0x6B, 0xC2, 0x09, 0x19, 0xBD, 0xA5, 0x54, 0x07, 0x0E, 0x00, 0x0B, 0x40,
+            0x78, 0x3C, 0xB8, 0x19, 0xA2, 0x92, 0x74, 0x07, 0xC6, 0x00,
+        ];
+        let substream: [u8; 17] = [
+            0x00, 0x8D, 0xC4, 0xF4, 0x62, 0x3E, 0xA2, 0x5A, 0x85, 0x9C, 0x5D, 0x0A, 0xF0, 0xC9,
+            0x5E, 0x8C, 0x39,
+        ];
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .raw(&[0x81, 0x00, 0x0E])
+            .raw(&wavelengths)
+            .raw(&[0x81, 0x01, 0x04, 0x41, 0x31, 0x32, 0x33])
+            .raw(&[0x81, 0x02, 0x18])
+            .raw(&airbases)
+            .raw(&[0x81, 0x08, 0x01, 0x1E])
+            .raw(&[0x81, 0x0F, 0x11])
+            .raw(&substream)
+            .build();
+        let decoded = decode(&packet).expect("decode");
+        assert_eq!(
+            decoded.unknown,
+            vec![
+                (128, wavelengths.to_vec()),
+                (129, b"A123".to_vec()),
+                (130, airbases.to_vec()),
+                (136, vec![0x1E]),
+                (143, substream.to_vec()),
+            ]
+        );
+        let mut encoded = Vec::new();
+        encode(&decoded, &mut encoded).expect("encode");
+        assert_eq!(encoded, packet, "the packet is in framing order");
+    }
+
+    #[test]
+    fn second_byte_of_a_tag_is_not_counted_as_tag_1_or_tag_2() {
+        // Tag 129 is 81 01 and Tag 130 is 81 02.
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .raw(&[0x81, 0x01, 0x01, 0xAA])
+            .raw(&[0x81, 0x02, 0x01, 0xBB])
+            .build();
+        let decoded = decode(&packet).expect("decode");
+        assert_eq!(decoded.timestamp_us, 7);
+        assert_eq!(decoded.unknown, vec![(129, vec![0xAA]), (130, vec![0xBB])]);
+    }
+
+    #[test]
+    fn largest_tag_round_trips() {
+        let mut set = St0601::new(7);
+        set.unknown = vec![(16_383, vec![1]), (16_384, vec![2]), (u32::MAX, vec![3])];
+        let mut buf = Vec::new();
+        encode(&set, &mut buf).expect("encode");
+        assert_eq!(decode(&buf), Ok(set));
+    }
+
+    #[test]
+    fn unknown_tag_occurring_twice_is_kept_twice() {
+        // Below 256, where the repeats are counted, and above it.
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .tag(130, &[1])
+            .tag(130, &[2])
+            .tag(300, &[3])
+            .tag(300, &[4])
+            .build();
+        let decoded = decode(&packet).expect("decode");
+        assert_eq!(
+            decoded.unknown,
+            vec![
+                (130, vec![1]),
+                (130, vec![2]),
+                (300, vec![3]),
+                (300, vec![4])
+            ]
+        );
+    }
+
+    #[test]
+    fn padded_tag_is_bad_tag() {
+        // 80 05 spells Tag 5 with a leading group of zeros.
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .raw(&[0x80, 0x05, 0x02, 0x71, 0xC2])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::BadTag { offset: 27 }));
+    }
+
+    #[test]
+    fn padded_tag_2_is_bad_tag_and_no_timestamp() {
+        let packet = KlvBuilder::new()
+            .raw(&[0x80, 0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::BadTag { offset: 17 }));
+    }
+
+    #[test]
+    fn tag_above_u32_max_is_bad_tag() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .raw(&[0x90, 0x80, 0x80, 0x80, 0x00, 0x01, 0xAA])
+            .build();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::BadTag { offset: 27 }));
+    }
+
+    #[test]
+    fn tag_above_u32_max_cut_off_by_the_declared_end_is_bad_tag() {
+        // Tag 2, then four bytes that already put a tag above u32::MAX.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(14);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x90, 0x80, 0x80, 0x80]);
+        assert_eq!(decode(&packet), Err(KlvDecodeError::BadTag { offset: 27 }));
+    }
+
+    #[test]
+    fn bad_tag_outranks_a_checksum_mismatch() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .raw(&[0x80, 0x05, 0x02, 0x71, 0xC2])
+            .build_bad_checksum();
+        assert_eq!(decode(&packet), Err(KlvDecodeError::BadTag { offset: 27 }));
+    }
+
+    #[test]
+    fn bad_tag_outranks_an_item_overrun_after_it() {
+        // A padded tag, then Tag 5 claiming 2 bytes with 1 inside the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(6);
+        packet.extend_from_slice(&[0x80, 0x05, 0x00]);
+        packet.extend_from_slice(&[0x05, 0x02, 0x71]);
+        assert_eq!(decode(&packet), Err(KlvDecodeError::BadTag { offset: 17 }));
+    }
+
+    #[test]
+    fn tag_cut_off_by_the_declared_end_is_item_overrun_with_no_tag() {
+        // Tag 2, then 81, the first byte of a tag, as the last byte of the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(11);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.push(0x81);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::ItemOverrun {
+                tag: None,
+                offset: 27
+            })
+        );
+    }
+
+    #[test]
+    fn tag_of_128_or_above_with_its_value_past_the_declared_end_is_item_overrun() {
+        // Tag 2, then Tag 130 claiming 2 bytes with 1 inside the packet.
+        let mut packet = UAS_LS_KEY.to_vec();
+        packet.push(14);
+        packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0, 0, 0, 0, 0, 7]);
+        packet.extend_from_slice(&[0x81, 0x02, 0x02, 0xAA]);
+        assert_eq!(
+            decode(&packet),
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(130),
+                offset: 27
+            })
+        );
+    }
+
+    #[test]
+    fn repeat_set_does_not_track_a_tag_of_256_or_above() {
+        let mut seen = TagSet::default();
+        assert!(seen.insert(255));
+        assert!(!seen.insert(255));
+        assert!(seen.contains(255));
+        assert!(seen.insert(256));
+        assert!(seen.insert(256), "never in the set");
+        assert!(!seen.contains(256));
+        // 320 is 64 when it is cut to a byte, and has the bit of Tag 0 in its word.
+        assert!(seen.insert(320));
+        assert!(!seen.contains(64));
+        assert!(!seen.contains(0));
+        assert!(!seen.contains(u32::MAX));
+    }
+
+    #[test]
+    fn every_tag_whose_repeat_matters_is_one_the_repeat_set_tracks() {
+        assert!(crate::tags().iter().all(|tag| tag.number < 256));
     }
 
     #[test]
@@ -706,7 +947,10 @@ mod decode_tests {
         packet.extend_from_slice(&[0x05, 0x02, 0x71]);
         assert_eq!(
             decode(&packet),
-            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(5),
+                offset: 27
+            })
         );
     }
 
@@ -720,7 +964,10 @@ mod decode_tests {
         packet.extend_from_slice(&[0x05, 0x02, 0x71]);
         assert_eq!(
             decode(&packet),
-            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 37 })
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(5),
+                offset: 37
+            })
         );
     }
 
@@ -733,7 +980,10 @@ mod decode_tests {
         packet.push(0x05);
         assert_eq!(
             decode(&packet),
-            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(5),
+                offset: 27
+            })
         );
     }
 
@@ -746,7 +996,10 @@ mod decode_tests {
         packet.extend_from_slice(&[0x05, 0x82, 0x01]);
         assert_eq!(
             decode(&packet),
-            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(5),
+                offset: 27
+            })
         );
     }
 
@@ -760,7 +1013,7 @@ mod decode_tests {
         assert_eq!(
             decode(&packet),
             Err(KlvDecodeError::ItemOverrun {
-                tag: 1,
+                tag: Some(1),
                 offset: tag_1
             })
         );
@@ -1017,7 +1270,7 @@ mod decode_tests {
 
     #[test]
     fn tag_65_wrong_length_is_unparsable_and_keeps_its_bytes() {
-        // Tag 65 (UAS LS version) is a 1-byte tag; a wire length of 2 cannot be read
+        // Tag 65 (UAS LS version) has a 1-byte value; a wire length of 2 cannot be read
         // as the typed field, so the field is unparsable and the bytes are kept.
         let packet = KlvBuilder::new()
             .timestamp(7)
@@ -1115,7 +1368,10 @@ mod decode_tests {
         v.extend_from_slice(&[0x03, 0x02, 0x08, 0x00]); // Tag 2 claims 8 bytes, 1 present
         assert_eq!(
             decode(&v),
-            Err(KlvDecodeError::ItemOverrun { tag: 2, offset: 17 })
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(2),
+                offset: 17
+            })
         );
     }
 }
@@ -1159,6 +1415,37 @@ mod precision_timestamp_us_tests {
             precision_timestamp_us(&packet),
             Err(KlvDecodeError::BadTimestamp)
         );
+    }
+
+    #[test]
+    fn timestamp_after_a_tag_of_128_or_above_is_returned() {
+        // Tag 136 as ST 0601.19 writes it, then Tag 2.
+        let packet = KlvBuilder::new()
+            .raw(&[0x81, 0x08, 0x01, 0x1E])
+            .timestamp(7)
+            .build();
+        assert_eq!(precision_timestamp_us(&packet), Ok(Some(7)));
+    }
+
+    #[test]
+    fn padded_tag_before_the_first_timestamp_is_bad_tag() {
+        let packet = KlvBuilder::new()
+            .raw(&[0x80, 0x05, 0x00])
+            .timestamp(7)
+            .build();
+        assert_eq!(
+            precision_timestamp_us(&packet),
+            Err(KlvDecodeError::BadTag { offset: 17 })
+        );
+    }
+
+    #[test]
+    fn padded_tag_after_the_first_timestamp_is_not_reached() {
+        let packet = KlvBuilder::new()
+            .timestamp(7)
+            .raw(&[0x80, 0x05, 0x00])
+            .build();
+        assert_eq!(precision_timestamp_us(&packet), Ok(Some(7)));
     }
 
     #[test]
@@ -1210,7 +1497,10 @@ mod precision_timestamp_us_tests {
         packet.extend_from_slice(&[0x02, 0x08, 0, 0, 0]);
         assert_eq!(
             precision_timestamp_us(&packet),
-            Err(KlvDecodeError::ItemOverrun { tag: 2, offset: 20 })
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(2),
+                offset: 20
+            })
         );
     }
 
@@ -1224,7 +1514,10 @@ mod precision_timestamp_us_tests {
         assert_eq!(precision_timestamp_us(&packet), Ok(Some(7)));
         assert_eq!(
             decode(&packet),
-            Err(KlvDecodeError::ItemOverrun { tag: 5, offset: 27 })
+            Err(KlvDecodeError::ItemOverrun {
+                tag: Some(5),
+                offset: 27
+            })
         );
     }
 }

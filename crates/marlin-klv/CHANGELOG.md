@@ -35,7 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `KlvDecodeError::TrailingBytes { offset, count }`: the input holds
   bytes after the end the outer length declares. `offset` is that end.
 - `KlvDecodeError::ItemOverrun { tag, offset }`: an item runs past the
-  end the outer length declares. `offset` is the item's tag byte.
+  end the outer length declares. `offset` is the first byte of the
+  item, and `tag` is an `Option<u32>`: `None` when that end falls
+  inside the tag.
+- `KlvDecodeError::BadTag { offset }`: the tag of an item has a leading
+  `0x80` byte or is above `u32::MAX`; see Changed. `offset` is the first
+  byte of the tag.
 
 ### Changed (BREAKING)
 
@@ -98,8 +103,25 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   packets in one buffer splits it with `packets` before `decode`; see
   Added. Framing is reported in the order
   `BadKey`; `Truncated` or `LengthOverflow` for the outer length;
-  `TrailingBytes`; `ItemOverrun` or `LengthOverflow` for an item; the
-  other faults follow as above.
+  `TrailingBytes`; `BadTag`, `ItemOverrun` or `LengthOverflow` for an
+  item; the other faults follow as above.
+- A tag is read as ST 0601 encodes it, BER-OID, and is a `u32`
+  (ADR-0029). A tag of 128 or above takes two bytes or more on the wire
+  (ST 0601.19, 7.1): Tag 130 is `81 02`. `decode` and
+  `precision_timestamp_us` read every tag as one byte through 0.3.0, so
+  a set with one of Tags 128 to 143 failed to decode, or decoded with
+  the first byte as the tag and the second as the length: the item
+  `81 02 01 AA` came back in `unknown` as `(0x81, [01, AA])` and is now
+  `(130, [AA])`. `encode` writes a tag
+  from `unknown` in the fewest bytes. The type changes from `u8` to
+  `u32` in `St0601::unknown`, `TagInfo::number`, `tag_name`,
+  `tag_number`, `KlvEncodeError::Unencodable` and
+  `KlvEncodeError::OutOfRange`; an integer literal pushed to `unknown`
+  still compiles. A tag whose first byte is `0x80`, a padded spelling
+  that ITU-T X.690, 8.19.2 forbids, fails the set with the new `BadTag`,
+  and so does a tag above `u32::MAX`; `jmisb` and most other decoders
+  read a padded tag as the number it spells. No field of `St0601` is
+  typed for Tags 128 to 143; each is kept in `unknown`.
 
 ### Changed
 

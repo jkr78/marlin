@@ -22,6 +22,7 @@ class KlvError(MarlinError):
     variant: Literal[
         "bad_checksum",
         "bad_key",
+        "bad_tag",
         "bad_timestamp",
         "item_overrun",
         "length_overflow",
@@ -41,10 +42,12 @@ class KlvDecodeError(KlvError):
     decodes to a `FieldState`.
 
     `variant` names the fault, as the name of the Rust `KlvDecodeError`
-    variant in snake case. The nine, in no order: `"bad_checksum"`,
-    `"bad_key"`, `"bad_timestamp"` (Tag 2 absent or not 8 bytes),
-    `"item_overrun"` (an item runs past the end the outer length
-    declares; the message names its tag), `"length_overflow"`,
+    variant in snake case. The ten, in no order: `"bad_checksum"`,
+    `"bad_key"`, `"bad_tag"` (the tag of an item has a leading `0x80`
+    byte or is above 2**32 - 1), `"bad_timestamp"` (Tag 2 absent or not
+    8 bytes), `"item_overrun"` (an item runs past the end the outer
+    length declares; the message names its tag, unless that end falls
+    inside the tag), `"length_overflow"`,
     `"missing_checksum"` (Tag 1 absent, not the final item, or not 2
     bytes), `"repeated_tag"` (Tag 1 or Tag 2 more than once; the message
     names the tag), `"trailing_bytes"` (bytes after the end the outer
@@ -64,6 +67,7 @@ class KlvDecodeError(KlvError):
     variant: Literal[  # pyright: ignore[reportIncompatibleVariableOverride]
         "bad_checksum",
         "bad_key",
+        "bad_tag",
         "bad_timestamp",
         "item_overrun",
         "length_overflow",

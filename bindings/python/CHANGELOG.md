@@ -127,6 +127,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `KlvDecodeError.variant` `"trailing_bytes"` and `"item_overrun"`: the
   input holds bytes after the end the outer length declares, or an item
   runs past that end; see Changed.
+- `KlvDecodeError.variant` `"bad_tag"`: the tag of an item has a leading
+  `0x80` byte or is above 2**32 - 1; see Changed.
+- `marlin.klv.tag_name` takes a number up to 2**32 - 1 and returns
+  `None` for one no typed tag has. A number above 255 raised
+  `OverflowError`; one above 2**32 - 1 still does.
 - `marlin.envelope.TagBlocks` and `TagBlock`: a TAG block run and one
   TAG block of it. A `TagBlocks` holds its `TagBlock` objects in the
   order sent, with `len()`, an integer index, iteration, `reversed()`
@@ -502,6 +507,18 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   the key or the outer length demands. Each message carries the offset;
   the error has no attribute for it. A caller with several packets in
   one buffer cuts it before `decode`.
+- `marlin.klv.decode` and `precision_timestamp_us` read a tag as
+  ST 0601 encodes it: one byte below 128, two or more above, so Tag 130
+  is `81 02`. Every tag was read as one byte, so a set with one of
+  Tags 128 to 143 raised, or decoded with the first byte as the tag and
+  the second as the length:
+  the item `81 02 01 AA` came back in `unknown` as `(0x81,
+  b"\x01\xaa")` and is now `(130, b"\xaa")`. `encode` writes such a
+  tag back in the bytes it had. A tag whose first byte is `0x80`, a
+  padded spelling the coding forbids, raises `KlvDecodeError` with the
+  new `variant` `"bad_tag"`, and so does a tag above 2**32 - 1. The
+  `"item_overrun"` message names no tag when the end the outer length
+  declares falls inside the tag. A tag is an `int` as before.
 - `AisParser` raises one `ReassemblyError` for every partial the
   reassembler discards, and the message names the cause and the
   fragments the partial held, as in `multi-sentence reassembly discarded

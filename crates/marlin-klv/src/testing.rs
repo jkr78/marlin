@@ -35,15 +35,22 @@ impl KlvBuilder {
     }
 
     /// Append an arbitrary `(tag, value)` item verbatim.
-    pub(crate) fn tag(mut self, tag: u8, value: &[u8]) -> Self {
+    pub(crate) fn tag(mut self, tag: u32, value: &[u8]) -> Self {
         push_item(tag, value, &mut self.items);
+        self
+    }
+
+    /// Append bytes verbatim where an item goes: an item written out by hand, so
+    /// that its tag is not this crate's own encoding, or bytes that are not one.
+    pub(crate) fn raw(mut self, bytes: &[u8]) -> Self {
+        self.items.extend_from_slice(bytes);
         self
     }
 
     /// Append an item after the Tag 1 that [`build`](Self::build) writes, which
     /// then is not the final item. That Tag 1 still holds the correct checksum
     /// for the bytes before it.
-    pub(crate) fn after_checksum(mut self, tag: u8, value: &[u8]) -> Self {
+    pub(crate) fn after_checksum(mut self, tag: u32, value: &[u8]) -> Self {
         push_item(tag, value, &mut self.after_checksum);
         self
     }
