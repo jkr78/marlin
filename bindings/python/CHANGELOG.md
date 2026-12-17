@@ -714,12 +714,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   message "talker is shorter than 2 bytes", where it said "talker ID is
   shorter than 2 bytes". What raises it is unchanged.
 - The stubs write the default of a parameter where the runtime signature
-  shows one: `None`, `False` or `0`, where they said `...`. An editor
-  or a type checker now shows `mmsi: int = 0`, `strict: bool = False`
-  and `utc: FieldState[UtcTime] | UtcTime | None = None`, as `help()`
-  does. A default that is an enum member or a limit of the library
-  (`checksum`, `transmit_power`, `max_line_len`, `max_open_groups`)
-  stays `...` in both. Nothing changes at runtime.
+  shows one: `None`, `False`, `0` or the number of a limit, where they
+  said `...`. An editor or a type checker now shows `mmsi: int = 0`,
+  `strict: bool = False`, `max_line_len: int = 4096` and
+  `utc: FieldState[UtcTime] | UtcTime | None = None`, as `help()` does.
+  The runtime signature shows the number of a limit too: 4096 for
+  `max_line_len`, where the `max_size` of 0.3 showed `...`, and 16 for
+  `max_open_groups`, `max_group_lines` and `max_lines`. A default that
+  is an enum member (`checksum`, `transmit_power`) stays `...` in both.
+  No default changes.
 
 ## [0.3.0] - 2026-10-09
 

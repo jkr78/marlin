@@ -1090,8 +1090,8 @@ class AisParser:
         timeout_ms: int | None = None,
         *,
         clock: ClockMode = "auto",
-        max_open_groups: int = ...,
-        max_group_lines: int = ...,
+        max_open_groups: int = 16,
+        max_group_lines: int = 16,
         group_timeout_ms: int | None = None,
         checksum: ChecksumPolicy = ...,
     ) -> AisParser: ...
@@ -1100,9 +1100,9 @@ class AisParser:
         timeout_ms: int | None = None,
         *,
         clock: ClockMode = "auto",
-        max_line_len: int = ...,
-        max_open_groups: int = ...,
-        max_group_lines: int = ...,
+        max_line_len: int = 4096,
+        max_open_groups: int = 16,
+        max_group_lines: int = 16,
         group_timeout_ms: int | None = None,
         checksum: ChecksumPolicy = ...,
     ) -> AisParser: ...

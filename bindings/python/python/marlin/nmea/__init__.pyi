@@ -539,7 +539,7 @@ class Nmea0183Parser:
     def streaming(
         options: DecodeOptions | None = None,
         *,
-        max_line_len: int = ...,
+        max_line_len: int = 4096,
         checksum: ChecksumPolicy = ...,
     ) -> Nmea0183Parser: ...
     def feed(self, data: bytes) -> None: ...

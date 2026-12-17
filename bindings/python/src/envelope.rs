@@ -580,10 +580,12 @@ impl PyStreamingParser {
     #[new]
     #[pyo3(signature = (
         *,
-        max_line_len = DEFAULT_MAX_LINE_LEN,
+        max_line_len = 4096,
         checksum = PyChecksumPolicy::Required,
     ))]
     fn new(max_line_len: usize, checksum: PyChecksumPolicy) -> Self {
+        // The signature writes the number, for Python to show it.
+        const _: () = assert!(DEFAULT_MAX_LINE_LEN == 4096);
         Self {
             inner: Streaming::new()
                 .with_max_line_len(max_line_len)
@@ -1176,11 +1178,11 @@ impl PyGrouped {
 ///
 /// The constructor takes its three arguments by keyword only.
 /// `max_open_groups` is how many groups may be open before the oldest
-/// is evicted, and `max_lines` how many lines one group may have; 0 is
-/// taken as 1 for either. `timeout_ms` is the age limit in milliseconds
-/// past which `tick` discards an open group that waits for its next
-/// line; `None`, the default, means no group times out. The assembler
-/// reads no clock: `tick(now_ms)` is how time enters.
+/// is evicted, and `max_lines` how many lines one group may have. Each
+/// is 16 unless given, and 0 is taken as 1. `timeout_ms` is the age
+/// limit in milliseconds past which `tick` discards an open group that
+/// waits for its next line; `None`, the default, means no group times
+/// out. The assembler reads no clock: `tick(now_ms)` is how time enters.
 ///
 /// A group is known by its group code alone, so one assembler takes the
 /// lines of one sender.
@@ -1194,11 +1196,14 @@ impl PyTagBlockGroupAssembler {
     #[new]
     #[pyo3(signature = (
         *,
-        max_open_groups = DEFAULT_MAX_OPEN_GROUPS,
-        max_lines = DEFAULT_MAX_GROUP_LINES,
+        max_open_groups = 16,
+        max_lines = 16,
         timeout_ms = None,
     ))]
     fn new(max_open_groups: usize, max_lines: u32, timeout_ms: Option<u64>) -> Self {
+        // The signature writes the number, for Python to show it.
+        const _: () = assert!(DEFAULT_MAX_OPEN_GROUPS == 16);
+        const _: () = assert!(DEFAULT_MAX_GROUP_LINES == 16);
         let mut inner = TagBlockGroupAssembler::with_limits(max_open_groups, max_lines);
         inner.set_timeout_ms(timeout_ms);
         Self { inner }

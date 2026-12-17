@@ -3,7 +3,9 @@
 import ast
 import importlib
 import inspect
+import re
 import typing
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -103,18 +105,17 @@ def runtime_nested_class_docstrings(module_name: str) -> dict[str, str | None]:
     return docstrings
 
 
-def stub_parameter_defaults(
+def stub_defaulted_parameters(
     stub: ast.Module | ast.ClassDef, prefix: str = ""
-) -> dict[str, str]:
-    """Map each parameter a stub gives a default to that default as written.
+) -> Iterator[tuple[str, ast.arg, ast.expr]]:
+    """Each parameter a stub gives a default: its key, itself and the default.
 
     The key is dotted (`AisParser.one_shot.clock`, `packets.strict`); a
     constructor is `__new__`.
     """
-    defaults = {}
     for node in stub.body:
         if isinstance(node, ast.ClassDef):
-            defaults.update(stub_parameter_defaults(node, f"{prefix}{node.name}."))
+            yield from stub_defaulted_parameters(node, f"{prefix}{node.name}.")
         elif isinstance(node, ast.FunctionDef):
             positional = node.args.posonlyargs + node.args.args
             last_positional = positional[len(positional) - len(node.args.defaults) :]
@@ -124,11 +125,17 @@ def stub_parameter_defaults(
             ]
             for parameter, default in pairs:
                 if default is not None:
-                    key = f"{prefix}{node.name}.{parameter.arg}"
-                    # Two `@overload`s would share a key, and the runtime
-                    # shows one signature for both.
-                    assert key not in defaults, key
-                    defaults[key] = ast.unparse(default)
+                    yield f"{prefix}{node.name}.{parameter.arg}", parameter, default
+
+
+def stub_parameter_defaults(stub: ast.Module) -> dict[str, str]:
+    """Map each parameter a stub gives a default to that default as written."""
+    defaults = {}
+    for key, _, default in stub_defaulted_parameters(stub):
+        # Two `@overload`s would share a key, and the runtime shows one
+        # signature for both.
+        assert key not in defaults, key
+        defaults[key] = ast.unparse(default)
     return defaults
 
 
@@ -238,9 +245,25 @@ def test_a_stub_elides_a_default_only_where_the_runtime_does(module_name: str) -
     # stubtest compares a literal default with the runtime's and accepts
     # `= ...` over any default, so nothing else keeps a default the runtime
     # shows from being written `= ...`. The runtime shows `...` for a
-    # default pyo3 cannot render: an enum member or a Rust constant.
+    # default pyo3 cannot render, which is an enum member.
     stub = stub_parameter_defaults(parse_stub(module_name))
 
     for dotted, written in stub.items():
         if written == "...":
             assert runtime_parameter_default(module_name, dotted) is ..., dotted
+
+
+@pytest.mark.parametrize("module_name", STUBBED_MODULES)
+def test_a_stub_elides_no_default_of_an_int_parameter(module_name: str) -> None:
+    # pyo3 renders a default written as a Rust constant as `...` too, and
+    # stubtest then takes nothing but `= ...` from the stub. A default
+    # limit is written as a number in the pyo3 signature, held to its
+    # constant by a `const` assert in the constructor, so `help()` and the
+    # stub show it.
+    stub = parse_stub(module_name)
+
+    for dotted, parameter, default in stub_defaulted_parameters(stub):
+        if ast.unparse(default) == "...":
+            assert parameter.annotation is not None, dotted
+            annotation = ast.unparse(parameter.annotation)
+            assert not re.search(r"\bint\b", annotation), dotted

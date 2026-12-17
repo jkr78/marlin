@@ -3,6 +3,23 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Show the default limits as numbers in the Python signatures **DONE 2026-12-17**
+  `max_line_len`, `max_open_groups`, `max_group_lines` and `max_lines`
+  default to a Rust constant, which pyo3 renders as `...`: `help()` and
+  the stubs show `max_line_len: int = ...` on nine parameters, and no
+  docstring gives the 16 of the three group limits. Write the number in
+  each pyo3 signature (4096, 16, 16), each held to its constant by a
+  compile-time assert, and the same number in the stubs: stubtest
+  reports a stub that differs. Not breaking. [py]
+  Landed: the nine signatures write 4096 and 16, and each constructor
+  body starts with a `const _: () = assert!(..);` item for each
+  constant its signature writes, which fails `cargo check` when the
+  constant moves. The stubs write the same numbers; 12 defaults stay
+  `= ...`, each an enum member. The docstring of
+  `TagBlockGroupAssembler` gives the 16 of its two limits; that of
+  `AisParser` deferred to it already. A test in
+  `test_stub_agreement.py` fails on an `int` parameter a stub leaves
+  `= ...`, so a new limit cannot default to its constant unseen.
 - [x] Run cargo-semver-checks at a release **DONE 2026-12-17**
   `just release-check` runs `cargo semver-checks --workspace` after
   the version fields are checked: against the latest version on
