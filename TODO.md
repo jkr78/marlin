@@ -15,16 +15,6 @@ commit that closes them.
   wherever the runtime shows one: `None` (126 of the 182), an int, a
   bool. Keep `= ...` where the runtime shows `...` too, for an enum
   member or a Rust constant. Not breaking. [py][ready]
-- [ ] Say or check the sentence type a typed NMEA decoder takes
-  `marlin.nmea.decode_gga` and its nine siblings do not read the
-  sentence type: `decode_hdt` on a GGA sentence returns
-  `Hdt(heading_true_deg=123519.0)`. The Rust doc puts the check on the
-  caller; no Python doc says so, and the `decode_*` functions have no
-  docstring in the stub. Decide: say it on the Python side (docstrings
-  and the guide), or have the binding raise for another type, which is
-  breaking and parts from Rust. The docs may be all it needs: `decode`
-  dispatches on the type, and a caller of `decode_gga` has usually
-  read it. [py][draft]
 - [ ] Give each Python exception its public module as __module__
   Every marlin exception has `__module__` `"_core"`: a traceback reads
   `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with

@@ -3,6 +3,36 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Let Python decode a vendor sentence with a standard layout **CANCELLED 2026-12-17** no consumer has one; reopen when a consumer has such a sentence to decode from Python
+  A sentence decoder of `marlin.nmea` takes a sentence of its own
+  sentence type and no other. A device that sends a standard layout
+  under another address, a proprietary one for instance, cannot be
+  given to `decode_gga` or a sibling: a `RawSentence` is read-only in
+  Python and has no constructor. In Rust the caller sets
+  `sentence_type` on a clone of the sentence. Python would need a
+  constructor for `RawSentence`, or a copy of one under another
+  sentence type. Decided with the sentence type check: no consumer is
+  known to have such a sentence.
+- [x] Say or check the sentence type a typed NMEA decoder takes **DONE 2026-12-17**
+  `marlin.nmea.decode_gga` and its nine siblings do not read the
+  sentence type: `decode_hdt` on a GGA sentence returns
+  `Hdt(heading_true_deg=123519.0)`. The Rust doc puts the check on the
+  caller; no Python doc says so, and the `decode_*` functions have no
+  docstring in the stub. Decide: say it on the Python side (docstrings
+  and the guide), or have the binding raise for another type, which is
+  breaking and parts from Rust. The docs may be all it needs: `decode`
+  dispatches on the type, and a caller of `decode_gga` has usually
+  read it. [py][draft]
+  Landed: the check, in Rust. Each sentence decoder of
+  `marlin-nmea-0183` returns `Nmea0183DecodeError::WrongSentenceType`
+  for a sentence of another sentence type, compared as `decode` matches
+  it and reported before a field count. `marlin.nmea` raises
+  `Nmea0183DecodeError` for it, and the class gains a `variant`. The
+  rustdoc of the twelve decoders says one thing, and each `decode`
+  function of `marlin.nmea` has a docstring at runtime and in the
+  stub. Not landed, on purpose: no unchecked sibling, and nothing for a
+  vendor sentence from Python, which has a cancelled card. The AIS body
+  decoders have a card of their own.
 - [x] Declare the body classes, type tags and conversions from one table **CANCELLED 2026-12-16** tests hold the three tables together; reopen when a fourth table appears or a mismatch passes the tests
   The Python bindings write the relation of an AIS message type, its
   body class and its type tag three times in `src/ais.rs`:
