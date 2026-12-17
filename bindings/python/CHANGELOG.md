@@ -721,8 +721,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   The runtime signature shows the number of a limit too: 4096 for
   `max_line_len`, where the `max_size` of 0.3 showed `...`, and 16 for
   `max_open_groups`, `max_group_lines` and `max_lines`. A default that
-  is an enum member (`checksum`, `transmit_power`) stays `...` in both.
-  No default changes.
+  is an enum member (`checksum`, `transmit_power`) stays `...` in both,
+  and the class docstring names the member. No default changes.
 
 ## [0.3.0] - 2026-10-09
 

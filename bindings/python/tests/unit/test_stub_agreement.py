@@ -267,3 +267,35 @@ def test_a_stub_elides_no_default_of_an_int_parameter(module_name: str) -> None:
             assert parameter.annotation is not None, dotted
             annotation = ast.unparse(parameter.annotation)
             assert not re.search(r"\bint\b", annotation), dotted
+
+
+def test_a_class_docstring_names_the_enum_default_of_its_constructor() -> None:
+    # The signature shows `...` for a default that is an enum member, so
+    # the class docstring is where a reader finds which member. A class
+    # built with no argument has the default, and the `repr()` of a member
+    # is `Class.MEMBER`, which the docstring writes between backticks: a
+    # member whose name starts another's is not taken for it.
+    module_name = "marlin.ais"
+    module = importlib.import_module(module_name)
+    stub = parse_stub(module_name)
+    stub_docstrings = {
+        node.name: ast.get_docstring(node)
+        for node in stub.body
+        if isinstance(node, ast.ClassDef)
+    }
+
+    checked = []
+    for dotted, written in stub_parameter_defaults(stub).items():
+        *owner_path, function_name, parameter = dotted.split(".")
+        if written != "..." or function_name != "__new__":
+            continue
+        # No variant class has an enum default: the owner is one class.
+        (class_name,) = owner_path
+        cls: typing.Any = getattr(module, class_name)
+        member = f"`{getattr(cls(), parameter)!r}`"
+        assert member in (cls.__doc__ or ""), dotted
+        assert member in (stub_docstrings[class_name] or ""), dotted
+        checked.append(dotted)
+
+    # Guards the loop against passing on no parameter at all.
+    assert "PositionReportA.__new__.transmit_power" in checked

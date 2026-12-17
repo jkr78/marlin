@@ -1359,7 +1359,8 @@ impl From<RustType24BExtent> for PyType24BExtent {
 /// constructor accepts
 /// `FieldState[T] | T | None` per field-state attribute, coerces a bare
 /// value to `FieldState.Value` and `None` to `FieldState.NotAvailable()`,
-/// and defaults every such keyword to `FieldState.NotAvailable()`.
+/// and defaults every such keyword to `FieldState.NotAvailable()`;
+/// `transmit_power` defaults to `TransmitPower.HIGH`, the wire code 0.
 #[pyclass(name = "PositionReportA", frozen, eq, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyPositionReportA {
@@ -1698,7 +1699,8 @@ impl TryFrom<RustStaticAndVoyageA> for PyStaticAndVoyageA {
 /// `dte` is a plain `bool`: the 168-bit floor covers the bit. The
 /// constructor accepts `FieldState[T] | T | None` per field-state
 /// attribute and defaults every such keyword to
-/// `FieldState.NotAvailable()`.
+/// `FieldState.NotAvailable()`; `altitude_sensor` defaults to
+/// `AltitudeSensor.GNSS`, the wire code 0.
 // 4 bools (`position_accuracy`, `dte`, `assigned_flag`, `raim`) are
 // ITU-R M.1371 wire-format flags — the wire reality.
 #[allow(clippy::struct_excessive_bools)]
@@ -1858,7 +1860,8 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
 /// `transmit_power` and the Class B capability flags are plain. The
 /// constructor accepts
 /// `FieldState[T] | T | None` per field-state attribute and defaults
-/// every such keyword to `FieldState.NotAvailable()`.
+/// every such keyword to `FieldState.NotAvailable()`;
+/// `transmit_power` defaults to `TransmitPower.HIGH`, the wire code 0.
 // The five `class_b_*_flag` bits are ITU-R M.1371 wire-format flags;
 // bundling them is the wire reality, so silence `struct_excessive_bools`.
 #[allow(clippy::struct_excessive_bools)]
@@ -2239,7 +2242,8 @@ impl TryFrom<RustExtendedPositionReportB> for PyExtendedPositionReportB {
 /// the plain 8-bit field. The constructor accepts
 /// `FieldState[T] | T | None` per field-state attribute and defaults
 /// every such keyword to `FieldState.NotAvailable()`; `dimensions`
-/// defaults to all members not available.
+/// defaults to all members not available. `aton_type` defaults to
+/// `AtonType.NOT_SPECIFIED`, the wire code 0.
 // 5 bools (`position_accuracy`, `off_position`, `raim`, `virtual_aton`,
 // `assigned_flag`) are ITU-R M.1371 wire-format flags — the wire reality.
 #[allow(clippy::struct_excessive_bools)]
