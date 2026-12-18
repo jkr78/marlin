@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Show in the guide how to read an Other body with BitReader **DONE 2026-12-18**
+  `GUIDE.md` of the bindings says that a message type the bindings do
+  not decode has an `Other` body with the payload in `raw_payload`,
+  and stops there. Neither it nor the README names `BitReader`, so a
+  reader is not told how to read such a payload. Add a short example:
+  `BitReader(body.raw_payload, body.total_bits)`, a few reads of a
+  message type that is not decoded, and the two rules a caller needs:
+  a width of 64 at most, and zeros past the end. Found 2026-12-18 in
+  a review. [py][ready]
+  Landed: the guide of the bindings reads the start of a Type 4, the
+  base station report, from an `Other` body, after a check that the
+  payload has the 168 bits of the layout: an `Other` body can be of
+  any length, and a read past its end returns zeros. Five rules follow
+  the example: the reader starts at the message type, a width is 64 at
+  most, zeros past the end, the integer comes as sent with the scale
+  and the not-available codes left to the caller, and `string` keeps
+  the `@` padding. The paragraph on `Other` names `total_bits` and the
+  Type 24 with a reserved part number, and the README points to the
+  example. A test makes the reads of the example on the Type 4 sample
+  of gpsd, and a second reads a Type 4 cut to 38 bits, with fill bits:
+  its `total_bits` is 38 and the reads past the MMSI return zeros. The
+  card "Decode AIS Types 4 and 27, and binary Types 6 and 8" says that
+  the example and its test move to another message type then. The
+  changelog has a Fixed entry for the Type 24 clause, as it has for
+  the docstring of `Other`, and none for the example: there the guide
+  left the reader out, it did not disagree with the runtime.
 - [x] Stop a BitReader read above 64 bits from skipping bits in Python **DONE 2026-12-18**
   `marlin_ais::BitReader::u(n)` reads at most 64 bits. The `u(n)` and
   `i(n)` of the Python `BitReader` then advance their own cursor by

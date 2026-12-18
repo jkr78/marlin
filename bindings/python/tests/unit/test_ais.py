@@ -1295,6 +1295,57 @@ def test_bit_reader_reads_a_field_above_64_bits_in_parts() -> None:
     assert reader.remaining() == 0
 
 
+def test_bit_reader_reads_the_body_of_a_message_type_that_is_not_decoded() -> None:
+    # The reads of the `BitReader` example in GUIDE.md, on the Type 4
+    # sample of gpsd, whose decode gives 2007-05-14 19:57:39 at
+    # -76.3523617°, 36.8837667°. When Type 4 gets a body class, this
+    # test and that example move to a message type that still arrives
+    # as `Other`.
+    parser = AisParser.streaming()
+    parser.feed(AIVDM_TYPE4_GPSD)
+    body = list(parser)[0].body
+    assert isinstance(body, Other)
+    assert body.msg_type == 4
+    assert body.total_bits == 168
+
+    reader = BitReader(body.raw_payload, body.total_bits)
+    assert reader.u(6) == 4  # message type: the payload starts with it
+    assert reader.u(2) == 0  # repeat indicator
+    assert reader.u(30) == 3669702  # MMSI
+    assert reader.u(14) == 2007  # year
+    assert reader.u(4) == 5  # month
+    assert reader.u(5) == 14  # day
+    assert reader.u(5) == 19  # hour
+    assert reader.u(6) == 57  # minute
+    assert reader.u(6) == 39  # second
+    assert reader.b() is True  # position accuracy
+    assert reader.i(28) == -45_811_417  # longitude, 1/10 000 minute
+    assert reader.i(27) == 22_130_260  # latitude, 1/10 000 minute
+    assert reader.remaining() == 168 - 134
+
+
+def test_bit_reader_reads_zeros_past_the_end_of_a_short_other_body() -> None:
+    # The first seven characters of the Type 4 sample with four fill
+    # bits: 38 bits, which end after the MMSI. `total_bits` is neither
+    # the 40 bits of the five bytes nor the 42 bits of the characters.
+    parser = AisParser.streaming()
+    parser.feed(aivdm(1, 1, None, "A", b"403OviQ", 4))
+    body = list(parser)[0].body
+    assert isinstance(body, Other)
+    assert body.msg_type == 4
+    assert body.total_bits == 38
+    assert len(body.raw_payload) == 5
+
+    reader = BitReader(body.raw_payload, body.total_bits)
+    assert reader.u(6) == 4  # message type
+    assert reader.u(2) == 0  # repeat indicator
+    assert reader.u(30) == 3669702  # MMSI
+    assert reader.remaining() == 0
+    assert reader.u(14) == 0  # year: past the end
+    assert reader.i(28) == 0
+    assert reader.b() is False
+
+
 def test_bit_reader_zero_width_read_returns_zero_and_does_not_advance() -> None:
     # The limit on a width is 64 from above; nothing bounds it from below.
     reader = BitReader(bytes([0xFF]), total_bits=8)
