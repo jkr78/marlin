@@ -8,6 +8,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A job without a `permissions` block of its own reads the repository and
+# nothing more, whatever the default of the repository is. A block on a job
+# replaces this one whole: what it does not name, the job does not have.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
