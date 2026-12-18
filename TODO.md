@@ -7,6 +7,43 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Say property, not field, in the marlin.nmea class docstrings
+  Ten class docstrings of `marlin.nmea` call a property a field, as in
+  "Every field but `talker` is a `FieldState`": `Gga`, `Gll`, `Hdg`,
+  `Rmc`, `Tll`, `Ttm`, `Vtg`, `Psxn`, `PrdidPitchRollHeading` and
+  `PrdidRollPitchHeading`. A field is a wire field; what a Python
+  reader has is a property. `Psxn` also says "the output shape", a
+  word the glossary keeps for the Rust type of a field. Land it before
+  the card for the missing stub class docstrings, which copies these
+  texts word for word. Measured 2026-12-18. [py][ready]
+- [ ] Bound what BitReader::string allocates for a huge count
+  `marlin_ais::BitReader::string(chars)` calls
+  `String::with_capacity(chars)` and then pushes `chars` characters,
+  reading zeros past the end. Nothing bounds `chars`, so a count far
+  past the payload aborts the process on the failed allocation: from
+  Python, `BitReader(b"", 0).string(10**15)` ends the interpreter with
+  a core dump that no `except` catches. The decoders pass constants,
+  so only a direct caller reaches it. Decide first what a count past
+  the end gives: an error, or the characters the payload has. A cap on
+  the capacity alone leaves the loop. Found 2026-12-18. [ais][draft]
+- [ ] Stop a BitReader read above 64 bits from skipping bits in Python
+  `marlin_ais::BitReader::u(n)` reads at most 64 bits. The `u(n)` and
+  `i(n)` of the Python `BitReader` then advance their own cursor by
+  `n`: on 104 one-bits `u(100)` returns 64 ones and leaves the cursor
+  at 100, so 36 bits are passed over unread and nothing says so.
+  Raise `ValueError` for `n` above 64, or advance by what was read:
+  decide which, and say it in the two docstrings. Reproduced
+  2026-12-18 in a review. [py][ready]
+- [ ] Give marlin_ais::BitReader a skip, so a Python read is O(1)
+  The Python `BitReader` builds a Rust reader for every read and
+  fast-forwards it to its cursor by reading: the Rust type borrows the
+  bytes and has no way to move its cursor. So a read costs time in
+  proportion to the cursor, and the cursor has no bound: it runs past
+  the end of the payload, and the loop runs with it. A
+  `BitReader::skip(bits)`, or a constructor at an offset, makes a read
+  O(1) and lets the cost sentence leave `help(BitReader)`. It adds to
+  the public API of marlin-ais: decide the name, and whether the
+  cursor stops at the end. Found 2026-12-18 in a review. [ais][draft]
 - [ ] Make the stub module docstrings agree with the runtime ones
   The module docstring of each of the six stubs differs from the
   runtime one, and no test compares them. They are not copies that
