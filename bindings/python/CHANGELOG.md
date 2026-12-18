@@ -64,22 +64,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `marlin.dataclasses.to_dataclass` raises `TypeError` for one. Its
     `message` and its `tag_blocks` each convert.
 - `marlin.ais.TransmitPower` (`HIGH = 0`, `LOW = 1`) and the plain
-  attribute `transmit_power` on `PositionReportA` and
+  property `transmit_power` on `PositionReportA` and
   `PositionReportB`: the transmit power bit that edition 6 of ITU-R
   M.1371 takes from the spare bits of Types 1 to 3 and of Type 18. The
   keyword defaults to `TransmitPower.HIGH`. A station built to an
   earlier edition sends zero there and reads as `HIGH`, whatever its
   power.
 - `marlin.ais.VdesCapabilities` (`AIS_ONLY`, `ASM`, `ASM_VDE_TER`,
-  `ASM_VDE_TER_VDE_SAT`, ints 0 to 3) and the plain attribute
+  `ASM_VDE_TER_VDE_SAT`, ints 0 to 3) and the plain property
   `StaticDataB24B.vdes_capabilities`: which parts of the VHF data
   exchange system a station declares it supports, in the last two bits
   of Type 24 Part B, which were spare before edition 6. The keyword
   defaults to `VdesCapabilities.AIS_ONLY`.
-- `marlin.ais.ManufacturerId` and the attribute
+- `marlin.ais.ManufacturerId` and the property
   `StaticDataB24B.manufacturer_id`: the 42-bit identification field of
   Type 24 Part B read as edition 4 of ITU-R M.1371 and later define it.
-  Its attributes are `mnemonic_code` (`FieldState[str]`, up to three
+  Its properties are `mnemonic_code` (`FieldState[str]`, up to three
   characters), `unit_model_code` (`FieldState[int]`, 1 to 15) and
   `unit_serial_number` (`FieldState[int]`), the last two not available
   on 0. The class is frozen and hashable, compares by value, and each
@@ -91,7 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the dataclass mirror.
 - `AidToNavigationReport.label` (`FieldState[str]`): the text a Type 21
   report asks to be shown in place of the name. Edition 6 makes a name
-  extension that starts with `@@@` a label; the attribute holds what
+  extension that starts with `@@@` a label; the property holds what
   follows the `@@@` and is `FieldState.NotAvailable()` otherwise, which
   is also the keyword's default.
 - `marlin.ais.ShipType`, `ShipCategory`, `HazardCategory` and
@@ -335,6 +335,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   class has and "field" for what the dataclass mirror has. The
   docstrings of `Eta`, `Dimensions` and `StaticAndVoyageA` there said
   "member" for a field of the mirror.
+- Nine class docstrings of `marlin.ais` called a property an
+  attribute: `AidToNavigationReport`, `Dimensions`, `Eta`,
+  `ExtendedPositionReportB`, `PositionReportA`, `PositionReportB`,
+  `SarAircraftPositionReport`, `StaticAndVoyageA` and
+  `StaticDataB24B`. They say "property", and four of them no longer
+  call a property of `Dimensions` or `Eta` a member. A constructor
+  sentence names what the constructor takes: an argument of
+  `Dimensions` and `Eta`, which take theirs in position too, and a
+  keyword of a message class. The guide and the module docstrings of
+  the `marlin.ais` and `marlin.field` stubs say "property" too.
 - The stubs type what `iter()` and a `for` loop over a parser return as
   a `collections.abc.Iterator` of what it yields, such as
   `Iterator[AisMessage]`. They named a class for it (`_AisIterator`,

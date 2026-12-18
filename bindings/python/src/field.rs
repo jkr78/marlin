@@ -6,7 +6,7 @@
 //! come from `marlin_field::Kind::name()`, so the two languages share one
 //! table.
 //!
-//! The decoder bindings convert each `FieldState<T>` attribute with
+//! The decoder bindings convert each field-state property with
 //! [`to_py`] on the way out and [`from_py`] on the way in.
 
 use pyo3::prelude::*;
@@ -270,7 +270,7 @@ pub(crate) fn repr_value<'py>(py: Python<'py>, value: impl IntoPyObject<'py>) ->
     Ok(value.into_bound_py_any(py)?.repr()?.to_string())
 }
 
-/// A constructor argument for a field-state attribute: absent or `None`
+/// A constructor argument for a field-state property: absent or `None`
 /// is `NotAvailable`, a `FieldState` passes through, a bare value is
 /// `Value`; the payload is extracted to `T` and the extraction error is
 /// raised as is.

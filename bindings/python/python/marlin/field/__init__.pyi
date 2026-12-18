@@ -7,8 +7,8 @@ generics on their own TypeVars, so a message stub writes
 check to `FieldState.Value[float]`, and both checkers type the base `value`
 exactly.
 
-A message attribute is typed asymmetrically: the getter returns
-`FieldState[T]` only, while the setter and the constructor accept
+A field-state property of a message is typed asymmetrically: it returns
+`FieldState[T]` only, while its setter and the constructor accept
 `FieldState[T] | T | None` and coerce a bare value to `Value` and `None`
 to `NotAvailable()`. `marlin.klv.St0601` is the only binding class with
 setters:

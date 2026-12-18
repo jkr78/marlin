@@ -87,7 +87,7 @@ three ways).
 
 ### `Kind::name()`
 
-The one table of state names. The Python `kind` attribute prints the
+The one table of state names. The Python `kind` property prints the
 same strings, so logs from both languages agree.
 
 | `Kind` | `name()` |
@@ -646,7 +646,7 @@ A Rust enum that carries data in a field position is a sum type of the
 same shape, one variant class per Rust variant nested under the type's
 class:
 
-| Rust field | Python attribute |
+| Rust field | Python property |
 | --- | --- |
 | `rate_of_turn: FieldState<RateOfTurn>` | `rate_of_turn: FieldState[RateOfTurn]`, `RateOfTurn.DegPerMin` / `RateOfTurn.NoIndicator` |
 | `timestamp: FieldState<Timestamp>` | `timestamp: FieldState[Timestamp]`, `Timestamp.Second` / `Timestamp.PositioningStatus` |
@@ -670,9 +670,10 @@ setters, so it compares and has no hash. A parser, `BitReader` and
 never equal to its dataclass mirror. See
 [ADR-0026](adr/0026-a-binding-class-compares-and-hashes-by-what-it-holds.md).
 
-Getters return `FieldState[T]` only. Constructors and `St0601` setters
-accept `FieldState[T] | T | None`, coercing a bare value to `Value` and
-`None` to `NotAvailable()`; the stubs type the two sides asymmetrically.
+A field-state property returns `FieldState[T]` only. Constructors and
+`St0601` setters accept `FieldState[T] | T | None`, coercing a bare
+value to `Value` and `None` to `NotAvailable()`; the stubs type the two
+sides asymmetrically.
 A constructor checks the kind of each argument and never a number
 against the range of its wire field: `AisMessage` raises for a body
 that is no instance of a body class and for a type tag that the class

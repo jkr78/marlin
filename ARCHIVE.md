@@ -3,6 +3,33 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Say property, not attribute, in the marlin.ais class docstrings **DONE 2026-12-18**
+  Ten class docstrings of `marlin.ais` call a property an attribute, 20
+  times, and their stub copies do too: `AidToNavigationReport`,
+  `Dimensions`, `Eta`, `ExtendedPositionReportB`, `ManufacturerId`,
+  `PositionReportA`, `PositionReportB`, `SarAircraftPositionReport`,
+  `StaticAndVoyageA` and `StaticDataB24B`. The same word is in "The
+  `body` attribute" of `GUIDE.md`, in the module docstrings of the
+  `marlin.ais` and `marlin.field` stubs and in five lines of the
+  unreleased changelog. "Per attribute" in a constructor sentence
+  means a keyword. An error class keeps "attribute"; a dataclass
+  mirror has fields. Measured 2026-12-18. [py][ready]
+  Landed: the ten class docstrings and their stub copies say
+  "property". A constructor sentence says "per argument" for
+  `Dimensions`, `Eta` and `ManufacturerId`, which take theirs in
+  position too, and "for the keyword of each field-state property"
+  for the seven message classes. "Member" goes where it meant a
+  property of `Dimensions`, `Eta` or `ManufacturerId`, 8 times in
+  four of the docstrings. The module docstrings of the two stubs say
+  "property" and no longer "getter"; "setter" stays, Python's word
+  for what the example below it declares. Three doc comments for a
+  Rust reader in `ais.rs` and `field.rs` say "property" too, since an
+  attribute in Rust is something else, and four private comments in
+  `ais.rs` say "field" for a field of a Rust struct. The guide, three
+  places in `docs/architecture.md` and the five changelog lines
+  follow. Not landed: the ADR-0009 citation in the `marlin.ais` stub,
+  which the card for the stub module docstrings has. No test holds
+  the word.
 - [x] Name the value_or_bound exception in the Dataclass mirror glossary entry **CANCELLED 2026-12-18**
   The entry says a mirror "has a field for each property" of a
   binding class. A variant class of `FieldState` has properties worked
