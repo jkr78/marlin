@@ -39,7 +39,9 @@ part that matters; each step's command is in the justfile.
 5. **Tag that commit.** `git tag -a vX.Y.Z` on the green commit, then
    `git push origin vX.Y.Z`. The Python bindings workflow builds the
    wheels and publishes to PyPI through trusted publishing; watch it with
-   `gh run watch`.
+   `gh run watch`. The workflow points the relative links of the bindings
+   README at that tag before it builds, so the page on PyPI links to the
+   guide and the crates of the release.
 6. **Publish the crates** from the tagged checkout, leaf first, each
    waiting for the previous one's index entry: `marlin-field`,
    `marlin-nmea-envelope`, `marlin-nmea-0183`, `marlin-ais`, `marlin-klv`.
@@ -50,7 +52,7 @@ part that matters; each step's command is in the justfile.
    link to (`fn.decode.html#errors`,
    `fn.precision_timestamp_us.html#errors` and `fn.packets.html`), which
    the wheel published in step 5 points at before they exist; PyPI lists
-   the wheels and the sdist.
+   the wheels and the sdist, and the links of its page open on the tag.
 
 Downstream consumers (nexus, bosun) pin exact versions and migrate in
 their own repos, with `docs/migration-<minor>.md` as the guide when the

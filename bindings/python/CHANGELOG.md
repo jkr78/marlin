@@ -247,6 +247,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The links of the package's page on PyPI open. The README's links to
+  the guide and to the crates are relative, and PyPI resolves no
+  relative link, so the four crate links of the 0.3.0 page are dead.
+  The release build now points each one at the tag of the release on
+  GitHub.
 - The guide said to match `Unknown` "to forward those sentences
   elsewhere". An `Unknown` holds the talker and the sentence type and
   none of the fields, so the guide now says that, and points to a

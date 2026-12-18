@@ -7,14 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Make the links of the README of the bindings resolve on PyPI
-  `bindings/python/pyproject.toml` publishes `README.md` as the page
-  of the package, and PyPI resolves no relative link. Six are
-  relative: two to `GUIDE.md#ais-only-typed-aismessage` and four to
-  the crates under `../../crates/`. Decide between absolute URLs to
-  the repository, on `main` or on the tag of the release, and a
-  rewrite at build time, then check the rendered page. Found
-  2026-12-18 in a review. [py][draft]
 - [ ] Stop BitReader::u(64) from panicking past the end in a debug build
   `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
   when the first bit is at or past the end. With overflow checks
