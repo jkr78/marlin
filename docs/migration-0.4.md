@@ -134,7 +134,7 @@ the struct is read by field, never built or destructured in full.
 | Fragment 1 on a key with a partial open      | nothing                     | a `Replaced` record                                  |
 | Fragment out of order on an open partial     | `ReassemblyOutOfOrder`      | `ReassemblyOutOfOrder`, then an `OutOfOrder` record  |
 | Continuation with no partial on its key      | `ReassemblyOutOfOrder`      | unchanged                                            |
-| Fragment 1 with every slot full              | `ReassemblyTimeout`         | an `Evicted` record                                  |
+| Fragment 1 on a new key with every slot full | `ReassemblyTimeout`         | an `Evicted` record                                  |
 | `tick` past the age limit                    | `ReassemblyTimeout`         | a `TimedOut` record per partial                      |
 
 A loop that stops at the first `Err` from `next_message` now stops on a

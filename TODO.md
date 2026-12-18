@@ -7,16 +7,15 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Say in the docs that number 1 is never out of order
-  The glossary says that a fragment or a line numbered 1 is never out
-  of order: it opens a partial or a group, and replaces one open on
-  its key. These give the tests, or "a repeated one", for any number:
-  `marlin-nmea-envelope` `error.rs:148`, `group.rs:82` and `:580`;
-  `marlin-ais` `reassembly.rs:162` and `:193`, which leaves out the
-  fragment-count test too; in `bindings/python`, `src/ais.rs:3085`,
-  `src/envelope.rs:997` and `src/errors.rs:45` with their stubs, and
-  `GUIDE.md:164`. Found 2026-12-17 in the review of the glossary
-  entry. [docs][ready]
+- [ ] Test that a replacement with every slot full evicts nothing
+  `AisReassembler` removes the partial a first fragment replaces
+  before it counts the slots, so a first fragment on an open key with
+  every slot full queues one `Replaced` record and no `Evicted` one.
+  The docs say so and no test holds it: with the eviction moved ahead
+  of the replacement in `open_partial`, every lib test passed (tried
+  2026-12-18). `marlin-nmea-envelope` has the twin,
+  `a_replacement_frees_the_slot_it_takes_and_evicts_nothing`. Add it
+  to `reassembly.rs` with `with_max_partials(2)`. [ais][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of

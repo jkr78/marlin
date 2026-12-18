@@ -3,6 +3,29 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Say in the docs that number 1 is never out of order **DONE 2026-12-18**
+  The glossary says that a fragment or a line numbered 1 is never out
+  of order: it opens a partial or a group, and replaces one open on
+  its key. These give the tests, or "a repeated one", for any number:
+  `marlin-nmea-envelope` `error.rs:148`, `group.rs:82` and `:580`;
+  `marlin-ais` `reassembly.rs:162` and `:193`, which leaves out the
+  fragment-count test too; in `bindings/python`, `src/ais.rs:3085`,
+  `src/envelope.rs:997` and `src/errors.rs:45` with their stubs, and
+  `GUIDE.md:164`. Found 2026-12-17 in the review of the glossary
+  entry. [docs][ready]
+  Landed: each site keeps its tests and ends with the exception, as
+  the glossary entry does: a first line or a first fragment is never
+  out of order, and the two discard causes point to `Replaced`. None
+  says that number 1 always opens a group: a first line above the line
+  limit opens nothing and leaves the open group on its code.
+  `AisError::ReassemblyOutOfOrder` in `marlin-ais` `error.rs`, which
+  the card did not list, has the sentence too, and it and the errors
+  list of `AisReassembler` now give the fragment-count test; both
+  shipped in 0.3.0, so the `marlin-ais` changelog has them under
+  Fixed. The module docs of the reassembler have the sentence too. The
+  glossary says that the first fragment and the first line are the
+  ones numbered 1. The guide's clause reads "not the one its group
+  expects next", which holds for a total that differs too.
 - [x] Describe the reassembly errors in the Python guide **DONE 2026-12-17**
   The guide says that an `AisParser` reassembles a message and names
   none of `ReassemblyError`, `PartialDiscardedError` and

@@ -162,8 +162,9 @@ A group comes back whole with its last line, as a `TagBlockGroup`:
 `lines` are its lines as the parser yielded them, and `source`,
 `unix_time`, `fields` and `checksums_ok` read across all of them, the
 last `s:` and `c:` winning. The lines of a group arrive in order; a
-line that is not the next one raises `EnvelopeGroupError` and the open
-group is given up. Every group that is given up is a `DiscardedGroup`
+line that is out of order, not the one its group expects next, raises
+`EnvelopeGroupError` and the open group is given up. A first line is
+never out of order. Every group that is given up is a `DiscardedGroup`
 from `take_discard()`, with its `cause` (`"replaced"`, `"timed_out"`,
 `"evicted"` or `"out_of_order"`) and the `lines` it held. A later
 version can add a `cause` string, and that is not a breaking change.

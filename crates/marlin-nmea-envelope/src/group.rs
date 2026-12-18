@@ -81,7 +81,7 @@ pub const DEFAULT_MAX_GROUP_LINES: u32 = 16;
 ///   read.
 /// - [`EnvelopeGroupError::LineOutOfOrder`]: it is not the line its
 ///   group expects next, or it is not a first line and no group is open
-///   on its group code.
+///   on its group code. A first line is never out of order.
 /// - [`EnvelopeGroupError::TooManyLines`]: it is a first line and its
 ///   total is above [`max_lines`](Self::max_lines).
 ///
@@ -579,7 +579,8 @@ pub enum GroupDiscardCause {
 
     /// A line arrived on the group's group code with a line number or a
     /// total the group did not expect. A number the group already holds
-    /// is one of these.
+    /// is one of these. A first line is not: see
+    /// [`Replaced`](Self::Replaced).
     OutOfOrder,
 }
 

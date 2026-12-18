@@ -158,6 +158,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   a payload that is not its own. Each is `#[non_exhaustive]` on the
   variant, so a pattern on one ends in `..`. See Changed.
 
+### Fixed
+
+- The docs of `AisError::ReassemblyOutOfOrder` and the errors list of
+  `AisReassembler` left out a test and an exception: a fragment whose
+  fragment count differs from the partial's is out of order, and a
+  first fragment never is.
+
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).

@@ -3084,9 +3084,10 @@ impl PyTaggedAisMessage {
 /// age limit for its next fragment), `"evicted"` (it was the oldest when
 /// a new partial opened with every slot full) or `"out_of_order"` (a
 /// fragment arrived on its channel and sequential id with a fragment
-/// number or a fragment count it did not expect). A later version can
-/// add a string. `fragments` is how many fragments it held; a fragment
-/// that was out of order is not among them, it raised its own
+/// number or a fragment count it did not expect; a first fragment is
+/// never out of order, see `"replaced"`). A later version can add a
+/// string. `fragments` is how many fragments it held; a fragment that
+/// was out of order is not among them, it raised its own
 /// `ReassemblyError`. `channel` is its channel as one byte, as a rule
 /// `b"A"` or `b"B"`, or `None` when its sentences gave none.
 /// `sequential_id` is its sequential id.

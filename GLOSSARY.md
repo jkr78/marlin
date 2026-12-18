@@ -64,7 +64,7 @@ _Avoid_: record, TAG block line, line for a sentence with no run meant
 **TAG block group**:
 The **lines** that the `g:` fields of their TAG blocks link, each giving
 its line number, the total and the **group code**. A line of it may be a
-**lone TAG block run**.
+**lone TAG block run**. Its first line is the one numbered 1.
 _Avoid_: sentence group (a line of it may hold no sentence), TAG block
 run (the TAG blocks of one line)
 
@@ -89,7 +89,8 @@ What follows the **talker** in the address of a standard **sentence**
 _Avoid_: formatter, sentence ID, message type (an AIS message has one)
 
 **Fragment**:
-One sentence carrying part of a multi-sentence AIS message.
+One sentence carrying part of a multi-sentence AIS message. The first
+fragment is the one numbered 1.
 _Avoid_: part (reserved for Type 24 Part A/B), chunk, segment
 
 **Reassembly**:
