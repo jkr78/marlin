@@ -7,17 +7,27 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Decide whether the workflows pin their actions to a commit
-  Both workflows run every action by a tag or a branch that its owner
-  can move: ten actions, among them `PyO3/maturin-action@v1`, which
-  builds the wheels, and `pypa/gh-action-pypi-publish@release/v1`,
-  which uploads them. A moved tag there could change what reaches
-  PyPI. A pin to a commit goes stale with no updater, and the
-  repository has none (no Dependabot, no Renovate). Choose: pin all
-  ten with an updater, pin the jobs of the publish path only, or
-  accept it. `dtolnay/rust-toolchain` names the toolchain by its
-  branch, so a pin there needs the `toolchain` input. Found
-  2026-12-18 in a review of the release check job. [ci][draft]
+- [ ] Hold what the bindings workflow fetches at run time to a version
+  The lockfile holds the actions, not what they and the steps
+  download when they run. In `python-bindings.yml`,
+  `PyO3/maturin-action` takes the newest maturin that
+  `pyproject.toml` allows, with no checksum in v1.51.0, and
+  `:latest` manylinux images; the sdist job runs
+  `pip install 'maturin>=1.7,<2.0'`. In `ci.yml`,
+  `cargo install cargo-fuzz` takes the newest. The first three
+  decide what goes into the wheels and the sdist. Inputs exist
+  (`maturin-version`, `container`); Dependabot follows none of
+  them. Found 2026-12-18 while locking the actions. [ci][draft]
+- [ ] Give the publish job of the bindings a GitHub environment
+  The `publish` job of `python-bindings.yml` names no environment,
+  so the trusted publisher on PyPI accepts any job of that workflow,
+  and a pushed `v*` tag is all that stands before the upload. PyPI
+  strongly recommends one: the publisher can then be bound to the
+  environment, and the environment can ask for a reviewer before the
+  job starts. Add `environment: pypi` to the job, create the
+  environment, and set its name on the publisher at pypi.org, which
+  takes the owner of the project. Decide whether a reviewer is
+  required. Found 2026-12-18 while locking the actions. [ci][draft]
 - [ ] Pin the Documentation URL of marlin-py to the release tag
   `[project.urls]` of `bindings/python/pyproject.toml` sends the
   Documentation link of the PyPI page to `tree/main/bindings/python`,

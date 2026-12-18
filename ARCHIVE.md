@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide whether the workflows pin their actions to a commit **DONE 2026-12-19**
+  Both workflows run every action by a tag or a branch that its owner
+  can move: ten actions, among them `PyO3/maturin-action@v1`, which
+  builds the wheels, and `pypa/gh-action-pypi-publish@release/v1`,
+  which uploads them. A moved tag there could change what reaches
+  PyPI. A pin to a commit goes stale with no updater, and the
+  repository has none (no Dependabot, no Renovate). Choose: pin all
+  ten with an updater, pin the jobs of the publish path only, or
+  accept it. `dtolnay/rust-toolchain` names the toolchain by its
+  branch, so a pin there needs the `toolchain` input. Found
+  2026-12-18 in a review of the release check job. [ci][draft]
+  Landed: decided for every action, with a workflow dependency
+  lockfile and not a commit in each `uses:` line. Each action is
+  written by its full version tag, `.github/workflows/actions.lock`
+  holds its commit and that of an action inside it, and the runner
+  refuses a run that disagrees. `dtolnay/rust-toolchain` and
+  `extractions/setup-just` are gone: a `rustup` step and
+  `taiki-e/install-action` do their work. That leaves eight actions,
+  and a ninth that verifies the lockfile in the new `lockfile` job of
+  CI. Dependabot proposes the newer versions once a month, in one
+  pull request, none under a week old; its alerts and security
+  updates are on. Not landed: nothing holds the image of the action
+  that uploads or what the actions fetch at run time, and the publish
+  job has no environment; each has a card. The first pull request of
+  Dependabot moved the tags and the lockfile together. Not shown yet:
+  the upload under the lockfile, which the next release shows.
 - [x] Give the scripts of the workspace a test harness of their own **CANCELLED 2026-12-18** two scripts have tests and both gate the bindings; reopen when a script test must run in `just ci`, or a third script gets tests
   The tests of `scripts/pin_readme_links.py` and of
   `scripts/check_release.py` live in `bindings/python/tests/unit/`,
