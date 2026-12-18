@@ -3,6 +3,19 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give the scripts of the workspace a test harness of their own **CANCELLED 2026-12-18** two scripts have tests and both gate the bindings; reopen when a script test must run in `just ci`, or a third script gets tests
+  The tests of `scripts/pin_readme_links.py` and of
+  `scripts/check_release.py` live in `bindings/python/tests/unit/`,
+  the only pytest harness of the repository, and load each script by
+  its path. They run in `just py-ci` and in the `test` job of the
+  Python bindings workflow, never in `just ci`, though
+  `check_release.py` belongs to the whole suite. `check_todo.py`,
+  `check_commits.py` and `check_doc_width.py` have no test. Left as
+  it is: both tested scripts decide what reaches PyPI, the job that
+  publishes needs the job that runs their tests, and a harness under
+  `scripts/` would bring a Python setup into the Rust CI for two
+  files. Found 2026-12-18 while holding the release check with
+  tests. [ci]
 - [x] Fail the PyPI publish when the tag is not the version **DONE 2026-12-18**
   The publish job of `python-bindings.yml` runs on any `v*` tag and
   never compares it with the version in `pyproject.toml`. The links
