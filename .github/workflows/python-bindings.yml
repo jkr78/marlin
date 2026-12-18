@@ -1,3 +1,5 @@
+# `.github/workflows/actions.lock` holds the commit of each action here:
+# the head of `ci.yml` says what to do after a change to a `uses:` line.
 name: Python bindings
 
 on:
@@ -36,8 +38,8 @@ jobs:
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6.3.0
         with:
           python-version: "3.12"
       # PyPI shows the README as the page of the package and resolves no
@@ -46,7 +48,7 @@ jobs:
       - name: Pin the README links to the release tag
         run: python scripts/pin_readme_links.py
       - name: Build wheel
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@v1.51.0
         with:
           target: ${{ matrix.target }}
           args: --release --out dist
@@ -55,7 +57,7 @@ jobs:
           sccache: true
       - name: Check the wheel metadata for relative links
         run: python scripts/pin_readme_links.py --check bindings/python/dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: wheel-${{ matrix.target }}
           path: bindings/python/dist/*.whl
@@ -70,8 +72,8 @@ jobs:
         # The floor and the latest release.
         python-version: ["3.10", "3.14"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6.3.0
         with:
           python-version: ${{ matrix.python-version }}
       # The runner has rustup. `install` also updates a toolchain that the
@@ -80,9 +82,9 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
           rustup default stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
       - name: Install just
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.90.19
         with:
           tool: just
       # The same recipes as a local run, so the two cannot diverge: `py-setup`
@@ -100,15 +102,15 @@ jobs:
     name: Source distribution
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v6.3.0
         with:
           python-version: "3.12"
       - name: Install Rust (stable)
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
       - name: Install maturin
         run: pip install 'maturin>=1.7,<2.0'
       # As in the wheel build: the sdist carries the same page.
@@ -119,7 +121,7 @@ jobs:
         run: maturin sdist --out dist/
       - name: Check the sdist metadata for relative links
         run: python scripts/pin_readme_links.py --check bindings/python/dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: sdist
           path: bindings/python/dist/*.tar.gz
@@ -139,7 +141,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # The name of the tag comes from the environment. An expression would
       # paste it into the script, where the shell reads it as code.
       - name: Check the tagged tree and the name of the tag
@@ -171,13 +173,13 @@ jobs:
       id-token: write
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           path: dist/
           merge-multiple: true
       - name: List artifacts
         run: ls -la dist/
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: dist/
