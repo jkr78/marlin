@@ -43,7 +43,7 @@ use crate::field::{
 
 // ---------- Enums ----------
 
-/// GPS fix quality indicator (binding class for `GgaFixQuality`).
+/// GPS fix quality indicator.
 ///
 /// The sender's own statement of fix quality; `NO_FIX` is a value the
 /// sender reported. A digit the standard leaves undefined decodes to
@@ -97,7 +97,7 @@ impl TryFrom<RustGgaFixQuality> for PyGgaFixQuality {
     }
 }
 
-/// VTG mode indicator (binding class for `VtgMode`).
+/// VTG mode indicator.
 ///
 /// An unnamed letter decodes to `FieldState.Invalid(byte)` on the
 /// message instead of a member here.
@@ -134,7 +134,7 @@ impl TryFrom<RustVtgMode> for PyVtgMode {
     }
 }
 
-/// A/V validity status carried by RMC and GLL (binding class for `DataStatus`).
+/// A/V validity status carried by RMC and GLL.
 ///
 /// A status field: it qualifies the other fields of its sentence and
 /// does not change their state. An empty byte is
@@ -161,7 +161,7 @@ impl TryFrom<RustDataStatus> for PyDataStatus {
     }
 }
 
-/// RMC nav-status indicator (NMEA 4.10+, binding class for `RmcNavStatus`).
+/// RMC nav-status indicator (NMEA 4.10+).
 ///
 /// An unnamed letter decodes to `FieldState.Invalid(byte)` on the
 /// message instead of a member here.
@@ -199,7 +199,7 @@ impl TryFrom<RustRmcNavStatus> for PyRmcNavStatus {
     }
 }
 
-/// Radar target tracking state (binding class for `TargetStatus`).
+/// Radar target tracking state.
 ///
 /// An unnamed letter decodes to `FieldState.Invalid(byte)` on the
 /// message instead of a member here.
@@ -234,7 +234,7 @@ impl TryFrom<RustTargetStatus> for PyTargetStatus {
     }
 }
 
-/// Bearing/course reference (binding class for `AngleReference`).
+/// Bearing/course reference.
 ///
 /// An unnamed letter decodes to `FieldState.Invalid(byte)` on the
 /// message instead of a member here.
@@ -266,7 +266,7 @@ impl TryFrom<RustAngleReference> for PyAngleReference {
     }
 }
 
-/// Speed/distance units (binding class for `DistanceUnits`).
+/// Speed/distance units.
 ///
 /// An unnamed letter decodes to `FieldState.Invalid(byte)` on the
 /// message instead of a member here.
@@ -301,7 +301,7 @@ impl TryFrom<RustDistanceUnits> for PyDistanceUnits {
     }
 }
 
-/// Target acquisition type (binding class for `AcquisitionType`).
+/// Target acquisition type.
 ///
 /// An unnamed letter decodes to `FieldState.Invalid(byte)` on the
 /// message instead of a member here.
@@ -338,7 +338,7 @@ impl TryFrom<RustAcquisitionType> for PyAcquisitionType {
 
 // ---------- UtcTime ----------
 
-/// Frozen UTC time-of-day value (binding class for `UtcTime`).
+/// Frozen UTC time-of-day value.
 #[pyclass(name = "UtcTime", frozen, eq, hash, module = "marlin.nmea")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyUtcTime {
@@ -382,8 +382,7 @@ impl From<RustUtcTime> for PyUtcTime {
 
 // ---------- UtcDate ----------
 
-/// Frozen UTC calendar date carried by RMC's `ddmmyy` field
-/// (binding class for `UtcDate`).
+/// Frozen UTC calendar date carried by RMC's `ddmmyy` field.
 ///
 /// `year_yy` is the raw two-digit year — callers apply their own
 /// century-resolution rule (the spec does not pin a pivot year).
@@ -426,7 +425,7 @@ impl From<RustUtcDate> for PyUtcDate {
 
 // ---------- Gga ----------
 
-/// Frozen `$__GGA` message (binding class for `GgaData`).
+/// Frozen `$__GGA` message.
 ///
 /// Every field but `talker` is a `FieldState`; the constructor coerces a
 /// bare value to `FieldState.Value` and `None` to
@@ -583,7 +582,7 @@ impl TryFrom<GgaData> for PyGga {
 
 // ---------- Vtg ----------
 
-/// Frozen `$__VTG` message (binding class for `VtgData`).
+/// Frozen `$__VTG` message.
 ///
 /// Every field but `talker` is a `FieldState`; the constructor coerces a
 /// bare value to `FieldState.Value` and `None` to
@@ -689,7 +688,7 @@ impl TryFrom<VtgData> for PyVtg {
 
 // ---------- Hdt ----------
 
-/// Frozen `$__HDT` message (binding class for `HdtData`).
+/// Frozen `$__HDT` message.
 ///
 /// `heading_true_deg` is a `FieldState`; the constructor coerces a bare
 /// value to `FieldState.Value` and `None` to `FieldState.NotAvailable()`.
@@ -742,7 +741,7 @@ impl From<HdtData> for PyHdt {
 
 // ---------- Hdg ----------
 
-/// Frozen `$__HDG` message (binding class for `HdgData`).
+/// Frozen `$__HDG` message.
 ///
 /// Every field but `talker` is a `FieldState`; the deviation and the
 /// variation are paired fields, invalid when only the magnitude or only
@@ -826,7 +825,7 @@ impl From<HdgData> for PyHdg {
 
 // ---------- Ttm ----------
 
-/// Frozen `$__TTM` message (binding class for `TtmData`).
+/// Frozen `$__TTM` message.
 ///
 /// Every field but `talker` is a `FieldState`. `reference_target` is
 /// `FieldState.Value(False)` for an empty or absent field, never
@@ -974,7 +973,7 @@ impl TryFrom<TtmData> for PyTtm {
 
 // ---------- Tll ----------
 
-/// Frozen `$__TLL` message (binding class for `TllData`).
+/// Frozen `$__TLL` message.
 ///
 /// Every field but `talker` is a `FieldState`. `reference_target` is
 /// `FieldState.Value(False)` for an empty or absent field, never
@@ -1066,7 +1065,7 @@ impl TryFrom<TllData> for PyTll {
 
 // ---------- Rmc ----------
 
-/// Frozen `$__RMC` message (binding class for `RmcData`).
+/// Frozen `$__RMC` message.
 ///
 /// Single-sentence carrier of UTC time + date + position + speed +
 /// course + magnetic variation. Every field but `talker` is a
@@ -1225,7 +1224,7 @@ impl TryFrom<RmcData> for PyRmc {
 
 // ---------- Gll ----------
 
-/// Frozen `$__GLL` message (binding class for `GllData`).
+/// Frozen `$__GLL` message.
 ///
 /// Position-only sentence with UTC time and an A/V validity status.
 /// Every field but `talker` is a `FieldState`. Safety-critical
@@ -1373,8 +1372,7 @@ impl PyUnknown {
 
 // ---------- PrdidDialect enum ----------
 
-/// Runtime selector for PRDID field ordering (binding class for
-/// `PrdidDialect`).
+/// Runtime selector for PRDID field ordering.
 #[pyclass(
     name = "PrdidDialect",
     frozen,
@@ -1405,7 +1403,7 @@ impl From<PyPrdidDialect> for RustPrdidDialect {
 
 // ---------- PsxnLayout / DecodeOptions ----------
 
-/// Frozen PSXN layout descriptor (binding class for `PsxnLayout`).
+/// Frozen PSXN layout descriptor.
 ///
 /// Construct via the `from_str()` staticmethod with a legacy layout
 /// string like `"rphx"` or `"rphx1"` (case-insensitive). The character
@@ -1461,9 +1459,9 @@ impl PyPsxnLayout {
     }
 }
 
-/// Frozen runtime configuration for ambiguous decodings (binding class for
-/// `DecodeOptions`). Construct with `DecodeOptions()` and chain
-/// `.with_psxn_layout(...)` / `.with_prdid_dialect(...)`.
+/// Frozen runtime configuration for ambiguous decodings. Construct with
+/// `DecodeOptions()` and chain `.with_psxn_layout(...)` /
+/// `.with_prdid_dialect(...)`.
 #[pyclass(name = "DecodeOptions", frozen, eq, hash, module = "marlin.nmea")]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PyDecodeOptions {
@@ -1504,7 +1502,7 @@ impl PyDecodeOptions {
 
 // ---------- Psxn ----------
 
-/// Frozen `$PSXN` payload (binding class for `PsxnData`).
+/// Frozen `$PSXN` payload.
 ///
 /// PSXN is proprietary — there is no talker. `PsxnLayout` describes
 /// how the six on-wire data fields decode into these five motion
@@ -1596,9 +1594,8 @@ impl From<PsxnData> for PyPsxn {
 
 // ---------- Prdid (tagged union) ----------
 
-/// Frozen `$PRDID` body for the `pitch, roll, heading` dialect
-/// (binding class for `PrdidPitchRollHeading`). Every field is a
-/// `FieldState`.
+/// Frozen `$PRDID` body for the `pitch, roll, heading` dialect. Every field
+/// is a `FieldState`.
 // Field names match the Rust struct and are Python-visible via getters;
 // `_deg` conveys the unit and must stay.
 #[allow(clippy::struct_field_names)]
@@ -1660,9 +1657,8 @@ impl From<RustPrdidPitchRollHeading> for PyPrdidPitchRollHeading {
     }
 }
 
-/// Frozen `$PRDID` body for the `roll, pitch, heading` dialect
-/// (binding class for `PrdidRollPitchHeading`). Every field is a
-/// `FieldState`.
+/// Frozen `$PRDID` body for the `roll, pitch, heading` dialect. Every field
+/// is a `FieldState`.
 // Field names match the Rust struct and are Python-visible via getters;
 // `_deg` conveys the unit and must stay.
 #[allow(clippy::struct_field_names)]
@@ -1724,7 +1720,7 @@ impl From<RustPrdidRollPitchHeading> for PyPrdidRollPitchHeading {
     }
 }
 
-/// Frozen `$PRDID` raw-bytes body (binding class for `PrdidData::Raw`).
+/// Frozen `$PRDID` raw-bytes body.
 ///
 /// Emitted when no dialect is configured (default
 /// `PrdidDialect.UNKNOWN`). The `fields` getter returns a tuple of
