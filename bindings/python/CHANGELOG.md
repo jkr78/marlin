@@ -723,6 +723,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   allocates more than the payload has characters:
   `BitReader(b"", 0).string(10**15)` ended the interpreter with an
   abort that no `except` catches, and now returns `""`.
+- `marlin.ais.BitReader.u` and `BitReader.i` raise `ValueError` for a
+  width above 64 and read nothing: the cursor stays where it was. A
+  read returns 64 bits at most, so a wider one returned the first 64
+  and moved the cursor by the width asked for, past bits that nothing
+  read: on 104 one-bits `u(100)` returned 64 ones and left the cursor
+  at 100. A wider field is read in parts, as in `reader.u(64)` and
+  then `reader.u(36)`. A width that no machine word holds, as in
+  `u(2**70)`, raises `OverflowError`, as it did.
 
 ### Changed
 

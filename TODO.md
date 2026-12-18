@@ -17,14 +17,6 @@ commit that closes them.
   release build. The fuzz target gives a width of 63 at most, though
   its header says widths above 64 are read: widen it with the fix.
   Found 2026-12-18 in a review. [ais][ready]
-- [ ] Stop a BitReader read above 64 bits from skipping bits in Python
-  `marlin_ais::BitReader::u(n)` reads at most 64 bits. The `u(n)` and
-  `i(n)` of the Python `BitReader` then advance their own cursor by
-  `n`: on 104 one-bits `u(100)` returns 64 ones and leaves the cursor
-  at 100, so 36 bits are passed over unread and nothing says so.
-  Raise `ValueError` for `n` above 64, or advance by what was read:
-  decide which, and say it in the two docstrings. Reproduced
-  2026-12-18 in a review. [py][ready]
 - [ ] Give marlin_ais::BitReader a skip, so a Python read is O(1)
   The Python `BitReader` builds a Rust reader for every read and
   fast-forwards it to its cursor by reading: the Rust type borrows the

@@ -1900,3 +1900,10 @@ by position does, and a type checker reports them.
 `"AB@@"`. Code that relies on the length pads the result, as in
 `reader.string(4).ljust(4, "@")`. In 0.3 a count that no allocation
 could meet, as in `string(10**15)`, ended the interpreter.
+
+`BitReader.u` and `BitReader.i` raise `ValueError` for a width above
+64, as in `u(100)`, and read nothing: the cursor stays where it was. In
+0.3 such a read returned the first 64 bits and moved the cursor by the
+whole width, so the bits past the 64th were never read. Code that reads
+a wider field reads it in parts:
+`(reader.u(64) << 36) | reader.u(36)` is the 100-bit number.
