@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Make the 45 drifted stub docstrings agree with the runtime ones
+  45 of the 130 stub docstrings differ from the runtime ones in words
+  or in paragraphs: 37 classes, 7 methods and `marlin.klv.packets`.
+  `KNOWN_DOCSTRING_DRIFT` in `tests/unit/test_stub_agreement.py` of the
+  bindings names them, and the test beside it fails on any other.
+  Make each pair agree and remove its entry. Neither side is right as
+  a rule: 20 runtime texts say "(binding class for `X`)", which tells
+  a Python reader nothing, and five stubs say "Not instantiable",
+  which is true and absent at runtime. A fix is a CHANGELOG "Fixed"
+  entry. Measured 2026-12-18. [py][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of
@@ -29,7 +39,7 @@ commit that closes them.
   `DecodeOptions`), 5 of `marlin.ais` (`AisVersion`, `StaticDataB24A`,
   `Other`, `AisMessage`, `BitReader`) and `RawSentence` of
   `marlin.envelope`. Write each stub docstring from the Rust doc
-  comment, as the other stub classes have theirs. [py][ready]
+  comment, word for word: a test holds the two together. [py][ready]
 - [ ] Give each Python exception its public module as __module__
   Every marlin exception has `__module__` `"_core"`: a traceback reads
   `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with
