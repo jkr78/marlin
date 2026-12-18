@@ -1502,7 +1502,7 @@ impl PyDecodeOptions {
 
 // ---------- Psxn ----------
 
-/// Frozen `$PSXN` payload.
+/// Frozen `$PSXN` message.
 ///
 /// PSXN is proprietary — there is no talker. `PsxnLayout` describes
 /// how the six on-wire data fields decode into these five motion
@@ -1758,11 +1758,13 @@ enum PrdidVariant {
     Raw(PyPrdidRaw),
 }
 
-/// Frozen `$PRDID` payload wrapper (tagged union over `PrdidData`).
+/// Frozen `$PRDID` message: one of three bodies, by PRDID dialect.
 ///
-/// Construct via the `pitch_roll_heading`, `roll_pitch_heading`, or
-/// `raw` staticmethod factories. The `.variant` property returns a
-/// stable snake-case tag; `.body` returns the typed inner wrapper.
+/// Not instantiable. Build one with `Prdid.pitch_roll_heading(...)`,
+/// `Prdid.roll_pitch_heading(...)` or `Prdid.raw(...)`. `variant` is
+/// the string that names the body, `"pitch_roll_heading"`,
+/// `"roll_pitch_heading"` or `"raw"`, and `body` is the body itself: a
+/// `PrdidPitchRollHeading`, a `PrdidRollPitchHeading` or a `PrdidRaw`.
 #[pyclass(name = "Prdid", frozen, eq, module = "marlin.nmea")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyPrdid {

@@ -2904,14 +2904,18 @@ impl PyAisMessage {
 
 /// Bit-level reader over an AIS payload.
 ///
-/// The binding class owns its byte buffer and tracks the cursor itself;
-/// every method constructs a fresh Rust `BitReader` and fast-forwards to
-/// the current cursor position. That fast-forward is O(cursor) per call,
-/// i.e. O(n²) total — accepted for AIS rates (Type 5 = ~20 field reads
-/// × ~200-bit midpoint ≈ 4k bit-ops per decode, well below any
-/// user-visible threshold). See the module doc for the rationale around
-/// not storing a live `BitReader` (would require a self-referential
-/// struct).
+/// `data` is the payload with its armor removed, as `bytes`, and
+/// `total_bits` is its length in bits: `Other.raw_payload` and
+/// `Other.total_bits` hold both for a message the bindings do not
+/// decode. The reader keeps a copy of the bytes and a cursor, which each
+/// read advances. A read costs time in proportion to the cursor
+/// position, so reading a payload to its end is quadratic in its length:
+/// small at the length of an AIS payload.
+// Every read constructs a fresh Rust `BitReader` and fast-forwards it
+// to the cursor: O(cursor) per call, O(n²) in total, accepted at AIS
+// rates (Type 5 is ~20 field reads × ~200-bit midpoint ≈ 4k bit-ops per
+// decode). A live `BitReader` borrows the bytes, so storing one beside
+// them would need a self-referential struct.
 #[pyclass(name = "BitReader", module = "marlin.ais")]
 pub struct PyBitReader {
     data: Vec<u8>,
@@ -2951,11 +2955,10 @@ impl PyBitReader {
         self.u(1) != 0
     }
 
-    /// Read `chars` 6-bit AIS characters. Trailing `@` padding is
-    /// **preserved verbatim** (matching `marlin_ais::BitReader::string`);
-    /// callers that want clean vessel names or destinations should trim
-    /// `@` and spaces themselves. The typed message decoders (e.g.
-    /// `StaticAndVoyageA.vessel_name`) do this trimming upstream.
+    /// Read `chars` 6-bit AIS characters. Trailing `@` padding is kept
+    /// as sent: trim `@` and spaces for a clean vessel name or
+    /// destination. The body classes trim theirs, as in
+    /// `StaticAndVoyageA.vessel_name`.
     fn string(&mut self, chars: usize) -> String {
         let mut r = self.at_cursor();
         let v = r.string(chars);
@@ -2983,8 +2986,8 @@ impl PyBitReader {
 
 impl PyBitReader {
     /// Construct a fresh Rust `BitReader` and fast-forward it to the
-    /// current cursor. O(cursor) per call — see the struct docs for
-    /// the rationale.
+    /// current cursor. O(cursor) per call — see the comment on the
+    /// struct for the rationale.
     fn at_cursor(&self) -> RustBitReader<'_> {
         let mut r = RustBitReader::new(&self.data, self.total_bits);
         // Consume `self.cursor` bits in 64-bit chunks, with a remainder.

@@ -314,6 +314,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `marlin.ais` and `marlin.nmea` that had them. No class docstring
   cites an ADR, and no body class of `marlin.ais` calls its fields a
   payload.
+- The docstrings of `marlin.ais.BitReader`, of its `string` method and
+  of `marlin.nmea.Prdid` are written for a Python reader. They named
+  Rust types and described how the binding is built. `help(BitReader)`
+  says what to pass it and, in plain words, what a read costs.
+  `help(Prdid)` says that the class is not instantiable, and names the
+  three strings of `variant` and the three classes of `body`.
+  `marlin.nmea.Psxn` calls itself a message, as the other message
+  classes of `marlin.nmea` do; it said payload.
 - The stubs type what `iter()` and a `for` loop over a parser return as
   a `collections.abc.Iterator` of what it yields, such as
   `Iterator[AisMessage]`. They named a class for it (`_AisIterator`,

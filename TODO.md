@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Make the stub module docstrings agree with the runtime ones
+  The module docstring of each of the six stubs differs from the
+  runtime one, and no test compares them. They are not copies that
+  drifted: the stubs of `marlin.ais` and `marlin.field` say how a
+  constructor coerces a value, in about 100 words the runtime lacks;
+  the runtime `marlin` has 97 words and its stub 18; each stub opens
+  "Type stubs for". Decide first what a module docstring is for and
+  which side is written, then whether `test_stub_agreement.py` holds
+  them. The `marlin.ais` stub cites ADR-0009, which a reader of the
+  wheel cannot open. Measured 2026-12-18. [py][draft]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of
