@@ -355,13 +355,50 @@ The `body` property holds the message body. `msg.type_tag` is one of
 the `marlin.ais.TypeTag` strings, such as `"type1"`, `"type5"` or
 `"type21"`, for filtering without `isinstance`.
 
-A message type the bindings do not decode has an `Other` body and the
-type tag `"other"`, with the message type in `msg_type` and the payload
-in `raw_payload`. A later version can decode such a message type into a
-body class other than `Other`, with a new `TypeTag` string, and that is
-not a breaking change: the message no longer arrives as `Other`. End a
-chain over the body classes or the type tags with a branch for one it
-does not name.
+A message that the bindings do not decode has an `Other` body and the
+type tag `"other"`: a message of a message type with no body class, or
+a Type 24 with a reserved part number. `msg_type` is its message type,
+`raw_payload` its payload with the armor removed, and `total_bits` the
+length of that payload in bits. A later version can decode such a
+message type into a body class other than `Other`, with a new `TypeTag`
+string, and that is not a breaking change: the message no longer
+arrives as `Other`. End a chain over the body classes or the type tags
+with a branch for one it does not name.
+
+`BitReader` reads the fields of such a payload. This reads the start of
+a Type 4, the base station report, which is 168 bits long:
+
+```python
+from marlin.ais import BitReader, Other
+
+if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
+    reader = BitReader(body.raw_payload, body.total_bits)
+    reader.u(6)                              # message type
+    reader.u(2)                              # repeat indicator
+    mmsi = reader.u(30)
+    year = reader.u(14)
+    month = reader.u(4)
+    day = reader.u(5)
+    hour = reader.u(5)
+    minute = reader.u(6)
+    second = reader.u(6)
+    position_accurate = reader.b()
+    longitude_deg = reader.i(28) / 600_000   # signed, 1/10 000 minute
+    latitude_deg = reader.i(27) / 600_000
+```
+
+- The reader starts at the first bit of the payload, so the message
+  type, the repeat indicator and the MMSI come before the other fields.
+- `u(n)` and `i(n)` read 64 bits at most: a larger `n` raises
+  `ValueError` and reads nothing. Read a wider field in parts.
+- A `u`, `i` or `b` read past the end of the payload returns zeros and
+  raises nothing, and an `Other` body can be shorter than the layout of
+  its message type. Compare `total_bits` with the length of the layout,
+  as above, or ask `remaining()` before a field that may not be there.
+- The reader returns the integer as sent. The scale is yours to apply,
+  and so are the not-available codes, such as a longitude of 181° here.
+- `string(chars)` reads 6-bit characters, stops at the end of the
+  payload and keeps the `@` padding: trim `@` and spaces.
 
 For deterministic replay or tests that patch `time`, set
 `clock="manual"` and drive the clock yourself:

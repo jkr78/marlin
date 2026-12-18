@@ -100,6 +100,11 @@ for msg in parser:
         print(msg.body.mmsi, msg.body.latitude_deg.value, msg.body.longitude_deg.value)
 ```
 
+A message that the bindings do not decode arrives with an `Other` body,
+which keeps its payload; the
+[guide](GUIDE.md#ais-only-typed-aismessage) shows how to read it with
+`BitReader`.
+
 Multi-sentence reassembly is automatic — feed fragments in order and the
 parser yields a complete `AisMessage` only when the last fragment arrives.
 Give one parser the sentences of one receiver. Each receiver numbers its
