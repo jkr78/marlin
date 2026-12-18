@@ -130,8 +130,9 @@ jobs:
       - name: Check the tagged tree and the name of the tag
         run: python3 scripts/check_release.py --tag "$GITHUB_REF_NAME"
 
-  # Publishes wheels + sdist to PyPI on tag push (refs/tags/v*) or
-  # manual workflow_dispatch. Skipped on regular branch pushes / PRs.
+  # Publishes wheels + sdist to PyPI on tag push (refs/tags/v*), or on a
+  # manual workflow_dispatch that is started on such a tag. Skipped on
+  # branch pushes, on PRs and on a dispatch that is started on a branch.
   # Runs once `release-check` and the three jobs before it have passed.
   #
   # Auth: PyPI Trusted Publishing via OIDC. Requires a "pending publisher"
