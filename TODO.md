@@ -7,14 +7,23 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Make the links of the README of the bindings resolve on PyPI
-  `bindings/python/pyproject.toml` publishes `README.md` as the page
-  of the package, and PyPI resolves no relative link. Six are
-  relative: two to `GUIDE.md#ais-only-typed-aismessage` and four to
-  the crates under `../../crates/`. Decide between absolute URLs to
-  the repository, on `main` or on the tag of the release, and a
-  rewrite at build time, then check the rendered page. Found
-  2026-12-18 in a review. [py][draft]
+- [ ] Fail the PyPI publish when the tag is not the version
+  The publish job of `python-bindings.yml` runs on any `v*` tag and
+  never compares it with the version in `pyproject.toml`. The links
+  of the README are pinned to `v` plus that version, so a tag that
+  differs publishes a page with dead links, on top of a version
+  that the tag does not name. Add a step that fails before the
+  upload when `github.ref_name` is not `v<version>`. Found
+  2026-12-18 while pinning the links of the README. [ci][ready]
+- [ ] Pin the Documentation URL of marlin-py to the release tag
+  `[project.urls]` of `bindings/python/pyproject.toml` sends the
+  Documentation link of the PyPI page to `tree/main/bindings/python`,
+  so the page of a release shows the docs of whatever `main` holds;
+  for 0.3.0 that is hundreds of commits later. Point it at
+  `tree/vX.Y.Z/bindings/python`, bump it in the prepare commit, and
+  have `scripts/check_release.py` hold it to the version. Changelog
+  stays on `main`, and the docs.rs links on `latest`. Found
+  2026-12-18 while pinning the links of the README. [py][ready]
 - [ ] Stop BitReader::u(64) from panicking past the end in a debug build
   `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
   when the first bit is at or past the end. With overflow checks

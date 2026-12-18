@@ -49,3 +49,5 @@ fuzz/Cargo.lock
 # Specifically targeting your dynamic app files
 .env.local.*
 
+# Bytecode that Python writes when a test imports a script of scripts/
+/scripts/__pycache__/

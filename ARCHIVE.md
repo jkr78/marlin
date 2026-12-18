@@ -3,6 +3,33 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Make the links of the README of the bindings resolve on PyPI **DONE 2026-12-18**
+  `bindings/python/pyproject.toml` publishes `README.md` as the page
+  of the package, and PyPI resolves no relative link. Six are
+  relative: two to `GUIDE.md#ais-only-typed-aismessage` and four to
+  the crates under `../../crates/`. Decide between absolute URLs to
+  the repository, on `main` or on the tag of the release, and a
+  rewrite at build time, then check the rendered page. Found
+  2026-12-18 in a review. [py][draft]
+  Landed: a rewrite at build time, on the tag. The README keeps its
+  relative links, which GitHub resolves on every branch and tag.
+  `scripts/pin_readme_links.py` points each one at the tag of the
+  version in `pyproject.toml`, as a `blob` address for a file and a
+  `tree` address for a directory, with the fragment kept, and fails
+  on a path that does not exist or that leaves the repository. It
+  pins an inline link only, and fails on a relative address in an
+  image, a reference definition or an HTML tag. The `build` and
+  `sdist` jobs of the Python bindings workflow run it before the
+  build, on each run of the workflow, and then fail on a relative
+  link in the metadata of a wheel or of the sdist. A test holds the
+  rewrite, that check, the exit codes, the README as pinned to the
+  tag of the version, and the heading that a fragment of a README
+  link names. `docs/release.md` names the rewrite and has the links
+  of the page opened after a release.
+  Turned down: absolute links to `main` in the README, which send the
+  reader of a release to the guide of a later one. Not landed: the
+  page of 0.3.0 cannot change, so the links open from the next
+  release on.
 - [x] Show in the guide how to read an Other body with BitReader **DONE 2026-12-18**
   `GUIDE.md` of the bindings says that a message type the bindings do
   not decode has an `Other` body with the payload in `raw_payload`,
