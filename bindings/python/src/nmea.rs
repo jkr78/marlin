@@ -427,7 +427,7 @@ impl From<RustUtcDate> for PyUtcDate {
 
 /// Frozen `$__GGA` message.
 ///
-/// Every field but `talker` is a `FieldState`; the constructor coerces a
+/// Every property but `talker` is a `FieldState`; the constructor coerces a
 /// bare value to `FieldState.Value` and `None` to
 /// `FieldState.NotAvailable()`.
 #[pyclass(name = "Gga", frozen, eq, module = "marlin.nmea")]
@@ -584,7 +584,7 @@ impl TryFrom<GgaData> for PyGga {
 
 /// Frozen `$__VTG` message.
 ///
-/// Every field but `talker` is a `FieldState`; the constructor coerces a
+/// Every property but `talker` is a `FieldState`; the constructor coerces a
 /// bare value to `FieldState.Value` and `None` to
 /// `FieldState.NotAvailable()`.
 #[pyclass(name = "Vtg", frozen, eq, module = "marlin.nmea")]
@@ -743,7 +743,7 @@ impl From<HdtData> for PyHdt {
 
 /// Frozen `$__HDG` message.
 ///
-/// Every field but `talker` is a `FieldState`; the deviation and the
+/// Every property but `talker` is a `FieldState`; the deviation and the
 /// variation are paired fields, invalid when only the magnitude or only
 /// the `E`/`W` letter arrived.
 #[pyclass(name = "Hdg", frozen, eq, module = "marlin.nmea")]
@@ -827,7 +827,7 @@ impl From<HdgData> for PyHdg {
 
 /// Frozen `$__TTM` message.
 ///
-/// Every field but `talker` is a `FieldState`. `reference_target` is
+/// Every property but `talker` is a `FieldState`. `reference_target` is
 /// `FieldState.Value(False)` for an empty or absent field, never
 /// `FieldState.NotAvailable()`.
 #[pyclass(name = "Ttm", frozen, eq, module = "marlin.nmea")]
@@ -975,7 +975,7 @@ impl TryFrom<TtmData> for PyTtm {
 
 /// Frozen `$__TLL` message.
 ///
-/// Every field but `talker` is a `FieldState`. `reference_target` is
+/// Every property but `talker` is a `FieldState`. `reference_target` is
 /// `FieldState.Value(False)` for an empty or absent field, never
 /// `FieldState.NotAvailable()`.
 #[pyclass(name = "Tll", frozen, eq, module = "marlin.nmea")]
@@ -1068,7 +1068,7 @@ impl TryFrom<TllData> for PyTll {
 /// Frozen `$__RMC` message.
 ///
 /// Single-sentence carrier of UTC time + date + position + speed +
-/// course + magnetic variation. Every field but `talker` is a
+/// course + magnetic variation. Every property but `talker` is a
 /// `FieldState`. Safety-critical consumers should reject a `status` of
 /// `FieldState.Value(DataStatus.VOID)` before using the position or
 /// velocity values; the status does not change their state.
@@ -1227,7 +1227,7 @@ impl TryFrom<RmcData> for PyRmc {
 /// Frozen `$__GLL` message.
 ///
 /// Position-only sentence with UTC time and an A/V validity status.
-/// Every field but `talker` is a `FieldState`. Safety-critical
+/// Every property but `talker` is a `FieldState`. Safety-critical
 /// consumers should reject a `status` of
 /// `FieldState.Value(DataStatus.VOID)` before using the position
 /// values; the status does not change their state.
@@ -1504,12 +1504,13 @@ impl PyDecodeOptions {
 
 /// Frozen `$PSXN` message.
 ///
-/// PSXN is proprietary — there is no talker. `PsxnLayout` describes
-/// how the six on-wire data fields decode into these five motion
-/// quantities; the output shape is fixed regardless of layout. Every
-/// field is a `FieldState`: a quantity no data field carries under the
-/// layout is `FieldState.NotAvailable()`, and a derived angle the data
-/// fields cannot produce is `FieldState.Invalid(None)`.
+/// PSXN is proprietary — there is no talker. `PsxnLayout` says what each
+/// of the six data fields of the sentence carries; `roll_deg`, `pitch_deg`
+/// and `heave_m` are read from them, and the message has the same five
+/// properties under every layout. Every property is a `FieldState`: a
+/// quantity no data field carries under the layout is
+/// `FieldState.NotAvailable()`, and a derived angle the data fields cannot
+/// produce is `FieldState.Invalid(None)`.
 #[pyclass(name = "Psxn", frozen, eq, module = "marlin.nmea")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyPsxn {
@@ -1594,7 +1595,7 @@ impl From<PsxnData> for PyPsxn {
 
 // ---------- Prdid (tagged union) ----------
 
-/// Frozen `$PRDID` body for the `pitch, roll, heading` dialect. Every field
+/// Frozen `$PRDID` body for the `pitch, roll, heading` dialect. Every property
 /// is a `FieldState`.
 // Field names match the Rust struct and are Python-visible via getters;
 // `_deg` conveys the unit and must stay.
@@ -1657,7 +1658,7 @@ impl From<RustPrdidPitchRollHeading> for PyPrdidPitchRollHeading {
     }
 }
 
-/// Frozen `$PRDID` body for the `roll, pitch, heading` dialect. Every field
+/// Frozen `$PRDID` body for the `roll, pitch, heading` dialect. Every property
 /// is a `FieldState`.
 // Field names match the Rust struct and are Python-visible via getters;
 // `_deg` conveys the unit and must stay.
@@ -1723,8 +1724,7 @@ impl From<RustPrdidRollPitchHeading> for PyPrdidRollPitchHeading {
 /// Frozen `$PRDID` raw-bytes body.
 ///
 /// Emitted when no dialect is configured (default
-/// `PrdidDialect.UNKNOWN`). The `fields` getter returns a tuple of
-/// `bytes`.
+/// `PrdidDialect.UNKNOWN`). `fields` is a tuple of `bytes`.
 #[pyclass(name = "PrdidRaw", frozen, eq, hash, module = "marlin.nmea")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyPrdidRaw {

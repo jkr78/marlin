@@ -161,7 +161,7 @@ class UtcDate:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
-# Every message attribute but `talker` is a field state. A getter returns
+# Every message property but `talker` is a field state. A property returns
 # `FieldState[T]`; a constructor accepts `FieldState[T] | T | None` and
 # coerces a bare value to `FieldState.Value` and `None` to
 # `FieldState.NotAvailable()`, which is also the default.
