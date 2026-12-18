@@ -7,6 +7,14 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Fail the PyPI publish when the tag is not the version
+  The publish job of `python-bindings.yml` runs on any `v*` tag and
+  never compares it with the version in `pyproject.toml`. The links
+  of the README are pinned to `v` plus that version, so a tag that
+  differs publishes a page with dead links, on top of a version
+  that the tag does not name. Add a step that fails before the
+  upload when `github.ref_name` is not `v<version>`. Found
+  2026-12-18 while pinning the links of the README. [ci][ready]
 - [ ] Pin the Documentation URL of marlin-py to the release tag
   `[project.urls]` of `bindings/python/pyproject.toml` sends the
   Documentation link of the PyPI page to `tree/main/bindings/python`,
