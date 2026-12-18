@@ -7,15 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Test that a replacement with every slot full evicts nothing
-  `AisReassembler` removes the partial a first fragment replaces
-  before it counts the slots, so a first fragment on an open key with
-  every slot full queues one `Replaced` record and no `Evicted` one.
-  The docs say so and no test holds it: with the eviction moved ahead
-  of the replacement in `open_partial`, every lib test passed (tried
-  2026-12-18). `marlin-nmea-envelope` has the twin,
-  `a_replacement_frees_the_slot_it_takes_and_evicts_nothing`. Add it
-  to `reassembly.rs` with `with_max_partials(2)`. [ais][ready]
+- [ ] Fuzz that one fed fragment queues at most one discard record
+  The docs of `AisReassembler::feed_fragment` say that the queue grows
+  by up to one record per fragment fed. One unit test holds it for a
+  replacement with every slot full; nothing holds it on every path.
+  `Tally::feed` in `fuzz/fuzz_targets/ais_reassembler.rs` drains the
+  queue after each fragment: assert there that it held at most one
+  record. A `tick` queues one per partial and has no such bound. Found
+  2026-12-18 in a review. [ais][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of

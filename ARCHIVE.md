@@ -3,6 +3,31 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Test a replacement of the oldest partial with every slot full **CANCELLED 2026-12-18** only code that treats the oldest partial apart gets it wrong; reopen when `open_partial` gains a branch on the oldest partial
+  `a_replacement_frees_the_slot_it_takes_and_evicts_nothing` replaces
+  the newer of two partials. When the partial replaced is itself the
+  oldest and every slot is full, no test holds that its record says
+  `Replaced`: an `open_partial` that evicts first, and only when the
+  oldest partial is the one on the key, passes every test (tried
+  2026-12-18). It still queues one record and discards nothing else.
+  The test would be `with_max_partials(1)` and a first fragment twice
+  on one key. A review finding on the commit that added the test.
+  [ais]
+- [x] Test that a replacement with every slot full evicts nothing **DONE 2026-12-18**
+  `AisReassembler` removes the partial a first fragment replaces
+  before it counts the slots, so a first fragment on an open key with
+  every slot full queues one `Replaced` record and no `Evicted` one.
+  The docs say so and no test holds it: with the eviction moved ahead
+  of the replacement in `open_partial`, every lib test passed (tried
+  2026-12-18). `marlin-nmea-envelope` has the twin,
+  `a_replacement_frees_the_slot_it_takes_and_evicts_nothing`. Add it
+  to `reassembly.rs` with `with_max_partials(2)`. [ais][ready]
+  Landed: the test of that name in `reassembly.rs` fills two slots and
+  replaces the newer partial. It holds one `Replaced` record and no
+  other, two partials held, and the oldest message completing. With
+  the eviction moved ahead of the replacement it fails. The glossary
+  entry of Replacement says that a replacement frees a slot and causes
+  no eviction.
 - [x] Say in the docs that number 1 is never out of order **DONE 2026-12-18**
   The glossary says that a fragment or a line numbered 1 is never out
   of order: it opens a partial or a group, and replaces one open on

@@ -1292,6 +1292,33 @@ mod tests {
     }
 
     #[test]
+    fn a_replacement_frees_the_slot_it_takes_and_evicts_nothing() {
+        let mut r = AisReassembler::with_max_partials(2);
+        // Fill the two slots: (A, 1) is the oldest partial.
+        r.feed_fragment(&header(2, 1, Some(1), Some(b'A'), b"oldest", 0))
+            .unwrap();
+        r.feed_fragment(&header(2, 1, Some(2), Some(b'A'), b"cut", 0))
+            .unwrap();
+        assert!(r.take_pending_error().is_none());
+
+        let replacing = r.feed_fragment(&header(2, 1, Some(2), Some(b'A'), b"new", 0));
+
+        assert_eq!(replacing, Ok(None));
+        assert_eq!(
+            r.take_pending_error(),
+            Some(discarded(DiscardCause::Replaced, 1, b'A', 2))
+        );
+        assert!(r.take_pending_error().is_none());
+        assert_eq!(r.held_partials(), 2);
+        // The oldest partial kept its slot and completes.
+        let out = r
+            .feed_fragment(&header(2, 2, Some(1), Some(b'A'), b"tail", 0))
+            .unwrap()
+            .unwrap();
+        assert_eq!(out.payload, b"oldesttail");
+    }
+
+    #[test]
     fn a_record_carries_an_absent_channel_as_none() {
         let mut r = AisReassembler::new();
         r.feed_fragment(&header(2, 1, Some(7), None, b"old", 0))
