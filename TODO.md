@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Decide whether the workflows pin their actions to a commit
+  Both workflows run every action by a tag or a branch that its owner
+  can move: ten actions, among them `PyO3/maturin-action@v1`, which
+  builds the wheels, and `pypa/gh-action-pypi-publish@release/v1`,
+  which uploads them. A moved tag there could change what reaches
+  PyPI. A pin to a commit goes stale with no updater, and the
+  repository has none (no Dependabot, no Renovate). Choose: pin all
+  ten with an updater, pin the jobs of the publish path only, or
+  accept it. `dtolnay/rust-toolchain` names the toolchain by its
+  branch, so a pin there needs the `toolchain` input. Found
+  2026-12-18 in a review of the release check job. [ci][draft]
 - [ ] Pin the Documentation URL of marlin-py to the release tag
   `[project.urls]` of `bindings/python/pyproject.toml` sends the
   Documentation link of the PyPI page to `tree/main/bindings/python`,
