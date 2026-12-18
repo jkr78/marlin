@@ -122,7 +122,8 @@ _Avoid_: discard event, drop report
 **Replacement**:
 The discard of a **partial** because a new first fragment arrived on its
 channel and sequential id, or of an **open group** because a new first
-line arrived on its **group code**.
+line arrived on its **group code**. A replacement frees the slot of what
+it discards, so it causes no **eviction**.
 _Avoid_: restart, interruption, overwrite
 
 **Timeout**:
