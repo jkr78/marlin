@@ -158,7 +158,7 @@ pub enum EnvelopeGroupError {
 
     /// The first line of a TAG block group gives a total above the
     /// number of lines the assembler takes in one group. No group is
-    /// opened.
+    /// opened, and one open on its group code stays open.
     #[error("TAG block group of {total} lines is above the limit of {max_lines}")]
     #[non_exhaustive]
     TooManyLines {

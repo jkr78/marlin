@@ -37,8 +37,8 @@
 //! - **Eviction for memory safety**: this crate is sans-I/O and
 //!   `#![no_std]`, so it cannot bound memory with a wall clock. The
 //!   reassembler caps the number of concurrent partials instead: a
-//!   first fragment that arrives with every slot full discards the
-//!   oldest partial.
+//!   partial that opens with every slot full discards the oldest one;
+//!   one that replaces a partial takes its slot.
 //!
 //! - **Timeout is opt-in on top of it**:
 //!   [`AisReassembler::with_timeout_ms`] sets an age limit, and the

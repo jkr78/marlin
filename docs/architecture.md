@@ -303,7 +303,8 @@ another line. The decision and the options turned down are
 - A group is known by its group code alone, so one assembler takes the
   lines of one sender.
 - The lines of a group arrive in order, and a first line on a code that
-  has a group open replaces it. The rustdoc of the assembler has the
+  has a group open replaces it, unless the line gives a total above the
+  limit on the lines of one group. The rustdoc of the assembler has the
   rule and the three errors of a fed line.
 - Two limits are set at construction, on the open groups and on the
   lines of one group. Timeout is opt-in and the caller advances the
