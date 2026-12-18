@@ -179,3 +179,16 @@ jobs:
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: dist/
+
+  # Trial only. No `id-token` permission, no password and an empty folder,
+  # so the action can upload nothing; the index is the test index besides.
+  # It shows whether the runner starts this action under the lockfile.
+  trial-publish:
+    name: Trial of the PyPI action under the lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir dist
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          packages-dir: dist/
+          repository-url: https://test.pypi.org/legacy/
