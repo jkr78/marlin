@@ -3,6 +3,15 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Hold the fragment count of a discard record in a `NonZeroU8` **CANCELLED 2026-12-18** no caller branches on the bound; reopen when a caller divides by the count or tests it for 0
+  `DiscardedPartial::fragments` is a `u8` documented "Never 0". A
+  `NonZeroU8` would have the compiler hold that, even against a
+  caller that sets the public field. It was weighed and declined: the
+  count is an addend in the accounting of fragments fed, so every use
+  would need `.get()`, and the twin, `DiscardedGroup`, counts with a
+  `len()` that cannot follow. The `ais_reassembler` fuzz target holds
+  the bound. The type is new in 0.4, so the change is free until 0.4
+  ships and breaking after. [ais]
 - [x] Say that a discard record counts at least one fragment **DONE 2026-12-18**
   The docs of `DiscardedPartial::fragments` give no lower bound. A
   partial holds at least its first fragment, so the count is never
