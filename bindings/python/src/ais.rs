@@ -6,7 +6,7 @@
 //! typed message classes, the `AisMessage` wrapper, the `BitReader`
 //! primitive and the parser. Every
 //! field the Rust decoder carries as a `FieldState<T>` is a
-//! `marlin.field.FieldState` attribute here, converted through
+//! `marlin.field.FieldState` property here, converted through
 //! `crate::field::{to_py, field_arg}`; a sum type in field position is a
 //! frozen class with one variant class per Rust variant (ADR-0009).
 
@@ -828,14 +828,14 @@ impl PyShipType {
 // ---------- Dimensions ----------
 
 /// Extent of a station from its position-reference point, in metres. Each
-/// of the four attributes is a `marlin.field.FieldState[int]`: the wire
+/// of the four properties is a `marlin.field.FieldState[int]`: the wire
 /// code `0` is `FieldState.NotAvailable()` and the field maximum (511 m to
 /// bow or stern, 63 m to port or starboard) is the over-range bound
 /// `FieldState.AtLeast(511)` / `FieldState.AtLeast(63)`.
 ///
-/// The constructor accepts `FieldState[int] | int | None` per attribute,
+/// The constructor accepts `FieldState[int] | int | None` per argument,
 /// coerces a bare value to `FieldState.Value` and `None` to
-/// `FieldState.NotAvailable()`, and defaults every attribute to
+/// `FieldState.NotAvailable()`, and defaults every argument to
 /// `FieldState.NotAvailable()`.
 // All four fields are `to_*` distances — the shared prefix is the wire
 // shape (distance from reference point to bow/stern/port/starboard) and
@@ -894,7 +894,7 @@ impl PyDimensions {
 }
 
 impl PyDimensions {
-    /// Every member not available: the Python default for a message built
+    /// Every field not available: the Python default for a message built
     /// without dimensions.
     fn all_not_available() -> Self {
         Self {
@@ -920,14 +920,14 @@ impl From<RustDimensions> for PyDimensions {
 // ---------- Eta ----------
 
 /// Estimated time of arrival of a Type 5 report. Each of the four
-/// attributes is a `marlin.field.FieldState[int]` with its own
+/// properties is a `marlin.field.FieldState[int]` with its own
 /// not-available code (month `0`, day `0`, hour `24`, minute `60`); a code
 /// the standard leaves undefined (month `13` to `15`, hour `25` to `31`,
 /// minute `61` to `63`) is `FieldState.Invalid(code)`.
 ///
-/// The constructor accepts `FieldState[int] | int | None` per attribute,
+/// The constructor accepts `FieldState[int] | int | None` per argument,
 /// coerces a bare value to `FieldState.Value` and `None` to
-/// `FieldState.NotAvailable()`, and defaults every attribute to
+/// `FieldState.NotAvailable()`, and defaults every argument to
 /// `FieldState.NotAvailable()`.
 #[pyclass(name = "Eta", frozen, eq, hash, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -979,7 +979,7 @@ impl PyEta {
 }
 
 impl PyEta {
-    /// Every member not available: the Python default for a message built
+    /// Every field not available: the Python default for a message built
     /// without an ETA.
     fn all_not_available() -> Self {
         Self {
@@ -1016,9 +1016,9 @@ impl From<RustEta> for PyEta {
 /// its last four characters, and nothing in the message says which
 /// reading the station meant.
 ///
-/// The constructor accepts `FieldState[T] | T | None` per attribute,
+/// The constructor accepts `FieldState[T] | T | None` per argument,
 /// coerces a bare value to `FieldState.Value` and `None` to
-/// `FieldState.NotAvailable()`, and defaults every attribute to
+/// `FieldState.NotAvailable()`, and defaults every argument to
 /// `FieldState.NotAvailable()`.
 #[pyclass(name = "ManufacturerId", frozen, eq, hash, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -1066,7 +1066,7 @@ impl PyManufacturerId {
 }
 
 impl PyManufacturerId {
-    /// Every member not available: the Python default for a Part B built
+    /// Every field not available: the Python default for a Part B built
     /// without a manufacturer ID.
     fn all_not_available() -> Self {
         Self {
@@ -1342,16 +1342,16 @@ impl From<RustType24BExtent> for PyType24BExtent {
 /// Class A position report (Types 1, 2 and 3). The message-type distinction
 /// is preserved as `AisMessage.type_tag`, not here.
 ///
-/// Every attribute the wire can leave without a value is a
+/// Every property the wire can leave without a value is a
 /// `marlin.field.FieldState`; the one-bit flags, `mmsi`,
 /// `transmit_power` and `radio_status` are plain. `rate_of_turn` and
 /// `timestamp` carry the sum types `RateOfTurn` and `Timestamp`, and
 /// `speed_over_ground_kn` is `FieldState.AtLeast(102.2)` on the
 /// over-range code. The constructor accepts `FieldState[T] | T | None`
-/// per field-state attribute, coerces a bare value to `FieldState.Value`
-/// and `None` to `FieldState.NotAvailable()`, and defaults every such
-/// keyword to `FieldState.NotAvailable()`; `transmit_power` defaults to
-/// `TransmitPower.HIGH`, the wire code 0.
+/// for the keyword of each field-state property, coerces a bare value to
+/// `FieldState.Value` and `None` to `FieldState.NotAvailable()`, and
+/// defaults every such keyword to `FieldState.NotAvailable()`;
+/// `transmit_power` defaults to `TransmitPower.HIGH`, the wire code 0.
 #[pyclass(name = "PositionReportA", frozen, eq, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyPositionReportA {
@@ -1521,15 +1521,15 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
 
 /// Class A static and voyage data (Type 5).
 ///
-/// Every attribute the wire can leave without a value is a
+/// Every property the wire can leave without a value is a
 /// `marlin.field.FieldState`, `dte` included: a 420- or 422-bit payload
 /// ends before the DTE bit, so `dte` is `FieldState.NotAvailable()`
 /// there. `draught_m` is `FieldState.AtLeast(25.5)` on the over-range
-/// code. `dimensions` and `eta` carry a field state per member. The
-/// constructor accepts `FieldState[T] | T | None` per field-state
-/// attribute and defaults every such keyword to
+/// code. Every property of `dimensions` and of `eta` is a field state.
+/// The constructor accepts `FieldState[T] | T | None` for the keyword of
+/// each field-state property and defaults every such keyword to
 /// `FieldState.NotAvailable()`; `dimensions` and `eta` default to all
-/// members not available, and `ais_version` to `AisVersion.ITU1371V1`,
+/// properties not available, and `ais_version` to `AisVersion.ITU1371V1`,
 /// the wire code 0.
 #[pyclass(name = "StaticAndVoyageA", frozen, eq, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
@@ -1689,8 +1689,8 @@ impl TryFrom<RustStaticAndVoyageA> for PyStaticAndVoyageA {
 /// 4094 / 1022 are `FieldState.AtLeast(4094)` / `FieldState.AtLeast(1022)`.
 /// No heading, rate of turn or navigational status exists on Type 9.
 /// `dte` is a plain `bool`: the 168-bit floor covers the bit. The
-/// constructor accepts `FieldState[T] | T | None` per field-state
-/// attribute and defaults every such keyword to
+/// constructor accepts `FieldState[T] | T | None` for the keyword of each
+/// field-state property and defaults every such keyword to
 /// `FieldState.NotAvailable()`; `altitude_sensor` defaults to
 /// `AltitudeSensor.GNSS`, the wire code 0.
 // 4 bools (`position_accuracy`, `dte`, `assigned_flag`, `raim`) are
@@ -1847,13 +1847,13 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
 
 /// Class B CS position report (Type 18).
 ///
-/// The position, speed, course, heading and timestamp attributes are
+/// The position, speed, course, heading and timestamp properties are
 /// `marlin.field.FieldState`s as on `PositionReportA`;
 /// `transmit_power` and the Class B capability flags are plain. The
-/// constructor accepts
-/// `FieldState[T] | T | None` per field-state attribute and defaults
-/// every such keyword to `FieldState.NotAvailable()`;
-/// `transmit_power` defaults to `TransmitPower.HIGH`, the wire code 0.
+/// constructor accepts `FieldState[T] | T | None` for the keyword of each
+/// field-state property and defaults every such keyword to
+/// `FieldState.NotAvailable()`; `transmit_power` defaults to
+/// `TransmitPower.HIGH`, the wire code 0.
 // The five `class_b_*_flag` bits are ITU-R M.1371 wire-format flags;
 // bundling them is the wire reality, so silence `struct_excessive_bools`.
 #[allow(clippy::struct_excessive_bools)]
@@ -2036,13 +2036,13 @@ impl From<RustPositionReportB> for PyPositionReportB {
 
 /// Class B extended position report (Type 19).
 ///
-/// The Type 18 position attributes plus the Type 5 static tail
+/// The Type 18 position properties plus the Type 5 static tail
 /// (`vessel_name`, `ship_type`, `dimensions`, `epfd`), each a
 /// `marlin.field.FieldState` where the wire can leave it without a
 /// value. `dte` is a plain `bool`: the 312-bit floor covers the bit.
-/// The constructor accepts `FieldState[T] | T | None` per field-state
-/// attribute and defaults every such keyword to
-/// `FieldState.NotAvailable()`; `dimensions` defaults to all members
+/// The constructor accepts `FieldState[T] | T | None` for the keyword of
+/// each field-state property and defaults every such keyword to
+/// `FieldState.NotAvailable()`; `dimensions` defaults to all properties
 /// not available.
 // 4 bools (`position_accuracy`, `raim`, `dte`, `assigned_flag`) are
 // ITU-R M.1371 wire-format flags — the wire reality.
@@ -2229,13 +2229,14 @@ impl TryFrom<RustExtendedPositionReportB> for PyExtendedPositionReportB {
 /// is appended; all padding is `FieldState.NotAvailable()`. A name
 /// extension that starts with `@@@` is the `label`, the text to show in
 /// place of the name, and `name` is then the 20-character name alone.
-/// `dimensions` carries a field state per member and is all not
+/// Every property of `dimensions` is a field state, and all are not
 /// available for virtual AtoN and reference points; `aton_status` is
 /// the plain 8-bit field. The constructor accepts
-/// `FieldState[T] | T | None` per field-state attribute and defaults
-/// every such keyword to `FieldState.NotAvailable()`; `dimensions`
-/// defaults to all members not available. `aton_type` defaults to
-/// `AtonType.NOT_SPECIFIED`, the wire code 0.
+/// `FieldState[T] | T | None` for the keyword of each field-state
+/// property and defaults every such keyword to
+/// `FieldState.NotAvailable()`; `dimensions` defaults to all properties
+/// not available. `aton_type` defaults to `AtonType.NOT_SPECIFIED`, the
+/// wire code 0.
 // 5 bools (`position_accuracy`, `off_position`, `raim`, `virtual_aton`,
 // `assigned_flag`) are ITU-R M.1371 wire-format flags — the wire reality.
 #[allow(clippy::struct_excessive_bools)]
@@ -2453,14 +2454,15 @@ impl From<RustStaticDataB24A> for PyStaticDataB24A {
 /// `extent` is a `Type24BExtent`: `Type24BExtent.Dimensions(dimensions)`
 /// for every ordinary MMSI, `Type24BExtent.MothershipMmsi(mmsi)` for an
 /// auxiliary craft (`98MIDxxxx`). `vendor_id` and `manufacturer_id` are
-/// two readings of one 42-bit field: seven characters of text, and the
-/// `ManufacturerId` of three members.
-/// Every other attribute the wire can leave without a value is a
+/// two readings of one 42-bit field: a `FieldState[str]` of up to seven
+/// characters, and the `ManufacturerId` of three properties.
+/// Every other property the wire can leave without a value is a
 /// `marlin.field.FieldState`. The constructor accepts
-/// `FieldState[T] | T | None` per field-state attribute and defaults
-/// every such keyword to `FieldState.NotAvailable()`; `manufacturer_id`
-/// defaults to a `ManufacturerId` with every member not available, and
-/// `extent` to dimensions with every member not available.
+/// `FieldState[T] | T | None` for the keyword of each field-state
+/// property and defaults every such keyword to
+/// `FieldState.NotAvailable()`; `manufacturer_id` defaults to a
+/// `ManufacturerId` with every property not available, and `extent` to
+/// dimensions with every property not available.
 /// `vdes_capabilities` is plain and defaults to
 /// `VdesCapabilities.AIS_ONLY`, the wire code 0.
 #[pyclass(name = "StaticDataB24B", frozen, eq, module = "marlin.ais")]
@@ -3050,7 +3052,7 @@ impl PyTaggedAisMessage {
         self.tag_blocks.clone_ref(py)
     }
 
-    // Written out because both members are Python objects.
+    // Written out because both fields are Python objects.
     fn __eq__(&self, py: Python<'_>, other: &Self) -> PyResult<bool> {
         Ok(self.message.bind(py).eq(other.message.bind(py))?
             && self.tag_blocks.get() == other.tag_blocks.get())

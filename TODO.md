@@ -7,17 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Say property, not attribute, in the marlin.ais class docstrings
-  Ten class docstrings of `marlin.ais` call a property an attribute, 20
-  times, and their stub copies do too: `AidToNavigationReport`,
-  `Dimensions`, `Eta`, `ExtendedPositionReportB`, `ManufacturerId`,
-  `PositionReportA`, `PositionReportB`, `SarAircraftPositionReport`,
-  `StaticAndVoyageA` and `StaticDataB24B`. The same word is in "The
-  `body` attribute" of `GUIDE.md`, in the module docstrings of the
-  `marlin.ais` and `marlin.field` stubs and in five lines of the
-  unreleased changelog. "Per attribute" in a constructor sentence
-  means a keyword. An error class keeps "attribute"; a dataclass
-  mirror has fields. Measured 2026-12-18. [py][ready]
 - [ ] Bound what BitReader::string allocates for a huge count
   `marlin_ais::BitReader::string(chars)` calls
   `String::with_capacity(chars)` and then pushes `chars` characters,
