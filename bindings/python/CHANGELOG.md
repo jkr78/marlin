@@ -322,6 +322,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   three strings of `variant` and the three classes of `body`.
   `marlin.nmea.Psxn` calls itself a message, as the other message
   classes of `marlin.nmea` do; it said payload.
+- Ten class docstrings of `marlin.nmea` called a property a field, as
+  in "Every field but `talker` is a `FieldState`": `Gga`, `Gll`, `Hdg`,
+  `Rmc`, `Tll`, `Ttm`, `Vtg`, `Psxn`, `PrdidPitchRollHeading` and
+  `PrdidRollPitchHeading`. They say "property"; a field is a wire
+  field. The docstring of `Psxn` said that the six data fields decode
+  into five motion quantities. They give `roll_deg`, `pitch_deg` and
+  `heave_m`; `id` and `token` come before them in the sentence.
 - The stubs type what `iter()` and a `for` loop over a parser return as
   a `collections.abc.Iterator` of what it yields, such as
   `Iterator[AisMessage]`. They named a class for it (`_AisIterator`,

@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Say property, not field, in the marlin.nmea class docstrings **DONE 2026-12-18**
+  Ten class docstrings of `marlin.nmea` call a property a field, as in
+  "Every field but `talker` is a `FieldState`": `Gga`, `Gll`, `Hdg`,
+  `Rmc`, `Tll`, `Ttm`, `Vtg`, `Psxn`, `PrdidPitchRollHeading` and
+  `PrdidRollPitchHeading`. A field is a wire field; what a Python
+  reader has is a property. `Psxn` also says "the output shape", a
+  word the glossary keeps for the Rust type of a field. Land it before
+  the card for the missing stub class docstrings, which copies these
+  texts word for word. Measured 2026-12-18. [py][ready]
+  Landed: the ten class docstrings say "Every property"; a use of
+  "field" that means a wire field stays. `Psxn` says that the message
+  has the same five properties under every layout, and no longer that
+  the six data fields decode into five motion quantities: they give
+  `roll_deg`, `pitch_deg` and `heave_m`. `PrdidRaw` and the comment
+  above `Gga` in the stub say "property" where they said "getter" and
+  "attribute". The glossary has **Property**, and its **Dataclass
+  mirror** entry gives a mirror an attribute for each property. Not
+  landed: the ten class docstrings of `marlin.ais` that say
+  "attribute", which have a card.
 - [x] Make the 45 drifted stub docstrings agree with the runtime ones **DONE 2026-12-18**
   45 of the 130 stub docstrings differ from the runtime ones in words
   or in paragraphs: 37 classes, 7 methods and `marlin.klv.packets`.
