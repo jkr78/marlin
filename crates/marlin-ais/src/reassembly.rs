@@ -30,7 +30,9 @@
 //!   too. IEC 61162-1:2007 (7.3.8) has a listener discard the whole
 //!   message on an error in any of its sentences, and the reassembler
 //!   does not compare payloads, so it cannot tell a repeated fragment
-//!   from a fragment of another message on the same key.
+//!   from a fragment of another message on the same key. A first
+//!   fragment is never out of order: on a key with a partial open it
+//!   replaces the partial.
 //!
 //! - **Eviction for memory safety**: this crate is sans-I/O and
 //!   `#![no_std]`, so it cannot bound memory with a wall clock. The
@@ -161,7 +163,8 @@ pub enum DiscardCause {
     Evicted,
     /// A fragment arrived on the partial's channel and sequential id
     /// with a fragment number or a fragment count the partial did not
-    /// expect. A number the partial already holds is one of these.
+    /// expect. A number the partial already holds is one of these. A
+    /// first fragment is not: see [`Replaced`](Self::Replaced).
     OutOfOrder,
 }
 
@@ -190,9 +193,10 @@ impl fmt::Display for DiscardCause {
 /// - [`AisError::MalformedWrapper`] — a multi-fragment header missing
 ///   `sequential_id`, or `fragment_number == 0`, or
 ///   `fragment_number > fragment_count`.
-/// - [`AisError::ReassemblyOutOfOrder`] — fragment arrived with a
-///   number other than the next expected one for its key, or no
-///   partial is open on its `(channel, sequential_id)` key.
+/// - [`AisError::ReassemblyOutOfOrder`] — the fragment's number is not
+///   the next one of the partial on its `(channel, sequential_id)` key,
+///   its fragment count differs from the partial's, or no partial is
+///   open on the key. A first fragment is never out of order.
 ///
 /// That result speaks for the fed fragment only. A discarded partial is
 /// reported apart from it: each discard queues one

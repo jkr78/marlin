@@ -148,7 +148,8 @@ pub enum EnvelopeGroupError {
     /// A line of a TAG block group is not the one its group expects
     /// next: its line number is not the next one, its total differs
     /// from the group's, or it is not a first line and no group is open
-    /// on its group code. A repeated line is one of these.
+    /// on its group code. A repeated line is one of these. A first line
+    /// never is.
     ///
     /// An open group on the group code is discarded, with a record of
     /// its own.

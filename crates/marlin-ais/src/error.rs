@@ -107,12 +107,14 @@ pub enum AisError {
     // Multi-sentence reassembly — emitted by `AisReassembler` and
     // surfaced through the two pulls of `AisFragmentParser`.
     // -----------------------------------------------------------------
-    /// Multi-sentence reassembly received a fragment out of the
-    /// expected order (e.g. fragment 3 before fragment 2), or a
-    /// continuation fragment with no partial open on its
-    /// `(channel, sequential_id)` key. It speaks for that fragment
-    /// only; a partial it discards gets a
-    /// [`ReassemblyDiscarded`](Self::ReassemblyDiscarded) of its own.
+    /// Multi-sentence reassembly received a fragment out of order: its
+    /// number is not the next one of the partial on its
+    /// `(channel, sequential_id)` key (e.g. fragment 3 before fragment
+    /// 2), its fragment count differs from the partial's, or no partial
+    /// is open on the key. A first fragment is never out of order. The
+    /// error speaks for the fed fragment only; a partial it discards
+    /// gets a [`ReassemblyDiscarded`](Self::ReassemblyDiscarded) of its
+    /// own.
     #[error("multi-sentence reassembly received fragments out of order")]
     ReassemblyOutOfOrder,
 
