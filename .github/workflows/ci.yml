@@ -22,16 +22,19 @@ jobs:
     name: Build + test + lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - name: Install Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Install just
-        uses: extractions/setup-just@v2
+        uses: taiki-e/install-action@v2.91.4
+        with:
+          tool: just
 
       - name: fmt check
         run: just fmt-check
@@ -71,7 +74,7 @@ jobs:
       - name: Install typos
         # The version `just spell-check` asks for; the recipe fails on
         # any other.
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.91.4
         with:
           tool: typos@1.53.0
 
@@ -82,9 +85,12 @@ jobs:
     name: MSRV (1.82)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.82
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@v7.0.1
+      - name: Install Rust (1.82)
+        run: |
+          rustup toolchain install 1.82 --profile minimal --no-self-update
+          rustup default 1.82
+      - uses: Swatinem/rust-cache@v2.9.3
       - run: cargo build --workspace --all-targets
       - run: cargo build --workspace --all-targets --all-features
 
@@ -92,10 +98,16 @@ jobs:
     name: Fuzz smoke (nightly, 30s)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: Swatinem/rust-cache@v2
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@v7.0.1
+      - name: Install Rust (nightly)
+        run: |
+          rustup toolchain install nightly --profile minimal --no-self-update
+          rustup default nightly
+      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Install just
+        uses: taiki-e/install-action@v2.91.4
+        with:
+          tool: just
       - name: Install cargo-fuzz
         # Resolve cargo-fuzz's transitive deps fresh instead of using its
         # bundled Cargo.lock. The lockfile pins rustix 0.36 (June 2025)
