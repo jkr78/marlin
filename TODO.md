@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Stop BitReader::u(64) from panicking past the end in a debug build
+  `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
+  when the first bit is at or past the end. With overflow checks
+  `BitReader::new(&[], 0).u(64)` panics; in release it returns 0.
+  ADR-0007 and `docs/architecture.md` say that no read panics. The
+  Python `BitReader` fast-forwards with `u(64)`, so a debug build of
+  the bindings panics on a read 64 bits past the end; the wheel is a
+  release build. The fuzz target gives a width of 63 at most, though
+  its header says widths above 64 are read: widen it with the fix.
+  Found 2026-12-18 in a review. [ais][ready]
 - [ ] Stop a BitReader read above 64 bits from skipping bits in Python
   `marlin_ais::BitReader::u(n)` reads at most 64 bits. The `u(n)` and
   `i(n)` of the Python `BitReader` then advance their own cursor by
