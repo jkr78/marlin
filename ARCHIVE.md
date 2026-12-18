@@ -3,6 +3,29 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle field or attribute in the marlin.dataclasses module docstring **DONE 2026-12-18**
+  The module docstring of `marlin.dataclasses` says that a dataclass
+  mirror takes "its fields by keyword only", stores "Enum-typed
+  fields" as integers and has "the same field names as its binding
+  class". The glossary gives a binding class properties and a
+  dataclass mirror attributes, and keeps "field" for a wire field.
+  "Field" is also Python's word for what a dataclass declares, as in
+  `dataclasses.fields()`. Decide whether the docstring keeps it for
+  the mirror; what the binding class has is a property either way.
+  Measured 2026-12-18. [py][draft]
+  Landed: a dataclass mirror has fields, Python's word and the one
+  the changelog, the migration notes, the guide and ADR-0030 already
+  used for it. Prose names the owner, "a field of the mirror" or "its
+  fields", and a field alone stays a wire field; the glossary says so
+  under **Dataclass mirror** and **Property**. The module docstring
+  says "property" in the two places that meant the binding class, and
+  that each field of a mirror has the name of a property, which is
+  what `to_dataclass` relies on. The comments and class docstrings of
+  the module, two lines of the guide and four of the tests follow, and
+  "member" goes from three mirror docstrings. The comment above the
+  NMEA mirrors names the classes it holds for, as the stub's does. An
+  error class keeps "attribute". Not landed: the name of the test
+  helper `binding_fields`, which changes in a commit of its own.
 - [x] Say property, not field, in the marlin.nmea class docstrings **DONE 2026-12-18**
   Ten class docstrings of `marlin.nmea` call a property a field, as in
   "Every field but `talker` is a `FieldState`": `Gga`, `Gll`, `Hdg`,

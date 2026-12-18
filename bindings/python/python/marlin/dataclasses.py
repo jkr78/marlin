@@ -4,13 +4,12 @@ Useful for pattern matching and any tooling that consumes plain Python
 dataclasses (msgspec, pydantic-via-validators, attrs adapters). The
 dataclass mirror of a message takes its fields by keyword only, in a
 call and in a class pattern (`case Hdt(talker=t)`): a later version can
-add a field between two others, with a default. The mirror of a value
+add one between two others, with a default. The mirror of a value
 type, such as `UtcTime`, and the mirror of a variant class take theirs
-in position. For
-JSON, pair `dataclasses.asdict()` with a `default=` handler — several
-mirrors carry `bytes` fields (`RawSentence.fields`, `TagBlock.content`,
-`Psxn.token`, `PrdidRaw.fields`, `Other.raw_payload`) which `json.dumps`
-cannot encode natively:
+in position. For JSON, pair `dataclasses.asdict()` with a `default=`
+handler — several mirrors carry `bytes` fields (`RawSentence.fields`,
+`TagBlock.content`, `Psxn.token`, `PrdidRaw.fields`,
+`Other.raw_payload`) which `json.dumps` cannot encode natively:
 
     json.dumps(
         dataclasses.asdict(to_dataclass(msg)),
@@ -21,16 +20,20 @@ The runtime PyO3 message types are immutable too, but they are foreign
 classes — `dataclasses.asdict()` cannot introspect them. Convert with
 `to_dataclass(msg)` to get a frozen-dataclass equivalent.
 
-Enum-typed fields (GgaFixQuality, NavStatus, EpfdType, etc.) are stored
-as their integer values for JSON-friendly output, inside the field-state
-mirror where the binding class carries a `FieldState`.
+Where a property holds an enum (GgaFixQuality, NavStatus, EpfdType,
+etc.), the field of the mirror holds the member's integer value for
+JSON-friendly output, inside the field-state mirror where the property
+is a `FieldState`.
 
-A dataclass mirror has the same qualified name and the same field names
-as its binding class; `to_dataclass` relies on both to convert without a
-per-class function. A variant class of a sum type (`RateOfTurn.DegPerMin`)
-is mirrored by a dataclass nested under a namespace class of the sum
-type's name. One binding class of a message has no dataclass mirror of
-its own: `marlin.envelope.TagBlocks`, a sequence, becomes a tuple of
+A dataclass mirror has the qualified name of its binding class, and
+each of its fields has the name of a property of that class;
+`to_dataclass` relies on both to convert without a per-class function.
+A variant class of a sum type (`RateOfTurn.DegPerMin`) is mirrored by a
+dataclass nested under a namespace class of the sum type's name. The
+mirror of a variant class of `FieldState` is the one that has the bare
+name instead (`Value`), since `FieldState` here is the union of the
+five. One binding class of a message has no dataclass mirror of its
+own: `marlin.envelope.TagBlocks`, a sequence, becomes a tuple of
 `TagBlock` dataclass mirrors. The classes of the TAG block group
 assembler (`Grouping`, `Grouped`, `TagBlockGroup`, `DiscardedGroup`)
 are working objects and have none: `to_dataclass` raises `TypeError`
@@ -69,7 +72,7 @@ _T = TypeVar("_T")
 # Mirrors of the five `marlin.field.FieldState` variant classes. `kind` is
 # the state tag the binding class reports, kept keyword-only so the
 # generated `__match_args__` is the payload alone, as on the binding class;
-# `asdict` yields `{"kind": "value", "value": 10.2}` for a field.
+# `asdict` yields `{"kind": "value", "value": 10.2}` for a `Value`.
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +147,7 @@ class UtcDate:
 
 @dataclass(frozen=True)
 class Eta:
-    """Dataclass mirror of marlin.ais.Eta. Each member is a `FieldState[int]`."""
+    """Dataclass mirror of marlin.ais.Eta. Each of its fields is a `FieldState[int]`."""
 
     month: FieldState[int]
     day: FieldState[int]
@@ -169,8 +172,8 @@ class ManufacturerId:
 class Dimensions:
     """Dataclass mirror of marlin.ais.Dimensions.
 
-    Each member is a `FieldState[int]`; the field maximum is the over-range
-    bound `AtLeast(511)` / `AtLeast(63)`.
+    Each of its fields is a `FieldState[int]`; the maximum of a wire field
+    is the over-range bound `AtLeast(511)` / `AtLeast(63)`.
     """
 
     to_bow_m: FieldState[int]
@@ -179,7 +182,7 @@ class Dimensions:
     to_starboard_m: FieldState[int]
 
 
-# ---------- AIS sum types in field position ----------
+# ---------- mirrors of the AIS variant classes ----------
 
 # Mirrors of the variant classes of `marlin.ais.RateOfTurn`, `Timestamp`
 # and `Type24BExtent`, nested under a namespace class named like the sum
@@ -284,10 +287,10 @@ class RawSentence:
 
 # ---------- NMEA dataclass mirrors ----------
 
-# Every message field but `talker` is a `FieldState` mirror. An enum payload
-# is stored as the member's integer value (`int(member)`) for JSON-friendly
-# output, so `fix_quality` is `FieldState[int]`, not
-# `FieldState[GgaFixQuality]`.
+# From `Gga` to `PrdidRollPitchHeading`, every field but `talker` and those
+# of `Unknown` is a `FieldState` mirror. An enum payload is stored as the
+# member's integer value (`int(member)`) for JSON-friendly output, so
+# `fix_quality` is `FieldState[int]`, not `FieldState[GgaFixQuality]`.
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -488,8 +491,9 @@ class Prdid:
 
 # ---------- AIS dataclass mirrors ----------
 
-# Every attribute the wire can leave without a value is a `FieldState`
-# mirror; an enum payload is stored as the member's integer value.
+# Every field of these mirrors that the wire can leave without a value is a
+# `FieldState` mirror; an enum payload is stored as the member's integer
+# value.
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -524,7 +528,7 @@ class StaticAndVoyageA:
     `ais_version` and the `epfd` payload are int (wire codes), and the
     `ship_type` payload is the int Table 51 code of the `ShipType`.
     `dimensions` and `eta` are always present (non-Optional) per the Rust
-    type, each member a `FieldState`.
+    type, each of their fields a `FieldState`.
     """
 
     mmsi: int
