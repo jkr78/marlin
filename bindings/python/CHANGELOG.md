@@ -715,6 +715,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   name the same six meanings of a data field. An import of the name
   raises `ImportError`, and `marlin.nmea.PsxnSlot` raises
   `AttributeError`.
+- `marlin.ais.BitReader.string` stops at the end of the payload. It
+  returns a character for each 6-bit group that starts before the end;
+  it returned `chars` characters, with `@` for each group past the end.
+  `BitReader(bytes([0x04, 0x20]), 12).string(4)` was `"AB@@"` and is
+  `"AB"`. The cursor advances by `chars` × 6 bits, as it did. No count
+  allocates more than the payload has characters:
+  `BitReader(b"", 0).string(10**15)` ended the interpreter with an
+  abort that no `except` catches, and now returns `""`.
 
 ### Changed
 

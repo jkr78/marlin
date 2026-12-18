@@ -10,9 +10,9 @@
 //!    `string`), upper 6 bits supply a width or string length.
 //!
 //! Contract: **no panic on any input.** Past-end reads must return
-//! saturating zeros (per the `BitReader` docs). Width clamping at 64
-//! is asserted by reading values larger than 64 and checking that
-//! the reader does not panic.
+//! saturating zeros, and a string must stop at the end (per the
+//! `BitReader` docs). Width clamping at 64 is asserted by reading
+//! values larger than 64 and checking that the reader does not panic.
 //!
 //! Run:
 //! ```sh
@@ -53,9 +53,8 @@ fuzz_target!(|data: &[u8]| {
                 let _ = reader.b();
             }
             3 => {
-                // String read — cap length at 32 to keep the harness
-                // from spending budget on multi-kB allocations.
-                let _ = reader.string(width.min(32));
+                // String read; it stops at the end of the payload.
+                let _ = reader.string(width);
             }
             _ => unreachable!(),
         }
