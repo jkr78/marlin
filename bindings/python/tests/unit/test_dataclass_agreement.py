@@ -43,13 +43,14 @@ def is_variant_class(binding_class: type) -> bool:
     return any(base is not object for base in binding_class.__bases__)
 
 
-def binding_fields(binding_class: type) -> set[str]:
-    """The read-only data attributes PyO3 exposes, methods left out.
+def binding_properties(binding_class: type) -> set[str]:
+    """The properties of a binding class, methods left out.
 
-    For a variant class, the data is the variant's own fields plus the sum
-    type's `kind` tag where it has one (`FieldState`); the base class's
-    other getters (`value`, `value_or_bound`) are accessors computed across
-    states, not data a mirror carries.
+    For a variant class, those are the variant's own plus the sum type's
+    `kind` where it has one, as `FieldState` has; the other properties of
+    the base class (`value`, `value_or_bound`) are worked out across
+    states and a mirror has no field for them: the `value` of the `Value`
+    mirror is the variant's own.
     """
     if is_variant_class(binding_class):
         own = {
@@ -109,11 +110,11 @@ def test_no_binding_class_qualified_name_repeats_across_modules() -> None:
 
 
 @pytest.mark.parametrize("mirror_qualname", MIRROR_QUALNAMES)
-def test_dataclass_mirror_has_the_binding_class_fields(mirror_qualname: str) -> None:
+def test_dataclass_mirror_fields_are_the_binding_class_properties(mirror_qualname: str) -> None:
     by_qualname = {cls.__qualname__: cls for cls in binding_classes()}
     binding_name = binding_qualname(mirror_qualname)
     mirror = {cls.__qualname__: cls for cls in mirror_classes()}[mirror_qualname]
 
     assert binding_name in by_qualname, "dataclass mirror without a binding class"
     mirror_fields = {f.name for f in dataclasses.fields(mirror)}
-    assert mirror_fields == binding_fields(by_qualname[binding_name])
+    assert mirror_fields == binding_properties(by_qualname[binding_name])

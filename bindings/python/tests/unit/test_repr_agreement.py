@@ -19,7 +19,7 @@ from marlin.envelope import parse
 from marlin.field import FieldState
 
 from .ais_vectors import AIVDM_TYPE1, aivdm, tag_block
-from .test_dataclass_agreement import binding_fields, mirror_classes, variant_classes
+from .test_dataclass_agreement import binding_properties, mirror_classes, variant_classes
 from .test_stub_agreement import STUBBED_MODULES, parse_stub
 
 # The classes with properties whose `repr()` is not the list of them, and
@@ -46,7 +46,7 @@ def classes_with_properties() -> dict[str, type]:
             if (
                 isinstance(obj, type)
                 and not issubclass(obj, Exception)
-                and binding_fields(obj)
+                and binding_properties(obj)
                 and not variant_classes(obj)
             ):
                 classes[name] = obj
@@ -222,6 +222,6 @@ def test_repr_names_every_property_and_prints_its_value(class_name: str) -> None
     obj = INSTANCES[class_name]
     names = PROPERTY_NAMES[class_name]
 
-    assert set(names) == binding_fields(type(obj))
+    assert set(names) == binding_properties(type(obj))
     printed = ", ".join(f"{name}={getattr(obj, name)!r}" for name in names)
     assert repr(obj) == f"{class_name}({printed})"
