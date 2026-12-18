@@ -6,14 +6,14 @@ multi-sentence reassembly, and MISB ST 0601 (KLV) encode/decode.
 
 ## Status
 
-Wraps four Rust crates: `marlin-nmea-envelope` (framing + checksum),
+Wraps five Rust crates: `marlin-nmea-envelope` (framing + checksum),
 `marlin-nmea-0183` (GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN, PRDID
 typed decoders), `marlin-ais` (Types 1/2/3/5/9/18/19/21/24A/24B +
-reassembly), and `marlin-klv` (MISB ST 0601 UAS Datalink Local Set
-encode/decode). `marlin.field` carries `FieldState`, the decoded-field
-state every decoded field reads (`marlin-field`). `py.typed` marker and
-`.pyi` stubs ship with the package; mypy `--strict` is clean across the
-entire `python/marlin/`, `tests/`, and `examples/` tree.
+reassembly), `marlin-klv` (MISB ST 0601 UAS Datalink Local Set
+encode/decode), and `marlin-field` (`FieldState`, the decoded-field
+state every decoded field reads, in `marlin.field`). `py.typed` marker
+and `.pyi` stubs ship with the package; mypy `--strict` is clean across
+the entire `python/marlin/`, `tests/`, and `examples/` tree.
 
 ## Install
 
@@ -304,11 +304,12 @@ function, and constant has a `.pyi` stub. Downstream projects that run
 
 ## Rust crates
 
-The Python bindings wrap four Rust crates:
+The Python bindings wrap five Rust crates:
 [`marlin-nmea-envelope`](../../crates/marlin-nmea-envelope),
 [`marlin-nmea-0183`](../../crates/marlin-nmea-0183),
 [`marlin-ais`](../../crates/marlin-ais),
-[`marlin-klv`](../../crates/marlin-klv).
+[`marlin-klv`](../../crates/marlin-klv),
+[`marlin-field`](../../crates/marlin-field).
 
 ## MSRV / Python version
 
