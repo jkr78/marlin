@@ -161,10 +161,11 @@ class UtcDate:
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
-# Every message property but `talker` is a field state. A property returns
-# `FieldState[T]`; a constructor accepts `FieldState[T] | T | None` and
-# coerces a bare value to `FieldState.Value` and `None` to
-# `FieldState.NotAvailable()`, which is also the default.
+# From `Gga` to `PrdidRollPitchHeading`, every property but `talker` and
+# those of `Unknown` is a field state. Such a property returns
+# `FieldState[T]`; a constructor that takes it accepts
+# `FieldState[T] | T | None` and coerces a bare value to `FieldState.Value`
+# and `None` to `FieldState.NotAvailable()`, which is also the default.
 
 @final
 class Gga:
