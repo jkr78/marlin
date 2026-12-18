@@ -1260,6 +1260,60 @@ def test_bit_reader_read_across_byte_boundary() -> None:
     assert reader.remaining() == 0
 
 
+def test_bit_reader_unsigned_read_above_64_bits_raises_and_reads_nothing() -> None:
+    # 104 bits: the bytes 0x01 to 0x0D. A read returns 64 bits at most,
+    # so a wider one once returned the first 64 and moved the cursor by
+    # the width asked for, past bits that nothing had read.
+    reader = BitReader(bytes(range(1, 14)), total_bits=104)
+    with pytest.raises(ValueError, match=r"^n must be at most 64, got 65$"):
+        reader.u(65)
+    assert repr(reader) == "BitReader(total_bits=104, cursor=0, remaining=104)"
+    assert reader.u(64) == 0x0102_0304_0506_0708
+
+
+def test_bit_reader_signed_read_above_64_bits_raises_and_reads_nothing() -> None:
+    # 72 bits: the sign bit, then zeros.
+    reader = BitReader(bytes([0x80, 0, 0, 0, 0, 0, 0, 0, 0]), total_bits=72)
+    with pytest.raises(ValueError, match=r"^n must be at most 64, got 65$"):
+        reader.i(65)
+    assert repr(reader) == "BitReader(total_bits=72, cursor=0, remaining=72)"
+    assert reader.i(64) == -(2**63)
+
+
+def test_bit_reader_reads_64_bits() -> None:
+    # 64 is the widest read: it is not the first width that raises.
+    data = bytes([0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF])
+    assert BitReader(data, total_bits=64).u(64) == 0x0123_4567_89AB_CDEF
+    assert BitReader(bytes([0xFF] * 8), total_bits=64).i(64) == -1
+
+
+def test_bit_reader_reads_a_field_above_64_bits_in_parts() -> None:
+    # 104 bits, the bytes 0x01 to 0x0D, as 64 and 40: every bit is read.
+    reader = BitReader(bytes(range(1, 14)), total_bits=104)
+    assert reader.u(64) == 0x0102_0304_0506_0708
+    assert reader.u(40) == 0x09_0A0B_0C0D
+    assert reader.remaining() == 0
+
+
+def test_bit_reader_zero_width_read_returns_zero_and_does_not_advance() -> None:
+    # The limit on a width is 64 from above; nothing bounds it from below.
+    reader = BitReader(bytes([0xFF]), total_bits=8)
+    assert reader.u(0) == 0
+    assert reader.i(0) == 0
+    assert repr(reader) == "BitReader(total_bits=8, cursor=0, remaining=8)"
+
+
+def test_bit_reader_width_that_no_machine_word_holds_raises_overflow_error() -> None:
+    # The conversion of the argument raises it, as for every unsigned
+    # argument of the bindings, before the check on the width runs.
+    reader = BitReader(bytes([0xFF]), total_bits=8)
+    with pytest.raises(OverflowError):
+        reader.u(-1)
+    with pytest.raises(OverflowError):
+        reader.i(2**70)
+    assert repr(reader) == "BitReader(total_bits=8, cursor=0, remaining=8)"
+
+
 # ---------- decoding through the parser ----------
 
 

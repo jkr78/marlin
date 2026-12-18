@@ -2936,25 +2936,26 @@ impl PyBitReader {
         }
     }
 
-    /// Read `n` unsigned bits. Past-end reads saturate to zero.
-    fn u(&mut self, n: usize) -> u64 {
-        let mut r = self.at_cursor();
-        let v = r.u(n);
-        self.cursor = self.cursor.saturating_add(n);
-        v
+    /// Read `n` unsigned bits, at most 64: a larger `n` raises
+    /// `ValueError` and reads nothing. Past-end reads saturate to zero.
+    fn u(&mut self, n: usize) -> PyResult<u64> {
+        Self::check_width(n)?;
+        Ok(self.read_unsigned(n))
     }
 
-    /// Read `n` bits as signed two's complement.
-    fn i(&mut self, n: usize) -> i64 {
+    /// Read `n` bits as signed two's complement, at most 64: a larger
+    /// `n` raises `ValueError` and reads nothing.
+    fn i(&mut self, n: usize) -> PyResult<i64> {
+        Self::check_width(n)?;
         let mut r = self.at_cursor();
         let v = r.i(n);
         self.cursor = self.cursor.saturating_add(n);
-        v
+        Ok(v)
     }
 
     /// Read a single bit as `bool`.
     fn b(&mut self) -> bool {
-        self.u(1) != 0
+        self.read_unsigned(1) != 0
     }
 
     /// Read `chars` 6-bit AIS characters. Trailing `@` padding is kept
@@ -2993,6 +2994,33 @@ impl PyBitReader {
 }
 
 impl PyBitReader {
+    /// The widest read of `u` and `i`. `marlin_ais::BitReader` returns
+    /// 64 bits at most and clamps a wider read to them, while the
+    /// cursor here would move by the width asked for, past bits that
+    /// nothing read.
+    const MAX_READ_BITS: usize = 64;
+
+    /// Raise `ValueError` for a read wider than
+    /// [`MAX_READ_BITS`](Self::MAX_READ_BITS), before anything is read.
+    fn check_width(n: usize) -> PyResult<()> {
+        if n > Self::MAX_READ_BITS {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "n must be at most {}, got {n}",
+                Self::MAX_READ_BITS
+            )));
+        }
+        Ok(())
+    }
+
+    /// Read `n` unsigned bits, 64 at most, and advance the cursor by
+    /// `n`. The caller has checked the width.
+    fn read_unsigned(&mut self, n: usize) -> u64 {
+        let mut r = self.at_cursor();
+        let v = r.u(n);
+        self.cursor = self.cursor.saturating_add(n);
+        v
+    }
+
     /// Construct a fresh Rust `BitReader` and fast-forward it to the
     /// current cursor. O(cursor) per call — see the comment on the
     /// struct for the rationale.
