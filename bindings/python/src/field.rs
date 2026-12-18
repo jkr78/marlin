@@ -17,12 +17,13 @@ use marlin_field::{FieldState, Invalid, Kind, RawCode};
 
 /// The decoded outcome of one wire field: the field state.
 ///
-/// One of five variant classes: `FieldState.Value(value)`,
-/// `FieldState.AtLeast(bound)`, `FieldState.NotAvailable()`,
-/// `FieldState.SenderError(code)` or `FieldState.Invalid(code)`, where
-/// `Invalid.code` is `None` for a field with no wire integer. Read a field
-/// with `isinstance`, `match` on the variant class, or the shared
-/// `kind`, `value` and `value_or_bound` properties. Every state is truthy,
+/// Not instantiable. One of five variant classes:
+/// `FieldState.Value(value)`, `FieldState.AtLeast(bound)`,
+/// `FieldState.NotAvailable()`, `FieldState.SenderError(code)` or
+/// `FieldState.Invalid(code)`, where `Invalid.code` is `None` for a field
+/// with no wire integer. Construct a variant class, and read a field with
+/// `isinstance`, `match` on the variant class, or the shared `kind`,
+/// `value` and `value_or_bound` properties. Every state is truthy,
 /// `FieldState.NotAvailable()` included: test the state, never the object.
 #[pyclass(name = "FieldState", frozen, module = "marlin.field")]
 #[derive(Debug)]

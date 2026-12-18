@@ -81,11 +81,12 @@ class GroupDiscardedError(AisError):
 
 @final
 class NavStatus:
-    """Navigation status, int values the 4-bit wire codes 0 to 8, 11, 12
-    and 14.
+    """Navigation status of a Class A position report. The int values are
+    the 4-bit wire codes 0 to 8, 11, 12 and 14.
 
-    Code 15 (not defined) is `FieldState.NotAvailable()` and the reserved
-    codes 9, 10 and 13 are `FieldState.Invalid(code)` on the message.
+    Code 15 (not defined) decodes to `FieldState.NotAvailable()` and the
+    reserved codes 9, 10 and 13 to `FieldState.Invalid(code)` on the
+    message, so neither is a member here.
     """
 
     UNDERWAY: NavStatus
@@ -106,10 +107,11 @@ class NavStatus:
 
 @final
 class ManoeuvreIndicator:
-    """Special manoeuvre indicator, int values the 2-bit wire codes 1 and 2.
+    """Special manoeuvre indicator of a Class A position report. The int
+    values are the 2-bit wire codes 1 and 2.
 
-    Code 0 is `FieldState.NotAvailable()` and the reserved code 3 is
-    `FieldState.Invalid(3)` on the message.
+    Code 0 decodes to `FieldState.NotAvailable()` and the reserved code 3 to
+    `FieldState.Invalid(3)` on the message, so neither is a member here.
     """
 
     NO_SPECIAL: ManoeuvreIndicator
@@ -120,11 +122,13 @@ class ManoeuvreIndicator:
 
 @final
 class TurnDirection:
-    """Direction of a ±127 "no turn indicator" rate-of-turn status, carried
+    """Direction of turn when a Type 1/2/3 report carries the "turning
+    right/left at more than 5° per 30 s, no turn indicator" status. Carried
     by `RateOfTurn.NoIndicator(direction)`.
 
-    The int values are enum discriminants (RIGHT = 0, LEFT = 1), not wire
-    codes; on the wire the statuses are raw ROT +127 and −127.
+    The int values (`RIGHT = 0`, `LEFT = 1`) are enum discriminants, not
+    wire codes: on the wire the statuses are the raw rate-of-turn bytes
+    `+127` and `−127`.
     """
 
     RIGHT: TurnDirection
@@ -135,11 +139,10 @@ class TurnDirection:
 
 @final
 class PositioningStatus:
-    """Status of the positioning system when a timestamp field carries a
-    status instead of a second, carried by
-    `Timestamp.PositioningStatus(status)`. Int values are the 6-bit
-    timestamp wire codes 61, 62 and 63.
-    """
+    """Status of the positioning system when a report's timestamp field
+    carries a status instead of a second. Carried by
+    `Timestamp.PositioningStatus(status)`. The int values are the 6-bit
+    timestamp wire codes 61, 62 and 63."""
 
     MANUAL_INPUT: PositioningStatus
     DEAD_RECKONING: PositioningStatus
@@ -150,8 +153,9 @@ class PositioningStatus:
 
 @final
 class AltitudeSensor:
-    """Source of a SAR aircraft's altitude (Type 9). Int values are the
-    wire codes: GNSS = 0, BAROMETRIC = 1."""
+    """Source of a SAR aircraft's reported altitude (Type 9, ITU-R M.1371-6
+    Table 57 bit 134). The int values are the wire codes: `GNSS = 0`,
+    `BAROMETRIC = 1`."""
 
     GNSS: AltitudeSensor
     BAROMETRIC: AltitudeSensor
@@ -161,10 +165,10 @@ class AltitudeSensor:
 
 @final
 class TransmitPower:
-    """Transmit power of a station (Types 1 to 3 and 18). Int values are
-    the wire codes: HIGH = 0, LOW = 1. Edition 6 of ITU-R M.1371 took the
-    bit from the spare bits, so a station built to an earlier edition
-    reads as HIGH whatever its power."""
+    """Transmit power of a station: one bit of Types 1 to 3 and of Type 18,
+    which edition 6 of ITU-R M.1371 took from the spare bits. The int values
+    are the wire codes: `HIGH = 0`, `LOW = 1`. A station built to an earlier
+    edition sends 0 and reads as `HIGH`, whatever its power."""
 
     HIGH: TransmitPower
     LOW: TransmitPower
@@ -174,11 +178,12 @@ class TransmitPower:
 
 @final
 class VdesCapabilities:
-    """Which parts of the VHF data exchange system (VDES, ITU-R M.2092)
-    a station declares it supports beyond AIS (Type 24 Part B). Int
-    values are the wire codes 0 to 3, each adding one part to the code
-    before it. Edition 6 of ITU-R M.1371 took the bits from the spare
-    bits, so a station built to an earlier edition reads as AIS_ONLY."""
+    """Which parts of the VHF data exchange system (VDES, ITU-R M.2092) a
+    station declares it supports beyond AIS: the last two bits of Type 24
+    Part B, which edition 6 of ITU-R M.1371 took from the spare bits. The
+    int values are the wire codes 0 to 3, each adding one part to the code
+    before it. A station built to an earlier edition sends 0 and reads as
+    `AIS_ONLY`."""
 
     AIS_ONLY: VdesCapabilities
     ASM: VdesCapabilities
@@ -190,9 +195,9 @@ class VdesCapabilities:
 
 @final
 class AtonType:
-    """Type of aid to navigation (Type 21, ITU-R M.1371-6 Table 72).
-    Int values are the 5-bit wire codes 0 to 31; codes 5 to 19 are fixed
-    AtoN, 20 to 31 floating AtoN, 0 to 4 neither."""
+    """Type of aid to navigation (Type 21, ITU-R M.1371-6 Table 72). The int
+    values are the 5-bit wire codes 0 to 31; codes 5 to 19 are fixed AtoN,
+    20 to 31 floating AtoN, 0 to 4 neither."""
 
     NOT_SPECIFIED: AtonType
     REFERENCE_POINT: AtonType
@@ -232,12 +237,13 @@ class AtonType:
 
 @final
 class EpfdType:
-    """Electronic position-fixing device type, int values the 4-bit wire
-    codes 1 to 9 and 12 to 15, read against edition 6 of ITU-R M.1371
+    """Electronic Position-Fixing Device type. The int values are the 4-bit
+    wire codes 1 to 9 and 12 to 15, read against edition 6 of ITU-R M.1371
     for every station.
 
-    Code 0 is `FieldState.NotAvailable()` and the reserved codes 10 and
-    11 are `FieldState.Invalid(code)` on the message.
+    Code 0 decodes to `FieldState.NotAvailable()` and the reserved codes 10
+    and 11 to `FieldState.Invalid(code)` on the message, so neither is a
+    member here.
     """
 
     GPS: EpfdType
@@ -269,11 +275,13 @@ class AisVersion:
 
 @final
 class ShipCategory:
-    """Ship category of a ship type: what the ship is, or what it is
-    engaged in (ITU-R M.1371-6 Table 51). The int value is the lowest
-    Table 51 code of the ship category: `TANKER` is 80 for the codes
-    80 to 89, `SPECIAL_PURPOSE` is 1 for the codes 1 to 9 and
-    `LOCAL_VESSEL` is 56 for the codes 56 and 57.
+    """Ship category of a ship type: what the ship is, or what it is engaged
+    in, per ITU-R M.1371-6 Table 51. The int value is the lowest Table 51
+    code of the ship category, so `TANKER` is 80 for the codes 80 to 89,
+    `SPECIAL_PURPOSE` is 1 for the codes 1 to 9 and `LOCAL_VESSEL` is 56 for
+    the codes 56 and 57.
+
+    Read from `ShipType.category`.
     """
 
     SPECIAL_PURPOSE: ShipCategory
@@ -309,8 +317,11 @@ class ShipCategory:
 
 @final
 class HazardCategory:
-    """IMO hazard or pollutant category of what a ship carries, int values
-    the second digit 1 to 4 of the ITU-R M.1371-6 Table 51 code.
+    """IMO hazard or pollutant category of what a ship carries. The int
+    value is the second digit of the ITU-R M.1371-6 Table 51 code, 1 to 4.
+
+    Read from `ShipType.hazard`, which is `None` when the ship type states
+    no hazard category.
     """
 
     X: HazardCategory
@@ -327,6 +338,9 @@ class ShipSubtype:
     category, such as an ice breaker among special purpose ships or a
     container ship among cargo ships. The int value is the ITU-R M.1371-6
     Table 51 code that names the ship subtype.
+
+    Read from `ShipType.subtype`, which is `None` when the ship type states
+    no ship subtype.
     """
 
     RESEARCH_VESSEL: ShipSubtype
@@ -364,11 +378,11 @@ class ShipType:
 
     `ShipType(code)` raises `ValueError` for any other code: on a message
     the code 0 is `FieldState.NotAvailable()` and the codes 100 to 255 are
-    `FieldState.Invalid(code)`. `hazard` and `subtype` are each `None`
+    `FieldState.Invalid(code)`. `category` is the `ShipCategory`. `hazard`
+    is the `HazardCategory` and `subtype` the `ShipSubtype`, each `None`
     when the code states none; no code states both. A code the table
     reserves keeps the ship category of its group: `ShipType(87)` is a
-    tanker with `hazard` and `subtype` `None`. `int(ship_type)` is the
-    code.
+    tanker with `hazard` and `subtype` `None`. `int(ship_type)` is the code.
     """
 
     def __new__(cls, code: int) -> ShipType: ...
@@ -387,11 +401,15 @@ class ShipType:
 @final
 class Dimensions:
     """Extent of a station from its position-reference point, in metres.
+    Each of the four attributes is a `marlin.field.FieldState[int]`: the
+    wire code `0` is `FieldState.NotAvailable()` and the field maximum
+    (511 m to bow or stern, 63 m to port or starboard) is the over-range bound
+    `FieldState.AtLeast(511)` / `FieldState.AtLeast(63)`.
 
-    Each attribute is a `FieldState[int]`: the wire code 0 is
-    `FieldState.NotAvailable()`, the field maximum (511 to bow or stern,
-    63 to port or starboard) is `FieldState.AtLeast(511)` /
-    `FieldState.AtLeast(63)`.
+    The constructor accepts `FieldState[int] | int | None` per attribute,
+    coerces a bare value to `FieldState.Value` and `None` to
+    `FieldState.NotAvailable()`, and defaults every attribute to
+    `FieldState.NotAvailable()`.
     """
 
     def __new__(
@@ -414,12 +432,16 @@ class Dimensions:
 
 @final
 class Eta:
-    """Estimated time of arrival of a Type 5 report.
+    """Estimated time of arrival of a Type 5 report. Each of the four
+    attributes is a `marlin.field.FieldState[int]` with its own
+    not-available code (month `0`, day `0`, hour `24`, minute `60`); a code
+    the standard leaves undefined (month `13` to `15`, hour `25` to `31`,
+    minute `61` to `63`) is `FieldState.Invalid(code)`.
 
-    Each attribute is a `FieldState[int]` with its own not-available code
-    (month 0, day 0, hour 24, minute 60); a code the standard leaves
-    undefined (month 13 to 15, hour 25 to 31, minute 61 to 63) is
-    `FieldState.Invalid(code)`.
+    The constructor accepts `FieldState[int] | int | None` per attribute,
+    coerces a bare value to `FieldState.Value` and `None` to
+    `FieldState.NotAvailable()`, and defaults every attribute to
+    `FieldState.NotAvailable()`.
     """
 
     def __new__(
@@ -442,15 +464,22 @@ class Eta:
 
 @final
 class ManufacturerId:
-    """Manufacturer ID of a Type 24 Part B: the 42-bit identification
-    field as edition 4 of ITU-R M.1371 and later define it.
+    """Manufacturer ID of a Type 24 Part B: the 42-bit identification field
+    as edition 4 of ITU-R M.1371 and later define it. `mnemonic_code` is a
+    `marlin.field.FieldState[str]` of up to three characters, not available
+    on all-padding. `unit_model_code` (1 to 15) and `unit_serial_number` are
+    `FieldState[int]`, each not available on `0`.
 
-    `mnemonic_code` is up to three characters, not available on
-    all-padding. `unit_model_code` (1 to 15) and `unit_serial_number` are
-    each not available on 0. `StaticDataB24B.vendor_id` reads the same
-    bits as the seven characters of text a station of edition 2 or 3
-    sends; from such a station the model code and the serial number here
-    are the bits of its last four characters.
+    `StaticDataB24B.vendor_id` reads the same bits as the seven characters
+    of text that a station of edition 2 or 3 sends. From such a station the
+    model code and the serial number here are the bits of its last four
+    characters, and nothing in the message says which reading the station
+    meant.
+
+    The constructor accepts `FieldState[T] | T | None` per attribute,
+    coerces a bare value to `FieldState.Value` and `None` to
+    `FieldState.NotAvailable()`, and defaults every attribute to
+    `FieldState.NotAvailable()`.
     """
 
     def __new__(
@@ -475,8 +504,13 @@ class RateOfTurn:
     """Rate of turn of a Class A position report, carried as
     `PositionReportA.rate_of_turn: FieldState[RateOfTurn]`.
 
-    Not instantiable; construct one of the two variant classes and read
-    one with `isinstance` or `match`.
+    Not instantiable. One of two variant classes:
+    `RateOfTurn.DegPerMin(deg_per_min)`, a measured rate in degrees per
+    minute, starboard positive; or `RateOfTurn.NoIndicator(direction)`, the
+    raw ±127 status "turning right/left at more than 5° per 30 s, no turn
+    indicator", a value of this field and not a field state. Construct a
+    variant class, and read one with `isinstance` or `match` on the variant
+    class.
     """
 
     def __eq__(self, other: object, /) -> bool: ...
@@ -508,9 +542,13 @@ class Timestamp:
     """The timestamp field of a position report, carried as
     `timestamp: FieldState[Timestamp]` on Types 1/2/3, 9, 18, 19 and 21.
 
-    Not instantiable; construct one of the two variant classes and read
-    one with `isinstance` or `match`. The wire code 60 is
-    `FieldState.NotAvailable()` on the message.
+    Not instantiable. One of two variant classes:
+    `Timestamp.Second(second)`, the UTC second of the position fix (0 to
+    59); or `Timestamp.PositioningStatus(status)`, the wire codes 61 to 63
+    that report the positioning system's status instead of a second, a value
+    of this field and not a field state. The code 60 is
+    `FieldState.NotAvailable()` on the message. Construct a variant class,
+    and read one with `isinstance` or `match` on the variant class.
     """
 
     def __eq__(self, other: object, /) -> bool: ...
@@ -541,10 +579,13 @@ class Type24BExtent:
     """What the 30-bit extent field of a Type 24 Part B holds, carried as
     `StaticDataB24B.extent`.
 
-    Not instantiable; construct one of the two variant classes and read
-    one with `isinstance` or `match`. The variant is decided by the MMSI
-    prefix (ADR-0002): an auxiliary craft (`98MIDxxxx`) sends its mother
-    ship's MMSI where every other station sends dimensions.
+    Not instantiable. One of two variant classes, decided by the MMSI
+    prefix: `Type24BExtent.Dimensions(dimensions)` for every ordinary MMSI,
+    or `Type24BExtent.MothershipMmsi(mmsi)` for an auxiliary craft
+    (`98MIDxxxx`), whose 30 bits hold the mother ship's MMSI instead. A
+    plain field: the wire cannot leave it without a value. Construct a
+    variant class, and read one with `isinstance` or `match` on the variant
+    class.
     """
 
     def __eq__(self, other: object, /) -> bool: ...
@@ -572,14 +613,19 @@ class Type24BExtent:
 
 @final
 class PositionReportA:
-    """Class A position report (Types 1, 2 and 3).
+    """Class A position report (Types 1, 2 and 3). The message-type
+    distinction is preserved as `AisMessage.type_tag`, not here.
 
-    Field-state attributes: `navigation_status`, `rate_of_turn`,
-    `speed_over_ground_kn` (`FieldState.AtLeast(102.2)` on the over-range
-    code), `longitude_deg`, `latitude_deg`, `course_over_ground_deg`,
-    `true_heading_deg`, `timestamp`, `special_manoeuvre`. The flags, `mmsi`,
-    `transmit_power` and `radio_status` are plain. `transmit_power` defaults
-    to `TransmitPower.HIGH`, the wire code 0.
+    Every attribute the wire can leave without a value is a
+    `marlin.field.FieldState`; the one-bit flags, `mmsi`, `transmit_power`
+    and `radio_status` are plain. `rate_of_turn` and `timestamp` carry the
+    sum types `RateOfTurn` and `Timestamp`, and `speed_over_ground_kn` is
+    `FieldState.AtLeast(102.2)` on the over-range code. The constructor
+    accepts `FieldState[T] | T | None` per field-state attribute, coerces a
+    bare value to `FieldState.Value` and `None` to
+    `FieldState.NotAvailable()`, and defaults every such keyword to
+    `FieldState.NotAvailable()`; `transmit_power` defaults to
+    `TransmitPower.HIGH`, the wire code 0.
     """
 
     def __new__(
@@ -635,13 +681,15 @@ class PositionReportA:
 class StaticAndVoyageA:
     """Class A static and voyage data (Type 5).
 
-    Field-state attributes: `imo_number`, `call_sign`, `vessel_name`,
-    `ship_type`, `epfd`, `draught_m` (`FieldState.AtLeast(25.5)` on the
-    over-range code), `destination` and `dte`, which is
-    `FieldState.NotAvailable()` on a 420- or 422-bit payload that ends
-    before the DTE bit. `dimensions` and `eta` carry a field state per
-    member. `ais_version` defaults to `AisVersion.ITU1371V1`, the wire
-    code 0.
+    Every attribute the wire can leave without a value is a
+    `marlin.field.FieldState`, `dte` included: a 420- or 422-bit payload
+    ends before the DTE bit, so `dte` is `FieldState.NotAvailable()` there.
+    `draught_m` is `FieldState.AtLeast(25.5)` on the over-range code.
+    `dimensions` and `eta` carry a field state per member. The constructor
+    accepts `FieldState[T] | T | None` per field-state attribute and
+    defaults every such keyword to `FieldState.NotAvailable()`; `dimensions`
+    and `eta` default to all members not available, and `ais_version` to
+    `AisVersion.ITU1371V1`, the wire code 0.
     """
 
     def __new__(
@@ -689,14 +737,17 @@ class StaticAndVoyageA:
 
 @final
 class SarAircraftPositionReport:
-    """Type 9 standard SAR aircraft position report.
+    """Standard SAR aircraft position report (Type 9).
 
     `altitude_m` and `speed_over_ground_kn` are `FieldState[int]` in whole
-    metres / whole knots: 4095 / 1023 are `FieldState.NotAvailable()`, the
-    over-range codes 4094 / 1022 are `FieldState.AtLeast(4094)` /
-    `FieldState.AtLeast(1022)`. No heading, rate of turn or navigational
-    status exists; `dte` is a plain `bool`. `altitude_sensor` defaults to
-    `AltitudeSensor.GNSS`, the wire code 0.
+    metres / whole knots (not 0.1 kn as on the vessel reports): the codes
+    4095 / 1023 are `FieldState.NotAvailable()` and the over-range codes
+    4094 / 1022 are `FieldState.AtLeast(4094)` / `FieldState.AtLeast(1022)`.
+    No heading, rate of turn or navigational status exists on Type 9. `dte`
+    is a plain `bool`: the 168-bit floor covers the bit. The constructor
+    accepts `FieldState[T] | T | None` per field-state attribute and
+    defaults every such keyword to `FieldState.NotAvailable()`;
+    `altitude_sensor` defaults to `AltitudeSensor.GNSS`, the wire code 0.
     """
 
     def __new__(
@@ -747,11 +798,15 @@ class SarAircraftPositionReport:
 
 @final
 class PositionReportB:
-    """Class B CS position report (Type 18). The position, speed, course,
-    heading and timestamp attributes are field states as on
-    `PositionReportA`; `transmit_power` and the Class B capability flags
-    are plain. `transmit_power` defaults to `TransmitPower.HIGH`, the wire
-    code 0."""
+    """Class B CS position report (Type 18).
+
+    The position, speed, course, heading and timestamp attributes are
+    `marlin.field.FieldState`s as on `PositionReportA`; `transmit_power` and
+    the Class B capability flags are plain. The constructor accepts
+    `FieldState[T] | T | None` per field-state attribute and defaults every
+    such keyword to `FieldState.NotAvailable()`; `transmit_power` defaults
+    to `TransmitPower.HIGH`, the wire code 0.
+    """
 
     def __new__(
         cls,
@@ -813,9 +868,16 @@ class PositionReportB:
 
 @final
 class ExtendedPositionReportB:
-    """Class B extended position report (Type 19): the Type 18 position
-    attributes plus the Type 5 static tail (`vessel_name`, `ship_type`,
-    `dimensions`, `epfd`). `dte` is a plain `bool`."""
+    """Class B extended position report (Type 19).
+
+    The Type 18 position attributes plus the Type 5 static tail
+    (`vessel_name`, `ship_type`, `dimensions`, `epfd`), each a
+    `marlin.field.FieldState` where the wire can leave it without a value.
+    `dte` is a plain `bool`: the 312-bit floor covers the bit. The
+    constructor accepts `FieldState[T] | T | None` per field-state attribute
+    and defaults every such keyword to `FieldState.NotAvailable()`;
+    `dimensions` defaults to all members not available.
+    """
 
     def __new__(
         cls,
@@ -871,18 +933,20 @@ class ExtendedPositionReportB:
 
 @final
 class AidToNavigationReport:
-    """Type 21 aid-to-navigation report.
+    """Aid-to-navigation report (Type 21).
 
-    `name` joins the 20-character name with the optional extension (up to
-    14 more characters) and trims trailing `@` / spaces; the `@` padding
-    of a shorter name is dropped before the name extension is appended;
-    all padding is `FieldState.NotAvailable()`. A name extension that
-    starts with `@@@` is the `label`, the text to show in place of the
+    `name` is the 20-character name joined with the optional extension (up
+    to 14 more characters) and trimmed of trailing `@` / spaces; the `@`
+    padding of a shorter name is dropped before the name extension is
+    appended; all padding is `FieldState.NotAvailable()`. A name extension
+    that starts with `@@@` is the `label`, the text to show in place of the
     name, and `name` is then the 20-character name alone. `dimensions`
-    carries a field state per member and is all not available for
-    virtual AtoN and reference points. `aton_status` is the plain 8-bit
-    field. `aton_type` defaults to `AtonType.NOT_SPECIFIED`, the wire
-    code 0.
+    carries a field state per member and is all not available for virtual
+    AtoN and reference points; `aton_status` is the plain 8-bit field. The
+    constructor accepts `FieldState[T] | T | None` per field-state attribute
+    and defaults every such keyword to `FieldState.NotAvailable()`;
+    `dimensions` defaults to all members not available. `aton_type` defaults
+    to `AtonType.NOT_SPECIFIED`, the wire code 0.
     """
 
     def __new__(
@@ -954,14 +1018,21 @@ class StaticDataB24A:
 
 @final
 class StaticDataB24B:
-    """Class B static data Part B (Type 24 Part B). `extent` is a
-    `Type24BExtent`: dimensions for every ordinary MMSI, the mother ship's
-    MMSI for an auxiliary craft; it defaults to dimensions with every
-    member not available. `vendor_id` and `manufacturer_id` are two
-    readings of one 42-bit field: seven characters of text, and a
-    `ManufacturerId`, which defaults to every member not available.
+    """Class B static data Part B (Type 24 Part B).
+
+    `extent` is a `Type24BExtent`: `Type24BExtent.Dimensions(dimensions)`
+    for every ordinary MMSI, `Type24BExtent.MothershipMmsi(mmsi)` for an
+    auxiliary craft (`98MIDxxxx`). `vendor_id` and `manufacturer_id` are two
+    readings of one 42-bit field: seven characters of text, and the
+    `ManufacturerId` of three members. Every other attribute the wire can
+    leave without a value is a `marlin.field.FieldState`. The constructor
+    accepts `FieldState[T] | T | None` per field-state attribute and
+    defaults every such keyword to `FieldState.NotAvailable()`;
+    `manufacturer_id` defaults to a `ManufacturerId` with every member not
+    available, and `extent` to dimensions with every member not available.
     `vdes_capabilities` is plain and defaults to
-    `VdesCapabilities.AIS_ONLY`, the wire code 0."""
+    `VdesCapabilities.AIS_ONLY`, the wire code 0.
+    """
 
     def __new__(
         cls,

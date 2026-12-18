@@ -1070,12 +1070,12 @@ impl PyDiscardedGroup {
 
 /// What a `TagBlockGroupAssembler` answers for a fed line.
 ///
-/// One of three variant classes: `Grouped.NotGrouped()` (the line has no
-/// `g:` field and belongs to no TAG block group), `Grouped.Held()` (the
-/// line is held in an open group that waits for more lines) or
-/// `Grouped.Complete(group)` (the line was the last of its group, a
-/// `TagBlockGroup`). Read an answer with `isinstance`, `match` on the
-/// variant class, or `kind`.
+/// Not instantiable. One of three variant classes: `Grouped.NotGrouped()`
+/// (the line has no `g:` field and belongs to no TAG block group),
+/// `Grouped.Held()` (the line is held in an open group that waits for
+/// more lines) or `Grouped.Complete(group)` (the line was the last of its
+/// group, a `TagBlockGroup`). Read an answer with `isinstance`, `match` on
+/// the variant class, or `kind`.
 #[pyclass(name = "Grouped", frozen, module = "marlin.envelope")]
 #[derive(Debug)]
 pub enum PyGrouped {

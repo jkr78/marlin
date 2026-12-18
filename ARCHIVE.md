@@ -3,6 +3,30 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Make the 45 drifted stub docstrings agree with the runtime ones **DONE 2026-12-18**
+  45 of the 130 stub docstrings differ from the runtime ones in words
+  or in paragraphs: 37 classes, 7 methods and `marlin.klv.packets`.
+  `KNOWN_DOCSTRING_DRIFT` in `tests/unit/test_stub_agreement.py` of the
+  bindings names them, and the test beside it fails on any other.
+  Make each pair agree and remove its entry. Neither side is right as
+  a rule: 20 runtime texts say "(binding class for `X`)", which tells
+  a Python reader nothing, and five stubs say "Not instantiable",
+  which is true and absent at runtime. A fix is a CHANGELOG "Fixed"
+  entry. Measured 2026-12-18. [py][ready]
+  Landed: the Rust doc comment is the text that is written and the
+  stub docstring is its copy, with no stub left short on purpose. The
+  45 stubs have the runtime words, `KNOWN_DOCSTRING_DRIFT` is gone and
+  the test passes on no difference. The runtime changed first where
+  it was the wrong side: "binding class for `X`" left the 46 class
+  docstrings that had it, no class docstring cites an ADR, no body
+  class calls its fields a payload, the five sum types say "Not
+  instantiable", and `PositionReportA` and `StaticAndVoyageA` give the
+  over-range bound that only their stubs had. `Grouped` alone does not
+  say "Construct a variant class": an answer comes from `feed`. The
+  class docstring of `TagBlock` no longer describes `source`,
+  `unix_time` and `fields`, nor that of `TagBlocks` its `bytes`,
+  `fields` and `checksums_ok`: the property docstrings do, and the
+  stub has none of those until the card for them lands.
 - [x] Hold the fragment count of a discard record in a `NonZeroU8` **CANCELLED 2026-12-18** no caller branches on the bound; reopen when a caller divides by the count or tests it for 0
   `DiscardedPartial::fragments` is a `u8` documented "Never 0". A
   `NonZeroU8` would have the compiler hold that, even against a

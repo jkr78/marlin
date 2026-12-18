@@ -90,7 +90,7 @@ create_exception!(
     _core,
     KlvEncodeError,
     KlvError,
-    "A KLV encode failed: `tag` is in a field state the wire cannot carry (`variant` \"unencodable\", `kind` the state's kind), or holds a value outside the tag's range or NaN (`variant` \"out_of_range\", `kind` None)."
+    "A KLV encode failed: `tag` is in a field state the wire cannot carry (`variant` `\"unencodable\"`, `kind` the state's kind such as `\"at_least\"`), or holds a value outside the tag's range or NaN (`variant` `\"out_of_range\"`, `kind` `None`)."
 );
 create_exception!(
     _core,

@@ -115,8 +115,11 @@ class Grouping:
     group. `line` is the number of the line within the group, counted from
     1, `total` is how many lines the group has, and `code` is the group
     code, which tells the group from the others of its sender. The code is
-    read as a number: `05649` is 5649. `grouping()` on a `TagBlock` or a
-    `TagBlocks` returns one. Two are equal when the three numbers are."""
+    read as a number: `05649` is 5649.
+
+    `grouping()` on a `TagBlock` or a `TagBlocks` returns one. Two are equal
+    when the three numbers are.
+    """
 
     @property
     def line(self) -> int: ...
@@ -130,14 +133,17 @@ class Grouping:
 
 @final
 class TagBlock:
-    """One NMEA 4.10 TAG block, as a `TagBlocks` yields it. `content` is
-    what stands between the opening backslash and the `*` of its checksum,
-    and `checksum_ok` says whether that checksum matched; a mismatch never
-    rejects the sentence. `source` is the last `s:` field as sent,
-    `unix_time` the last `c:` field (seconds or milliseconds, `None` unless
-    it is a whole number below 2**64), and `fields` every `(code, value)`
-    pair in the order sent. Two TAG blocks are equal when they have the
-    same content and the same checksum status."""
+    """One NMEA 4.10 TAG block, as a TAG block run yields it.
+
+    `content` is what stands between the opening backslash and the `*` of
+    the TAG block's checksum, and `checksum_ok` says whether that checksum
+    matched. A mismatch never rejects the sentence, so a caller that wants
+    to drop or count such sentences reads it. `source`, `unix_time` and
+    `fields` are read from the content, whether or not the checksum matched.
+
+    Two TAG blocks are equal when they have the same content and the same
+    checksum status.
+    """
 
     @property
     def content(self) -> bytes: ...
@@ -150,29 +156,34 @@ class TagBlock:
     @property
     def fields(self) -> tuple[tuple[bytes, bytes], ...]: ...
     def grouping(self) -> Grouping | None:
-        """Where the line stands in its TAG block group: the last `g:`
-        field of the TAG block. `None` without a `g:` field. Raises
-        `EnvelopeGroupError` when the last `g:` field does not read."""
+        """Where the line stands in its TAG block group: the last `g:` field
+        of the TAG block, as a `Grouping`. `None` without a `g:` field. It
+        is read wherever it stands in the TAG block, and whether or not the
+        checksum matched. Raises `EnvelopeGroupError` when the last `g:`
+        field does not read: an earlier one does not stand in for it."""
     def __repr__(self) -> str: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
 @final
 class TagBlocks:
-    """A TAG block run: the TAG blocks that stood one after another before
-    a sentence, or with no sentence after them, as `TagBlock` objects in
-    the order sent. Empty for a sentence that had no TAG block. It has a
-    length, takes an integer index (one below zero counts from the end),
-    and can be iterated, reversed and searched with `in`. It takes no
+    """A TAG block run: the TAG blocks that stood one after another before a
+    sentence, or with no sentence after them, as `TagBlock` objects in the
+    order sent. Empty for a sentence that had no TAG block.
+
+    It has a length, takes an integer index (one below zero counts from the
+    end), and can be iterated, reversed and searched with `in`. It takes no
     slice: `tuple(run)` gives a tuple.
 
-    `bytes` is the TAG block run as sent. `source` and `unix_time` take the
-    last `s:` and `c:` of it, and `fields` has the pairs of every TAG
-    block. A relay adds its TAG block last, so on a relayed sentence
-    `source` is the relay's and the receiver that heard the message is
-    `run[0].source`. `checksums_ok` says whether the checksum of every TAG
-    block matched. Two TAG block runs are equal when they were sent as the
-    same bytes."""
+    A process that relays a sentence adds its own TAG block after the ones
+    that were there, so the first TAG block is the oldest and the last is
+    the nearest hop. `source` and `unix_time` take the last `s:` and `c:` of
+    the TAG block run. On a relayed sentence that source is the relay's; the
+    receiver that heard the message is read from `run[0].source`.
+
+    Two TAG block runs are equal when they were sent as the same bytes, the
+    checksum digits of each TAG block included.
+    """
 
     def __len__(self) -> int: ...
     def __getitem__(self, index: int, /) -> TagBlock: ...
@@ -189,10 +200,12 @@ class TagBlocks:
     @property
     def checksums_ok(self) -> bool: ...
     def grouping(self) -> Grouping | None:
-        """Where the line stands in its TAG block group: the last `g:`
-        field of the TAG block run. `None` if no TAG block of it has one.
-        Raises `EnvelopeGroupError` when the last `g:` field does not
-        read."""
+        """Where the line stands in its TAG block group: the last `g:` field
+        of the TAG block run, as a `Grouping`. `None` if no TAG block of it
+        has one, as for a line that belongs to no group. A relay adds its
+        TAG block last, so a `g:` it adds is the one read. Raises
+        `EnvelopeGroupError` when the last `g:` field does not read: an
+        earlier one does not stand in for it."""
     def __repr__(self) -> str: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -235,9 +248,13 @@ class OneShotParser:
     def feed(self, data: bytes) -> None: ...
     def next_sentence(self) -> RawSentence | None: ...
     def next_line(self) -> Line | None:
-        """The next line: a sentence, or a `TagBlocks` for a lone TAG block
-        run, which `next_sentence` does not return. `None` when there is
-        nothing to yield."""
+        """Answer for the frame fed since the last answer with the line it
+        holds: its sentence, as `next_sentence` returns it, or a `TagBlocks`
+        when the frame holds only well-formed TAG blocks, a lone TAG block
+        run, for which `next_sentence` returns `None`. `None` when nothing
+        was fed or the frame is blank. Raises `EnvelopeError` for any other
+        frame. The frame is then released, and a lone TAG block run is not
+        attached to the sentence of the next frame."""
     def lines(self, strict: bool = False) -> Iterator[Line]:
         """Iterate over the lines: each sentence, and each lone TAG block run
         as a `TagBlocks`. Lenient iteration, the default, skips a
@@ -276,9 +293,12 @@ class StreamingParser:
     def clear(self) -> int: ...
     def next_sentence(self) -> RawSentence | None: ...
     def next_line(self) -> Line | None:
-        """The next line: a sentence, or a `TagBlocks` for a lone TAG block
-        run, which `next_sentence` does not return. `None` when there is
-        nothing to yield."""
+        """Pull the next line: a sentence, as `next_sentence` returns it, or
+        a `TagBlocks` for a lone TAG block run, which `next_sentence` skips.
+        The lines and the errors come in the order sent. A run is lone once
+        a line end follows it; at the end of the buffer it waits for what
+        follows. `None` when there is nothing to yield until more bytes are
+        fed. A lone TAG block run is not attached to the sentence after it."""
     def lines(self, strict: bool = False) -> Iterator[Line]:
         """Iterate over the lines: each sentence, and each lone TAG block run
         as a `TagBlocks`. Lenient iteration, the default, skips a
@@ -305,14 +325,17 @@ class TagBlockGroup:
     """A complete TAG block group: its lines, in the order sent, and what
     their TAG blocks say when read as one sequence.
 
-    `lines` is a tuple of the lines as the parser yielded them, and
-    `len(group)` is how many there are, never 0. `code` is the group
-    code. `source`, `unix_time`, `fields` and `checksums_ok` read every
-    TAG block of every line in the order sent, the last `s:` and the
-    last `c:` winning: a sender gives them once for the group, so a
-    sentence of it whose own TAG block has `g:` alone reads them here.
-    Two groups are equal when they have the same group code and the
-    same lines, as sent."""
+    `lines` is a tuple of the lines as the parser yielded them, each a
+    `RawSentence` or a `TagBlocks`, and `len(group)` is how many there are,
+    never 0. `code` is the group code. `source`, `unix_time`, `fields` and
+    `checksums_ok` read every TAG block of every line in the order sent, the
+    last `s:` and the last `c:` winning: a sender gives them once for the
+    group, so a sentence of it whose own TAG block has `g:` alone reads them
+    here.
+
+    Two groups are equal when they have the same group code and the same
+    lines, as sent.
+    """
 
     def __len__(self) -> int: ...
     @property
@@ -382,8 +405,12 @@ class DiscardedGroup:
 class Grouped:
     """What a `TagBlockGroupAssembler` answers for a fed line.
 
-    Not instantiable; one of the three variant classes. Read an answer
-    with `isinstance`, `match` on the variant class, or `kind`.
+    Not instantiable. One of three variant classes: `Grouped.NotGrouped()`
+    (the line has no `g:` field and belongs to no TAG block group),
+    `Grouped.Held()` (the line is held in an open group that waits for more
+    lines) or `Grouped.Complete(group)` (the line was the last of its group,
+    a `TagBlockGroup`). Read an answer with `isinstance`, `match` on the
+    variant class, or `kind`.
     """
 
     @property
@@ -427,21 +454,34 @@ class TagBlockGroupAssembler:
     """Assembler of TAG block groups: the lines that NMEA 0183 4.10 links
     with a `g:` field.
 
-    Feed it every line a parser yields, in the order sent. The lines of a
-    group arrive in order: the line numbered 1 opens the group and each
-    later line is the next number with the same total. After every `feed`
-    and every `tick`, call `take_discard()` until it returns `None`: the
-    records hold the lines of the groups that were given up and wait in a
-    queue with no limit.
+    Feed it every line a parser yields, in the order sent. `feed` returns a
+    `Grouped`: `Grouped.NotGrouped()` for a line with no `g:` field,
+    `Grouped.Held()` for a line of a group that waits for more, and
+    `Grouped.Complete(group)` for the last line of a group, with the group
+    as one `TagBlockGroup`. The lines of a group arrive in order: the line
+    numbered 1 opens the group and each later line is the next number with
+    the same total.
+
+    `feed` raises `EnvelopeGroupError` for a line that claims a group and
+    cannot join it. An open group that is given up is reported apart from
+    that, as a `DiscardedGroup` from `take_discard()`. Call it until it
+    returns `None` after every `feed` and every `tick`: the records hold the
+    lines of the groups they report and wait in a queue with no limit. Every
+    line fed is then accounted for: answered as not grouped, in a complete
+    group, an `EnvelopeGroupError`, in a discard record, or in an open
+    group, which `held_lines` counts.
 
     The constructor takes its three arguments by keyword only.
     `max_open_groups` is how many groups may be open before the oldest is
     evicted, and `max_lines` how many lines one group may have. Each is 16
     unless given, and 0 is taken as 1. `timeout_ms` is the age limit in
-    milliseconds past which `tick` discards an open group that waits for
-    its next line; `None`, the default, means no group times out. A group
-    is known by its group code alone, so one assembler takes the lines of
-    one sender."""
+    milliseconds past which `tick` discards an open group that waits for its
+    next line; `None`, the default, means no group times out. The assembler
+    reads no clock: `tick(now_ms)` is how time enters.
+
+    A group is known by its group code alone, so one assembler takes the
+    lines of one sender.
+    """
 
     def __new__(
         cls,
@@ -463,26 +503,26 @@ class TagBlockGroupAssembler:
     @property
     def held_lines(self) -> int: ...
     def feed(self, line: Line) -> Grouped:
-        """Feed one line, as a parser yielded it, and return the answer for
-        it: `Grouped.NotGrouped()` for a line with no `g:` field,
-        `Grouped.Held()` for a line of a TAG block group that waits for
-        more, `Grouped.Complete(group)` for the last line of a group. A
-        `TagBlocks` is taken as a lone TAG block run: feed the sentence,
-        never its `tag_blocks`.
+        """Feed one line, as a parser yielded it, and return the `Grouped`
+        answer for it. A `RawSentence` is a sentence with its TAG block run,
+        and a `TagBlocks` is taken as a lone TAG block run: feed the
+        sentence, never its `tag_blocks`.
 
-        Raises `EnvelopeGroupError` for a line that claims a TAG block
-        group and cannot join it, `TypeError` for anything that is not a
-        line, and `ValueError` for an empty `TagBlocks`, which is the TAG
-        block run of a sentence that had none and no line."""
+        Raises `EnvelopeGroupError` for a line that claims a TAG block group
+        and cannot join it, `TypeError` for anything that is not a line, and
+        `ValueError` for an empty `TagBlocks`, which is the TAG block run of
+        a sentence that had none and no line.
+        """
     def tick(self, now_ms: int) -> None:
         """Advance the clock to `now_ms`, in milliseconds of a clock the
-        caller chooses, and discard every open group that waited longer
-        than `timeout_ms` for its next line. A group opened before the
-        first tick has no stamp and does not time out until a line joins
-        it after a tick."""
+        caller chooses, and discard every open group that waited longer than
+        `timeout_ms` for its next line. Lines fed after this call are
+        stamped with `now_ms`. A group opened before the first tick has no
+        stamp and does not time out until a line joins it after a tick."""
     def take_discard(self) -> DiscardedGroup | None:
         """The oldest discard record not yet taken, or `None` when there is
-        none."""
+        none. Call it until it returns `None` after every `feed` and every
+        `tick`."""
 
 __all__ = [
     "EnvelopeError",

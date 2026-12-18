@@ -298,6 +298,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The docstring of the `marlin.field` stub showed a setter on an AIS
   property. Only `marlin.klv.St0601` has setters; the example now uses
   one of its properties.
+- An editor and `help()` showed different words for 45 classes,
+  methods and functions, because the stub docstring and the runtime
+  one were written apart: 26 of `marlin.ais`, 13 of `marlin.envelope`,
+  4 of `marlin.klv` and one each of `marlin.field` and `marlin.nmea`.
+  Each stub docstring now has the words of the runtime one. The
+  runtime docstrings changed too, where the stub alone was right:
+  `FieldState`, `RateOfTurn`, `Timestamp`, `Type24BExtent` and
+  `Grouped` say that they are not instantiable, `PositionReportA` and
+  `StaticAndVoyageA` give the over-range bound of
+  `speed_over_ground_kn` and of `draught_m`, `AltitudeSensor` and
+  `AtonType` name their message type, and `KlvEncodeError` names
+  `"at_least"` as a `kind`. The words "binding class for" and the name
+  of a Rust type after them left the 46 class docstrings of
+  `marlin.ais` and `marlin.nmea` that had them. No class docstring
+  cites an ADR, and no body class of `marlin.ais` calls its fields a
+  payload.
 - The stubs type what `iter()` and a `for` loop over a parser return as
   a `collections.abc.Iterator` of what it yields, such as
   `Iterator[AisMessage]`. They named a class for it (`_AisIterator`,

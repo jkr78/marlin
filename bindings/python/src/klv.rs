@@ -16,7 +16,8 @@ use crate::field::{field_arg, from_py, repr_properties, to_py, PyFieldState};
 const KEY_LEN: usize = marlin_klv::UAS_LS_KEY.len();
 
 /// Mutable MISB ST 0601 local set. Construct with the mandatory `timestamp_us`,
-/// assign fields, then `klv.encode(...)`; or obtain one from `klv.decode(...)`.
+/// assign fields, then `marlin.klv.encode(...)`; or obtain one from
+/// `marlin.klv.decode(...)`.
 ///
 /// Every scaled tag is a `FieldState[float]` property in engineering units
 /// (`sensor_latitude_deg`, `slant_range_m`, ...): an omitted tag reads
@@ -25,10 +26,9 @@ const KEY_LEN: usize = marlin_klv::UAS_LS_KEY.len();
 /// `FieldState.Invalid(None)` with its bytes kept in `unknown`. A scaled tag
 /// or Tag 65 that occurs more than once in one set also reads
 /// `FieldState.Invalid(None)`, with every occurrence kept in `unknown`. A
-/// setter takes
-/// a `FieldState`, a bare number (which becomes `FieldState.Value`) or `None`
-/// (`FieldState.NotAvailable()`); nothing is clamped, `encode` rejects a value
-/// outside the tag's range.
+/// setter takes a `FieldState`, a bare number (which becomes
+/// `FieldState.Value`) or `None` (`FieldState.NotAvailable()`); nothing is
+/// clamped, `encode` rejects a value outside the tag's range.
 #[pyclass(name = "St0601", eq, module = "marlin.klv")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PySt0601 {
@@ -165,11 +165,11 @@ st0601_methods! {
       "Tag 42: target location elevation in meters MSL (-900 to 19000)." },
 }
 
-/// Read-only metadata for one ST 0601 tag: its wire `number`, the `St0601`
-/// field base `name` (e.g. `"sensor_latitude"`), and its engineering `unit`
-/// as the token that ends the property name (`"deg"`, `"m"`, `"mps"`, `"us"`,
-/// or `None`). For a tag that has a unit, `f"{name}_{unit}"` is the name of
-/// its `St0601` property.
+/// Read-only metadata for one typed ST 0601 tag: its wire `number`, the
+/// `St0601` field base `name` (e.g. `"sensor_latitude"`), and its engineering
+/// `unit` as the token that ends the property name (`"deg"`, `"m"`, `"mps"`,
+/// `"us"`, or `None`). For a tag that has a unit, `f"{name}_{unit}"` is the
+/// name of its `St0601` property.
 #[pyclass(name = "TagInfo", frozen, eq, hash, module = "marlin.klv")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyTagInfo {
