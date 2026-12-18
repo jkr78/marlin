@@ -3,6 +3,20 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Fuzz that one fed fragment queues at most one discard record **DONE 2026-12-18**
+  The docs of `AisReassembler::feed_fragment` say that the queue grows
+  by up to one record per fragment fed. One unit test holds it for a
+  replacement with every slot full; nothing holds it on every path.
+  `Tally::feed` in `fuzz/fuzz_targets/ais_reassembler.rs` drains the
+  queue after each fragment: assert there that it held at most one
+  record. A `tick` queues one per partial and has no such bound. Found
+  2026-12-18 in a review. [ais][ready]
+  Landed: `Tally::drain` returns the number of records it took and
+  `Tally::feed` asserts that it is at most one, as the
+  `tag_block_groups` target does for a fed line. The count of a tick
+  is not checked. With the eviction moved ahead of the replacement
+  in `open_partial` the target fails at the new assertion from an
+  empty corpus; without the assertion it passes.
 - [x] Test a replacement of the oldest partial with every slot full **CANCELLED 2026-12-18** only code that treats the oldest partial apart gets it wrong; reopen when `open_partial` gains a branch on the oldest partial
   `a_replacement_frees_the_slot_it_takes_and_evicts_nothing` replaces
   the newer of two partials. When the partial replaced is itself the
