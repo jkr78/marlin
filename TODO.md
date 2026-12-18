@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Settle field or attribute in the marlin.dataclasses module docstring
+  The module docstring of `marlin.dataclasses` says that a dataclass
+  mirror takes "its fields by keyword only", stores "Enum-typed
+  fields" as integers and has "the same field names as its binding
+  class". The glossary gives a binding class properties and a
+  dataclass mirror attributes, and keeps "field" for a wire field.
+  "Field" is also Python's word for what a dataclass declares, as in
+  `dataclasses.fields()`. Decide whether the docstring keeps it for
+  the mirror; what the binding class has is a property either way.
+  Measured 2026-12-18. [py][draft]
 - [ ] Say property, not attribute, in the marlin.ais class docstrings
   Ten class docstrings of `marlin.ais` call a property an attribute, 20
   times, and their stub copies do too: `AidToNavigationReport`,
@@ -55,7 +65,8 @@ commit that closes them.
   "Type stubs for". Decide first what a module docstring is for and
   which side is written, then whether `test_stub_agreement.py` holds
   them. The `marlin.ais` stub cites ADR-0009, which a reader of the
-  wheel cannot open. Measured 2026-12-18. [py][draft]
+  wheel cannot open, and the runtime `marlin.envelope` says "any
+  shape", a word the glossary avoids. Measured 2026-12-18. [py][draft]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of
