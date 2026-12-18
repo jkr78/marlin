@@ -74,7 +74,8 @@ others of its sender.
 _Avoid_: group id, group number
 
 **Open group**:
-A **TAG block group** whose lines have not all arrived.
+A **TAG block group** whose lines have not all arrived. It opens on
+its first line, so it holds at least that one.
 _Avoid_: partial (an AIS message), pending group, incomplete group
 
 **Talker**:
@@ -98,7 +99,8 @@ Joining the fragments of one AIS message, keyed by channel and sequential id.
 _Avoid_: defragmentation, stitching
 
 **Partial**:
-A multi-fragment AIS message whose fragments have not all arrived.
+A multi-fragment AIS message whose fragments have not all arrived. It
+opens on its first fragment, so it holds at least that one.
 _Avoid_: in-flight message, pending message, incomplete message
 
 **Tagged message**:

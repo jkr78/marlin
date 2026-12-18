@@ -3086,8 +3086,8 @@ impl PyTaggedAisMessage {
 /// fragment arrived on its channel and sequential id with a fragment
 /// number or a fragment count it did not expect; a first fragment is
 /// never out of order, see `"replaced"`). A later version can add a
-/// string. `fragments` is how many fragments it held; a fragment that
-/// was out of order is not among them, it raised its own
+/// string. `fragments` is how many fragments it held, never 0; a
+/// fragment that was out of order is not among them, it raised its own
 /// `ReassemblyError`. `channel` is its channel as one byte, as a rule
 /// `b"A"` or `b"B"`, or `None` when its sentences gave none.
 /// `sequential_id` is its sequential id.
@@ -3127,7 +3127,8 @@ impl PyDiscardedPartial {
         self.cause
     }
 
-    /// How many fragments the partial held.
+    /// How many fragments the partial held. Never 0: a partial holds at
+    /// least its first fragment.
     #[getter]
     fn fragments(&self) -> u8 {
         self.inner.fragments
