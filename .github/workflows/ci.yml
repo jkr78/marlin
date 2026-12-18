@@ -1,3 +1,11 @@
+# Each action in the workflows is written by its full version tag, and
+# `.github/workflows/actions.lock` holds the commit of each one, an action
+# inside an action too. A run takes those commits. A workflow with a
+# `uses:` that the lockfile does not hold is refused before any job
+# starts. So after a change to a `uses:` line, or a new workflow file,
+# `gh actions-lock` writes the lockfile again, and the two are committed
+# together. It is an extension of the GitHub CLI:
+# `gh extension install github/gh-actions-lock`.
 name: CI
 
 on:
@@ -22,16 +30,21 @@ jobs:
     name: Build + test + lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # The runner has rustup. `install` also updates a toolchain that the
+      # image holds already, so `stable` is the newest stable here.
+      - name: Install Rust (stable)
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Install just
-        uses: extractions/setup-just@v2
+        uses: taiki-e/install-action@v2.90.19
+        with:
+          tool: just
 
       - name: fmt check
         run: just fmt-check
@@ -71,7 +84,7 @@ jobs:
       - name: Install typos
         # The version `just spell-check` asks for; the recipe fails on
         # any other.
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.90.19
         with:
           tool: typos@1.53.0
 
@@ -82,9 +95,12 @@ jobs:
     name: MSRV (1.82)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.82
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@v7.0.1
+      - name: Install Rust (1.82)
+        run: |
+          rustup toolchain install 1.82 --profile minimal --no-self-update
+          rustup default 1.82
+      - uses: Swatinem/rust-cache@v2.9.3
       - run: cargo build --workspace --all-targets
       - run: cargo build --workspace --all-targets --all-features
 
@@ -92,10 +108,16 @@ jobs:
     name: Fuzz smoke (nightly, 30s)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: Swatinem/rust-cache@v2
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@v7.0.1
+      - name: Install Rust (nightly)
+        run: |
+          rustup toolchain install nightly --profile minimal --no-self-update
+          rustup default nightly
+      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Install just
+        uses: taiki-e/install-action@v2.90.19
+        with:
+          tool: just
       - name: Install cargo-fuzz
         # Resolve cargo-fuzz's transitive deps fresh instead of using its
         # bundled Cargo.lock. The lockfile pins rustix 0.36 (June 2025)
@@ -105,3 +127,19 @@ jobs:
         run: cargo install cargo-fuzz
       - name: Run envelope fuzz target for 30s
         run: just fuzz envelope 30
+
+  # Reads every entry of the lockfile against the repository of its
+  # action: the tag names the locked commit, and the commit is in the
+  # history of that repository. The runner checks an entry when a job that
+  # uses the action starts, and no run of a pull request starts the job
+  # that publishes, so without this a wrong entry for an action of that
+  # job would first show on a tag. A workflow file that the lockfile does
+  # not know fails here too.
+  lockfile:
+    name: Lockfile of the actions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1

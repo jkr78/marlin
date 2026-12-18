@@ -46,10 +46,15 @@ part that matters; each step's command is in the justfile.
    `v` and the version. A run that fails there has uploaded nothing:
    delete the tag (`git push origin :refs/tags/<tag>`, then
    `git tag -d <tag>`), and tag again under the right name, or on a
-   commit that passes the script when it is the tree that failed. The
-   workflow points the relative links of the bindings README at that tag
-   before it builds, so the page on PyPI links to the guide and the
-   crates of the release.
+   commit that passes the script when it is the tree that failed. A job
+   that stops at "Set up job" over the lockfile of the actions has
+   uploaded nothing either. Delete the tag in the same way.
+   `gh actions-lock --verify` on `main` says which entry is wrong, and
+   the head of `.github/workflows/ci.yml` says how the lockfile is
+   written again. The tag goes on the commit that fixes it, once step 4
+   holds for that commit. The workflow points the relative links of the
+   bindings README at that tag before it builds, so the page on PyPI
+   links to the guide and the crates of the release.
 6. **Publish the crates** from the tagged checkout, once the run of the
    tag is green, leaf first, each waiting for the previous one's index
    entry: `marlin-field`,

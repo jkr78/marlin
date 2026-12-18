@@ -1,0 +1,21 @@
+# Dependabot proposes newer versions of the actions that the workflows
+# use. Nothing is merged without a person: a pull request of it is merged
+# by hand after a green run. A run of such a pull request that is refused
+# before any job starts means that the lockfile was left behind: the head
+# of `workflows/ci.yml` says how it is written again.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # A release is proposed once it is a week old. Where the tags of an
+    # action were moved to a harmful commit, it was found out within about
+    # a day, so a release of that age has had the time. A security update
+    # does not wait for it.
+    cooldown:
+      default-days: 7
+    # One pull request for all the actions, not one for each.
+    groups:
+      actions:
+        patterns: ["*"]

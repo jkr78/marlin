@@ -75,10 +75,11 @@ doc-open:
 # Run what the check job of the CI workflow runs, in order, with the
 # toolchain and commit checks around it. Use before pushing. Includes the
 # workspace-excluded fuzz crate's fmt + clippy (stable — see below). That
-# workflow has two more jobs, which need other toolchains and are not run
-# here: `just msrv` (Rust 1.82) and the nightly fuzz smoke (`just fuzz
-# envelope 30`). The Python bindings have a workflow of their own;
-# `just py-ci` is its local gate.
+# workflow has three more jobs, which are not run here. Two need other
+# toolchains: `just msrv` (Rust 1.82) and the nightly fuzz smoke (`just
+# fuzz envelope 30`). The third verifies the lockfile of the actions:
+# `gh actions-lock --verify`. The Python bindings have a workflow of
+# their own; `just py-ci` is its local gate.
 [doc("Run what the CI check job runs, with the toolchain and commit checks.")]
 ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check spell-check commit-check
 
