@@ -44,7 +44,7 @@ dependencies:
         repo_id: 192625955
     'pyo3/maturin-action@v1.51.0':
         ref: 'v1.51.0'
-        commit: 'sha1-e83996d129638aa358a18fbd1dfb82f0b0fb5d3b'
+        commit: 'sha1-e83996d129638aa358a18fbd1dfb82f0b0fb5d3c'
         owner_id: 28156855
         repo_id: 363801746
     'pypa/gh-action-pypi-publish@v1.14.3':
