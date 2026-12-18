@@ -110,8 +110,29 @@ jobs:
           path: bindings/python/dist/*.tar.gz
           if-no-files-found: error
 
+  # A `v*` tag asks for a release, and an upload to PyPI cannot be taken
+  # back. So `scripts/check_release.py` passes on the tagged tree first:
+  # the version fields agree, each CHANGELOG has its section, and the tag
+  # is `v` and the version, the name that the links of the README are
+  # pinned to. The semver comparison of `just release-check` does not run
+  # here. A job of its own, which reads the repository and cannot upload;
+  # `publish` needs it, so a failure here leaves `publish` skipped.
+  release-check:
+    name: Version fields, changelogs and name of the tag
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # The name of the tag comes from the environment. An expression would
+      # paste it into the script, where the shell reads it as code.
+      - name: Check the tagged tree and the name of the tag
+        run: python3 scripts/check_release.py --tag "$GITHUB_REF_NAME"
+
   # Publishes wheels + sdist to PyPI on tag push (refs/tags/v*) or
   # manual workflow_dispatch. Skipped on regular branch pushes / PRs.
+  # Runs once `release-check` and the three jobs before it have passed.
   #
   # Auth: PyPI Trusted Publishing via OIDC. Requires a "pending publisher"
   # configured at https://pypi.org/manage/account/publishing/ before the
@@ -127,7 +148,7 @@ jobs:
   #   3. Store the token at https://github.com/jkr78/marlin/settings/secrets/actions
   publish:
     name: Publish to PyPI
-    needs: [build, test, sdist]
+    needs: [release-check, build, test, sdist]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:

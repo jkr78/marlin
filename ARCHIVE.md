@@ -3,6 +3,43 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Fail the PyPI publish when the tag is not the version **DONE 2026-12-18**
+  The publish job of `python-bindings.yml` runs on any `v*` tag and
+  never compares it with the version in `pyproject.toml`. The links
+  of the README are pinned to `v` plus that version, so a tag that
+  differs publishes a page with dead links, on top of a version
+  that the tag does not name. Add a step that fails before the
+  upload when `github.ref_name` is not `v<version>`. Found
+  2026-12-18 while pinning the links of the README. [ci][ready]
+  Landed: the tag run of the Python bindings workflow has a job,
+  `release-check`, that `publish` needs. It runs
+  `scripts/check_release.py --tag` with the name of the tag, so the
+  tagged tree passes every rule of that script and the tag is `v` and
+  the version of the workspace, which the script holds
+  `pyproject.toml` to. A tag run that fails there uploads nothing.
+  The semver comparison of `just release-check` does not run on a
+  tag. The job may read the repository and nothing else, and it takes
+  the name of the tag from the environment. The trigger stays `v*`,
+  so a tag such as `v0.4` gives a red run and not a release that
+  silently did not happen. Tests hold the rules of the script, which
+  had none: each version field, the shape of each CHANGELOG, the tag,
+  the exit codes and the arguments. One more holds the lines of the
+  workflow that the rule rests on. `docs/release.md` names the rule,
+  has the script run before the push of the tag, and says what to do
+  after a run that failed there.
+  Wider than the card: the tag is held to every rule of the script
+  and not to `pyproject.toml` alone. So a tag on a tree with entries
+  under `[Unreleased]` fails, and the crates are covered too, which
+  are published by hand from the tagged checkout once its run is
+  green.
+  Turned down: a step in `publish`, which would run code of the
+  repository in the job that holds the permission to upload; a
+  comparison with the version in the built files; a narrower trigger.
+  Not landed: a pre-release version, which the script does not
+  support; a check of where the tag stands (on `main`, on a commit
+  whose Rust CI is green), which the release order has done by hand.
+  A tag on a commit older than this change runs the workflow of that
+  commit, which has no such job.
 - [x] Make the links of the README of the bindings resolve on PyPI **DONE 2026-12-18**
   `bindings/python/pyproject.toml` publishes `README.md` as the page
   of the package, and PyPI resolves no relative link. Six are

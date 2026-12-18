@@ -2,7 +2,9 @@
 
 The suite releases in lockstep: every version field carries the version of
 the workspace, and every CHANGELOG has a section for it directly under an
-empty `[Unreleased]`.
+empty `[Unreleased]`. The tag run of the Python bindings workflow passes
+its tag as well, which is `v` and that version, and publishes nothing
+when the script fails.
 """
 
 import importlib.util
@@ -16,6 +18,7 @@ import marlin
 BINDINGS = Path(__file__).parent.parent.parent
 REPO_ROOT = BINDINGS.parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "check_release.py"
+WORKFLOW = REPO_ROOT / ".github" / "workflows" / "python-bindings.yml"
 
 if not SCRIPT.exists() and (REPO_ROOT / "PKG-INFO").exists():
     # An sdist carries these tests and not the scripts of the repository.
@@ -95,6 +98,13 @@ def _release_tree(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
     monkeypatch.setattr(check_release, "CHANGELOGS", [root / name for name in CHANGELOGS])
 
 
+def _job(name: str) -> list[str]:
+    """The lines of the job `name` in the workflow of the bindings."""
+    jobs = WORKFLOW.read_text(encoding="utf-8").partition("\njobs:\n")[2]
+    parts = re.split(r"^  ([a-z-]+):\n", jobs, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2]))[name].splitlines()
+
+
 def _rewrite(path: Path, old: str, new: str) -> None:
     """Replace `old`, which `path` holds once, with `new`."""
     text = path.read_text(encoding="utf-8")
@@ -109,7 +119,7 @@ def test_a_tree_whose_fields_and_changelogs_agree_has_no_problem(
 
     assert check_release.version_fields("1.2.3") == []
     assert check_release.changelog_sections("1.2.3") == []
-    assert check_release.main() == 0
+    assert check_release.main([]) == 0
 
 
 @pytest.mark.parametrize(
@@ -159,7 +169,7 @@ def test_a_field_that_carries_another_version_is_reported(
     _rewrite(tmp_path / file, old, new)
 
     assert check_release.version_fields("1.2.3") == [f"{field}: 1.2.2, expected 1.2.3"]
-    assert check_release.main() == 1
+    assert check_release.main([]) == 1
 
 
 def test_a_field_that_is_not_there_is_reported(
@@ -188,7 +198,7 @@ def test_an_entry_under_unreleased_is_reported_in_each_changelog(
         f"{changelog}: expected an empty [Unreleased] directly above "
         "`## [1.2.3] - yyyy-mm-dd`"
     ]
-    assert check_release.main() == 1
+    assert check_release.main([]) == 1
 
 
 def test_a_first_section_of_another_version_is_reported(
@@ -204,7 +214,7 @@ def test_a_first_section_of_another_version_is_reported(
     assert check_release.changelog_sections("1.2.3") == [
         "crates/marlin-ais/CHANGELOG.md: first section is [1.2.2], expected [1.2.3]"
     ]
-    assert check_release.main() == 1
+    assert check_release.main([]) == 1
 
 
 @pytest.mark.parametrize(
@@ -234,7 +244,7 @@ def test_a_tree_without_a_workspace_version_is_reported_as_that(
     _release_tree(monkeypatch, tmp_path)
     _rewrite(tmp_path / "Cargo.toml", '[workspace.package]\nversion = "1.2.3"\n', "")
 
-    assert check_release.main() == 1
+    assert check_release.main([]) == 1
     assert capsys.readouterr().err == "Cargo.toml: no [workspace.package] version\n"
 
 
@@ -245,12 +255,155 @@ def test_the_script_prints_each_problem_on_stderr(
     _rewrite(tmp_path / "bindings/python/Cargo.toml", 'version = "1.2.3"', 'version = "1.2.2"')
     _rewrite(tmp_path / "crates/marlin-ais/CHANGELOG.md", "## [Unreleased]\n\n", "")
 
-    assert check_release.main() == 1
+    assert check_release.main([]) == 1
     assert capsys.readouterr().err == (
         "bindings/python/Cargo.toml version: 1.2.2, expected 1.2.3\n"
         "crates/marlin-ais/CHANGELOG.md: expected an empty [Unreleased] directly above "
         "`## [1.2.3] - yyyy-mm-dd`\n"
     )
+
+
+def test_a_tag_that_is_v_and_the_version_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _release_tree(monkeypatch, tmp_path)
+
+    assert check_release.main(["--tag", "v1.2.3"]) == 0
+    assert capsys.readouterr().out == (
+        "release-check: every field and CHANGELOG agrees on 1.2.3, and the tag is v1.2.3\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        pytest.param("v1.2", id="shorter"),
+        pytest.param("v1.2.4", id="another version"),
+        pytest.param("1.2.3", id="without its v"),
+        pytest.param("V1.2.3", id="capital V"),
+        pytest.param("v1.2.3-rc.1", id="longer"),
+        pytest.param("vendored", id="not a version"),
+        pytest.param("", id="empty"),
+    ],
+)
+def test_a_tag_that_is_not_v_and_the_version_is_reported(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tag: str,
+) -> None:
+    _release_tree(monkeypatch, tmp_path)
+
+    assert check_release.main(["--tag", tag]) == 1
+    assert capsys.readouterr().err == f"tag: {tag}, expected v1.2.3\n"
+
+
+def test_the_right_tag_on_a_tree_with_a_changelog_problem_exits_with_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _release_tree(monkeypatch, tmp_path)
+    _rewrite(
+        tmp_path / "bindings/python/CHANGELOG.md",
+        "## [Unreleased]\n",
+        "## [Unreleased]\n\n### Fixed\n\n- A wrong field.\n",
+    )
+
+    assert check_release.main(["--tag", "v1.2.3"]) == 1
+    assert capsys.readouterr().err == (
+        "bindings/python/CHANGELOG.md: expected an empty [Unreleased] directly above "
+        "`## [1.2.3] - yyyy-mm-dd`\n"
+    )
+
+
+def test_a_tag_that_names_the_version_of_pyproject_alone_is_reported_with_the_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The workspace is the reference: a tag is held to it, and so is pyproject.toml.
+    _release_tree(monkeypatch, tmp_path)
+    _rewrite(
+        tmp_path / "bindings/python/pyproject.toml", 'version = "1.2.3"', 'version = "1.2.2"'
+    )
+
+    assert check_release.main(["--tag", "v1.2.2"]) == 1
+    assert capsys.readouterr().err == (
+        "bindings/python/pyproject.toml version: 1.2.2, expected 1.2.3\n"
+        "tag: v1.2.2, expected v1.2.3\n"
+    )
+
+
+def test_the_right_tag_on_a_tree_with_a_field_problem_exits_with_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _release_tree(monkeypatch, tmp_path)
+    _rewrite(
+        tmp_path / "bindings/python/pyproject.toml", 'version = "1.2.3"', 'version = "1.2.2"'
+    )
+
+    assert check_release.main(["--tag", "v1.2.3"]) == 1
+    assert capsys.readouterr().err == (
+        "bindings/python/pyproject.toml version: 1.2.2, expected 1.2.3\n"
+    )
+
+
+def test_without_a_tag_the_script_checks_none_and_reads_none_from_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _release_tree(monkeypatch, tmp_path)
+    # What a run of the workflow has in its environment, here for another tag.
+    monkeypatch.setenv("GITHUB_REF_NAME", "v9.9.9")
+
+    assert check_release.main([]) == 0
+    assert capsys.readouterr().out == (
+        "release-check: every field and CHANGELOG agrees on 1.2.3\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(["--tag"], id="tag without a name"),
+        pytest.param(["--tag", "v1.2.3", "v1.2.3"], id="two names"),
+        pytest.param(["v1.2.3"], id="name without --tag"),
+        pytest.param(["--check", "v1.2.3"], id="another option"),
+    ],
+)
+def test_arguments_the_script_does_not_know_print_the_usage_and_exit_with_2(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+) -> None:
+    # A tree with no problem, so that a script which ignored them exits with 0.
+    _release_tree(monkeypatch, tmp_path)
+
+    assert check_release.main(args) == 2
+    assert capsys.readouterr().out == f"{check_release.__doc__}\n"
+
+
+def test_the_publish_job_needs_the_release_check() -> None:
+    publish = _job("publish")
+    needs = [line for line in publish if line.startswith("    needs: ")]
+
+    assert len(needs) == 1
+    assert "release-check" in re.findall(r"[a-z-]+", needs[0].partition(": ")[2])
+    # With no status function such as `always()` in it, the condition of
+    # the job leaves it skipped when a job it needs has failed.
+    assert [line for line in publish if line.startswith("    if: ")] == [
+        "    if: startsWith(github.ref, 'refs/tags/v')"
+    ]
+
+
+def test_the_release_check_job_runs_the_script_with_the_tag() -> None:
+    release_check = _job("release-check")
+
+    assert "    if: startsWith(github.ref, 'refs/tags/v')" in release_check
+    assert (
+        '        run: python3 scripts/check_release.py --tag "$GITHUB_REF_NAME"' in release_check
+    )
+
+
+def test_the_script_finds_the_version_of_the_workspace_in_the_repository() -> None:
+    assert check_release.workspace_version() == marlin.__version__
 
 
 def test_the_fields_of_the_repository_carry_the_version_of_the_package() -> None:

@@ -37,13 +37,22 @@ part that matters; each step's command is in the justfile.
    commit before it is tagged: the tag's own workflow publishes marlin-py
    and needs the test jobs green.
 5. **Tag that commit.** `git tag -a vX.Y.Z` on the green commit, then
+   `python3 scripts/check_release.py --tag vX.Y.Z` in that checkout, then
    `git push origin vX.Y.Z`. The Python bindings workflow builds the
    wheels and publishes to PyPI through trusted publishing; watch it with
-   `gh run watch`. The workflow points the relative links of the bindings
-   README at that tag before it builds, so the page on PyPI links to the
-   guide and the crates of the release.
-6. **Publish the crates** from the tagged checkout, leaf first, each
-   waiting for the previous one's index entry: `marlin-field`,
+   `gh run watch`. The run of the tag makes the same check, which no run
+   on `main` makes, so green in step 4 does not include it. It publishes
+   nothing unless the script passes on the tagged tree and the tag is
+   `v` and the version. A run that fails there has uploaded nothing:
+   delete the tag (`git push origin :refs/tags/<tag>`, then
+   `git tag -d <tag>`), and tag again under the right name, or on a
+   commit that passes the script when it is the tree that failed. The
+   workflow points the relative links of the bindings README at that tag
+   before it builds, so the page on PyPI links to the guide and the
+   crates of the release.
+6. **Publish the crates** from the tagged checkout, once the run of the
+   tag is green, leaf first, each waiting for the previous one's index
+   entry: `marlin-field`,
    `marlin-nmea-envelope`, `marlin-nmea-0183`, `marlin-ais`, `marlin-klv`.
    `cargo publish --dry-run` works only for a crate whose dependencies
    are already on crates.io.
