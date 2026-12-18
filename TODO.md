@@ -7,14 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Say that a discard record counts at least one fragment
-  The docs of `DiscardedPartial::fragments` give no lower bound. A
-  partial holds at least its first fragment, so the count is never
-  0, and the `ais_reassembler` fuzz target asserts that. The twin
-  says it: `DiscardedGroup::is_empty` is documented "Never true".
-  Say it in the rustdoc and in the docstring and stub of
-  `marlin.ais.DiscardedPartial`; it then is a promise to callers.
-  Found 2026-12-18 in a review. [ais][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of

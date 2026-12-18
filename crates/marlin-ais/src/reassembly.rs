@@ -133,7 +133,8 @@ pub struct DiscardedPartial {
     pub cause: DiscardCause,
     /// How many fragments the partial held when it was discarded. A
     /// fragment that was out of order is not among them: it has its own
-    /// [`AisError::ReassemblyOutOfOrder`].
+    /// [`AisError::ReassemblyOutOfOrder`]. Never 0: a partial holds at
+    /// least its first fragment.
     pub fragments: u8,
     /// The partial's channel, as
     /// [`AivdmHeader::channel`](crate::AivdmHeader::channel).

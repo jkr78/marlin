@@ -3,6 +3,20 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Say that a discard record counts at least one fragment **DONE 2026-12-18**
+  The docs of `DiscardedPartial::fragments` give no lower bound. A
+  partial holds at least its first fragment, so the count is never
+  0, and the `ais_reassembler` fuzz target asserts that. The twin
+  says it: `DiscardedGroup::is_empty` is documented "Never true".
+  Say it in the rustdoc and in the docstring and stub of
+  `marlin.ais.DiscardedPartial`; it then is a promise to callers.
+  Found 2026-12-18 in a review. [ais][ready]
+  Landed: the rustdoc of the field, the docstring of the Python
+  class and of its `fragments` property, at runtime and in the stub,
+  say "never 0". The glossary gives the reason on **Partial**, which
+  opens on its first fragment, and the same on **Open group** for
+  its first line. The bound is a documented one on a `u8`; no upper
+  bound is promised.
 - [x] Fuzz that one fed fragment queues at most one discard record **DONE 2026-12-18**
   The docs of `AisReassembler::feed_fragment` say that the queue grows
   by up to one record per fragment fed. One unit test holds it for a
