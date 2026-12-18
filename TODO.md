@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Show in the guide how to read an Other body with BitReader
+  `GUIDE.md` of the bindings says that a message type the bindings do
+  not decode has an `Other` body with the payload in `raw_payload`,
+  and stops there. Neither it nor the README names `BitReader`, so a
+  reader is not told how to read such a payload. Add a short example:
+  `BitReader(body.raw_payload, body.total_bits)`, a few reads of a
+  message type that is not decoded, and the two rules a caller needs:
+  a width of 64 at most, and zeros past the end. Found 2026-12-18 in
+  a review. [py][ready]
 - [ ] Stop BitReader::u(64) from panicking past the end in a debug build
   `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
   when the first bit is at or past the end. With overflow checks
