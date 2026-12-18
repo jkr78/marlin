@@ -7,16 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Bound what BitReader::string allocates for a huge count
-  `marlin_ais::BitReader::string(chars)` calls
-  `String::with_capacity(chars)` and then pushes `chars` characters,
-  reading zeros past the end. Nothing bounds `chars`, so a count far
-  past the payload aborts the process on the failed allocation: from
-  Python, `BitReader(b"", 0).string(10**15)` ends the interpreter with
-  a core dump that no `except` catches. The decoders pass constants,
-  so only a direct caller reaches it. Decide first what a count past
-  the end gives: an error, or the characters the payload has. A cap on
-  the capacity alone leaves the loop. Found 2026-12-18. [ais][draft]
 - [ ] Stop a BitReader read above 64 bits from skipping bits in Python
   `marlin_ais::BitReader::u(n)` reads at most 64 bits. The `u(n)` and
   `i(n)` of the Python `BitReader` then advance their own cursor by
@@ -30,8 +20,9 @@ commit that closes them.
   fast-forwards it to its cursor by reading: the Rust type borrows the
   bytes and has no way to move its cursor. So a read costs time in
   proportion to the cursor, and the cursor has no bound: it runs past
-  the end of the payload, and the loop runs with it. A
-  `BitReader::skip(bits)`, or a constructor at an offset, makes a read
+  the end of the payload, and the loop runs with it: a read after
+  `string(10**10)` took 0.2 s, so after `string(10**15)` about 6 hours.
+  A `BitReader::skip(bits)`, or a constructor at an offset, makes a read
   O(1) and lets the cost sentence leave `help(BitReader)`. It adds to
   the public API of marlin-ais: decide the name, and whether the
   cursor stops at the end. Found 2026-12-18 in a review. [ais][draft]

@@ -82,6 +82,9 @@ A KLV tag is a `u32`, and a set with a tag of 128 or above decodes; see
 A sentence decoder such as `decode_gga` no longer reads a sentence of
 another sentence type; see
 [A sentence decoder takes its own sentence type](#a-sentence-decoder-takes-its-own-sentence-type).
+A `BitReader` string read past the end of the payload is shorter, where
+it was padded with `@`, with no compile error; see
+[A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload).
 The Python bindings follow each of these; see [Python](#python).
 A body decoder of `marlin-ais` such as `decode_position_report_b`, which
 the Python bindings do not have, no longer reads a payload of another
@@ -1457,6 +1460,36 @@ it stored. The compiler points at none of these: search for a cast
 In Python the integer of a member was the code already:
 `int(NavStatus.AIS_SART_ACTIVE)` is 14 in 0.3 and in 0.4.
 
+## A `BitReader` string stops at the end of the payload
+
+`BitReader::string(chars)` returns a character for each 6-bit group
+that starts before the end of the payload. Through 0.3 it returned
+`chars` characters and read each group past the end as zeros, which
+decode to `@`:
+
+```rust
+// 12 bits that hold "AB"
+let mut r = BitReader::new(&[0x04, 0x20], 12);
+// 0.3: "AB@@". 0.4: "AB".
+let s = r.string(4);
+```
+
+Nothing here fails to compile. Code that trims the `@` from the
+result, as the decoders of `marlin-ais` do, needs no change. Code that
+relies on the length, to slice a fixed column or to compare with a
+padded literal, pads the result:
+
+```rust
+let s = format!("{:@<4}", r.string(4)); // "AB@@"
+```
+
+The cursor advances by `chars` × 6 bits as before, and `u`, `i` and
+`b` still read zeros past the end (ADR-0007). A string has no fixed
+size, so with the zeros the count decided how much memory a read took:
+`string(usize::MAX)` panicked, and a smaller count that no allocation
+could meet aborted the process. The end is `total_bits` or the end of
+the buffer, whichever comes first.
+
 ## Python
 
 A discarded partial raises `marlin.ais.PartialDiscardedError`, a
@@ -1860,3 +1893,10 @@ AisParser.streaming(60_000, clock="manual")
 
 Each of the two 0.3 calls raises `TypeError` in 0.4, as a `None` passed
 by position does, and a type checker reports them.
+
+`BitReader.string` stops at the end of the payload, as in
+[A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload):
+`BitReader(bytes([0x04, 0x20]), 12).string(4)` is `"AB"`, where it was
+`"AB@@"`. Code that relies on the length pads the result, as in
+`reader.string(4).ljust(4, "@")`. In 0.3 a count that no allocation
+could meet, as in `string(10**15)`, ended the interpreter.

@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Bound what BitReader::string allocates for a huge count **DONE 2026-12-18**
+  `marlin_ais::BitReader::string(chars)` calls
+  `String::with_capacity(chars)` and then pushes `chars` characters,
+  reading zeros past the end. Nothing bounds `chars`, so a count far
+  past the payload aborts the process on the failed allocation: from
+  Python, `BitReader(b"", 0).string(10**15)` ends the interpreter with
+  a core dump that no `except` catches. The decoders pass constants,
+  so only a direct caller reaches it. Decide first what a count past
+  the end gives: an error, or the characters the payload has. A cap on
+  the capacity alone leaves the loop. Found 2026-12-18. [ais][draft]
+  Landed: `string` stops at the end of the payload. It has a character
+  for each 6-bit group that starts before the end, so a read past the
+  end is shorter than `chars`, where it was padded with `@`. A group
+  the end cuts is kept, with zeros for its missing bits, so the result
+  padded with `@` is what it was. The end is `total_bits` or the end
+  of the buffer, whichever comes first, computed in `string` alone:
+  `new` and `remaining()` are as they were. The cursor advances by
+  `chars` × 6 bits, as it did. Turned down: a clamp on the count, for
+  which the standard has no number, and a `Result`, which ADR-0007
+  turned down for every read; the ADR has a paragraph for the
+  exception. The Python `BitReader.string` has no guard of its own.
+  A breaking change in both changelogs and the migration guide. The
+  fuzz target no longer caps the count at 32; its op-code gives 63 at
+  most, so the unit tests hold the huge count. Not landed: a read
+  after a huge count still loops for the length of the cursor, which
+  the skip card holds.
 - [x] Say property, not attribute, in the marlin.ais class docstrings **DONE 2026-12-18**
   Ten class docstrings of `marlin.ais` call a property an attribute, 20
   times, and their stub copies do too: `AidToNavigationReport`,

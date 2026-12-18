@@ -338,6 +338,20 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `NavStatus::AisSartActive as u8` was 9 and is 14. The cast of every
   other variant of `NavStatus` that 0.3 had, and of an `AtonType`, was
   its code already. `code()` returns what it did.
+- `BitReader::string` stops at the end of the payload. It returns a
+  character for each 6-bit group that starts before the end; it
+  returned `chars` characters, with `@` for each group past the end.
+  Over a 12-bit payload that holds `AB`, `string(4)` was `"AB@@"` and
+  is `"AB"`. A group the end cuts is read with zeros for its missing
+  bits, as it was. The end is `total_bits` or the end of the buffer,
+  whichever comes first, and the cursor advances by `chars` × 6 bits,
+  as it did. No count allocates more than the payload has characters:
+  `string(usize::MAX)` panicked with a capacity overflow, and a smaller
+  count that no allocation could meet aborted the process. `u`, `i`
+  and `b` read zeros past the end as before (ADR-0007). No decoded
+  message changes: a body decoder asks for no character past
+  `total_bits`, and one given a buffer shorter than `total_bits`
+  decodes what it did.
 
 ## [0.3.0] - 2026-10-09
 

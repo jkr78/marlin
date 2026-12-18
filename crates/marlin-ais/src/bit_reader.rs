@@ -14,6 +14,10 @@
 //! with this crate's panic-free contract (ADR-0007). Callers that need
 //! to detect underrun inspect [`BitReader::remaining`] before or after
 //! a read.
+//!
+//! [`BitReader::string`] is the one read whose result has no fixed
+//! size, so it stops at the end in place of padding with zeros: no
+//! count of characters allocates more than the payload has.
 
 use alloc::string::String;
 
@@ -23,6 +27,9 @@ use alloc::string::String;
 /// consumers typically trim trailing `@` and spaces — this table
 /// returns them verbatim.
 const AIS_CHARS: &[u8; 64] = b"@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./0123456789:;<=>?";
+
+/// Bits in one character of an AIS string.
+const CHAR_BITS: usize = 6;
 
 /// Cursor-based reader over a bit-packed AIS payload.
 ///
@@ -145,14 +152,27 @@ impl<'a> BitReader<'a> {
     /// Trailing `@` padding is **not** trimmed — callers that want
     /// clean ship names or destinations should trim `@` and spaces
     /// themselves.
-    #[allow(clippy::indexing_slicing)] // idx < 64 guaranteed by .min(63)
+    ///
+    /// The string stops at the end of the payload: it has a character
+    /// for each 6-bit group that starts before the end, so it is
+    /// shorter than `chars` when the payload is. A group the end cuts
+    /// is read with zeros for its missing bits. The end is `total_bits`
+    /// or the end of the buffer, whichever comes first. The cursor
+    /// advances by `chars` × 6 bits whatever the string holds, as it
+    /// does for the other reads. No `chars` allocates more than the
+    /// payload has characters.
+    #[allow(clippy::indexing_slicing)] // idx < 64 guaranteed by the 0x3F mask
     pub fn string(&mut self, chars: usize) -> String {
-        let mut out = String::with_capacity(chars);
-        for _ in 0..chars {
-            // `u(6)` returns 0..=63; fits losslessly in any usize.
-            let idx = (self.u(6) & 0x3F) as usize;
+        let start = self.cursor;
+        let end = self.total_bits.min(self.bits.len().saturating_mul(8));
+        let chars_present = end.saturating_sub(start).div_ceil(CHAR_BITS).min(chars);
+        let mut out = String::with_capacity(chars_present);
+        for _ in 0..chars_present {
+            // A 6-bit read returns 0..=63; fits losslessly in any usize.
+            let idx = (self.u(CHAR_BITS) & 0x3F) as usize;
             out.push(AIS_CHARS[idx] as char);
         }
+        self.cursor = start.saturating_add(chars.saturating_mul(CHAR_BITS));
         out
     }
 }
@@ -331,6 +351,99 @@ mod tests {
         let buf = [0x00, 0x00, 0x00];
         let mut r = BitReader::new(&buf, 24);
         assert_eq!(r.string(4), "@@@@");
+    }
+
+    // -----------------------------------------------------------------
+    // A string stops at the end of the payload
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn string_with_a_huge_count_returns_the_characters_the_payload_has() {
+        // 24 bits: "ABT ", as in string_decodes_six_bit_ais_chars.
+        let buf = [0x04, 0x25, 0x20];
+        let mut r = BitReader::new(&buf, 24);
+        assert_eq!(r.string(usize::MAX), "ABT ");
+        assert_eq!(r.remaining(), 0);
+    }
+
+    #[test]
+    fn string_past_the_end_is_shorter_than_the_count() {
+        // 12 bits: 000001 000010 = "AB". Four characters are asked for
+        // and two start before the end.
+        let buf = [0x04, 0x20];
+        let mut r = BitReader::new(&buf, 12);
+        assert_eq!(r.string(4), "AB");
+        assert_eq!(r.remaining(), 0);
+        assert_eq!(r.u(6), 0);
+    }
+
+    #[test]
+    fn string_past_the_end_starts_at_the_cursor() {
+        // 24 bits, "ABT ". Twelve are read first, so two characters
+        // start between the cursor and the end.
+        let buf = [0x04, 0x25, 0x20];
+        let mut r = BitReader::new(&buf, 24);
+        let _ = r.u(12);
+        assert_eq!(r.string(4), "T ");
+    }
+
+    #[test]
+    fn string_saturates_the_cursor_on_a_count_that_overflows_it() {
+        // 600 bits are declared over a 24-bit buffer, so `remaining()`
+        // shows where the cursor is. Six times this count is 3 past
+        // `usize::MAX`: a cursor that wrapped would be at 2 and leave
+        // 598.
+        let buf = [0x04, 0x25, 0x20];
+        let mut r = BitReader::new(&buf, 600);
+        assert_eq!(r.string(usize::MAX / 6 + 1), "ABT ");
+        assert_eq!(r.remaining(), 0);
+        // The cursor is at `usize::MAX` and one more character is 6
+        // past it.
+        assert_eq!(r.string(1), "");
+        assert_eq!(r.remaining(), 0);
+    }
+
+    #[test]
+    fn string_keeps_a_character_cut_by_the_end() {
+        // 10 bits: 000001 1000. The second character has four of its
+        // six bits; zero-filled it is 100000 = 32, a space.
+        let buf = [0x06, 0x00];
+        let mut r = BitReader::new(&buf, 10);
+        assert_eq!(r.string(3), "A ");
+    }
+
+    #[test]
+    fn string_stops_at_a_buffer_shorter_than_total_bits() {
+        // The buffer holds 24 bits, "ABT ", and 600 are declared.
+        let buf = [0x04, 0x25, 0x20];
+        let mut r = BitReader::new(&buf, 600);
+        assert_eq!(r.string(100), "ABT ");
+    }
+
+    #[test]
+    fn string_padded_with_at_equals_the_six_bit_reads() {
+        // What `string` leaves out is what a past-end read gives: zero
+        // bits, which are '@'. The cursor ends where the reads end; a
+        // declared length past the buffer (48 over 32 bits) shows it in
+        // `remaining()`.
+        let buf = [0x04, 0x25, 0x20, 0xFF];
+        for total_bits in [0, 5, 6, 10, 24, 32, 48] {
+            for chars in 0..10 {
+                let mut by_string = BitReader::new(&buf, total_bits);
+                let mut by_reads = BitReader::new(&buf, total_bits);
+
+                let mut padded = by_string.string(chars);
+                while padded.len() < chars {
+                    padded.push('@');
+                }
+                let expected: String = (0..chars)
+                    .map(|_| AIS_CHARS[(by_reads.u(6) & 0x3F) as usize] as char)
+                    .collect();
+
+                assert_eq!(padded, expected, "total_bits={total_bits} chars={chars}");
+                assert_eq!(by_string.remaining(), by_reads.remaining());
+            }
+        }
     }
 
     // -----------------------------------------------------------------

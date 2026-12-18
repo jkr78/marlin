@@ -1234,6 +1234,23 @@ def test_bit_reader_string_preserves_at_padding() -> None:
     assert reader.string(4) == "A@@@"
 
 
+def test_bit_reader_string_stops_at_the_end_of_the_payload() -> None:
+    # 12 bits hold "AB". Four characters are asked for and two start
+    # before the end; the cursor still advances by 4 × 6 bits.
+    reader = BitReader(bytes([0b00000100, 0b00100000]), total_bits=12)
+    assert reader.string(4) == "AB"
+    assert repr(reader) == "BitReader(total_bits=12, cursor=24, remaining=0)"
+    assert reader.u(6) == 0
+
+
+def test_bit_reader_string_with_a_huge_count_allocates_for_the_payload() -> None:
+    # A count far past the payload once asked the allocator for that many
+    # bytes, which ended the interpreter: no `except` catches an abort.
+    assert BitReader(b"", total_bits=0).string(10**15) == ""
+    # The declared length does not stand in for bytes that are not there.
+    assert BitReader(b"", total_bits=10**15).string(10**15) == ""
+
+
 def test_bit_reader_read_across_byte_boundary() -> None:
     # Two bytes 0xAB 0xCD = 1010 1011 1100 1101. Read 4 bits, then 12
     # bits (spans the byte boundary: last 4 bits of byte 0 + all of byte 1).

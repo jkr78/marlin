@@ -2961,6 +2961,12 @@ impl PyBitReader {
     /// as sent: trim `@` and spaces for a clean vessel name or
     /// destination. The body classes trim theirs, as in
     /// `StaticAndVoyageA.vessel_name`.
+    ///
+    /// The string stops at the end of the payload, so it is shorter
+    /// than `chars` when the payload is: it has a character for each
+    /// 6-bit group that starts before the end, and a group the end cuts
+    /// is read with zeros for its missing bits. The cursor advances by
+    /// `chars` × 6 bits whatever the string holds.
     fn string(&mut self, chars: usize) -> String {
         let mut r = self.at_cursor();
         let v = r.string(chars);
