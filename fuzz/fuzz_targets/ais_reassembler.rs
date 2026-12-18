@@ -12,7 +12,8 @@
 //! holds one TAG block for each of its fragments**: none of a discarded
 //! partial and none of a message on another key.
 //!
-//! Also held: **a fed fragment discards at most one partial.**
+//! Also held: **a fed fragment discards at most one partial**, and
+//! **a discard record counts at least one fragment**.
 //!
 //! Input: four bytes per step. A first byte with the top bit set is a
 //! tick; any other is a fragment on one of three channels and four
@@ -69,7 +70,13 @@ impl Tally {
         while let Some(err) = reassembler.take_pending_error() {
             records += 1;
             match err {
-                AisError::ReassemblyDiscarded(d) => self.discarded += u64::from(d.fragments),
+                AisError::ReassemblyDiscarded(d) => {
+                    assert!(
+                        d.fragments >= 1,
+                        "a discard record counts at least one fragment"
+                    );
+                    self.discarded += u64::from(d.fragments);
+                }
                 other => panic!("queued error is not a discard record: {other:?}"),
             }
         }
