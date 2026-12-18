@@ -602,16 +602,18 @@ A named value a **binding class** gives its reader, such as `Gga.altitude_m`:
 most often the **field state** of one **wire field**. A property is not a wire
 field: one can hold a **paired field**, and one can be worked out from several
 wire fields, as a PSXN roll angle can be.
-_Avoid_: field (a field is a **wire field**), attribute (what a
-**dataclass mirror** or an error holds), getter, member (an enum has
-members)
+_Avoid_: field (a field is a **wire field**; a **dataclass mirror** has
+fields of its own), attribute (what an error holds), getter, member (an
+enum has members)
 
 **Dataclass mirror**:
-The frozen dataclass in `marlin.dataclasses` that has an attribute for each
+The frozen dataclass in `marlin.dataclasses` that has a field for each
 **property** of a binding class, with an enum as a plain integer, a
 **ship type** as its code, and a field state as the mirror of its variant
 class.
-_Avoid_: mirror (alone), dataclass copy
+_Avoid_: mirror (alone), dataclass copy, attribute (a mirror has
+fields), field alone for a field of the mirror (a field alone is a
+**wire field**)
 
 **Variant class**:
 The Python class of one state of a binding-class sum type, nested under the

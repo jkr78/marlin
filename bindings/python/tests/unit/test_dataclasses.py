@@ -408,7 +408,7 @@ def test_ais_static_and_voyage_a_round_trip() -> None:
     json.dumps(d, default=_json_default)
     assert d["body"]["mmsi"] > 0
     # eta and dimensions are always-present nested dataclasses whose
-    # members are field-state mirrors.
+    # fields are field-state mirrors.
     assert d["body"]["eta"]["month"]["kind"] in {"value", "not_available"}
     assert d["body"]["dimensions"]["to_bow_m"]["kind"] in {"value", "not_available", "at_least"}
     # The 424-bit gpsd payload carries the DTE bit, set to not ready.
@@ -666,8 +666,8 @@ def test_to_dataclass_type_error_on_a_positioning_status_enum() -> None:
 
 
 def test_binding_class_rejects_a_wrong_typed_nested_value() -> None:
-    # `to_dataclass` needs no fallback for a wrong-typed value field, because
-    # no such message can be built.
+    # `to_dataclass` needs no fallback for a property of the wrong type,
+    # because no such message can be built.
     import marlin.ais
 
     with pytest.raises(TypeError, match="'str' object cannot be cast as 'Dimensions'"):

@@ -706,10 +706,10 @@ Coverage:
   `StaticDataB24B`, `Other`
 - AIS wrapper: `AisMessage`
 - field states: `Value`, `AtLeast`, `NotAvailable`, `SenderError` and
-  `Invalid`, generic frozen dataclasses with a `kind` literal, nested in
-  every message mirror on the same attributes; the AIS sum types
-  `RateOfTurn`, `Timestamp` and `Type24BExtent` as variant mirrors under
-  a namespace class of the type's name
+  `Invalid`, generic frozen dataclasses with a `kind` literal, which a
+  message mirror holds in its field for each property that is a field
+  state; the AIS sum types `RateOfTurn`, `Timestamp` and `Type24BExtent`
+  as variant mirrors under a namespace class of the type's name
 
 A few mirrors carry `bytes` fields: `RawSentence.fields`,
 `TagBlock.content`, `Psxn.token`, `PrdidRaw.fields`,
@@ -741,7 +741,7 @@ for name, state in payload.items():
         case {"kind": "sender_error" | "invalid", "code": code}:
             print(f"{name} unusable ({code})")
         case _:
-            pass  # a plain attribute such as `talker` or `mmsi`
+            pass  # a plain value such as `talker` or `mmsi`
 ```
 
 The mirrors plug into `msgspec`, `pydantic` adapters, structured
@@ -760,9 +760,9 @@ compare by identity.
 A message is built by keyword, and so is its dataclass mirror: a
 positional argument raises `TypeError`. A later version can add a field
 to a message where the wire has it, between two others, and a call by
-keyword does not move. For the same reason a class pattern names the
-fields it reads, `case Hdt(talker=b"HE", heading_true_deg=heading)`,
-and code reads a field by name, never by its place in
+keyword does not move. For the same reason a class pattern names what
+it reads, `case Hdt(talker=b"HE", heading_true_deg=heading)`, and code
+reads a field of a mirror by name, never by its place in
 `dataclasses.fields()` or `dataclasses.astuple()`. A class that cannot
 gain a field takes its arguments in position: a value type such as
 `UtcTime(9, 27, 50, 0)`, `ShipType(37)` and a variant class such as

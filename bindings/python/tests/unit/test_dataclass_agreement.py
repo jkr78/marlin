@@ -1,4 +1,4 @@
-"""Each dataclass mirror has the same fields as the binding class it copies."""
+"""The fields of a dataclass mirror are named as the data properties of its binding class."""
 
 import dataclasses
 import importlib
@@ -16,7 +16,7 @@ def binding_classes() -> list[type]:
     """Every public class of the binding modules, exceptions left out.
 
     A nested variant class (`FieldState.Value`) counts as a class of its own:
-    it is what a field holds at runtime and what the mirror is named after.
+    it is what a property holds at runtime and what the mirror is named after.
     """
     classes = []
     for module_name in BINDING_MODULES:

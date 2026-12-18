@@ -329,6 +329,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   field. The docstring of `Psxn` said that the six data fields decode
   into five motion quantities. They give `roll_deg`, `pitch_deg` and
   `heave_m`; `id` and `token` come before them in the sentence.
+- The module docstring of `marlin.dataclasses` called a property of a
+  binding class a field, in "Enum-typed fields" and "the same field
+  names as its binding class". It says "property" for what the binding
+  class has and "field" for what the dataclass mirror has. The
+  docstrings of `Eta`, `Dimensions` and `StaticAndVoyageA` there said
+  "member" for a field of the mirror.
 - The stubs type what `iter()` and a `for` loop over a parser return as
   a `collections.abc.Iterator` of what it yields, such as
   `Iterator[AisMessage]`. They named a class for it (`_AisIterator`,

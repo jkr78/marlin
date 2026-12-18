@@ -7,16 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Settle field or attribute in the marlin.dataclasses module docstring
-  The module docstring of `marlin.dataclasses` says that a dataclass
-  mirror takes "its fields by keyword only", stores "Enum-typed
-  fields" as integers and has "the same field names as its binding
-  class". The glossary gives a binding class properties and a
-  dataclass mirror attributes, and keeps "field" for a wire field.
-  "Field" is also Python's word for what a dataclass declares, as in
-  `dataclasses.fields()`. Decide whether the docstring keeps it for
-  the mirror; what the binding class has is a property either way.
-  Measured 2026-12-18. [py][draft]
 - [ ] Say property, not attribute, in the marlin.ais class docstrings
   Ten class docstrings of `marlin.ais` call a property an attribute, 20
   times, and their stub copies do too: `AidToNavigationReport`,
@@ -26,8 +16,8 @@ commit that closes them.
   `body` attribute" of `GUIDE.md`, in the module docstrings of the
   `marlin.ais` and `marlin.field` stubs and in five lines of the
   unreleased changelog. "Per attribute" in a constructor sentence
-  means a keyword. A dataclass mirror and an error class keep
-  "attribute". Measured 2026-12-18. [py][ready]
+  means a keyword. An error class keeps "attribute"; a dataclass
+  mirror has fields. Measured 2026-12-18. [py][ready]
 - [ ] Bound what BitReader::string allocates for a huge count
   `marlin_ais::BitReader::string(chars)` calls
   `String::with_capacity(chars)` and then pushes `chars` characters,
