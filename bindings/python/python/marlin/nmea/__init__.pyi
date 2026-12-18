@@ -32,9 +32,11 @@ class Nmea0183DecodeError(MarlinError):
 
 @final
 class GgaFixQuality:
-    """The sender's own statement of fix quality; `NO_FIX` is a value it reported.
+    """GPS fix quality indicator.
 
-    An undefined digit decodes to `FieldState.Invalid(digit)` on the message.
+    The sender's own statement of fix quality; `NO_FIX` is a value the
+    sender reported. A digit the standard leaves undefined decodes to
+    `FieldState.Invalid(digit)` on the message instead of a member here.
     """
 
     NO_FIX: GgaFixQuality

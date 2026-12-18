@@ -46,9 +46,8 @@ use crate::field::{
 
 // ---------- NavStatus ----------
 
-/// Navigation status of a Class A position report (binding class for
-/// `NavStatus`). The int values are the 4-bit wire codes 0 to 8, 11, 12
-/// and 14.
+/// Navigation status of a Class A position report. The int values are the
+/// 4-bit wire codes 0 to 8, 11, 12 and 14.
 ///
 /// Code 15 (not defined) decodes to `FieldState.NotAvailable()` and the
 /// reserved codes 9, 10 and 13 to `FieldState.Invalid(code)` on the
@@ -106,9 +105,8 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
 
 // ---------- ManoeuvreIndicator ----------
 
-/// Special manoeuvre indicator of a Class A position report (binding
-/// class for `ManoeuvreIndicator`). The int values are the 2-bit wire
-/// codes 1 and 2.
+/// Special manoeuvre indicator of a Class A position report. The int values
+/// are the 2-bit wire codes 1 and 2.
 ///
 /// Code 0 decodes to `FieldState.NotAvailable()` and the reserved code 3
 /// to `FieldState.Invalid(3)` on the message, so neither is a member
@@ -144,9 +142,8 @@ impl TryFrom<RustManoeuvreIndicator> for PyManoeuvreIndicator {
 // ---------- TurnDirection ----------
 
 /// Direction of turn when a Type 1/2/3 report carries the "turning
-/// right/left at more than 5° per 30 s, no turn indicator" status
-/// (binding class for `TurnDirection`). Carried by
-/// `RateOfTurn.NoIndicator(direction)`.
+/// right/left at more than 5° per 30 s, no turn indicator" status. Carried
+/// by `RateOfTurn.NoIndicator(direction)`.
 ///
 /// The int values (`RIGHT = 0`, `LEFT = 1`) are enum discriminants, not
 /// wire codes: on the wire the statuses are the raw rate-of-turn bytes
@@ -178,10 +175,10 @@ impl From<RustTurnDirection> for PyTurnDirection {
 
 // ---------- PositioningStatus ----------
 
-/// Status of the positioning system when a report's timestamp field
-/// carries a status instead of a second (binding class for
-/// `PositioningStatus`). Carried by `Timestamp.PositioningStatus(status)`.
-/// The int values are the 6-bit timestamp wire codes 61, 62 and 63.
+/// Status of the positioning system when a report's timestamp field carries
+/// a status instead of a second. Carried by
+/// `Timestamp.PositioningStatus(status)`. The int values are the 6-bit
+/// timestamp wire codes 61, 62 and 63.
 #[pyclass(
     name = "PositioningStatus",
     frozen,
@@ -212,9 +209,9 @@ impl From<RustPositioningStatus> for PyPositioningStatus {
 
 // ---------- AltitudeSensor ----------
 
-/// Source of a SAR aircraft's reported altitude (binding class for
-/// `AltitudeSensor`, ITU-R M.1371-6 Table 57 bit 134). The int values
-/// are the wire codes: `GNSS = 0`, `BAROMETRIC = 1`.
+/// Source of a SAR aircraft's reported altitude (Type 9, ITU-R M.1371-6
+/// Table 57 bit 134). The int values are the wire codes: `GNSS = 0`,
+/// `BAROMETRIC = 1`.
 #[pyclass(
     name = "AltitudeSensor",
     frozen,
@@ -242,11 +239,10 @@ impl From<RustAltitudeSensor> for PyAltitudeSensor {
 
 // ---------- TransmitPower ----------
 
-/// Transmit power of a station (binding class for `TransmitPower`): one
-/// bit of Types 1 to 3 and of Type 18, which edition 6 of ITU-R M.1371
-/// took from the spare bits. The int values are the wire codes:
-/// `HIGH = 0`, `LOW = 1`. A station built to an earlier edition sends
-/// 0 and reads as `HIGH`, whatever its power.
+/// Transmit power of a station: one bit of Types 1 to 3 and of Type 18,
+/// which edition 6 of ITU-R M.1371 took from the spare bits. The int values
+/// are the wire codes: `HIGH = 0`, `LOW = 1`. A station built to an earlier
+/// edition sends 0 and reads as `HIGH`, whatever its power.
 #[pyclass(
     name = "TransmitPower",
     frozen,
@@ -275,11 +271,10 @@ impl From<RustTransmitPower> for PyTransmitPower {
 // ---------- VdesCapabilities ----------
 
 /// Which parts of the VHF data exchange system (VDES, ITU-R M.2092) a
-/// station declares it supports beyond AIS (binding class for
-/// `VdesCapabilities`): the last two bits of Type 24 Part B, which
-/// edition 6 of ITU-R M.1371 took from the spare bits. The int values
-/// are the wire codes 0 to 3, each adding one part to the code before
-/// it. A station built to an earlier edition sends 0 and reads as
+/// station declares it supports beyond AIS: the last two bits of Type 24
+/// Part B, which edition 6 of ITU-R M.1371 took from the spare bits. The
+/// int values are the wire codes 0 to 3, each adding one part to the code
+/// before it. A station built to an earlier edition sends 0 and reads as
 /// `AIS_ONLY`.
 #[pyclass(
     name = "VdesCapabilities",
@@ -314,9 +309,9 @@ impl From<RustVdesCapabilities> for PyVdesCapabilities {
 
 // ---------- AtonType ----------
 
-/// Type of aid to navigation (binding class for `AtonType`, ITU-R
-/// M.1371-6 Table 72). The int values are the 5-bit wire codes 0 to 31;
-/// codes 5 to 19 are fixed AtoN, 20 to 31 floating AtoN, 0 to 4 neither.
+/// Type of aid to navigation (Type 21, ITU-R M.1371-6 Table 72). The int
+/// values are the 5-bit wire codes 0 to 31; codes 5 to 19 are fixed AtoN,
+/// 20 to 31 floating AtoN, 0 to 4 neither.
 #[pyclass(name = "AtonType", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyAtonType {
@@ -432,9 +427,9 @@ impl TryFrom<RustAtonType> for PyAtonType {
 
 // ---------- EpfdType ----------
 
-/// Electronic Position-Fixing Device type (binding class for `EpfdType`).
-/// The int values are the 4-bit wire codes 1 to 9 and 12 to 15, read
-/// against edition 6 of ITU-R M.1371 for every station.
+/// Electronic Position-Fixing Device type. The int values are the 4-bit
+/// wire codes 1 to 9 and 12 to 15, read against edition 6 of ITU-R M.1371
+/// for every station.
 ///
 /// Code 0 decodes to `FieldState.NotAvailable()` and the reserved codes
 /// 10 and 11 to `FieldState.Invalid(code)` on the message, so neither
@@ -495,11 +490,10 @@ impl TryFrom<RustEpfdType> for PyEpfdType {
 
 // ---------- AisVersion ----------
 
-/// AIS version indicator (binding class for `AisVersion`): the edition
-/// of ITU-R M.1371 a station declares it complies with, per Table 50 of
-/// ITU-R M.1371-6. The int values are the 2-bit wire codes, and
-/// `ITU1371V6` is edition 6 or later. A plain field: every code is
-/// defined.
+/// AIS version indicator: the edition of ITU-R M.1371 a station declares it
+/// complies with, per Table 50 of ITU-R M.1371-6. The int values are the
+/// 2-bit wire codes, and `ITU1371V6` is edition 6 or later. A plain field:
+/// every code is defined.
 #[pyclass(name = "AisVersion", frozen, eq, eq_int, hash, module = "marlin.ais")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyAisVersion {
@@ -529,11 +523,11 @@ impl TryFrom<RustAisVersion> for PyAisVersion {
 
 // ---------- ShipCategory ----------
 
-/// Ship category of a ship type (binding class for `ShipCategory`): what
-/// the ship is, or what it is engaged in, per ITU-R M.1371-6 Table 51.
-/// The int value is the lowest Table 51 code of the ship category, so
-/// `TANKER` is 80 for the codes 80 to 89, `SPECIAL_PURPOSE` is 1 for
-/// the codes 1 to 9 and `LOCAL_VESSEL` is 56 for the codes 56 and 57.
+/// Ship category of a ship type: what the ship is, or what it is engaged
+/// in, per ITU-R M.1371-6 Table 51. The int value is the lowest Table 51
+/// code of the ship category, so `TANKER` is 80 for the codes 80 to 89,
+/// `SPECIAL_PURPOSE` is 1 for the codes 1 to 9 and `LOCAL_VESSEL` is 56 for
+/// the codes 56 and 57.
 ///
 /// Read from `ShipType.category`.
 #[pyclass(name = "ShipCategory", frozen, eq, eq_int, hash, module = "marlin.ais")]
@@ -634,9 +628,8 @@ impl TryFrom<RustShipCategory> for PyShipCategory {
 
 // ---------- HazardCategory ----------
 
-/// IMO hazard or pollutant category of what a ship carries (binding
-/// class for `HazardCategory`). The int value is the second digit of the
-/// ITU-R M.1371-6 Table 51 code, 1 to 4.
+/// IMO hazard or pollutant category of what a ship carries. The int value
+/// is the second digit of the ITU-R M.1371-6 Table 51 code, 1 to 4.
 ///
 /// Read from `ShipType.hazard`, which is `None` when the ship type
 /// states no hazard category.
@@ -673,10 +666,10 @@ impl TryFrom<RustHazardCategory> for PyHazardCategory {
 
 // ---------- ShipSubtype ----------
 
-/// Ship subtype of a ship type (binding class for `ShipSubtype`): what
-/// the ship is within its ship category, such as an ice breaker among
-/// special purpose ships or a container ship among cargo ships. The int
-/// value is the ITU-R M.1371-6 Table 51 code that names the ship subtype.
+/// Ship subtype of a ship type: what the ship is within its ship category,
+/// such as an ice breaker among special purpose ships or a container ship
+/// among cargo ships. The int value is the ITU-R M.1371-6 Table 51 code
+/// that names the ship subtype.
 ///
 /// Read from `ShipType.subtype`, which is `None` when the ship type
 /// states no ship subtype.
@@ -769,8 +762,8 @@ impl TryFrom<RustShipSubtype> for PyShipSubtype {
 
 // ---------- ShipType ----------
 
-/// Ship type of a Type 5, 19 or 24 Part B report (binding class for
-/// `ShipType`): an ITU-R M.1371-6 Table 51 code, 1 to 99.
+/// Ship type of a Type 5, 19 or 24 Part B report: an ITU-R M.1371-6 Table
+/// 51 code, 1 to 99.
 ///
 /// `ShipType(code)` raises `ValueError` for any other code: on a message
 /// the code 0 is `FieldState.NotAvailable()` and the codes 100 to 255 are
@@ -834,11 +827,10 @@ impl PyShipType {
 
 // ---------- Dimensions ----------
 
-/// Extent of a station from its position-reference point, in metres
-/// (binding class for `Dimensions`). Each of the four attributes is a
-/// `marlin.field.FieldState[int]`: the wire code `0` is
-/// `FieldState.NotAvailable()` and the field maximum (511 m to bow or
-/// stern, 63 m to port or starboard) is the over-range bound
+/// Extent of a station from its position-reference point, in metres. Each
+/// of the four attributes is a `marlin.field.FieldState[int]`: the wire
+/// code `0` is `FieldState.NotAvailable()` and the field maximum (511 m to
+/// bow or stern, 63 m to port or starboard) is the over-range bound
 /// `FieldState.AtLeast(511)` / `FieldState.AtLeast(63)`.
 ///
 /// The constructor accepts `FieldState[int] | int | None` per attribute,
@@ -927,12 +919,11 @@ impl From<RustDimensions> for PyDimensions {
 
 // ---------- Eta ----------
 
-/// Estimated time of arrival of a Type 5 report (binding class for
-/// `Eta`). Each of the four attributes is a `marlin.field.FieldState[int]`
-/// with its own not-available code (month `0`, day `0`, hour `24`,
-/// minute `60`); a code the standard leaves undefined (month `13` to
-/// `15`, hour `25` to `31`, minute `61` to `63`) is
-/// `FieldState.Invalid(code)`.
+/// Estimated time of arrival of a Type 5 report. Each of the four
+/// attributes is a `marlin.field.FieldState[int]` with its own
+/// not-available code (month `0`, day `0`, hour `24`, minute `60`); a code
+/// the standard leaves undefined (month `13` to `15`, hour `25` to `31`,
+/// minute `61` to `63`) is `FieldState.Invalid(code)`.
 ///
 /// The constructor accepts `FieldState[int] | int | None` per attribute,
 /// coerces a bare value to `FieldState.Value` and `None` to
@@ -1013,12 +1004,11 @@ impl From<RustEta> for PyEta {
 
 // ---------- ManufacturerId ----------
 
-/// Manufacturer ID of a Type 24 Part B (binding class for
-/// `ManufacturerId`): the 42-bit identification field as edition 4 of
-/// ITU-R M.1371 and later define it. `mnemonic_code` is a
-/// `marlin.field.FieldState[str]` of up to three characters, not
-/// available on all-padding. `unit_model_code` (1 to 15) and
-/// `unit_serial_number` are `FieldState[int]`, each not available on `0`.
+/// Manufacturer ID of a Type 24 Part B: the 42-bit identification field as
+/// edition 4 of ITU-R M.1371 and later define it. `mnemonic_code` is a
+/// `marlin.field.FieldState[str]` of up to three characters, not available
+/// on all-padding. `unit_model_code` (1 to 15) and `unit_serial_number` are
+/// `FieldState[int]`, each not available on `0`.
 ///
 /// `StaticDataB24B.vendor_id` reads the same bits as the seven
 /// characters of text that a station of edition 2 or 3 sends. From such
@@ -1099,16 +1089,16 @@ impl From<RustManufacturerId> for PyManufacturerId {
 
 // ---------- RateOfTurn ----------
 
-/// Rate of turn of a Class A position report (binding class for
-/// `RateOfTurn`), carried as `PositionReportA.rate_of_turn:
-/// FieldState[RateOfTurn]`.
+/// Rate of turn of a Class A position report, carried as
+/// `PositionReportA.rate_of_turn: FieldState[RateOfTurn]`.
 ///
-/// One of two variant classes: `RateOfTurn.DegPerMin(deg_per_min)`, a
-/// measured rate in degrees per minute, starboard positive; or
-/// `RateOfTurn.NoIndicator(direction)`, the raw ±127 status "turning
-/// right/left at more than 5° per 30 s, no turn indicator", a value of
-/// this field and not a field state. Read one with `isinstance` or
-/// `match` on the variant class.
+/// Not instantiable. One of two variant classes:
+/// `RateOfTurn.DegPerMin(deg_per_min)`, a measured rate in degrees per
+/// minute, starboard positive; or `RateOfTurn.NoIndicator(direction)`,
+/// the raw ±127 status "turning right/left at more than 5° per 30 s, no
+/// turn indicator", a value of this field and not a field state.
+/// Construct a variant class, and read one with `isinstance` or `match`
+/// on the variant class.
 #[pyclass(name = "RateOfTurn", frozen, eq, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PyRateOfTurn {
@@ -1183,17 +1173,16 @@ impl From<RustRateOfTurn> for PyRateOfTurn {
 
 // ---------- Timestamp ----------
 
-/// The timestamp field of a position report (binding class for
-/// `Timestamp`), carried as `timestamp: FieldState[Timestamp]` on Types
-/// 1/2/3, 9, 18, 19 and 21.
+/// The timestamp field of a position report, carried as
+/// `timestamp: FieldState[Timestamp]` on Types 1/2/3, 9, 18, 19 and 21.
 ///
-/// One of two variant classes: `Timestamp.Second(second)`, the UTC
-/// second of the position fix (0 to 59); or
-/// `Timestamp.PositioningStatus(status)`, the wire codes 61 to 63 that
-/// report the positioning system's status instead of a second, a value
-/// of this field and not a field state. The code 60 is
-/// `FieldState.NotAvailable()` on the message. Read one with
-/// `isinstance` or `match` on the variant class.
+/// Not instantiable. One of two variant classes:
+/// `Timestamp.Second(second)`, the UTC second of the position fix (0 to
+/// 59); or `Timestamp.PositioningStatus(status)`, the wire codes 61 to 63
+/// that report the positioning system's status instead of a second, a
+/// value of this field and not a field state. The code 60 is
+/// `FieldState.NotAvailable()` on the message. Construct a variant class,
+/// and read one with `isinstance` or `match` on the variant class.
 #[pyclass(name = "Timestamp", frozen, eq, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PyTimestamp {
@@ -1265,15 +1254,16 @@ impl From<RustTimestamp> for PyTimestamp {
 
 // ---------- Type24BExtent ----------
 
-/// What the 30-bit extent field of a Type 24 Part B holds (binding class
-/// for `Type24BExtent`), carried as `StaticDataB24B.extent`.
+/// What the 30-bit extent field of a Type 24 Part B holds, carried as
+/// `StaticDataB24B.extent`.
 ///
-/// One of two variant classes, decided by the MMSI prefix (ADR-0002):
-/// `Type24BExtent.Dimensions(dimensions)` for every ordinary MMSI, or
-/// `Type24BExtent.MothershipMmsi(mmsi)` for an auxiliary craft
+/// Not instantiable. One of two variant classes, decided by the MMSI
+/// prefix: `Type24BExtent.Dimensions(dimensions)` for every ordinary
+/// MMSI, or `Type24BExtent.MothershipMmsi(mmsi)` for an auxiliary craft
 /// (`98MIDxxxx`), whose 30 bits hold the mother ship's MMSI instead. A
-/// plain field: the wire cannot leave it without a value. Read one with
-/// `isinstance` or `match` on the variant class.
+/// plain field: the wire cannot leave it without a value. Construct a
+/// variant class, and read one with `isinstance` or `match` on the
+/// variant class.
 #[pyclass(name = "Type24BExtent", frozen, eq, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PyType24BExtent {
@@ -1349,18 +1339,19 @@ impl From<RustType24BExtent> for PyType24BExtent {
 
 // ---------- PositionReportA (Types 1/2/3) ----------
 
-/// Class A position report payload (Types 1, 2 and 3). The message-type
-/// distinction is preserved as `AisMessage.type_tag`, not here.
+/// Class A position report (Types 1, 2 and 3). The message-type distinction
+/// is preserved as `AisMessage.type_tag`, not here.
 ///
 /// Every attribute the wire can leave without a value is a
 /// `marlin.field.FieldState`; the one-bit flags, `mmsi`,
 /// `transmit_power` and `radio_status` are plain. `rate_of_turn` and
-/// `timestamp` carry the sum types `RateOfTurn` and `Timestamp`. The
-/// constructor accepts
-/// `FieldState[T] | T | None` per field-state attribute, coerces a bare
-/// value to `FieldState.Value` and `None` to `FieldState.NotAvailable()`,
-/// and defaults every such keyword to `FieldState.NotAvailable()`;
-/// `transmit_power` defaults to `TransmitPower.HIGH`, the wire code 0.
+/// `timestamp` carry the sum types `RateOfTurn` and `Timestamp`, and
+/// `speed_over_ground_kn` is `FieldState.AtLeast(102.2)` on the
+/// over-range code. The constructor accepts `FieldState[T] | T | None`
+/// per field-state attribute, coerces a bare value to `FieldState.Value`
+/// and `None` to `FieldState.NotAvailable()`, and defaults every such
+/// keyword to `FieldState.NotAvailable()`; `transmit_power` defaults to
+/// `TransmitPower.HIGH`, the wire code 0.
 #[pyclass(name = "PositionReportA", frozen, eq, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyPositionReportA {
@@ -1528,12 +1519,13 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
 
 // ---------- StaticAndVoyageA (Type 5) ----------
 
-/// Class A static and voyage data payload (Type 5).
+/// Class A static and voyage data (Type 5).
 ///
 /// Every attribute the wire can leave without a value is a
 /// `marlin.field.FieldState`, `dte` included: a 420- or 422-bit payload
 /// ends before the DTE bit, so `dte` is `FieldState.NotAvailable()`
-/// there. `dimensions` and `eta` carry a field state per member. The
+/// there. `draught_m` is `FieldState.AtLeast(25.5)` on the over-range
+/// code. `dimensions` and `eta` carry a field state per member. The
 /// constructor accepts `FieldState[T] | T | None` per field-state
 /// attribute and defaults every such keyword to
 /// `FieldState.NotAvailable()`; `dimensions` and `eta` default to all
@@ -1689,7 +1681,7 @@ impl TryFrom<RustStaticAndVoyageA> for PyStaticAndVoyageA {
 
 // ---------- SarAircraftPositionReport (Type 9) ----------
 
-/// Standard SAR aircraft position report payload (Type 9).
+/// Standard SAR aircraft position report (Type 9).
 ///
 /// `altitude_m` and `speed_over_ground_kn` are `FieldState[int]` in whole
 /// metres / whole knots (not 0.1 kn as on the vessel reports): the codes
@@ -1853,7 +1845,7 @@ impl From<RustSarAircraftPositionReport> for PySarAircraftPositionReport {
 
 // ---------- PositionReportB (Type 18) ----------
 
-/// Class B CS position report payload (Type 18).
+/// Class B CS position report (Type 18).
 ///
 /// The position, speed, course, heading and timestamp attributes are
 /// `marlin.field.FieldState`s as on `PositionReportA`;
@@ -2042,7 +2034,7 @@ impl From<RustPositionReportB> for PyPositionReportB {
 
 // ---------- ExtendedPositionReportB (Type 19) ----------
 
-/// Class B extended position report payload (Type 19).
+/// Class B extended position report (Type 19).
 ///
 /// The Type 18 position attributes plus the Type 5 static tail
 /// (`vessel_name`, `ship_type`, `dimensions`, `epfd`), each a
@@ -2229,7 +2221,7 @@ impl TryFrom<RustExtendedPositionReportB> for PyExtendedPositionReportB {
 
 // ---------- AidToNavigationReport (Type 21) ----------
 
-/// Aid-to-navigation report payload (Type 21).
+/// Aid-to-navigation report (Type 21).
 ///
 /// `name` is the 20-character name joined with the optional extension
 /// (up to 14 more characters) and trimmed of trailing `@` / spaces; the
@@ -2412,10 +2404,10 @@ impl TryFrom<RustAidToNavigationReport> for PyAidToNavigationReport {
 
 // ---------- StaticDataB24A (Type 24 Part A) ----------
 
-/// Class B static data Part A payload (Type 24 Part A): the vessel name
-/// as a `marlin.field.FieldState[str]`, `FieldState.NotAvailable()` on
-/// all padding. The constructor accepts `FieldState[str] | str | None`
-/// and defaults to `FieldState.NotAvailable()`.
+/// Class B static data Part A (Type 24 Part A): the vessel name as a
+/// `marlin.field.FieldState[str]`, `FieldState.NotAvailable()` on all
+/// padding. The constructor accepts `FieldState[str] | str | None` and
+/// defaults to `FieldState.NotAvailable()`.
 #[pyclass(name = "StaticDataB24A", frozen, eq, hash, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyStaticDataB24A {
@@ -2456,13 +2448,13 @@ impl From<RustStaticDataB24A> for PyStaticDataB24A {
 
 // ---------- StaticDataB24B (Type 24 Part B) ----------
 
-/// Class B static data Part B payload (Type 24 Part B).
+/// Class B static data Part B (Type 24 Part B).
 ///
 /// `extent` is a `Type24BExtent`: `Type24BExtent.Dimensions(dimensions)`
 /// for every ordinary MMSI, `Type24BExtent.MothershipMmsi(mmsi)` for an
-/// auxiliary craft (`98MIDxxxx`, ADR-0002). `vendor_id` and
-/// `manufacturer_id` are two readings of one 42-bit field (ADR-0025):
-/// seven characters of text, and the `ManufacturerId` of three members.
+/// auxiliary craft (`98MIDxxxx`). `vendor_id` and `manufacturer_id` are
+/// two readings of one 42-bit field: seven characters of text, and the
+/// `ManufacturerId` of three members.
 /// Every other attribute the wire can leave without a value is a
 /// `marlin.field.FieldState`. The constructor accepts
 /// `FieldState[T] | T | None` per field-state attribute and defaults
@@ -2910,8 +2902,7 @@ impl PyAisMessage {
 
 // ---------- BitReader (power-user primitive) ----------
 
-/// Bit-level reader over an AIS payload. Binding class for
-/// `marlin_ais::BitReader`.
+/// Bit-level reader over an AIS payload.
 ///
 /// The binding class owns its byte buffer and tracks the cursor itself;
 /// every method constructs a fresh Rust `BitReader` and fast-forwards to

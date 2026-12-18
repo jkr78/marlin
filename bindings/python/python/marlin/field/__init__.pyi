@@ -41,9 +41,14 @@ Kind: TypeAlias = Literal["value", "at_least", "not_available", "sender_error", 
 class FieldState(Generic[_T]):
     """The decoded outcome of one wire field: the field state.
 
-    Not instantiable; construct one of the five variant classes. Every
-    state is truthy, `NotAvailable()` included: test the state, never the
-    object.
+    Not instantiable. One of five variant classes:
+    `FieldState.Value(value)`, `FieldState.AtLeast(bound)`,
+    `FieldState.NotAvailable()`, `FieldState.SenderError(code)` or
+    `FieldState.Invalid(code)`, where `Invalid.code` is `None` for a field
+    with no wire integer. Construct a variant class, and read a field with
+    `isinstance`, `match` on the variant class, or the shared `kind`,
+    `value` and `value_or_bound` properties. Every state is truthy,
+    `FieldState.NotAvailable()` included: test the state, never the object.
     """
 
     @property

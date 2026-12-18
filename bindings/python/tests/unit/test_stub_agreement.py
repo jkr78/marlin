@@ -26,60 +26,6 @@ def stubbed_modules() -> list[str]:
 
 STUBBED_MODULES = stubbed_modules()
 
-# The stub docstrings that do not say what the runtime ones say, each
-# keyed by its module and its `documented_in_stub` key. The set only
-# shrinks: a new stub docstring agrees from the start, and an entry
-# leaves when the two are made to agree.
-KNOWN_DOCSTRING_DRIFT = frozenset(
-    {
-        "marlin.ais.NavStatus",
-        "marlin.ais.ManoeuvreIndicator",
-        "marlin.ais.TurnDirection",
-        "marlin.ais.PositioningStatus",
-        "marlin.ais.AltitudeSensor",
-        "marlin.ais.TransmitPower",
-        "marlin.ais.VdesCapabilities",
-        "marlin.ais.AtonType",
-        "marlin.ais.EpfdType",
-        "marlin.ais.ShipCategory",
-        "marlin.ais.HazardCategory",
-        "marlin.ais.ShipSubtype",
-        "marlin.ais.ShipType",
-        "marlin.ais.Dimensions",
-        "marlin.ais.Eta",
-        "marlin.ais.ManufacturerId",
-        "marlin.ais.RateOfTurn",
-        "marlin.ais.Timestamp",
-        "marlin.ais.Type24BExtent",
-        "marlin.ais.PositionReportA",
-        "marlin.ais.StaticAndVoyageA",
-        "marlin.ais.SarAircraftPositionReport",
-        "marlin.ais.PositionReportB",
-        "marlin.ais.ExtendedPositionReportB",
-        "marlin.ais.AidToNavigationReport",
-        "marlin.ais.StaticDataB24B",
-        "marlin.envelope.Grouping",
-        "marlin.envelope.TagBlock",
-        "marlin.envelope.TagBlock.grouping",
-        "marlin.envelope.TagBlocks",
-        "marlin.envelope.TagBlocks.grouping",
-        "marlin.envelope.OneShotParser.next_line",
-        "marlin.envelope.StreamingParser.next_line",
-        "marlin.envelope.TagBlockGroup",
-        "marlin.envelope.Grouped",
-        "marlin.envelope.TagBlockGroupAssembler",
-        "marlin.envelope.TagBlockGroupAssembler.feed",
-        "marlin.envelope.TagBlockGroupAssembler.tick",
-        "marlin.envelope.TagBlockGroupAssembler.take_discard",
-        "marlin.field.FieldState",
-        "marlin.klv.KlvEncodeError",
-        "marlin.klv.St0601",
-        "marlin.klv.TagInfo",
-        "marlin.klv.packets",
-        "marlin.nmea.GgaFixQuality",
-    }
-)
-
 
 def parse_stub(module_name: str) -> ast.Module:
     module = importlib.import_module(module_name)
@@ -322,8 +268,8 @@ def test_a_variant_class_has_its_stub_docstring_at_runtime(module_name: str) -> 
 
 
 def test_the_paragraphs_of_a_docstring_keep_its_words_and_its_breaks() -> None:
-    # The comparison of the test below: with the known set empty, nothing
-    # else shows that it tells two docstrings apart.
+    # The comparison of the test below, which passes on equal docstrings
+    # alone: nothing else shows that it tells two docstrings apart.
     wrapped = "One two\n    three.\n\n    Four."
 
     assert paragraphs(wrapped) == [["One", "two", "three."], ["Four."]]
@@ -341,11 +287,11 @@ def test_the_stub_docstrings_are_read() -> None:
     assert "packets" in documented_in_stub(parse_stub("marlin.klv"))
 
 
-def test_the_stub_docstrings_that_differ_from_the_runtime_are_the_known_ones() -> None:
-    # Word for word and paragraph for paragraph. A name the set lacks is
-    # a stub docstring that has drifted, or a new one that never agreed.
-    # A name only the set has is an entry to remove: its stub agrees now,
-    # or documents nothing any more.
+def test_a_stub_docstring_says_what_the_runtime_one_says() -> None:
+    # Word for word and paragraph for paragraph; the line wrap is free.
+    # The Rust doc comment is the text that is written, and the stub
+    # docstring is its copy. A name here is a stub docstring that has
+    # drifted, or one for a name the runtime does not document.
     differing = set()
     for module_name in STUBBED_MODULES:
         for dotted, in_stub in documented_in_stub(parse_stub(module_name)).items():
@@ -353,7 +299,7 @@ def test_the_stub_docstrings_that_differ_from_the_runtime_are_the_known_ones() -
             if at_runtime is None or paragraphs(at_runtime) != paragraphs(in_stub):
                 differing.add(f"{module_name}.{dotted}")
 
-    assert differing == KNOWN_DOCSTRING_DRIFT
+    assert differing == set()
 
 
 def test_the_stub_and_the_runtime_defaults_are_read() -> None:

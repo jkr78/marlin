@@ -7,16 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Make the 45 drifted stub docstrings agree with the runtime ones
-  45 of the 130 stub docstrings differ from the runtime ones in words
-  or in paragraphs: 37 classes, 7 methods and `marlin.klv.packets`.
-  `KNOWN_DOCSTRING_DRIFT` in `tests/unit/test_stub_agreement.py` of the
-  bindings names them, and the test beside it fails on any other.
-  Make each pair agree and remove its entry. Neither side is right as
-  a rule: 20 runtime texts say "(binding class for `X`)", which tells
-  a Python reader nothing, and five stubs say "Not instantiable",
-  which is true and absent at runtime. A fix is a CHANGELOG "Fixed"
-  entry. Measured 2026-12-18. [py][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of
@@ -72,17 +62,16 @@ commit that closes them.
   `-Zcrate-attr=feature(non_exhaustive_omitted_patterns_lint)` and
   `-Wnon_exhaustive_omitted_patterns`; a removed arm made it fire.
   [py][draft]
-- [ ] Hold the Python stub docstrings to the runtime ones
-  A class has two hand-written docstrings: the `#[pyclass]` doc comment
-  that `help()` shows, and the one in the `.pyi` that an editor shows.
-  Measured 2026-12-13 over the 71 public classes: none identical, 30
-  worded differently, 37 documented at runtime with none in the stub,
-  and 4 exceptions with none at all, which have the same words in both
-  since. `DiscardedGroup` and `marlin.ais.DiscardedPartial` are
-  identical since. A test holds the eleven variant classes equal since
-  0.4.0. Decide the source first: generate the stub text from the
-  runtime, or hold the two equal by a test. May not need doing where a
-  stub is short on purpose. [py][draft]
+- [ ] Fail the tests when a stub lacks a docstring the runtime has
+  `test_a_stub_docstring_says_what_the_runtime_one_says` compares the
+  docstrings a stub has, so one that is deleted, or was never written,
+  passes. 81 are missing: 63 by the two cards for the stub docstrings
+  of properties and of classes, and 18 that this card owns, 8
+  functions such as `marlin.klv.tags` and 10 methods such as
+  `BitReader.u`. When those two land, copy the 18 and walk the runtime
+  side: every docstring the runtime has on a public class, function,
+  method or property stands in the stub with the same words. Measured
+  2026-12-18. [py][blocked:the two cards for the missing stub docstrings]
 - [ ] Replace lint allows with expect and a reason
   A lint is suppressed with `#[allow(...)]` and a comment for the reason,
   104 times in `crates/` and 28 in the Python bindings (2026-12-12).

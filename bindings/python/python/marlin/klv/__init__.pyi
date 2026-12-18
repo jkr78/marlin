@@ -115,19 +115,20 @@ class KlvSplitError(KlvError):
 @final
 class St0601:
     """Mutable MISB ST 0601 local set. Construct with the mandatory
-    `timestamp_us`, assign fields, then `encode(...)`; or obtain one from
-    `decode(...)`.
+    `timestamp_us`, assign fields, then `marlin.klv.encode(...)`; or obtain
+    one from `marlin.klv.decode(...)`.
 
-    Every scaled tag is a `FieldState[float]` property in engineering
-    units: an omitted tag reads `FieldState.NotAvailable()`, the ST 0601
-    sentinel on a signed tag `FieldState.SenderError(code)`, a
-    known tag with the wrong wire length `FieldState.Invalid(None)` with
-    its bytes kept in `unknown`. A scaled tag or Tag 65 that occurs more
-    than once in one set also reads `FieldState.Invalid(None)`, with
-    every occurrence kept in `unknown`. A setter takes a `FieldState`, a bare
-    number (which becomes `FieldState.Value`) or `None`
-    (`FieldState.NotAvailable()`); nothing is clamped, `encode` rejects a
-    value outside the tag's range."""
+    Every scaled tag is a `FieldState[float]` property in engineering units
+    (`sensor_latitude_deg`, `slant_range_m`, ...): an omitted tag reads
+    `FieldState.NotAvailable()`, the ST 0601 sentinel on a signed tag
+    `FieldState.SenderError(code)`, a known tag with the wrong wire length
+    `FieldState.Invalid(None)` with its bytes kept in `unknown`. A scaled
+    tag or Tag 65 that occurs more than once in one set also reads
+    `FieldState.Invalid(None)`, with every occurrence kept in `unknown`. A
+    setter takes a `FieldState`, a bare number (which becomes
+    `FieldState.Value`) or `None` (`FieldState.NotAvailable()`); nothing is
+    clamped, `encode` rejects a value outside the tag's range.
+    """
 
     def __new__(
         cls,
@@ -273,11 +274,11 @@ class St0601:
 
 @final
 class TagInfo:
-    """Read-only metadata for one typed ST 0601 tag: wire number, field base
-    name (e.g. ``sensor_latitude``), and engineering unit as the token that
-    ends the property name (``deg``, ``m``, ``mps``, ``us``; ``None`` if none).
-    For a tag that has a unit, ``f"{name}_{unit}"`` is the name of its
-    ``St0601`` property."""
+    """Read-only metadata for one typed ST 0601 tag: its wire `number`,
+    the `St0601` field base `name` (e.g. `"sensor_latitude"`), and its
+    engineering `unit` as the token that ends the property name (`"deg"`,
+    `"m"`, `"mps"`, `"us"`, or `None`). For a tag that has a unit,
+    `f"{name}_{unit}"` is the name of its `St0601` property."""
 
     number: int
     name: str
@@ -318,20 +319,20 @@ def encode(set: St0601) -> bytes: ...
 def packets(data: bytes, *, strict: bool = False) -> Iterator[Packet]:
     """Split a buffer into its packets: the step before `decode`, which
     takes exactly one. A PES payload or a file of recorded metadata holds
-    several back to back. Iterate the result for each `Packet`, in the
-    order they lie in `data`.
+    several back to back. Iterate the result for each `Packet`, in the order
+    they lie in `data`.
 
-    It reads the key and the outer length of each packet and no item. So
-    it yields every packet whatever its key, and a packet that fails
-    `decode` does not lose the ones after it: keep the packets whose `key`
-    is `UAS_LS_KEY` and pass each one's `bytes` to `decode`.
+    It reads the key and the outer length of each packet and no item. So it
+    yields every packet whatever its key, and a packet that fails `decode`
+    does not lose the ones after it: keep the packets whose `key` is
+    `UAS_LS_KEY` and pass each one's `bytes` to `decode`.
 
     Bytes that cannot be framed as a packet are skipped by lenient
     iteration, the default, a packet cut short at the end of `data`
     included. With `strict=True` they raise `KlvSplitError`, which says
-    where they are, and calling `next()` again on the iterator resumes
-    after them. Where each skipped span starts and ends is in the Rust
-    doc: https://docs.rs/marlin-klv/latest/marlin_klv/fn.packets.html
+    where they are, and calling `next()` again on the iterator resumes after
+    them. Where each skipped span starts and ends is in the Rust doc:
+    <https://docs.rs/marlin-klv/latest/marlin_klv/fn.packets.html>
     """
 def precision_timestamp_us(data: bytes) -> int | None: ...
 def tags() -> list[TagInfo]: ...
