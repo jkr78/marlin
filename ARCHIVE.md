@@ -3,6 +3,15 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Name the value_or_bound exception in the Dataclass mirror glossary entry **CANCELLED 2026-12-18**
+  The entry says a mirror "has a field for each property" of a
+  binding class. A variant class of `FieldState` has properties worked
+  out across its states, such as `value_or_bound`, that no mirror
+  carries. Left as the general rule: the glossary says what a mirror
+  is, and the module docstring of `marlin.dataclasses` and
+  `test_dataclass_agreement.py` hold the exact one. Reopen if a reader
+  takes the glossary line for the exact rule, or if a second kind of
+  property without a field appears. Found in review 2026-12-18. [docs]
 - [x] Settle field or attribute in the marlin.dataclasses module docstring **DONE 2026-12-18**
   The module docstring of `marlin.dataclasses` says that a dataclass
   mirror takes "its fields by keyword only", stores "Enum-typed
