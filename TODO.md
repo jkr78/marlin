@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Pin the Documentation URL of marlin-py to the release tag
+  `[project.urls]` of `bindings/python/pyproject.toml` sends the
+  Documentation link of the PyPI page to `tree/main/bindings/python`,
+  so the page of a release shows the docs of whatever `main` holds;
+  for 0.3.0 that is hundreds of commits later. Point it at
+  `tree/vX.Y.Z/bindings/python`, bump it in the prepare commit, and
+  have `scripts/check_release.py` hold it to the version. Changelog
+  stays on `main`, and the docs.rs links on `latest`. Found
+  2026-12-18 while pinning the links of the README. [py][ready]
 - [ ] Stop BitReader::u(64) from panicking past the end in a debug build
   `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
   when the first bit is at or past the end. With overflow checks
