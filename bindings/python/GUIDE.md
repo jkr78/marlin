@@ -347,7 +347,7 @@ match body.rate_of_turn:
 ```
 
 Lenient iteration over an `AisParser` skips the sentences that are not
-AIS, so you only see decoded AIS messages. The parser also handles
+AIS, so you only see AIS messages. The parser also handles
 multi-fragment reassembly: a Type 5 split across two `!AIVDM` sentences
 arrives as a single `AisMessage`.
 
@@ -547,7 +547,7 @@ while chunk := source.read(4096):
     for msg in nmea:
         ...   # typed NMEA, an AIVDM sentence as Unknown
     for msg in ais:
-        ...   # decoded AIS, NMEA filtered out
+        ...   # AIS messages, NMEA sentences skipped
 ```
 
 Each parser owns its own buffer. Feeding the same bytes to both is fine.

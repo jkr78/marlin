@@ -256,6 +256,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `next_message()` and strict iteration raise `AisError` for one.
 - A comment in the guide said that an `Nmea0183Parser` filters AIVDM
   out. It yields an `Unknown` for one, and the comment now says so.
+- The guide said twice that lenient iteration over an `AisParser`
+  shows only decoded AIS messages. It yields a message that the
+  bindings do not decode too, with an `Other` body, and the guide no
+  longer says "decoded". The second place, a comment, also said that
+  the parser filters NMEA sentences out; it says that they are
+  skipped.
 - The docstring of `marlin.ais.Other` says that a Type 24 with a
   reserved part number arrives as one too, which it left out.
 - The guide says that a Type 24 with a reserved part number arrives
