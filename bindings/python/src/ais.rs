@@ -2454,8 +2454,8 @@ impl From<RustStaticDataB24A> for PyStaticDataB24A {
 /// `extent` is a `Type24BExtent`: `Type24BExtent.Dimensions(dimensions)`
 /// for every ordinary MMSI, `Type24BExtent.MothershipMmsi(mmsi)` for an
 /// auxiliary craft (`98MIDxxxx`). `vendor_id` and `manufacturer_id` are
-/// two readings of one 42-bit field: seven characters of text, and the
-/// `ManufacturerId` of three properties.
+/// two readings of one 42-bit field: a `FieldState[str]` of up to seven
+/// characters, and the `ManufacturerId` of three properties.
 /// Every other property the wire can leave without a value is a
 /// `marlin.field.FieldState`. The constructor accepts
 /// `FieldState[T] | T | None` for the keyword of each field-state

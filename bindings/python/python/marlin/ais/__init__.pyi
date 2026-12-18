@@ -1026,11 +1026,12 @@ class StaticDataB24B:
     `extent` is a `Type24BExtent`: `Type24BExtent.Dimensions(dimensions)`
     for every ordinary MMSI, `Type24BExtent.MothershipMmsi(mmsi)` for an
     auxiliary craft (`98MIDxxxx`). `vendor_id` and `manufacturer_id` are two
-    readings of one 42-bit field: seven characters of text, and the
-    `ManufacturerId` of three properties. Every other property the wire can
-    leave without a value is a `marlin.field.FieldState`. The constructor
-    accepts `FieldState[T] | T | None` for the keyword of each field-state
-    property and defaults every such keyword to `FieldState.NotAvailable()`;
+    readings of one 42-bit field: a `FieldState[str]` of up to seven
+    characters, and the `ManufacturerId` of three properties. Every other
+    property the wire can leave without a value is a
+    `marlin.field.FieldState`. The constructor accepts
+    `FieldState[T] | T | None` for the keyword of each field-state property
+    and defaults every such keyword to `FieldState.NotAvailable()`;
     `manufacturer_id` defaults to a `ManufacturerId` with every property not
     available, and `extent` to dimensions with every property not available.
     `vdes_capabilities` is plain and defaults to
