@@ -12,6 +12,8 @@
 //! holds one TAG block for each of its fragments**: none of a discarded
 //! partial and none of a message on another key.
 //!
+//! Also held: **a fed fragment discards at most one partial.**
+//!
 //! Input: four bytes per step. A first byte with the top bit set is a
 //! tick; any other is a fragment on one of three channels and four
 //! sequential ids, with fragment counts and numbers in `0..=5` so
@@ -54,11 +56,18 @@ impl Tally {
             Ok(None) => {}
             Err(_) => self.errored += 1,
         }
-        self.drain(reassembler);
+        assert!(
+            self.drain(reassembler) <= 1,
+            "a fed fragment discards at most one partial"
+        );
     }
 
-    fn drain(&mut self, reassembler: &mut AisReassembler) {
+    /// Take every discard record and check the count. Returns how many
+    /// records there were.
+    fn drain(&mut self, reassembler: &mut AisReassembler) -> usize {
+        let mut records = 0;
         while let Some(err) = reassembler.take_pending_error() {
+            records += 1;
             match err {
                 AisError::ReassemblyDiscarded(d) => self.discarded += u64::from(d.fragments),
                 other => panic!("queued error is not a discard record: {other:?}"),
@@ -69,6 +78,7 @@ impl Tally {
             self.fed,
             self.completed + self.errored + self.discarded + held
         );
+        records
     }
 }
 
