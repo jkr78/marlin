@@ -912,11 +912,11 @@ fn count_of(count: usize, noun: &str) -> String {
 ///
 /// `lines` is a tuple of the lines as the parser yielded them, each a
 /// `RawSentence` or a `TagBlocks`, and `len(group)` is how many there
-/// are. `code` is the group code. `source`, `unix_time`, `fields` and
-/// `checksums_ok` read every TAG block of every line in the order sent,
-/// the last `s:` and the last `c:` winning: a sender gives them once for
-/// the group, so a sentence of it whose own TAG block has `g:` alone
-/// reads them here.
+/// are, never 0. `code` is the group code. `source`, `unix_time`,
+/// `fields` and `checksums_ok` read every TAG block of every line in
+/// the order sent, the last `s:` and the last `c:` winning: a sender
+/// gives them once for the group, so a sentence of it whose own TAG
+/// block has `g:` alone reads them here.
 ///
 /// Two groups are equal when they have the same group code and the same
 /// lines, as sent.
@@ -998,9 +998,9 @@ impl PyTagBlockGroup {
 /// group code with a line number or a total it did not expect; a first
 /// line is never out of order, see `"replaced"`). A later version can
 /// add a string. `code` is its group code. `lines` is a tuple of the
-/// lines it held, in the order sent, and `len(record)` is how many; a
-/// line that was out of order is not among them, it raised its own
-/// `EnvelopeGroupError`.
+/// lines it held, in the order sent, and `len(record)` is how many,
+/// never 0; a line that was out of order is not among them, it raised
+/// its own `EnvelopeGroupError`.
 ///
 /// NMEA 0183 rules that no line of a group is used unless the whole
 /// group is. The lines are handed back all the same: a caller that
