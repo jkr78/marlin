@@ -3,6 +3,16 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Test a replacement of the oldest partial with every slot full **CANCELLED 2026-12-18** only code that treats the oldest partial apart gets it wrong; reopen when `open_partial` gains a branch on the oldest partial
+  `a_replacement_frees_the_slot_it_takes_and_evicts_nothing` replaces
+  the newer of two partials. When the partial replaced is itself the
+  oldest and every slot is full, no test holds that its record says
+  `Replaced`: an `open_partial` that evicts first, and only when the
+  oldest partial is the one on the key, passes every test (tried
+  2026-12-18). It still queues one record and discards nothing else.
+  The test would be `with_max_partials(1)` and a first fragment twice
+  on one key. A review finding on the commit that added the test.
+  [ais]
 - [x] Test that a replacement with every slot full evicts nothing **DONE 2026-12-18**
   `AisReassembler` removes the partial a first fragment replaces
   before it counts the slots, so a first fragment on an open key with

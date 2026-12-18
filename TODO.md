@@ -7,6 +7,14 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Fuzz that one fed fragment queues at most one discard record
+  The docs of `AisReassembler::feed_fragment` say that the queue grows
+  by up to one record per fragment fed. One unit test holds it for a
+  replacement with every slot full; nothing holds it on every path.
+  `Tally::feed` in `fuzz/fuzz_targets/ais_reassembler.rs` drains the
+  queue after each fragment: assert there that it held at most one
+  record. A `tick` queues one per partial and has no such bound. Found
+  2026-12-18 in a review. [ais][ready]
 - [ ] Give each stub property the docstring it has at runtime
   31 properties have a docstring at runtime and none in their stub, so
   `help()` describes them and a hover shows the type alone: 26 of
