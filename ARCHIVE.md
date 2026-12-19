@@ -3,6 +3,36 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give six test modules the allow block of four lints **CANCELLED 2026-12-19** a shorter block allows less; a module takes the whole block when a test in it needs the lint it lacks
+  Five test modules of marlin-nmea-envelope (`lib.rs`, `line.rs`,
+  `tag_block.rs`, `sentence.rs`, `grouping.rs`) and that of
+  `reassembly.rs` in marlin-ais allow `unwrap_used`, `expect_used`
+  and `panic`, where 44 others also allow `indexing_slicing`. Left
+  as they are: the shorter block allows less, and nothing fails.
+  Found 2026-12-19 in a review. [crates]
+- [x] Settle whether clippy::string_slice guards the slices of a str **DONE 2026-12-19**
+  `indexing_slicing`, denied in the workspace, does not read a slice
+  of a `str`, which panics off a character boundary or past the end.
+  `clippy::string_slice` does. Its only hits in the library crates
+  are seven lines in the `from_str` of `UtcTime` and of `UtcDate`
+  (`utc_time.rs`), each safe after a check for six ASCII digits or a
+  `find('.')`. Denying it means an expect with a reason on those
+  lines, or a rewrite with `get(..)`. Found 2026-12-19 in a review.
+  [crates][draft]
+  Landed: it does, for the range form. `string_slice` is denied in the
+  lint table of the workspace and in that of the Python bindings; the
+  fuzz crate has no table. The bindings never had a hit, and the
+  workspace has none left to mark, because the two `from_str` no
+  longer slice: each matches the six bytes against a pattern and
+  reads a pair with `two_digits`, which is the digit check. That
+  check had no test: with it gone every test passed, multi-byte text
+  panicked a slice and `+12345` read as 01:23:45. Tests hold it now,
+  for a sign, for every ASCII byte that is no digit in each of the
+  six places, and for multi-byte text. A test module names the lint in
+  its allow only when one of its slices fires it. The lint does not
+  read `String::truncate` or `str::split_at`; the three calls of
+  `truncate` on non-test code take their length from a trim of the
+  same string.
 - [x] Drop the allows of cast_possible_truncation that suppress nothing **DONE 2026-12-19**
   Thirteen `#[allow(clippy::cast_possible_truncation)]` stand in the
   non-test code of marlin-ais: one on each of six body decoders, four
