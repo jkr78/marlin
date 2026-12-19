@@ -1,5 +1,6 @@
 """No binding class carries a Rust name, an iterator class is named for
-what it yields, and an error class has the name it is exported under."""
+what it yields, and an error class has the name and the module it is
+exported under."""
 
 import importlib
 import types
@@ -44,9 +45,11 @@ def test_no_binding_class_carries_a_rust_name() -> None:
     assert [c.__name__ for c in classes if c.__name__.startswith("Py")] == []
 
 
-def test_an_error_class_has_the_name_it_is_exported_under() -> None:
-    # A log or a `repr()` prints `__name__` alone, so it is the name a
-    # caller imports, never another one the class was created under.
+def exported_errors() -> dict[str, type[MarlinError]]:
+    """Each error class of the bindings, under the path a caller imports.
+
+    Fails for no class at all, and for a class that no module exports.
+    """
     errors = {
         c for c in vars(_core).values() if isinstance(c, type) and issubclass(c, MarlinError)
     }
@@ -60,6 +63,25 @@ def test_an_error_class_has_the_name_it_is_exported_under() -> None:
 
     assert MarlinError in errors
     assert set(exported.values()) == errors
+    return exported
+
+
+def test_an_error_class_has_the_name_it_is_exported_under() -> None:
+    # A log or a `repr()` prints `__name__` alone, so it is the name a
+    # caller imports, never another one the class was created under.
+    exported = exported_errors()
+
     assert {path: error.__name__ for path, error in exported.items()} == {
         path: path.rpartition(".")[2] for path in exported
+    }
+
+
+def test_an_error_class_names_the_module_it_is_exported_from() -> None:
+    # A traceback prints `__module__` before the name, and `pickle` imports
+    # the class by the two. The extension module, `_core`, is neither a
+    # name a caller knows nor one that an import finds.
+    exported = exported_errors()
+
+    assert {path: f"{error.__module__}.{error.__qualname__}" for path, error in exported.items()} == {
+        path: path for path in exported
     }

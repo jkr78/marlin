@@ -367,6 +367,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Nmea0183MessageIterator` or `RawSentenceIterator`, where it read
   `PyAisIterator`, `PyNmeaIterator` or `PyEnvelopeIterator`. No public
   module exports these classes.
+- Every exception of marlin names the module that it is imported from.
+  `type(error).__module__` is `"marlin.envelope"` for an `EnvelopeError`,
+  where it was `"_core"` for every one, so a traceback reads
+  `marlin.envelope.EnvelopeError: ...`, where it read
+  `_core.EnvelopeError: ...`. `pickle` finds the class by that name, so
+  an exception pickles, with `variant` and its other attributes, and a
+  worker process of `multiprocessing` or of `concurrent.futures` hands
+  one back to its parent, where `pickle.dumps` raised `PicklingError`.
+  `pickle` does not carry `__cause__`, as for any exception: the
+  `EnvelopeError` behind an `AisError`, and its `variant`, stay in the
+  worker. A `PartialDiscardedError` or a `GroupDiscardedError` that the
+  bindings raise does not pickle: its `partial` or its `group` is a
+  binding class, and no binding class pickles.
 
 ### Changed (BREAKING)
 
