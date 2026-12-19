@@ -40,6 +40,9 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 indexing_slicing = "deny"
+# `indexing_slicing` does not read a slice of a `str`, which panics off a
+# character boundary or past the end. This lint does.
+string_slice = "deny"
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
 missing_errors_doc = "allow"
