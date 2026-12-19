@@ -7,16 +7,14 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Drop the allows of cast_possible_truncation that suppress nothing
-  Thirteen `#[allow(clippy::cast_possible_truncation)]` stand in the
-  non-test code of marlin-ais: one on each of six body decoders, four
-  in `static_data_b.rs`, one in `shared_types.rs` and two in
-  `message.rs`. Every cast under them follows a mask, which clippy
-  reads: it passes with all thirteen deleted, and fails on a cast
-  with no mask. An allow over a whole function lets a later unmasked
-  cast through. Delete them, and look for the same in the other
-  crates. Measured 2026-12-19 in a review, clippy 0.1.100.
-  [ais][ready]
+- [ ] Drop the allow of dead_code on the test fixture modules
+  The `testing.rs` of marlin-ais, marlin-klv, marlin-nmea-0183 and
+  marlin-nmea-envelope each open with an allow of `dead_code`. None
+  suppresses anything under `--all-targets`, with the default
+  features or with all of them, on stable and on 1.82. Without it an
+  unused fixture fails the build. Check first that a narrower build
+  (one crate, one feature, `--lib` alone) leaves no fixture unused.
+  Measured 2026-12-19, rustc 1.100.1. [crates][ready]
 - [ ] Settle whether an OverflowError test names its message
   A test of the bindings that gives invalid input names the exact
   error, with `match=`. The tests of an integer that no machine word
@@ -195,14 +193,16 @@ commit that closes them.
   method or property stands in the stub with the same words. Measured
   2026-12-18. [py][blocked:the two cards for the missing stub docstrings]
 - [ ] Replace lint allows with expect and a reason
-  A lint is suppressed with `#[allow(...)]` and a comment for the reason,
-  104 times in `crates/` and 28 in the Python bindings (2026-12-12).
-  `#[expect(..., reason = "...")]` warns once the suppression is no longer
-  needed and keeps the reason in the attribute; it is stable since Rust
-  1.81 and the MSRV is 1.82. Move each allow whose lint fires in every
-  build. One that fires only under some `cfg` or feature stays an allow,
-  since an unfulfilled expect is a warning there. No behaviour changes.
-  [crates][draft]
+  `#[expect(..., reason = "...")]` fails clippy once the suppression is
+  no longer needed and keeps the reason in the attribute; the MSRV,
+  1.82, takes it. The cast lints on non-test code are expects since
+  2026-12-19. About 49 allows stand there still: 16 of
+  `indexing_slicing`, 9 of `too_many_arguments`, 8 of
+  `struct_excessive_bools` and smaller groups, 25 of them in the
+  bindings. Each suppresses something as of that day. Move each. One
+  that fires only under some `cfg` or feature stays an allow, as do
+  the blocks of the test modules, so `clippy::allow_attributes`, which
+  flags every outer allow, cannot hold the rule. [crates][ready]
 - [ ] Remember how far Streaming scanned an unfinished attempt
   `Streaming` scans an unfinished attempt from its first byte on every
   pull, so the work is quadratic in the attempt's length when the bytes
