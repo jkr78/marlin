@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Move the bindings to a pyo3 without the two open advisories
+  `bindings/python` builds on pyo3 0.27.2, and two advisories of
+  2026-06-12 cover every version below 0.29.0: GHSA-36hh-v3qg-5jq4
+  (high, an out-of-bounds read in `nth` and `nth_back` of the list
+  and tuple iterators) and GHSA-chgr-c6px-7xpp (medium, no `Sync`
+  bound on `PyCFunction::new_closure`). The source of the bindings
+  calls neither, so no wheel is known to be at risk; the alerts stay
+  open and marlin-py 0.3.0 was built on 0.27. pyo3 0.29 needs Rust
+  1.83 and the bindings declare 1.82: decide the new floor first.
+  The security update of Dependabot failed. Found 2026-12-19 when
+  the alerts were turned on. [py][draft]
 - [ ] Hold what the bindings workflow fetches at run time to a version
   The lockfile holds the actions, not what they and the steps
   download when they run. In `python-bindings.yml`,
