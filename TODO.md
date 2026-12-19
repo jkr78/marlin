@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Import the aarch64 wheel of the bindings in CI
+  The wheel job of `python-bindings.yml` builds the aarch64 Linux wheel
+  on an x86_64 runner, which cannot load it, so the step that installs
+  and imports each wheel skips it: that wheel reaches PyPI unloaded.
+  Build it on an arm64 runner, where the step can run; check first
+  which arm64 runner labels the repository can use. The x86_64 half of
+  the macOS universal2 wheel is unloaded too, on an arm64 runner:
+  decide whether an Intel runner is worth it. Found 2026-12-19 in the
+  move to pyo3 0.30. [ci][draft]
 - [ ] Let pyo3 name the variant classes of the bindings
   `name_and_document_variants` (`bindings/python/src/field.rs`) sets
   `__name__`, `__qualname__` and `__doc__` on each variant class of a
