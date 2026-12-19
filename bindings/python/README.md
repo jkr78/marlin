@@ -313,7 +313,7 @@ The Python bindings wrap five Rust crates:
 
 ## MSRV / Python version
 
-Rust 1.82. Python 3.10+.
+Rust 1.85 to build from source. Python 3.10+.
 
 ## License
 

@@ -54,6 +54,7 @@ use crate::field::{
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.nmea"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -101,7 +102,15 @@ impl TryFrom<RustGgaFixQuality> for PyGgaFixQuality {
 ///
 /// An unnamed letter decodes to `FieldState.Invalid(byte)` on the
 /// message instead of a member here.
-#[pyclass(name = "VtgMode", frozen, eq, eq_int, hash, module = "marlin.nmea")]
+#[pyclass(
+    name = "VtgMode",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.nmea"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyVtgMode {
     #[pyo3(name = "NOT_VALID")]
@@ -140,7 +149,15 @@ impl TryFrom<RustVtgMode> for PyVtgMode {
 /// does not change their state. An empty byte is
 /// `FieldState.NotAvailable()` on the message; an unnamed byte is
 /// `FieldState.Invalid(byte)`.
-#[pyclass(name = "DataStatus", frozen, eq, eq_int, hash, module = "marlin.nmea")]
+#[pyclass(
+    name = "DataStatus",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.nmea"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyDataStatus {
     #[pyo3(name = "ACTIVE")]
@@ -171,6 +188,7 @@ impl TryFrom<RustDataStatus> for PyDataStatus {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.nmea"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -339,7 +357,14 @@ impl TryFrom<RustAcquisitionType> for PyAcquisitionType {
 // ---------- UtcTime ----------
 
 /// Frozen UTC time-of-day value.
-#[pyclass(name = "UtcTime", frozen, eq, hash, module = "marlin.nmea")]
+#[pyclass(
+    name = "UtcTime",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.nmea"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyUtcTime {
     #[pyo3(get)]
@@ -386,7 +411,14 @@ impl From<RustUtcTime> for PyUtcTime {
 ///
 /// `year_yy` is the raw two-digit year — callers apply their own
 /// century-resolution rule (the spec does not pin a pivot year).
-#[pyclass(name = "UtcDate", frozen, eq, hash, module = "marlin.nmea")]
+#[pyclass(
+    name = "UtcDate",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.nmea"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyUtcDate {
     #[pyo3(get)]
@@ -1379,6 +1411,7 @@ impl PyUnknown {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.nmea"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1410,7 +1443,14 @@ impl From<PyPrdidDialect> for RustPrdidDialect {
 /// `1` says the sensor sends its direct roll and pitch in degrees;
 /// without it they are radians. `Psxn.roll_deg` and `pitch_deg` are in
 /// degrees either way.
-#[pyclass(name = "PsxnLayout", frozen, eq, hash, module = "marlin.nmea")]
+#[pyclass(
+    name = "PsxnLayout",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.nmea"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyPsxnLayout {
     pub(crate) inner: RustPsxnLayout,
@@ -1462,7 +1502,14 @@ impl PyPsxnLayout {
 /// Frozen runtime configuration for ambiguous decodings. Construct with
 /// `DecodeOptions()` and chain `.with_psxn_layout(...)` /
 /// `.with_prdid_dialect(...)`.
-#[pyclass(name = "DecodeOptions", frozen, eq, hash, module = "marlin.nmea")]
+#[pyclass(
+    name = "DecodeOptions",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.nmea"
+)]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PyDecodeOptions {
     pub(crate) inner: RustDecodeOptions,

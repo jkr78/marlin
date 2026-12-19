@@ -2,7 +2,11 @@
 name = "marlin-py"
 version = "0.3.0"
 edition = "2021"
-rust-version = "1.82"
+# The version that pyo3 needs, which is newer than the one that the
+# workspace crates declare. The crates are libraries that other crates
+# build. The bindings reach their users as wheels, and only a build from
+# the source distribution needs rustc.
+rust-version = "1.85"
 description = "Python bindings for the marlin suite: NMEA 0183, AIS and MISB ST 0601 KLV"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -12,7 +16,7 @@ name = "_core"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = { version = "0.27", features = ["extension-module", "abi3-py310"] }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
 marlin-nmea-envelope = { path = "../../crates/marlin-nmea-envelope" }
 marlin-nmea-0183     = { path = "../../crates/marlin-nmea-0183" }
 marlin-ais           = { path = "../../crates/marlin-ais" }

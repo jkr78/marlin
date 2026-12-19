@@ -823,6 +823,33 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `max_open_groups`, `max_group_lines` and `max_lines`. A default that
   is an enum member (`checksum`, `transmit_power`) stays `...` in both,
   and the class docstring names the member. No default changes.
+- The bindings are built on PyO3 0.30, where they were built on 0.27. A
+  build from the source distribution needs Rust 1.85, where it needed
+  1.82. A wheel needs what it needed: CPython 3.10 or later.
+- The `TypeError` for an argument of the wrong type has the wording of
+  PyO3 0.30. It reads `'str' object is not an instance of 'NavStatus'`,
+  where it read `'str' object cannot be cast as 'NavStatus'`, and a
+  `None` is `'None'` in it, where it was `'NoneType' object`. Where the
+  message started with the name of the argument, as in
+  `argument 'talker': 'int' object cannot be cast as 'bytes'`, it no
+  longer does: it reads `'int' object is not an instance of 'bytes'`.
+  On Python 3.11 and later the name is in a note of the exception,
+  which a traceback prints below the message. On Python 3.10, which has
+  no notes, nothing names the argument. For an argument that takes a
+  field state, such as `navigation_status`, the message never named the
+  argument, and no note names it.
+- Every object of a binding class is tracked by the garbage
+  collector of Python, and is 16 bytes larger in a 64-bit build:
+  `sys.getsizeof` of an `Hdt` is 56, where it was 40. PyO3 0.30 does
+  this for every class.
+
+### Security
+
+- PyO3 0.30 has the fixes for two advisories on every PyO3 below
+  0.29.0: GHSA-36hh-v3qg-5jq4, an out-of-bounds read in `nth` and
+  `nth_back` of the list and tuple iterators, and GHSA-chgr-c6px-7xpp,
+  a missing `Sync` bound on `PyCFunction::new_closure`. The bindings
+  call neither, so no released wheel is known to be affected.
 
 ## [0.3.0] - 2026-10-09
 

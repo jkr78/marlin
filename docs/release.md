@@ -31,8 +31,8 @@ part that matters; each step's command is in the justfile.
    a new stable rustc is ahead of it.
 3. **Gate.** `just ci` and `just py-ci-all` green: the Rust gate starts by
    confirming the local stable rustc is the one CI runs, and the Python
-   gate runs on the floor and the latest interpreter, as the CI matrix
-   does.
+   gate runs on the oldest and the newest Python that the classifiers
+   of the package name, as the CI matrix does.
 4. **Push main and wait for green.** Both workflows must pass on the
    commit before it is tagged: the tag's own workflow publishes marlin-py
    and needs the test jobs green.

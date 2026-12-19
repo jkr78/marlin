@@ -79,7 +79,8 @@ doc-open:
 # toolchains: `just msrv` (Rust 1.82) and the nightly fuzz smoke (`just
 # fuzz envelope 30`). The third verifies the lockfile of the actions:
 # `gh actions-lock --verify`. The Python bindings have a workflow of
-# their own; `just py-ci` is its local gate.
+# their own; `just py-ci` is its local gate, and `just py-msrv` (Rust
+# 1.85) is its MSRV job.
 [doc("Run what the CI check job runs, with the toolchain and commit checks.")]
 ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check spell-check commit-check
 
@@ -332,11 +333,19 @@ py-fmt-check:
     cd bindings/python && cargo fmt --check
 
 # Clippy the bindings crate Rust with warnings as errors. Workspace-
-# excluded, so `just lint` skips it. Compiling the PyO3 extension links
-# libpython, so a Python interpreter must be on PATH.
+# excluded, so `just lint` skips it.
 [doc("Run clippy on the bindings crate Rust with warnings as errors.")]
 py-lint:
     cd bindings/python && cargo clippy --all-targets -- -D warnings
+
+# Build the bindings crate with its minimum Rust version, as the msrv job
+# of the bindings workflow does. The version is `rust-version` in
+# bindings/python/Cargo.toml. The bindings are not part of the workspace,
+# so `just msrv` does not build them. Not part of `py-ci`: it needs a
+# second toolchain, `rustup toolchain install 1.85`.
+[doc("Build the bindings crate with its minimum Rust version.")]
+py-msrv:
+    cd bindings/python && RUSTFLAGS="-D warnings" cargo +1.85 build --all-targets
 
 # Regenerate the golden files of the Python tests.
 py-golden-regenerate: py-dev
@@ -345,9 +354,10 @@ py-golden-regenerate: py-dev
 # Everything the Python bindings CI job checks. Run `just py-setup` once first.
 py-ci: py-fmt-check py-lint py-dev py-test py-type-check
 
-# The CI matrix: `py-ci` on the floor and the latest interpreter, each in its
-# own venv under .venv-<version>, created on first run. Release-day step;
-# doubles the gate's time, so not part of `py-ci`.
+# The CI matrix: `py-ci` on the oldest and the newest Python that the
+# classifiers of the package name, each in its own venv under
+# .venv-<version>, created on first run. Release-day step; doubles the
+# gate's time, so not part of `py-ci`.
 py_matrix := "3.10 3.14"
 
 # Run `py-ci` on each Python version of the CI matrix.

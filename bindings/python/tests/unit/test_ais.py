@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Callable
 from typing import get_args
 from unittest.mock import patch
@@ -483,9 +484,9 @@ def test_position_report_a_field_state_coercion() -> None:
 
 
 def test_position_report_a_rejects_a_wrong_typed_payload() -> None:
-    with pytest.raises(TypeError, match="'str' object cannot be cast as 'NavStatus'"):
+    with pytest.raises(TypeError, match="'str' object is not an instance of 'NavStatus'"):
         PositionReportA(navigation_status="moored")  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="'int' object cannot be cast as 'Timestamp'"):
+    with pytest.raises(TypeError, match="'int' object is not an instance of 'Timestamp'"):
         PositionReportA(timestamp=40)  # type: ignore[arg-type]
 
 
@@ -662,11 +663,11 @@ def test_ship_type_rejects_a_code_outside_the_table(code: int) -> None:
 
 
 def test_ship_type_field_rejects_a_bare_int() -> None:
-    with pytest.raises(TypeError, match="'int' object cannot be cast as 'ShipType'"):
+    with pytest.raises(TypeError, match="'int' object is not an instance of 'ShipType'"):
         StaticAndVoyageA(ship_type=70)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="'int' object cannot be cast as 'ShipType'"):
+    with pytest.raises(TypeError, match="'int' object is not an instance of 'ShipType'"):
         ExtendedPositionReportB(ship_type=70)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="'int' object cannot be cast as 'ShipType'"):
+    with pytest.raises(TypeError, match="'int' object is not an instance of 'ShipType'"):
         StaticDataB24B(ship_type=70)  # type: ignore[arg-type]
 
 
@@ -1720,13 +1721,19 @@ def test_ais_parser_raises_for_a_clock_of_none() -> None:
     # `None` is no clock mode: leaving `clock` out is the one way to ask
     # for the default. Each `type: ignore` is checked too: mypy reports it
     # as unused when the stub types `clock` wide enough to take `None`.
-    # The message is pyo3's own; its start names the argument and the type.
-    message = "^argument 'clock': 'NoneType' object"
+    # The message is pyo3's own and names the type. The name of the argument
+    # is a note of the exception, which Python has from 3.11; on 3.10
+    # nothing names it.
+    message = "^'None' is not an instance of 'str'"
 
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=message) as one_shot:
         AisParser.one_shot(clock=None)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=message) as streaming:
         AisParser.streaming(clock=None)  # type: ignore[arg-type]
+
+    if sys.version_info >= (3, 11):
+        assert any("'clock'" in note for note in one_shot.value.__notes__)
+        assert any("'clock'" in note for note in streaming.value.__notes__)
 
 
 def test_ais_parser_reads_time_when_clock_is_left_out() -> None:

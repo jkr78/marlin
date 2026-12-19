@@ -670,7 +670,7 @@ def test_binding_class_rejects_a_wrong_typed_nested_value() -> None:
     # because no such message can be built.
     import marlin.ais
 
-    with pytest.raises(TypeError, match="'str' object cannot be cast as 'Dimensions'"):
+    with pytest.raises(TypeError, match="'str' object is not an instance of 'Dimensions'"):
         marlin.ais.StaticAndVoyageA(dimensions="not dimensions")  # type: ignore[arg-type]
 
 

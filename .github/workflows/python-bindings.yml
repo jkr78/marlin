@@ -57,6 +57,30 @@ jobs:
           sccache: true
       - name: Check the wheel metadata for relative links
         run: python scripts/pin_readme_links.py --check bindings/python/dist
+      # The tests run on Linux alone, so this is the one place where the
+      # wheel of each other platform is loaded. It is installed from `dist`
+      # and from nowhere else, then imported, and it decodes one sentence
+      # through a parser that takes an enum of the bindings as an argument.
+      # Two builds stay unloaded: the aarch64 wheel, which is built on an
+      # x86_64 runner, and the x86_64 half of the macOS wheel, which an
+      # arm64 runner does not read.
+      - name: Install the wheel
+        if: matrix.target != 'aarch64-unknown-linux-gnu'
+        run: python -m pip install --no-index --find-links bindings/python/dist marlin-py
+      - name: Import the wheel and decode one sentence
+        if: matrix.target != 'aarch64-unknown-linux-gnu'
+        shell: python
+        run: |
+          import marlin
+          from marlin.envelope import ChecksumPolicy, StreamingParser
+          from marlin.nmea import decode_gga
+
+          print("marlin", marlin.__version__)
+          parser = StreamingParser(checksum=ChecksumPolicy.REQUIRED)
+          parser.feed(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n")
+          (sentence,) = parser
+          gga = decode_gga(sentence)
+          assert gga.satellites_used.value == 8, gga
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: wheel-${{ matrix.target }}
@@ -69,7 +93,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The floor and the latest release.
+        # The oldest and the newest Python that the classifiers of the
+        # package name.
         python-version: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@v7.0.1
@@ -97,6 +122,28 @@ jobs:
         run: just py-setup
       - name: just py-ci
         run: just py-ci
+
+  # The bindings declare a newer minimum Rust version than the workspace
+  # crates do, and the MSRV job of `ci.yml` builds the workspace, which
+  # the bindings are not part of. `py-msrv` names the toolchain itself,
+  # so it is installed and not made the default. The cache is told where
+  # the bindings build: it looks at the root of the repository otherwise.
+  msrv:
+    name: MSRV of the bindings (1.85)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install Rust (1.85)
+        run: rustup toolchain install 1.85 --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: bindings/python
+      - name: Install just
+        uses: taiki-e/install-action@v2.91.0
+        with:
+          tool: just
+      - name: just py-msrv
+        run: just py-msrv
 
   sdist:
     name: Source distribution
@@ -150,7 +197,7 @@ jobs:
   # Publishes wheels + sdist to PyPI on tag push (refs/tags/v*), or on a
   # manual workflow_dispatch that is started on such a tag. Skipped on
   # branch pushes, on PRs and on a dispatch that is started on a branch.
-  # Runs once `release-check` and the three jobs before it have passed.
+  # Runs once `release-check`, `build`, `test` and `sdist` have passed.
   #
   # Auth: PyPI Trusted Publishing via OIDC. Requires a "pending publisher"
   # configured at https://pypi.org/manage/account/publishing/ before the

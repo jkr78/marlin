@@ -3,6 +3,31 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Move the bindings to a pyo3 without the two open advisories **DONE 2026-12-19**
+  `bindings/python` builds on pyo3 0.27.2, and two advisories of
+  2026-06-12 cover every version below 0.29.0: GHSA-36hh-v3qg-5jq4
+  (high, an out-of-bounds read in `nth` and `nth_back` of the list
+  and tuple iterators) and GHSA-chgr-c6px-7xpp (medium, no `Sync`
+  bound on `PyCFunction::new_closure`). The source of the bindings
+  calls neither, so no wheel is known to be at risk; the alerts stay
+  open and marlin-py 0.3.0 was built on 0.27. pyo3 0.29 needs Rust
+  1.83 and the bindings declare 1.82: decide the new minimum first.
+  The security update of Dependabot failed. Found 2026-12-19 when
+  the alerts were turned on. [py][draft]
+  Landed: the bindings build on pyo3 0.30 and not on 0.29, because no
+  fix went into an older series and 0.29 has a fault of its own in
+  every module function. 0.30 needs Rust 1.85, which the bindings now
+  declare; the workspace crates stay at 1.82. A job and `just py-msrv`
+  build the bindings with that version, where nothing built them with
+  the old one. The module says `gil_used = true`, so it behaves on a
+  free-threaded Python as it did. 27 classes say `from_py_object`. The
+  `TypeError` of a wrong argument has the wording of pyo3 0.30, and on
+  Python 3.10 it no longer names the argument; the changelog and the
+  migration guide say so. The wheel job imports each wheel that it can
+  load. It ships with 0.4.0; there is no 0.3.1. Not landed: the
+  `extension-module` feature, the free-threaded build and the MSRV job
+  of `ci.yml` each have a card. Not shown: the aarch64 wheel and the
+  x86_64 half of the macOS wheel are never loaded.
 - [x] Decide whether the workflows pin their actions to a commit **DONE 2026-12-19**
   Both workflows run every action by a tag or a branch that its owner
   can move: ten actions, among them `PyO3/maturin-action@v1`, which

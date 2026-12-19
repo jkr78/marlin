@@ -141,7 +141,7 @@ def test_out_of_range_int_raises_overflow_error_as_is() -> None:
 
 
 def test_enum_payload_must_be_the_field_enum() -> None:
-    with pytest.raises(TypeError, match="'VtgMode' object cannot be cast as 'GgaFixQuality'"):
+    with pytest.raises(TypeError, match="'VtgMode' object is not an instance of 'GgaFixQuality'"):
         Gga(talker=b"GP", fix_quality=VtgMode.AUTONOMOUS)  # type: ignore[arg-type]
 
 

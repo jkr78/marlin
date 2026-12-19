@@ -136,7 +136,8 @@ runnable examples.
 
 ## MSRV
 
-Rust 1.82.
+Rust 1.82 for the crates. A build of the Python bindings from source
+needs Rust 1.85.
 
 ## License
 

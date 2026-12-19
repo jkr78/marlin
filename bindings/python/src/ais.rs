@@ -12,7 +12,7 @@
 
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyInt, PyModule, PyTuple};
-use pyo3::{IntoPyObjectExt, PyTypeInfo};
+use pyo3::{IntoPyObjectExt, PyClass};
 
 use marlin_ais::{
     AidToNavigationReport as RustAidToNavigationReport, AisFragmentParser, AisMessageBody,
@@ -52,7 +52,15 @@ use crate::field::{
 /// Code 15 (not defined) decodes to `FieldState.NotAvailable()` and the
 /// reserved codes 9, 10 and 13 to `FieldState.Invalid(code)` on the
 /// message, so neither is a member here.
-#[pyclass(name = "NavStatus", frozen, eq, eq_int, hash, module = "marlin.ais")]
+#[pyclass(
+    name = "NavStatus",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyNavStatus {
     #[pyo3(name = "UNDERWAY")]
@@ -117,6 +125,7 @@ impl TryFrom<RustNavStatus> for PyNavStatus {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.ais"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -154,6 +163,7 @@ impl TryFrom<RustManoeuvreIndicator> for PyManoeuvreIndicator {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.ais"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -185,6 +195,7 @@ impl From<RustTurnDirection> for PyTurnDirection {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.ais"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -218,6 +229,7 @@ impl From<RustPositioningStatus> for PyPositioningStatus {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.ais"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -249,6 +261,7 @@ impl From<RustAltitudeSensor> for PyAltitudeSensor {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.ais"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -282,6 +295,7 @@ impl From<RustTransmitPower> for PyTransmitPower {
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.ais"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -312,7 +326,15 @@ impl From<RustVdesCapabilities> for PyVdesCapabilities {
 /// Type of aid to navigation (Type 21, ITU-R M.1371-6 Table 72). The int
 /// values are the 5-bit wire codes 0 to 31; codes 5 to 19 are fixed AtoN,
 /// 20 to 31 floating AtoN, 0 to 4 neither.
-#[pyclass(name = "AtonType", frozen, eq, eq_int, hash, module = "marlin.ais")]
+#[pyclass(
+    name = "AtonType",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyAtonType {
     #[pyo3(name = "NOT_SPECIFIED")]
@@ -434,7 +456,15 @@ impl TryFrom<RustAtonType> for PyAtonType {
 /// Code 0 decodes to `FieldState.NotAvailable()` and the reserved codes
 /// 10 and 11 to `FieldState.Invalid(code)` on the message, so neither
 /// is a member here.
-#[pyclass(name = "EpfdType", frozen, eq, eq_int, hash, module = "marlin.ais")]
+#[pyclass(
+    name = "EpfdType",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyEpfdType {
     #[pyo3(name = "GPS")]
@@ -494,7 +524,15 @@ impl TryFrom<RustEpfdType> for PyEpfdType {
 /// complies with, per Table 50 of ITU-R M.1371-6. The int values are the
 /// 2-bit wire codes, and `ITU1371V6` is edition 6 or later. A plain field:
 /// every code is defined.
-#[pyclass(name = "AisVersion", frozen, eq, eq_int, hash, module = "marlin.ais")]
+#[pyclass(
+    name = "AisVersion",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PyAisVersion {
     #[pyo3(name = "ITU1371V1")]
@@ -773,7 +811,14 @@ impl TryFrom<RustShipSubtype> for PyShipSubtype {
 /// the table reserves keeps the ship category of its group:
 /// `ShipType(87)` is a tanker with `hazard` and `subtype` `None`.
 /// `int(ship_type)` is the code.
-#[pyclass(name = "ShipType", frozen, eq, hash, module = "marlin.ais")]
+#[pyclass(
+    name = "ShipType",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PyShipType(RustShipType);
 
@@ -841,7 +886,14 @@ impl PyShipType {
 // shape (distance from reference point to bow/stern/port/starboard) and
 // must not be stripped.
 #[allow(clippy::struct_field_names)]
-#[pyclass(name = "Dimensions", frozen, eq, hash, module = "marlin.ais")]
+#[pyclass(
+    name = "Dimensions",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyDimensions {
     to_bow_m: FieldState<u16>,
@@ -929,7 +981,7 @@ impl From<RustDimensions> for PyDimensions {
 /// coerces a bare value to `FieldState.Value` and `None` to
 /// `FieldState.NotAvailable()`, and defaults every argument to
 /// `FieldState.NotAvailable()`.
-#[pyclass(name = "Eta", frozen, eq, hash, module = "marlin.ais")]
+#[pyclass(name = "Eta", frozen, eq, hash, from_py_object, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyEta {
     month: FieldState<u8>,
@@ -1020,7 +1072,14 @@ impl From<RustEta> for PyEta {
 /// coerces a bare value to `FieldState.Value` and `None` to
 /// `FieldState.NotAvailable()`, and defaults every argument to
 /// `FieldState.NotAvailable()`.
-#[pyclass(name = "ManufacturerId", frozen, eq, hash, module = "marlin.ais")]
+#[pyclass(
+    name = "ManufacturerId",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PyManufacturerId {
     mnemonic_code: FieldState<String>,
@@ -1099,7 +1158,7 @@ impl From<RustManufacturerId> for PyManufacturerId {
 /// turn indicator", a value of this field and not a field state.
 /// Construct a variant class, and read one with `isinstance` or `match`
 /// on the variant class.
-#[pyclass(name = "RateOfTurn", frozen, eq, module = "marlin.ais")]
+#[pyclass(name = "RateOfTurn", frozen, eq, from_py_object, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PyRateOfTurn {
     /// Variant class `DegPerMin`; its docstring is in `VARIANTS`.
@@ -1183,7 +1242,7 @@ impl From<RustRateOfTurn> for PyRateOfTurn {
 /// value of this field and not a field state. The code 60 is
 /// `FieldState.NotAvailable()` on the message. Construct a variant class,
 /// and read one with `isinstance` or `match` on the variant class.
-#[pyclass(name = "Timestamp", frozen, eq, module = "marlin.ais")]
+#[pyclass(name = "Timestamp", frozen, eq, from_py_object, module = "marlin.ais")]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PyTimestamp {
     /// Variant class `Second`; its docstring is in `VARIANTS`.
@@ -1264,7 +1323,13 @@ impl From<RustTimestamp> for PyTimestamp {
 /// plain field: the wire cannot leave it without a value. Construct a
 /// variant class, and read one with `isinstance` or `match` on the
 /// variant class.
-#[pyclass(name = "Type24BExtent", frozen, eq, module = "marlin.ais")]
+#[pyclass(
+    name = "Type24BExtent",
+    frozen,
+    eq,
+    from_py_object,
+    module = "marlin.ais"
+)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PyType24BExtent {
     /// Variant class `Dimensions`; its docstring is in `VARIANTS`.
@@ -2740,7 +2805,7 @@ impl TypeTag {
 macro_rules! body_classes {
     ($($class:ty => [$($tag:ident),+],)+) => {
         /// The name of every body class, in the order they are declared.
-        const BODY_CLASS_NAMES: &[&str] = &[$(<$class as PyTypeInfo>::NAME,)+];
+        const BODY_CLASS_NAMES: &[&str] = &[$(<$class as PyClass>::NAME,)+];
 
         /// The name of the body class `body` is an instance of, with the
         /// type tags that class takes. `None` for a value that is no
@@ -2748,7 +2813,7 @@ macro_rules! body_classes {
         fn body_class_of(body: &Bound<'_, PyAny>) -> Option<(&'static str, &'static [TypeTag])> {
             $(
                 if body.is_instance_of::<$class>() {
-                    return Some((<$class as PyTypeInfo>::NAME, &[$(TypeTag::$tag,)+]));
+                    return Some((<$class as PyClass>::NAME, &[$(TypeTag::$tag,)+]));
                 }
             )+
             None
