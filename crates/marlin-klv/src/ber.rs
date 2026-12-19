@@ -6,9 +6,10 @@ use crate::error::KlvDecodeError;
 
 /// Encode a BER length: short form (`len < 128`) is one byte; long form is `0x80 | n`
 /// followed by `n` big-endian length bytes (minimal, no leading zeros).
-// `len < 0x80` in the short-form branch; `significant.len() <= size_of::<usize>()`
-// in the long-form branch — both casts to u8 are provably in range.
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "short form: `len < 0x80`; long form: at most `size_of::<usize>()` bytes"
+)]
 pub(crate) fn ber_encode_len(len: usize, out: &mut Vec<u8>) {
     if len < 0x80 {
         out.push(len as u8);
