@@ -34,17 +34,14 @@ impl FromStr for UtcTime {
     /// Parse `hhmmss` or `hhmmss.fff`. Fractional digits beyond three
     /// are truncated; fewer are padded (`.1` is 100 ms).
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let (fixed, frac) = match s.find('.') {
-            Some(dot) => (&s[..dot], &s[dot.saturating_add(1)..]),
-            None => (s, ""),
-        };
-        if fixed.len() != 6 || !fixed.bytes().all(|b| b.is_ascii_digit()) {
+        let (fixed, frac) = s.split_once('.').unwrap_or((s, ""));
+        let &[h1, h2, m1, m2, s1, s2] = fixed.as_bytes() else {
             return Err(ParseUtcTimeError);
-        }
-        let pair = |src: &str| src.parse::<u8>().map_err(|_| ParseUtcTimeError);
-        let hour = pair(&fixed[0..2])?;
-        let minute = pair(&fixed[2..4])?;
-        let second = pair(&fixed[4..6])?;
+        };
+        let pair = |tens, ones| two_digits(tens, ones).ok_or(ParseUtcTimeError);
+        let hour = pair(h1, h2)?;
+        let minute = pair(m1, m2)?;
+        let second = pair(s1, s2)?;
         if hour > 23 || minute > 59 || second > 60 {
             return Err(ParseUtcTimeError);
         }
@@ -99,13 +96,13 @@ impl FromStr for UtcDate {
     type Err = ParseUtcDateError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_digit()) {
+        let &[d1, d2, m1, m2, y1, y2] = s.as_bytes() else {
             return Err(ParseUtcDateError);
-        }
-        let pair = |src: &str| src.parse::<u8>().map_err(|_| ParseUtcDateError);
-        let day = pair(&s[0..2])?;
-        let month = pair(&s[2..4])?;
-        let year_yy = pair(&s[4..6])?;
+        };
+        let pair = |tens, ones| two_digits(tens, ones).ok_or(ParseUtcDateError);
+        let day = pair(d1, d2)?;
+        let month = pair(m1, m2)?;
+        let year_yy = pair(y1, y2)?;
         if !(1..=31).contains(&day) || !(1..=12).contains(&month) {
             return Err(ParseUtcDateError);
         }
@@ -114,6 +111,17 @@ impl FromStr for UtcDate {
             month,
             year_yy,
         })
+    }
+}
+
+/// The number that two ASCII digits spell, tens first. `None` when either
+/// byte is not a digit, so a sign or a byte of a multi-byte character is
+/// never read as one.
+fn two_digits(tens: u8, ones: u8) -> Option<u8> {
+    if tens.is_ascii_digit() && ones.is_ascii_digit() {
+        Some((tens - b'0') * 10 + (ones - b'0'))
+    } else {
+        None
     }
 }
 
