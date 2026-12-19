@@ -46,6 +46,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   their PSXN layout and their PRDID dialect are, and any of the four
   types can key a hashed collection.
 
+### Fixed
+
+- The doc of the `FromStr` of `UtcTime` says that a decimal point with
+  no digits after it reads as no fraction: `123519.` is 12:35:19.000,
+  as the parser has read it since 0.3.0. The doc gave `hhmmss` and
+  `hhmmss.fff` and left that form out. A number, a latitude and a
+  longitude read the form the same way (`545.` is 545).
+
 ### Changed (BREAKING)
 
 Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).

@@ -4,10 +4,10 @@ use core::str::FromStr;
 
 /// UTC time-of-day with millisecond resolution.
 ///
-/// NMEA encodes UTC as `hhmmss` or `hhmmss.ss` — two-digit hour, two-
-/// digit minute, two-digit second, optional fractional second. This
-/// struct preserves resolution down to milliseconds; sub-millisecond
-/// fractions are truncated.
+/// NMEA encodes UTC as `hhmmss[.ss]` — two-digit hour, two-digit
+/// minute, two-digit second, optional fractional second of any number
+/// of digits. This struct preserves resolution down to milliseconds;
+/// sub-millisecond fractions are truncated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::exhaustive_structs)] // a time of day: closed by definition
 pub struct UtcTime {
@@ -31,8 +31,11 @@ pub struct ParseUtcTimeError;
 impl FromStr for UtcTime {
     type Err = ParseUtcTimeError;
 
-    /// Parse `hhmmss` or `hhmmss.fff`. Fractional digits beyond three
-    /// are truncated; fewer are padded (`.1` is 100 ms).
+    /// Parse `hhmmss[.ss]`, with any number of fraction digits: those
+    /// beyond three are truncated; fewer are padded (`.1` is 100 ms).
+    /// A decimal point with no digits after it reads as no fraction
+    /// (`123519.` is 12:35:19.000): the sample sentences of the standard
+    /// write a number that way (`275.`).
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let (fixed, frac) = s.split_once('.').unwrap_or((s, ""));
         let &[h1, h2, m1, m2, s1, s2] = fixed.as_bytes() else {
@@ -170,6 +173,20 @@ mod tests {
         // `.1` means 100 ms, not 1 ms.
         let t: UtcTime = "000000.1".parse().unwrap();
         assert_eq!(t.millisecond, 100);
+    }
+
+    #[test]
+    fn reads_a_decimal_point_with_no_digits_after_it_as_no_fraction() {
+        let t: UtcTime = "123519.".parse().unwrap();
+        assert_eq!(
+            t,
+            UtcTime {
+                hour: 12,
+                minute: 35,
+                second: 19,
+                millisecond: 0
+            }
+        );
     }
 
     #[test]

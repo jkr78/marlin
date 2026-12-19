@@ -28,6 +28,12 @@ pub(crate) fn number<T: FromStr>(bytes: &[u8]) -> FieldState<T> {
 /// digits and decimal points only. `None` for anything else, so the
 /// spellings Rust's [`FromStr`] would accept but the standard does not
 /// (`nan`, `inf`, `1e5`) never become a value.
+///
+/// A decimal point with digits before it and none after it stays
+/// numeric text, and a field that may carry a fraction reads it as no
+/// fraction (`545.` is 545): the sample sentences of the standard write
+/// a number that way (`275.`). An integer field carries no fraction:
+/// with a decimal point in it, it is invalid.
 fn numeric_text(bytes: &[u8]) -> Option<&str> {
     let digits = match bytes {
         [b'+' | b'-', rest @ ..] => rest,
@@ -161,4 +167,37 @@ fn degrees_from_dm(s: &str) -> Option<f64> {
     let degrees_int = (num / 100.0).trunc();
     let minutes = num - (degrees_int * 100.0);
     Some(degrees_int + (minutes / 60.0))
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn number_reads_a_decimal_point_with_no_digits_after_it_as_no_fraction() {
+        assert_eq!(number::<f64>(b"545."), FieldState::Value(545.0));
+    }
+
+    #[test]
+    fn number_integer_field_with_a_decimal_point_is_invalid() {
+        assert_eq!(
+            number::<u8>(b"08."),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn latitude_reads_a_decimal_point_with_no_digits_after_it_as_no_fraction() {
+        // 48 degrees and 7 minutes north.
+        assert_eq!(
+            latitude(b"4807.", b"N"),
+            FieldState::Value(48.0 + 7.0 / 60.0)
+        );
+    }
 }
