@@ -10,10 +10,12 @@
 //! how many leading bits of the buffer are valid (fill bits at the end
 //! are padding the reader must not consume).
 //!
-//! Reading past `total_bits` yields **saturating zeros** — consistent
-//! with this crate's panic-free contract (ADR-0007). Callers that need
-//! to detect underrun inspect [`BitReader::remaining`] before or after
-//! a read.
+//! Reading past the end yields **saturating zeros** — consistent with
+//! this crate's panic-free contract (ADR-0007). The end is `total_bits`,
+//! or the end of the buffer when it holds fewer bits than that. Callers
+//! that need to detect underrun inspect [`BitReader::remaining`] before
+//! a read. It counts to `total_bits`, so it does not see the end of a
+//! buffer that holds fewer bits than that.
 //!
 //! [`BitReader::string`] is the one read whose result has no fixed
 //! size, so it stops at the end in place of padding with zeros: no
@@ -68,15 +70,18 @@ impl<'a> BitReader<'a> {
         }
     }
 
-    /// Number of bits remaining between the cursor and `total_bits`.
+    /// Number of bits remaining between the cursor and `total_bits`. A
+    /// buffer that holds fewer bits than `total_bits` ends a read earlier,
+    /// and this count does not see that end.
     #[must_use]
     pub fn remaining(&self) -> usize {
         self.total_bits.saturating_sub(self.cursor)
     }
 
     /// Read `n` unsigned bits. `n` must be ≤ 64 (larger values are
-    /// clamped). Reading past `total_bits` returns saturating zeros
-    /// for the missing tail.
+    /// clamped). Reading past the end returns saturating zeros for the
+    /// missing tail. The end is `total_bits` or the end of the buffer,
+    /// whichever comes first.
     #[allow(clippy::indexing_slicing)] // bit_pos < end, and the end is within the buffer
     pub fn u(&mut self, n: usize) -> u64 {
         let n = n.min(64);

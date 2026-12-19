@@ -166,6 +166,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   to shift left with overflow" and now returns 0. A width above 64, which
   is clamped to 64, did the same. A build without overflow checks
   returned 0 already, and every other read is as it was.
+- The docs of `BitReader::u` and `BitReader::remaining` put the end
+  of a read at `total_bits` alone. A buffer that holds fewer bits than
+  `total_bits` ends the read earlier, as the doc of `string` said, and
+  `remaining()` does not see that end.
 - The docs of `AisError::ReassemblyOutOfOrder` and the errors list of
   `AisReassembler` left out a test and an exception: a fragment whose
   fragment count differs from the partial's is out of order, and a
