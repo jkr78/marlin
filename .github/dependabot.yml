@@ -3,6 +3,10 @@
 # by hand after a green run. A run of such a pull request that is refused
 # before any job starts means that the lockfile was left behind: the head
 # of `workflows/ci.yml` says how it is written again.
+#
+# The merge is a squash under a subject written by hand, `[ci] bump ...`.
+# Dependabot writes `Bump ...`, and a `commit-message` prefix of `[ci] `
+# would give `[ci] Bump ...`, which `scripts/check_commits.py` refuses.
 version: 2
 updates:
   - package-ecosystem: github-actions
