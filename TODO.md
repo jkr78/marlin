@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Have Dependabot propose the cargo updates of the bindings
+  `.github/dependabot.yml` names the actions alone, so nothing proposes
+  a newer pyo3 for `bindings/python/Cargo.lock` between two releases;
+  the release steps refresh the file. The one run of Dependabot on that
+  directory, the security update of pyo3 of 2026-12-18, failed with
+  `dependency_file_not_supported`, before the lockfile was tracked.
+  Find the cause first: the path dependencies on `../../crates` are one
+  suspect. Then decide on a `cargo` entry for `/bindings/python`, and
+  whether `/` gets one too. Found 2026-12-19 while tracking the
+  lockfile. [ci][draft]
 - [ ] Import the aarch64 wheel of the bindings in CI
   The wheel job of `python-bindings.yml` builds the aarch64 Linux wheel
   on an x86_64 runner, which cannot load it, so the step that installs
@@ -250,13 +260,6 @@ commit that closes them.
 - [ ] Decode GSA, GSV, ZDA, DBT and MWV in marlin-nmea-0183
   Common sentences the crate yields as `Unknown`. No consumer needs them yet.
   [nmea-0183][draft]
-- [ ] Track the bindings lockfile so wheels resolve like a local build
-  `bindings/python/Cargo.lock` is ignored, so every wheel and the sdist
-  resolve PyO3 and the rest fresh (it cost a build during the 0.3.0 release;
-  the cause was rustc). They are release artifacts: CI leaves `cargo-fuzz`
-  unpinned because it is not one, and the workspace lockfile is tracked.
-  Tracking it changes the policy stated in the bindings `.gitignore`, so
-  decide before the next release. [py][draft]
 - [ ] Compile-test the crate README examples
   No crate README is doctested, so an example can drift from the API without
   CI noticing. Tried 2026-12-10: `#[cfg(doctest)] #[doc =

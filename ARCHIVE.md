@@ -3,6 +3,24 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Track the bindings lockfile so wheels resolve like a local build **DONE 2026-12-19**
+  `bindings/python/Cargo.lock` is ignored, so every wheel and the sdist
+  resolve PyO3 and the rest fresh (it cost a build during the 0.3.0 release;
+  the cause was rustc). They are release artifacts: CI leaves `cargo-fuzz`
+  unpinned because it is not one, and the workspace lockfile is tracked.
+  Tracking it changes the policy stated in the bindings `.gitignore`, so
+  decide before the next release. [py][draft]
+  Landed: `bindings/python/Cargo.lock` is tracked, and `locked = true`
+  under `[tool.maturin]` makes each build that maturin compiles refuse
+  a file that does not match: the tests, each wheel and a build from
+  the sdist. `maturin sdist` does not refuse one, so its job checks the
+  file first. `py-lint` and `py-msrv` call cargo directly and pass
+  `--locked`. The release steps run `cargo update` in the bindings
+  before the gate. The card was wrong on one point: the sdist did carry
+  a lockfile, which maturin wrote into it, resolved in the sdist job.
+  What no build had was one set for all: each wheel job and the sdist
+  job resolved on their own. Not landed: nothing proposes a newer
+  version between two releases; a card asks whether Dependabot should.
 - [x] Move the bindings to a pyo3 without the two open advisories **DONE 2026-12-19**
   `bindings/python` builds on pyo3 0.27.2, and two advisories of
   2026-06-12 cover every version below 0.29.0: GHSA-36hh-v3qg-5jq4
