@@ -7,13 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Settle whether a UTC time with a dot and no fraction is rejected
-  `123519.` parses as a `UtcTime` of 0 ms, and such a field can
-  arrive in a sentence. The doc of `from_str` gives `hhmmss` or
-  `hhmmss.fff`. Strict by default would make it an error; a talker
-  that pads the field this way would then lose its time. Decide,
-  then hold the choice with a test and say it in the doc.
-  Found 2026-12-19 in a review. [nmea-0183][draft]
 - [ ] Read the fraction of a UTC time from bytes
   The `from_str` of `UtcTime` (`utc_time.rs`) reads the fraction by
   collecting three chars into a `String` and parsing it, behind a
