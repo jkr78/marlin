@@ -54,33 +54,55 @@ pub(crate) fn in_range(v: f64, lo: f64, hi: f64) -> bool {
 // All encoders below clamp into the target integer's range before `libm::round`, so the
 // final `as` cast is provably in range and sign-correct. The caller has already
 // range-checked the engineering value; the clamp is a cast guard, not a policy.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the clamp keeps the scaled count in the range of the target"
+)]
 pub(crate) fn units_to_u16(v: f64, span: f64) -> u16 {
     libm::round(v.clamp(0.0, span) / span * 65535.0) as u16
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the clamp keeps the scaled count in the range of the target"
+)]
 pub(crate) fn units_to_u32(v: f64, span: f64) -> u32 {
     libm::round(v.clamp(0.0, span) / span * 4_294_967_295.0) as u32
 }
 
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the clamp keeps the scaled count in the range of the target"
+)]
 pub(crate) fn units_to_i16(v: f64, half_span: f64) -> i16 {
     libm::round(v.clamp(-half_span, half_span) / half_span * 32767.0) as i16
 }
 
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the clamp keeps the scaled count in the range of the target"
+)]
 pub(crate) fn units_to_i32(v: f64, half_span: f64) -> i32 {
     libm::round(v.clamp(-half_span, half_span) / half_span * 2_147_483_647.0) as i32
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the clamp keeps the scaled count in the range of the target"
+)]
 pub(crate) fn units_to_u16_offset(v: f64, span: f64, offset: f64) -> u16 {
     libm::round((v.clamp(offset, offset + span) - offset) / span * 65535.0) as u16
 }
 
 /// Identity m/s → u8 (Tag 8).
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the clamp keeps the scaled count in the range of the target"
+)]
 pub(crate) fn units_to_u8(v: f64) -> u8 {
     libm::round(v.clamp(0.0, 255.0)) as u8
 }

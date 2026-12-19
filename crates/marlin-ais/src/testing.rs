@@ -140,8 +140,8 @@ impl BitWriter {
     }
 
     /// Append `n` bits of `value`, MSB-first.
-    // `byte_idx` is pushed into range just above the index; the cast masks one bit.
-    #[allow(clippy::cast_possible_truncation, clippy::indexing_slicing)]
+    // `byte_idx` is pushed into range just above the index.
+    #[allow(clippy::indexing_slicing)]
     pub(crate) fn u(&mut self, n: usize, value: u64) {
         for i in 0..n {
             let bit = ((value >> (n - 1 - i)) & 1) as u8;

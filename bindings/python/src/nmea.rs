@@ -1462,10 +1462,8 @@ impl PyPsxnLayout {
     /// characters or a string that names more than six `dataN` wire fields.
     //
     // The `from_str` name follows the Rust `FromStr` impl for Python-side
-    // symmetry; silence `should_implement_trait` since the trait is
-    // inherently not available in Python.
+    // symmetry.
     #[staticmethod]
-    #[allow(clippy::should_implement_trait)]
     fn from_str(s: &str) -> PyResult<Self> {
         RustPsxnLayout::from_str(s)
             .map(|inner| Self { inner })

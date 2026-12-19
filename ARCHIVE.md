@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Drop the allows of cast_possible_truncation that suppress nothing **DONE 2026-12-19**
+  Thirteen `#[allow(clippy::cast_possible_truncation)]` stand in the
+  non-test code of marlin-ais: one on each of six body decoders, four
+  in `static_data_b.rs`, one in `shared_types.rs` and two in
+  `message.rs`. Every cast under them follows a mask, which clippy
+  reads: it passes with all thirteen deleted, and fails on a cast
+  with no mask. An allow over a whole function lets a later unmasked
+  cast through. Delete them, and look for the same in the other
+  crates. Measured 2026-12-19 in a review, clippy 0.1.100.
+  [ais][ready]
+  Landed: 24 entries went, not thirteen. Fifteen stood on the non-test
+  code of marlin-ais: the thirteen, and the entry in the allows of
+  `whole_u16` and `whole_u8`, which keep `cast_sign_loss`. One stood
+  on `ber_oid_encode` in marlin-klv, and eight in test code, where an
+  entry of `cast_possible_wrap` went with them. The fourteen cast
+  allows on non-test code that still suppress something are
+  `#[expect]` with a `reason`, so clippy fails when one stops:
+  `decode_rate_of_turn`, `whole_u16`, `whole_u8`, `tenths`, `degrees`,
+  the two in `BitReader::i`, `ber_encode_len` and the six encoders of
+  `scale.rs`. The dead ones were found by turning every allow into an
+  expect and reading the expectations that clippy reports unfulfilled,
+  which also named two allows of `indexing_slicing` over the slices of
+  a str in `utc_time.rs` and one of `should_implement_trait` in the
+  bindings; they went. Not landed: the other allows on
+  non-test code, under "Replace lint allows with expect and a reason",
+  and the allows of `dead_code` on the fixture modules, a card too.
 - [x] Skip the prefix of an AIS message through one helper **CANCELLED 2026-12-19** one line a wire field mirrors the table of the standard; reopen when a decoder gets a width of the prefix wrong
   The body decoders pass over the message type and the repeat
   indicator as `r.skip(6); r.skip(2);` in nine places, with literal

@@ -109,7 +109,6 @@ pub struct SarAircraftPositionReport {
 ///
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 9.
 /// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
-#[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_sar_aircraft_position_report(
     bits: &[u8],
     total_bits: usize,
@@ -168,8 +167,7 @@ pub fn decode_sar_aircraft_position_report(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation
+    clippy::indexing_slicing
 )]
 mod tests {
     use super::*;

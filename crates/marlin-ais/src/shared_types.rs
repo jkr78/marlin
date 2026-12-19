@@ -382,7 +382,6 @@ pub(crate) fn check_message_type(
     if total_bits < MSG_TYPE_BITS {
         return Err(AisError::PayloadTooShort);
     }
-    #[allow(clippy::cast_possible_truncation)] // masked to the six bits read
     let got = (BitReader::new(bits, total_bits).u(MSG_TYPE_BITS) & 0x3F) as u8;
     if takes.contains(&got) {
         return Ok(());
@@ -464,25 +463,25 @@ pub(crate) fn trim_ais_string(s: String) -> FieldState<String> {
 }
 
 /// Tenths of a unit to the unit.
-#[allow(clippy::cast_precision_loss)] // a 12-bit raw is exact in f64
+#[expect(clippy::cast_precision_loss, reason = "a 12-bit raw is exact in f64")]
 pub(crate) fn tenths(raw: i64) -> f64 {
     (raw as f64) / 10.0
 }
 
 /// A whole-unit code of at most 16 bits.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // partitioned to 0..=65_535
+#[expect(clippy::cast_sign_loss, reason = "the mask leaves 0..=65_535")]
 pub(crate) fn whole_u16(raw: i64) -> u16 {
     (raw & 0xFFFF) as u16
 }
 
 /// A whole-unit code of at most 8 bits.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // partitioned to 0..=255
+#[expect(clippy::cast_sign_loss, reason = "the mask leaves 0..=255")]
 pub(crate) fn whole_u8(raw: i64) -> u8 {
     (raw & 0xFF) as u8
 }
 
 /// 1/10 000 minute to decimal degrees.
-#[allow(clippy::cast_precision_loss)] // a 28-bit raw is exact in f64
+#[expect(clippy::cast_precision_loss, reason = "a 28-bit raw is exact in f64")]
 fn degrees(raw: i64) -> f64 {
     (raw as f64) / MINUTES_FRAC_PER_DEGREE
 }
