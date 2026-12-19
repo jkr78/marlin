@@ -42,7 +42,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Install just
-        uses: taiki-e/install-action@v2.90.19
+        uses: taiki-e/install-action@v2.91.0
         with:
           tool: just
 
@@ -84,7 +84,7 @@ jobs:
       - name: Install typos
         # The version `just spell-check` asks for; the recipe fails on
         # any other.
-        uses: taiki-e/install-action@v2.90.19
+        uses: taiki-e/install-action@v2.91.0
         with:
           tool: typos@1.53.0
 
@@ -115,7 +115,7 @@ jobs:
           rustup default nightly
       - uses: Swatinem/rust-cache@v2.9.3
       - name: Install just
-        uses: taiki-e/install-action@v2.90.19
+        uses: taiki-e/install-action@v2.91.0
         with:
           tool: just
       - name: Install cargo-fuzz
