@@ -90,10 +90,10 @@ pub fn decode_position_report_b(
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // message type, checked above
-    let _ = r.u(2); // repeat indicator
+    r.skip(6); // message type, checked above
+    r.skip(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _ = r.u(8); // spare
+    r.skip(8); // spare
 
     let speed_over_ground_kn = SPEED_OVER_GROUND.read(r.u(10));
     let position_accuracy = r.b();
@@ -103,7 +103,7 @@ pub fn decode_position_report_b(
     let true_heading_deg = TRUE_HEADING.read(r.u(9));
     let timestamp = timestamp(r.u(6));
     let transmit_power = read_transmit_power(&mut r);
-    let _ = r.b(); // spare
+    r.skip(1); // spare
     let class_b_cs_flag = r.b();
     let class_b_display_flag = r.b();
     let class_b_dsc_flag = r.b();

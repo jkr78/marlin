@@ -119,8 +119,8 @@ pub fn decode_sar_aircraft_position_report(
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // message type, checked above
-    let _ = r.u(2); // repeat indicator
+    r.skip(6); // message type, checked above
+    r.skip(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
 
     let altitude_m = ALTITUDE.read(r.u(12));
@@ -135,9 +135,9 @@ pub fn decode_sar_aircraft_position_report(
     } else {
         AltitudeSensor::Gnss
     };
-    let _ = r.u(7); // spare
+    r.skip(7); // spare
     let dte = r.b();
-    let _ = r.u(3); // spare
+    r.skip(3); // spare
     let assigned_flag = r.b();
     let raim = r.b();
     let radio_status = (r.u(20) & 0xF_FFFF) as u32;
