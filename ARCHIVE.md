@@ -3,6 +3,14 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Skip the prefix of an AIS message through one helper **CANCELLED 2026-12-19** one line a wire field mirrors the table of the standard; reopen when a decoder gets a width of the prefix wrong
+  The body decoders pass over the message type and the repeat
+  indicator as `r.skip(6); r.skip(2);` in nine places, with literal
+  widths, where `check_message_type` uses `MSG_TYPE_BITS` and no
+  constant holds the width of the repeat indicator. One helper beside
+  `check_message_type` would hold both. Left as it is: the widths are
+  those of ITU-R M.1371 and do not change, and each line names its
+  field. Found 2026-12-19 in a review. [ais]
 - [x] Give marlin_ais::BitReader a skip, so a Python read is O(1) **DONE 2026-12-19**
   The Python `BitReader` builds a Rust reader for every read and
   fast-forwards it to its cursor by reading: the Rust type borrows the

@@ -7,6 +7,25 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Drop the allows of cast_possible_truncation that suppress nothing
+  Thirteen `#[allow(clippy::cast_possible_truncation)]` stand in the
+  non-test code of marlin-ais: one on each of six body decoders, four
+  in `static_data_b.rs`, one in `shared_types.rs` and two in
+  `message.rs`. Every cast under them follows a mask, which clippy
+  reads: it passes with all thirteen deleted, and fails on a cast
+  with no mask. An allow over a whole function lets a later unmasked
+  cast through. Delete them, and look for the same in the other
+  crates. Measured 2026-12-19 in a review, clippy 0.1.100.
+  [ais][ready]
+- [ ] Settle whether an OverflowError test names its message
+  A test of the bindings that gives invalid input names the exact
+  error, with `match=`. The tests of an integer that no machine word
+  holds differ: `test_ais.py` and `test_nmea.py` assert
+  `OverflowError` alone, and `test_nmea.py` says why (the message
+  comes from the conversion of the argument and has changed wording),
+  while `test_klv.py` passes `match=`. Decide which, state the
+  exception in the rule if there is one, and align the three files.
+  Found 2026-12-19 in a review. [py][draft]
 - [ ] Assert in the BitReader fuzz target that a string stops at the end
   The header of `fuzz/fuzz_targets/ais_bit_reader.rs` says a string
   must stop at the end, and the `string` arm discards its result, so
