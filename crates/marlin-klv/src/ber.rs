@@ -27,8 +27,6 @@ pub(crate) fn ber_encode_len(len: usize, out: &mut Vec<u8>) {
 /// Append `tag` as BER-OID in the fewest bytes: seven bits to a byte, the most
 /// significant group first, the top bit set on every byte but the last. A tag below
 /// 128 is one byte; a `u32` takes five at most.
-// Each group is masked to seven bits, so the cast to u8 is in range.
-#[allow(clippy::cast_possible_truncation)]
 pub(crate) fn ber_oid_encode(tag: u32, out: &mut Vec<u8>) {
     let groups = (u32::BITS - tag.leading_zeros()).div_ceil(7).max(1);
     for group in (0..groups).rev() {

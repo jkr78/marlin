@@ -473,8 +473,7 @@ fn repeated_tags(items: Items<'_>) -> TagSet {
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation
+    clippy::indexing_slicing
 )]
 mod encode_tests {
     use super::*;
@@ -599,8 +598,7 @@ mod encode_tests {
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation
+    clippy::indexing_slicing
 )]
 mod decode_tests {
     use super::*;
@@ -1381,8 +1379,7 @@ mod decode_tests {
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation
+    clippy::indexing_slicing
 )]
 mod precision_timestamp_us_tests {
     use super::*;
@@ -1527,8 +1524,7 @@ mod precision_timestamp_us_tests {
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation
+    clippy::indexing_slicing
 )]
 mod bytes_feature_tests {
     use super::*;
