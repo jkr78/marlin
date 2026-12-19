@@ -333,8 +333,7 @@ py-fmt-check:
     cd bindings/python && cargo fmt --check
 
 # Clippy the bindings crate Rust with warnings as errors. Workspace-
-# excluded, so `just lint` skips it. Compiling the PyO3 extension links
-# libpython, so a Python interpreter must be on PATH.
+# excluded, so `just lint` skips it.
 [doc("Run clippy on the bindings crate Rust with warnings as errors.")]
 py-lint:
     cd bindings/python && cargo clippy --all-targets -- -D warnings
@@ -355,9 +354,10 @@ py-golden-regenerate: py-dev
 # Everything the Python bindings CI job checks. Run `just py-setup` once first.
 py-ci: py-fmt-check py-lint py-dev py-test py-type-check
 
-# The CI matrix: `py-ci` on the floor and the latest interpreter, each in its
-# own venv under .venv-<version>, created on first run. Release-day step;
-# doubles the gate's time, so not part of `py-ci`.
+# The CI matrix: `py-ci` on the oldest and the newest Python that the
+# classifiers of the package name, each in its own venv under
+# .venv-<version>, created on first run. Release-day step; doubles the
+# gate's time, so not part of `py-ci`.
 py_matrix := "3.10 3.14"
 
 # Run `py-ci` on each Python version of the CI matrix.

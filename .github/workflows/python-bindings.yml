@@ -93,7 +93,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The floor and the latest release.
+        # The oldest and the newest Python that the classifiers of the
+        # package name.
         python-version: ["3.10", "3.14"]
     steps:
       - uses: actions/checkout@v7.0.1
