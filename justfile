@@ -361,7 +361,7 @@ py-ci: py-fmt-check py-lint py-dev py-test py-type-check
 # classifiers of the package name, each in its own venv under
 # .venv-<version>, created on first run. Release-day step; doubles the
 # gate's time, so not part of `py-ci`.
-py_matrix := "3.10 3.14"
+py_matrix := "3.10 3.15"
 
 # Run `py-ci` on each Python version of the CI matrix.
 py-ci-all:
