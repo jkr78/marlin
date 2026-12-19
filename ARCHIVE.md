@@ -3,6 +3,28 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle whether a UTC time with a dot and no fraction is rejected **DONE 2026-12-19**
+  `123519.` parses as a `UtcTime` of 0 ms, and such a field can
+  arrive in a sentence. The doc of `from_str` gives `hhmmss` or
+  `hhmmss.fff`. Strict by default would make it an error; a talker
+  that pads the field this way would then lose its time. Decide,
+  then hold the choice with a test and say it in the doc.
+  Found 2026-12-19 in a review. [nmea-0183][draft]
+  Landed: it is not rejected, and nothing changes in what is read.
+  The rule covers every field that may carry a fraction, a time, a
+  number, a latitude and a longitude: a decimal point with digits
+  before it and none after it reads as no fraction. An integer field
+  carries none, and is invalid with a decimal point in it. The field
+  definitions of the standard make the point and the fraction
+  optional and say nothing of a point alone, and its sample
+  sentences, given as correctly constructed, write a course of
+  `275.`. The text has one reading, so the rule that a decoder does
+  not guess at an ambiguous wire format has nothing to guard here.
+  Six of seven other parsers read `123519.` as a zero fraction (read
+  from source, not run), and no report of a device that writes a
+  time this way was found. Tests hold the rule for a time, a number
+  and a latitude, and the integer case; the docs of `UtcTime` and of
+  the numeric text say it, and the changelog has it under Fixed.
 - [x] Give six test modules the allow block of four lints **CANCELLED 2026-12-19** a shorter block allows less; a module takes the whole block when a test in it needs the lint it lacks
   Five test modules of marlin-nmea-envelope (`lib.rs`, `line.rs`,
   `tag_block.rs`, `sentence.rs`, `grouping.rs`) and that of
