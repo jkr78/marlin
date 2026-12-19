@@ -36,14 +36,6 @@ commit that closes them.
   holds both names for each sum type. Decide whether the docstrings
   move to the Rust variants, which ends the helper and the `VARIANTS`
   tables. [py][draft]
-- [ ] Decide whether the sdist job of the bindings keeps its cache
-  The `sdist` job of `python-bindings.yml` runs `Swatinem/rust-cache`
-  and compiles nothing: `cargo metadata` and `maturin sdist` fetch the
-  crates and stop there. The cache keeps `./target`, which that job
-  never fills. Take the step out, or point it at what the job fetches.
-  The `test` job was pointed at `bindings/python/target` on 2026-12-19,
-  with one entry for each Python version; a second run of it has yet
-  to show the build restored. [ci][ready]
 - [ ] Run the bindings on a free-threaded Python before claiming it
   The extension module says `gil_used = true`, so a free-threaded
   interpreter turns the GIL on when it imports `marlin`; pyo3 0.28 and

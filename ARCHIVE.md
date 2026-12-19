@@ -3,6 +3,17 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide whether the sdist job of the bindings keeps its cache **DONE 2026-12-19**
+  The `sdist` job of `python-bindings.yml` runs `Swatinem/rust-cache`
+  and compiles nothing: `cargo metadata` and `maturin sdist` fetch the
+  crates and stop there. The cache keeps `./target`, which that job
+  never fills. Take the step out, or point it at what the job fetches.
+  The `test` job was pointed at `bindings/python/target` on 2026-12-19,
+  with one entry for each Python version; a second run of it has yet
+  to show the build restored. [ci][ready]
+  Landed: the step is out. The job checks the lockfile and packs the
+  sources, and fetches some twenty small crates for that. Not shown: a
+  second run of the `test` job that restores its build.
 - [x] Move the Python matrix of the bindings to 3.15 **DONE 2026-12-19**
   The matrix of `python-bindings.yml` and `py_matrix` of the `justfile`
   are 3.10 and 3.14, the classifiers of `pyproject.toml` stop at 3.14,
