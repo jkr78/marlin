@@ -1,9 +1,12 @@
 //! Python exception hierarchy for marlin errors.
 //!
-//! The exceptions are created at the `_core` top-level module by
-//! `create_exception!`, then re-bound in each submodule's `__init__.py`
-//! (the pure-Python layer) so that `from marlin.ais import AisError`
-//! works as expected.
+//! `register` adds the exceptions to the `_core` extension module, and
+//! the `__init__.py` of the package and of each submodule (the
+//! pure-Python layer) binds its own again, so that
+//! `from marlin.ais import AisError` works. The first
+//! argument of each `create_exception!` is the module that exports the
+//! class, which becomes its `__module__`: a traceback prints it, and
+//! `pickle` imports the class by it.
 //!
 //! Every Rust error enum is `#[non_exhaustive]`. A converter names the
 //! variants it knows; any other is an unsupported variant, a bug in these
@@ -27,73 +30,73 @@ use crate::envelope::PyDiscardedGroup;
 use crate::field::unsupported_variant;
 
 create_exception!(
-    _core,
+    marlin,
     MarlinError,
     PyException,
     "Base class of every exception marlin defines. The bindings raise a subclass, never this class itself; catch it to handle them all. Lenient iteration over a parser or over `marlin.klv.packets` skips it, and strict iteration raises it.\n\nA `RuntimeError` that names an unsupported variant is not one: it reports a bug in the bindings, never bad input."
 );
 create_exception!(
-    _core,
+    marlin.envelope,
     EnvelopeError,
     MarlinError,
     "A line could not be framed as a sentence, or the checksum of its sentence did not verify. Raised by `parse`, `parse_line`, `OneShotParser`, `StreamingParser` and `Nmea0183Parser`. An `AisParser` raises an `AisError` with this as its cause.\n\n`variant` says why: `\"missing_start_delimiter\"` (the input does not begin with `$`, `!` or a TAG block; `parse` raises it for input with no sentence too, and `parse_line` for blank input; a streaming parser skips such bytes and never raises it), `\"missing_checksum_delimiter\"` (the sentence ends before its `*`; `ChecksumPolicy.OPTIONAL` says when a parser yields such a sentence), `\"invalid_checksum_digits\"` (what follows the `*` is not two hex digits), `\"checksum_mismatch\"` (the checksum sent is not the one computed from the sentence; the message gives both), `\"invalid_utf8_in_sentence_type\"` (the sentence type is not UTF-8), `\"talker_too_short\"` (the address of the sentence, what stands before its first comma, has fewer than two bytes), `\"malformed_tag_block\"` (a TAG block is malformed or unclosed, or something other than a sentence, a line end or another TAG block follows it; a line end after a TAG block must end the input, except in a streaming parser) or `\"line_too_long\"` (a line ran past the maximum line length, the `max_line_len` of a streaming parser; only a streaming parser raises it)."
 );
 create_exception!(
-    _core,
+    marlin.envelope,
     EnvelopeGroupError,
     MarlinError,
     "A line cannot join the TAG block group its `g:` field claims. Raised by `TagBlockGroupAssembler.feed`, and by `grouping()` on a `TagBlock` or a `TagBlocks`. Raised by `AisParser.next_tagged_message` and `AisParser.tagged(strict=True)` too, for a line of the feed, which is then not decoded. It is no `EnvelopeError`: no parser of `marlin.envelope` raises it.\n\n`variant` says why: `\"invalid_grouping\"` (the `g:` field is not three whole numbers below 2**32 joined by hyphens, with the line number from 1 to the total), `\"line_out_of_order\"` (the line is not the one its group expects next, or it is not a first line and no group is open on its group code; a first line is never out of order) or `\"too_many_lines\"` (a first line gives a total above the assembler's `max_lines`, which is `max_group_lines` on an `AisParser`).\n\n`total` and `max_lines` are the total the line gave and the limit for `\"too_many_lines\"`, and `None` for the other two."
 );
 create_exception!(
-    _core,
+    marlin.nmea,
     Nmea0183DecodeError,
     MarlinError,
     "A typed NMEA 0183 decode failed for a fault, a structural defect of the sentence. A field's value never fails one, it decodes to a `FieldState`.\n\n`variant` says why: `\"not_enough_fields\"` (the sentence has fewer fields than its decoder's floor) or `\"wrong_sentence_type\"` (a sentence decoder such as `decode_gga` was given a sentence of another sentence type). `decode`, `decode_with` and `Nmea0183Parser` pick the sentence decoder by the sentence type and never raise the second.\n\nA sentence with both faults raises one of them, picked by the fault order of the Rust type: https://docs.rs/marlin-nmea-0183/latest/marlin_nmea_0183/enum.Nmea0183DecodeError.html"
 );
 create_exception!(
-    _core,
+    marlin.ais,
     AisError,
     MarlinError,
     "A sentence could not be decoded as an AIS message. Raised by an `AisParser`: the sentence is not an AIS sentence (it does not begin with `!`, or its sentence type is not `VDM` or `VDO`), the fields around its payload are malformed, the payload has a character outside the armor alphabet, the fill-bits count is above 5, or the payload is too short for its message type.\n\nAn envelope failure is an `AisError` too, with the `EnvelopeError` as its `__cause__`; read `variant` there.\n\nIt has no `variant` of its own: the message names the fault. `ReassemblyError` and `GroupDiscardedError` are its subclasses, so catching it catches them."
 );
 create_exception!(
-    _core,
+    marlin.ais,
     ReassemblyError,
     AisError,
     "Reassembly could not place a fragment, or discarded a partial before it completed. Raised by an `AisParser`: as this class for a fragment out of order, and as a `PartialDiscardedError`, its subclass, once for each partial the reassembler discards. Catching it catches both.\n\nA fragment out of order that finds a partial open on its channel and sequential id raises twice, for the fragment and for the partial it discards.\n\nIt is no `GroupDiscardedError`: that one is for a TAG block group, which links lines."
 );
 create_exception!(
-    _core,
+    marlin.ais,
     PartialDiscardedError,
     ReassemblyError,
-    "The reassembler discarded a partial before it completed, and none of its fragments was decoded. Raised by an `AisParser`, once for each partial it discards.\n\n`partial` is the discard record, a `DiscardedPartial`: its `cause`, how many fragments the partial held, its channel and its sequential id. The message names the cause and the count too.\n\nIt speaks for the partial alone: a fragment out of order raises a `ReassemblyError` of its own."
+    "The reassembler discarded a partial before it completed, and none of its fragments was decoded. Raised by an `AisParser`, once for each partial it discards.\n\n`partial` is the discard record, a `DiscardedPartial`: its `cause`, how many fragments the partial held, its channel and its sequential id. The message names the cause and the count too.\n\nIt speaks for the partial alone: a fragment out of order raises a `ReassemblyError` of its own.\n\nOne that the bindings raise cannot be pickled: its `partial` is a `DiscardedPartial`, and no binding class pickles."
 );
 create_exception!(
-    _core,
+    marlin.ais,
     GroupDiscardedError,
     AisError,
-    "An open TAG block group was discarded before it completed, and none of its lines was decoded. Raised by `AisParser.next_tagged_message` and `AisParser.tagged(strict=True)`, once for each group the parser discards.\n\n`group` is the discard record, a `marlin.envelope.DiscardedGroup`: its `cause`, its group code and the lines the group held.\n\nIt is no `ReassemblyError`: reassembly joins the fragments of a message, and a TAG block group links lines."
+    "An open TAG block group was discarded before it completed, and none of its lines was decoded. Raised by `AisParser.next_tagged_message` and `AisParser.tagged(strict=True)`, once for each group the parser discards.\n\n`group` is the discard record, a `marlin.envelope.DiscardedGroup`: its `cause`, its group code and the lines the group held.\n\nIt is no `ReassemblyError`: reassembly joins the fragments of a message, and a TAG block group links lines.\n\nOne that the bindings raise cannot be pickled: its `group` is a `marlin.envelope.DiscardedGroup`, and no binding class pickles."
 );
 create_exception!(
-    _core,
+    marlin.klv,
     KlvError,
     MarlinError,
     "Base class of the KLV errors: `KlvDecodeError` (`decode`, `precision_timestamp_us`), `KlvEncodeError` (`encode`) and `KlvSplitError` (strict iteration over `packets`). The bindings raise one of the three, never this class itself; catch it to handle all three. `variant` is a string of the class raised, and each class lists its own."
 );
 create_exception!(
-    _core,
+    marlin.klv,
     KlvDecodeError,
     KlvError,
     "A KLV decode failed for a fault, a structural defect of the packet: in the framing, the Tag 1 checksum, a repeated Tag 1 or Tag 2, or the mandatory Tag 2 timestamp. A field's value never fails the set, it decodes to a `FieldState`.\n\n`variant` names the fault, as the name of the Rust `KlvDecodeError` variant in snake case. The ten, in no order: `\"bad_checksum\"`, `\"bad_key\"`, `\"bad_tag\"` (the tag of an item has a leading `0x80` byte or is above 2**32 - 1), `\"bad_timestamp\"` (Tag 2 absent or not 8 bytes), `\"item_overrun\"` (an item runs past the end the outer length declares; the message names its tag, unless that end falls inside the tag), `\"length_overflow\"`, `\"missing_checksum\"` (Tag 1 absent, not the final item, or not 2 bytes), `\"repeated_tag\"` (Tag 1 or Tag 2 more than once; the message names the tag), `\"trailing_bytes\"` (bytes after the end the outer length declares; `decode` takes exactly one packet) and `\"truncated\"`.\n\nA packet with several faults raises one of them, picked by the fault order of `decode`: https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors\n\nA `KlvSplitError` has a `\"truncated\"` and a `\"length_overflow\"` too, and there they are about a buffer, not a packet."
 );
 create_exception!(
-    _core,
+    marlin.klv,
     KlvEncodeError,
     KlvError,
     "A KLV encode failed: `tag` is in a field state the wire cannot carry (`variant` `\"unencodable\"`, `kind` the state's kind such as `\"at_least\"`), or holds a value outside the tag's range or NaN (`variant` `\"out_of_range\"`, `kind` `None`)."
 );
 create_exception!(
-    _core,
+    marlin.klv,
     KlvSplitError,
     KlvError,
     "Bytes of a buffer that `marlin.klv.packets` could not frame as a packet. Raised by strict iteration; lenient iteration skips them.\n\n`offset` is where the bytes start in the buffer and `count` is how many there are; iterating on resumes after them. `variant` says why: `\"not_a_key\"` (they do not begin with `06 0E 2B 34`, the four bytes every key begins with), `\"truncated\"` (a key that the buffer ends before the end of: the packet is cut short or its outer length is wrong) or `\"length_overflow\"` (a key whose outer length is the indefinite form or too large).\n\nA `\"truncated\"` runs to the next whole packet, or to the end of the buffer when there is none. A caller that reads a stream in chunks stops at the first `\"truncated\"` and carries `data[offset:]` over to the next chunk: the packet there may only be cut short, and what iterating on finds after its key may be bytes of its value."

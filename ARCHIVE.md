@@ -3,6 +3,26 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give each Python exception its public module as __module__ **DONE 2026-12-19**
+  Every marlin exception has `__module__` `"_core"`: a traceback reads
+  `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with
+  "import of module '_core' failed", so a worker of `multiprocessing`
+  or `concurrent.futures` cannot hand one back. The message classes
+  name `marlin.nmea` and the like. Name the public module in each
+  `create_exception!`: pyo3 0.27 stringifies the module expression
+  (read in the macro, not built). Decide `GroupDiscardedError` and
+  `PartialDiscardedError` first: `group` and `partial` are binding
+  classes, and none of those pickles. Changes traceback text, so land
+  it before 0.4.0. [py][draft]
+  Landed: each of the twelve names the module that exports it, so a
+  traceback reads `marlin.envelope.EnvelopeError: ...` and an exception
+  pickles with its attributes; a worker process hands one back to its
+  parent. Decided for the two discard errors: named like the rest, and
+  one that the bindings raise still does not pickle, which its docstring
+  says. `pickle` carries no `__cause__`, so the `EnvelopeError` behind
+  an `AisError` stays in the worker. Tests hold the module of each and
+  the pickling; nothing asserts that the two fail. Not landed: the
+  pickling of binding classes, which has a card.
 - [x] Decide whether the sdist job of the bindings keeps its cache **DONE 2026-12-19**
   The `sdist` job of `python-bindings.yml` runs `Swatinem/rust-cache`
   and compiles nothing: `cargo metadata` and `maturin sdist` fetch the

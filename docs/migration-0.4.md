@@ -1932,3 +1932,16 @@ prints below the message; on Python 3.10 nothing names it. For an
 argument that takes a field state, as `navigation_status` does, the
 message never named the argument, and no note names it. Code that reads
 the message of such a `TypeError` reads the new wording.
+
+An exception names the module it is imported from, where every one
+named `_core`:
+
+```python
+type(error).__module__
+# 0.3: '_core'
+# 0.4: 'marlin.envelope', for an EnvelopeError
+```
+
+A traceback or a log line that read `_core.EnvelopeError: ...` reads
+`marlin.envelope.EnvelopeError: ...`. This changes `__module__` alone:
+neither `__name__` nor `str(error)`.

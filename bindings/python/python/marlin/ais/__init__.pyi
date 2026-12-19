@@ -61,7 +61,10 @@ class PartialDiscardedError(ReassemblyError):
     id. The message names the cause and the count too.
 
     It speaks for the partial alone: a fragment out of order raises a
-    `ReassemblyError` of its own."""
+    `ReassemblyError` of its own.
+
+    One that the bindings raise cannot be pickled: its `partial` is a
+    `DiscardedPartial`, and no binding class pickles."""
 
     partial: DiscardedPartial
 
@@ -75,7 +78,10 @@ class GroupDiscardedError(AisError):
     `cause`, its group code and the lines the group held.
 
     It is no `ReassemblyError`: reassembly joins the fragments of a
-    message, and a TAG block group links lines."""
+    message, and a TAG block group links lines.
+
+    One that the bindings raise cannot be pickled: its `group` is a
+    `marlin.envelope.DiscardedGroup`, and no binding class pickles."""
 
     group: DiscardedGroup
 
