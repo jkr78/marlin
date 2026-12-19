@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Make the binding classes pickle
+  No binding class pickles: `pickle.dumps` of a decoded message raises
+  `TypeError: cannot pickle 'marlin.ais.AisMessage' object`. So a worker
+  process of `multiprocessing` or of `concurrent.futures` cannot hand a
+  decoded message to its parent, and a `PartialDiscardedError` or a
+  `GroupDiscardedError` that the bindings raise does not pickle either,
+  for the record it carries. Decide how a class says what it is built
+  from (the constructors take their fields by keyword), which classes
+  are in (messages and records; parsers hold state), and whether a
+  pickle is read by a later version. Found 2026-12-19 while naming the
+  modules of the exceptions. [py][draft]
 - [ ] Have Dependabot propose the cargo updates of the bindings
   `.github/dependabot.yml` names the actions alone, so nothing proposes
   a newer pyo3 for `bindings/python/Cargo.lock` between two releases;
@@ -143,17 +154,6 @@ commit that closes them.
   `Other`, `AisMessage`, `BitReader`) and `RawSentence` of
   `marlin.envelope`. Write each stub docstring from the Rust doc
   comment, word for word: a test holds the two together. [py][ready]
-- [ ] Give each Python exception its public module as __module__
-  Every marlin exception has `__module__` `"_core"`: a traceback reads
-  `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with
-  "import of module '_core' failed", so a worker of `multiprocessing`
-  or `concurrent.futures` cannot hand one back. The message classes
-  name `marlin.nmea` and the like. Name the public module in each
-  `create_exception!`: pyo3 0.27 stringifies the module expression
-  (read in the macro, not built). Decide `GroupDiscardedError` and
-  `PartialDiscardedError` first: `group` and `partial` are binding
-  classes, and none of those pickles. Changes traceback text, so land
-  it before 0.4.0. [py][draft]
 - [ ] Make the Python examples report checksum failures truthfully
   `examples/live_ais_dashboard.py` says its envelope parser counts
   checksum failures. It iterates leniently, which skips each failure,
