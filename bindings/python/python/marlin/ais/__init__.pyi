@@ -1346,7 +1346,19 @@ class BitReader:
     def i(self, n: int) -> int: ...
     def b(self) -> bool: ...
     def string(self, chars: int) -> str: ...
+    def skip(self, n: int) -> None:
+        """Move the cursor `n` bits on and read none of them. `n` has no
+        limit of 64, as the width of `u` and `i` has. A skip past the
+        end of the payload raises nothing: a `u`, `i` or `b` read after
+        it returns zeros and `string` returns an empty string, and
+        `remaining()` is 0 once the cursor is at or past `total_bits`."""
     def remaining(self) -> int: ...
+    def position(self) -> int:
+        """The position of the cursor, in bits from the start of the
+        payload. A read or a skip past the end moves the cursor as one
+        before the end does, so the position can be above `total_bits`.
+        It stops at `2 * sys.maxsize + 1`, the largest count a machine
+        word holds."""
 
 __all__ = [
     "AidToNavigationReport",

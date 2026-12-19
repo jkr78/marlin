@@ -1310,8 +1310,9 @@ def test_bit_reader_reads_the_body_of_a_message_type_that_is_not_decoded() -> No
     assert body.total_bits == 168
 
     reader = BitReader(body.raw_payload, body.total_bits)
-    assert reader.u(6) == 4  # message type: the payload starts with it
-    assert reader.u(2) == 0  # repeat indicator
+    reader.skip(6)  # message type: the payload starts with it
+    reader.skip(2)  # repeat indicator
+    assert reader.position() == 8
     assert reader.u(30) == 3669702  # MMSI
     assert reader.u(14) == 2007  # year
     assert reader.u(4) == 5  # month
@@ -1364,6 +1365,113 @@ def test_bit_reader_width_that_no_machine_word_holds_raises_overflow_error() -> 
     with pytest.raises(OverflowError):
         reader.i(2**70)
     assert repr(reader) == "BitReader(total_bits=8, cursor=0, remaining=8)"
+
+
+def test_bit_reader_reads_64_bits_past_the_end_as_zero() -> None:
+    # The widest read with no bit before the end, on a payload of no
+    # bits and on one that the cursor has passed.
+    assert BitReader(b"", total_bits=0).u(64) == 0
+    assert BitReader(b"", total_bits=0).i(64) == 0
+    reader = BitReader(bytes([0xFF, 0xFF]), total_bits=8)
+    assert reader.u(8) == 0xFF
+    assert reader.u(64) == 0
+    assert reader.i(64) == 0
+
+
+def test_bit_reader_skip_moves_the_cursor_and_reads_nothing() -> None:
+    # 0001_0010 0011_0100 0101_0110. Twelve bits are skipped, across the
+    # first byte boundary, and the next eight are 0100_0101.
+    reader = BitReader(bytes([0x12, 0x34, 0x56]), total_bits=24)
+    reader.skip(12)
+    assert reader.position() == 12
+    assert reader.remaining() == 12
+    assert reader.u(8) == 0x45
+
+
+def test_bit_reader_skip_takes_a_count_above_64_bits() -> None:
+    # 104 bits, zeros but for the last four, 1010. `u(100)` raises
+    # `ValueError`; a skip of 100 leaves those four.
+    reader = BitReader(bytes([0] * 12 + [0x0A]), total_bits=104)
+    reader.skip(100)
+    assert reader.position() == 100
+    assert reader.remaining() == 4
+    assert reader.u(4) == 0b1010
+
+
+def test_bit_reader_skip_past_the_end_raises_nothing() -> None:
+    # The payload has 16 bits and 8 are declared, so the bits a read
+    # must not return are ones.
+    reader = BitReader(bytes([0xFF, 0xFF]), total_bits=8)
+    reader.skip(12)
+    assert repr(reader) == "BitReader(total_bits=8, cursor=12, remaining=0)"
+    assert reader.u(4) == 0
+    assert reader.string(2) == ""
+
+
+def test_bit_reader_skip_of_a_count_that_no_machine_word_holds_raises_overflow_error() -> None:
+    # The conversion of the argument raises it, as for a width.
+    reader = BitReader(bytes([0xFF]), total_bits=8)
+    with pytest.raises(OverflowError):
+        reader.skip(-1)
+    with pytest.raises(OverflowError):
+        reader.skip(2**70)
+    assert reader.position() == 0
+
+
+def test_bit_reader_position_follows_each_read() -> None:
+    # 24 bits; the position does not depend on what they hold.
+    reader = BitReader(bytes([0x04, 0x25, 0x20]), total_bits=24)
+    assert reader.position() == 0
+    reader.u(3)
+    assert reader.position() == 3
+    reader.i(5)
+    assert reader.position() == 8
+    reader.b()
+    assert reader.position() == 9
+    reader.string(1)
+    assert reader.position() == 15
+
+
+def test_bit_reader_position_can_be_above_total_bits() -> None:
+    # 12 bits hold "AB". A string of four characters moves the cursor
+    # by 4 × 6 bits, and a read past the end moves it by its width.
+    reader = BitReader(bytes([0b00000100, 0b00100000]), total_bits=12)
+    assert reader.string(4) == "AB"
+    assert reader.position() == 24
+    assert reader.u(6) == 0
+    assert reader.position() == 30
+    assert reader.remaining() == 0
+
+
+def test_bit_reader_remaining_counts_to_a_total_bits_above_the_payload() -> None:
+    # 100 bits are declared over 8. `remaining()` counts to the declared
+    # length, and a read past the 8 bits returns zeros before it is 0.
+    reader = BitReader(bytes([0xFF]), total_bits=100)
+    assert reader.remaining() == 100
+    reader.skip(50)
+    assert reader.remaining() == 50
+    assert reader.u(8) == 0
+    assert reader.string(2) == ""
+    assert repr(reader) == "BitReader(total_bits=100, cursor=70, remaining=30)"
+    reader.skip(31)
+    assert reader.remaining() == 0
+
+
+def test_bit_reader_read_after_a_cursor_far_past_the_end_returns() -> None:
+    # A read once walked from the start of the payload to the cursor,
+    # 64 bits a step. This string puts the cursor at the largest machine
+    # word, where one such read takes more than a year. The suite has no
+    # timeout, so a read that walks again shows as a test that hangs.
+    reader = BitReader(b"", total_bits=0)
+    assert reader.string(sys.maxsize) == ""
+    assert reader.position() == 2 * sys.maxsize + 1
+    assert reader.u(8) == 0
+    assert reader.i(8) == 0
+    assert reader.b() is False
+    assert reader.string(1) == ""
+    reader.skip(1)
+    assert reader.position() == 2 * sys.maxsize + 1
+    assert reader.remaining() == 0
 
 
 # ---------- decoding through the parser ----------

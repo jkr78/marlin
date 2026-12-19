@@ -244,6 +244,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   return: `"replaced"`, `"timed_out"`, `"evicted"` and
   `"out_of_order"`. It is an alias to annotate with, as
   `marlin.field.Kind` is. A later version can add a string.
+- `marlin.ais.BitReader.skip` and `BitReader.position`. `skip(n)`
+  moves the cursor `n` bits on and reads none of them; `n` has no limit
+  of 64, so `skip(100)` passes over a field that `u(100)` refuses.
+  `position()` is the cursor, in bits from the start of the payload. A
+  read or a skip past the end moves the cursor as one before the end
+  does, so the position can be above `total_bits`.
 
 ### Fixed
 
@@ -330,9 +336,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The docstrings of `marlin.ais.BitReader`, of its `string` method and
   of `marlin.nmea.Prdid` are written for a Python reader. They named
   Rust types and described how the binding is built. `help(BitReader)`
-  says what to pass it and, in plain words, what a read costs.
-  `help(Prdid)` says that the class is not instantiable, and names the
-  three strings of `variant` and the three classes of `body`.
+  says what to pass it. `help(Prdid)` says that the class is not
+  instantiable, and names the three strings of `variant` and the three
+  classes of `body`.
   `marlin.nmea.Psxn` calls itself a message, as the other message
   classes of `marlin.nmea` do; it said payload.
 - Ten class docstrings of `marlin.nmea` called a property a field, as
@@ -380,6 +386,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   worker. A `PartialDiscardedError` or a `GroupDiscardedError` that the
   bindings raise does not pickle: its `partial` or its `group` is a
   binding class, and no binding class pickles.
+- A read of `marlin.ais.BitReader` no longer costs time in proportion
+  to the cursor. Each read walked from the start of the payload to the
+  cursor, so reading a payload to its end was quadratic in its length:
+  a payload of a million bits, read 8 bits at a time, took 40 s and
+  takes 0.01 s. The payload does not bound the cursor, and a read far
+  past the end cost the same walk. `help(BitReader)` stated that cost
+  and no longer does.
 
 ### Changed (BREAKING)
 

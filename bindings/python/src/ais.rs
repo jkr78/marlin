@@ -2975,14 +2975,11 @@ impl PyAisMessage {
 /// `total_bits` is its length in bits: `Other.raw_payload` and
 /// `Other.total_bits` hold both for a message the bindings do not
 /// decode. The reader keeps a copy of the bytes and a cursor, which each
-/// read advances. A read costs time in proportion to the cursor
-/// position, so reading a payload to its end is quadratic in its length:
-/// small at the length of an AIS payload.
-// Every read constructs a fresh Rust `BitReader` and fast-forwards it
-// to the cursor: O(cursor) per call, O(n²) in total, accepted at AIS
-// rates (Type 5 is ~20 field reads × ~200-bit midpoint ≈ 4k bit-ops per
-// decode). A live `BitReader` borrows the bytes, so storing one beside
-// them would need a self-referential struct.
+/// read advances and `skip(n)` moves; `position()` is where it is.
+// A live `marlin_ais::BitReader` borrows the bytes, so storing one
+// beside them would need a self-referential struct. Each call builds
+// one at the cursor and takes the cursor back from it: see
+// `with_reader`.
 #[pyclass(name = "BitReader", module = "marlin.ais")]
 pub struct PyBitReader {
     data: Vec<u8>,
@@ -3005,22 +3002,20 @@ impl PyBitReader {
     /// `ValueError` and reads nothing. Past-end reads saturate to zero.
     fn u(&mut self, n: usize) -> PyResult<u64> {
         Self::check_width(n)?;
-        Ok(self.read_unsigned(n))
+        Ok(self.with_reader(|r| r.u(n)))
     }
 
     /// Read `n` bits as signed two's complement, at most 64: a larger
     /// `n` raises `ValueError` and reads nothing.
     fn i(&mut self, n: usize) -> PyResult<i64> {
         Self::check_width(n)?;
-        let mut r = self.at_cursor();
-        let v = r.i(n);
-        self.cursor = self.cursor.saturating_add(n);
-        Ok(v)
+        Ok(self.with_reader(|r| r.i(n)))
     }
 
     /// Read a single bit as `bool`.
+    #[allow(clippy::redundant_closure_for_method_calls)] // the path fixes the lifetime of the reader
     fn b(&mut self) -> bool {
-        self.read_unsigned(1) != 0
+        self.with_reader(|r| r.b())
     }
 
     /// Read `chars` 6-bit AIS characters. Trailing `@` padding is kept
@@ -3034,18 +3029,30 @@ impl PyBitReader {
     /// is read with zeros for its missing bits. The cursor advances by
     /// `chars` × 6 bits whatever the string holds.
     fn string(&mut self, chars: usize) -> String {
-        let mut r = self.at_cursor();
-        let v = r.string(chars);
-        // AIS 6-bit chars are 6 bits each; advance the cursor manually
-        // because we constructed a fresh BitReader (its cursor doesn't
-        // update ours).
-        self.cursor = self.cursor.saturating_add(chars.saturating_mul(6));
-        v
+        self.with_reader(|r| r.string(chars))
+    }
+
+    /// Move the cursor `n` bits on and read none of them. `n` has no
+    /// limit of 64, as the width of `u` and `i` has. A skip past the
+    /// end of the payload raises nothing: a `u`, `i` or `b` read after
+    /// it returns zeros and `string` returns an empty string, and
+    /// `remaining()` is 0 once the cursor is at or past `total_bits`.
+    fn skip(&mut self, n: usize) {
+        self.with_reader(|r| r.skip(n));
     }
 
     /// Bits remaining between the cursor and `total_bits`.
     fn remaining(&self) -> usize {
-        self.total_bits.saturating_sub(self.cursor)
+        self.at_cursor().remaining()
+    }
+
+    /// The position of the cursor, in bits from the start of the
+    /// payload. A read or a skip past the end moves the cursor as one
+    /// before the end does, so the position can be above `total_bits`.
+    /// It stops at `2 * sys.maxsize + 1`, the largest count a machine
+    /// word holds.
+    fn position(&self) -> usize {
+        self.cursor
     }
 
     fn __repr__(&self) -> String {
@@ -3060,9 +3067,9 @@ impl PyBitReader {
 
 impl PyBitReader {
     /// The widest read of `u` and `i`. `marlin_ais::BitReader` returns
-    /// 64 bits at most and clamps a wider read to them, while the
-    /// cursor here would move by the width asked for, past bits that
-    /// nothing read.
+    /// 64 bits at most and clamps a wider read to them: a caller that
+    /// asked for 100 bits would get 64 and a cursor 64 bits on, with
+    /// nothing to say so.
     const MAX_READ_BITS: usize = 64;
 
     /// Raise `ValueError` for a read wider than
@@ -3077,28 +3084,21 @@ impl PyBitReader {
         Ok(())
     }
 
-    /// Read `n` unsigned bits, 64 at most, and advance the cursor by
-    /// `n`. The caller has checked the width.
-    fn read_unsigned(&mut self, n: usize) -> u64 {
+    /// Run one operation of a `marlin_ais::BitReader` at the cursor and
+    /// take the cursor back from it. That reader alone decides how far
+    /// an operation moves the cursor: this class repeats none of its
+    /// arithmetic.
+    fn with_reader<T>(&mut self, operation: impl FnOnce(&mut RustBitReader<'_>) -> T) -> T {
         let mut r = self.at_cursor();
-        let v = r.u(n);
-        self.cursor = self.cursor.saturating_add(n);
+        let v = operation(&mut r);
+        self.cursor = r.position();
         v
     }
 
-    /// Construct a fresh Rust `BitReader` and fast-forward it to the
-    /// current cursor. O(cursor) per call — see the comment on the
-    /// struct for the rationale.
+    /// A `marlin_ais::BitReader` over the bytes, at the cursor.
     fn at_cursor(&self) -> RustBitReader<'_> {
         let mut r = RustBitReader::new(&self.data, self.total_bits);
-        // Consume `self.cursor` bits in 64-bit chunks, with a remainder.
-        for _ in 0..(self.cursor / 64) {
-            let _ = r.u(64);
-        }
-        let rem = self.cursor % 64;
-        if rem > 0 {
-            let _ = r.u(rem);
-        }
+        r.skip(self.cursor);
         r
     }
 }
