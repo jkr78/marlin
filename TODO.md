@@ -7,15 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Settle whether clippy::string_slice guards the slices of a str
-  `indexing_slicing`, denied in the workspace, does not read a slice
-  of a `str`, which panics off a character boundary or past the end.
-  `clippy::string_slice` does. Its only hits in the library crates
-  are seven lines in the `from_str` of `UtcTime` and of `UtcDate`
-  (`utc_time.rs`), each safe after a check for six ASCII digits or a
-  `find('.')`. Denying it means an expect with a reason on those
-  lines, or a rewrite with `get(..)`. Found 2026-12-19 in a review.
-  [crates][draft]
 - [ ] Drop the allow of dead_code on the test fixture modules
   The `testing.rs` of marlin-ais, marlin-klv, marlin-nmea-0183 and
   marlin-nmea-envelope each open with an allow of `dead_code`. None
