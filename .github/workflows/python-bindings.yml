@@ -218,6 +218,13 @@ jobs:
   # workflow: python-bindings.yml). After the first publish, the entry
   # graduates from "pending" to a regular trusted publisher.
   #
+  # The job runs in the environment `pypi` of the repository (Settings,
+  # Environments). The environment holds the job until a required
+  # reviewer approves it, and takes tags that match `v*` alone: a pushed
+  # tag builds the wheels and then waits. The trusted publisher on
+  # pypi.org is to name the environment too: one that names none takes
+  # the job from any environment, or from none.
+  #
   # Path B fallback (if you prefer a long-lived API token over OIDC):
   #   1. Drop `permissions: id-token: write`
   #   2. Add to the publish step:
@@ -229,6 +236,7 @@ jobs:
     needs: [release-check, build, test, sdist]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
+    environment: pypi
     permissions:
       id-token: write
     steps:

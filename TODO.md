@@ -80,16 +80,17 @@ commit that closes them.
   decide what goes into the wheels and the sdist. Inputs exist
   (`maturin-version`, `container`); Dependabot follows none of
   them. Found 2026-12-18 while locking the actions. [ci][draft]
-- [ ] Give the publish job of the bindings a GitHub environment
-  The `publish` job of `python-bindings.yml` names no environment,
-  so the trusted publisher on PyPI accepts any job of that workflow,
-  and a pushed `v*` tag is all that stands before the upload. PyPI
-  strongly recommends one: the publisher can then be bound to the
-  environment, and the environment can ask for a reviewer before the
-  job starts. Add `environment: pypi` to the job, create the
-  environment, and set its name on the publisher at pypi.org, which
-  takes the owner of the project. Decide whether a reviewer is
-  required. Found 2026-12-18 while locking the actions. [ci][draft]
+- [ ] Bind the trusted publisher of marlin-py to the environment pypi
+  The `publish` job of `python-bindings.yml` runs in the environment
+  `pypi`, which holds it for an approval and takes `v*` tags alone. The
+  trusted publisher at pypi.org names no environment yet, so it takes a
+  token from any job of that workflow. It takes the owner of the
+  project: at pypi.org, marlin-py, Publishing, add a GitHub publisher
+  (owner `jkr78`, repository `marlin`, workflow `python-bindings.yml`,
+  environment `pypi`), then remove the old one before the next tag, or
+  the old one hides a mistake in the new. Then rewrite the paragraph on
+  the pending publisher above the job, which describes the first
+  publish. The next tag is the proof. [ci][ready]
 - [ ] Pin the Documentation URL of marlin-py to the release tag
   `[project.urls]` of `bindings/python/pyproject.toml` sends the
   Documentation link of the PyPI page to `tree/main/bindings/python`,

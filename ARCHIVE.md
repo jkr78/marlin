@@ -3,6 +3,25 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give the publish job of the bindings a GitHub environment **DONE 2026-12-19**
+  The `publish` job of `python-bindings.yml` names no environment,
+  so the trusted publisher on PyPI accepts any job of that workflow,
+  and a pushed `v*` tag is all that stands before the upload. PyPI
+  strongly recommends one: the publisher can then be bound to the
+  environment, and the environment can ask for a reviewer before the
+  job starts. Add `environment: pypi` to the job, create the
+  environment, and set its name on the publisher at pypi.org, which
+  takes the owner of the project. Decide whether a reviewer is
+  required. Found 2026-12-18 while locking the actions. [ci][draft]
+  Landed: the environment `pypi` exists, with the owner as its required
+  reviewer, self-review allowed and `v*` tags alone, and the job names
+  it. Decided: a reviewer is required, which is one approval a release.
+  An admin can still start a waiting job without the approval, the
+  default of GitHub, and the only admin is the reviewer. The release
+  steps say where to approve and what to do when PyPI refuses the
+  upload. Not landed: the publisher at pypi.org is not bound to the
+  environment, which takes the owner of the project; a card holds the
+  steps. Not shown: the whole path, until the next tag.
 - [x] Give each Python exception its public module as __module__ **DONE 2026-12-19**
   Every marlin exception has `__module__` `"_core"`: a traceback reads
   `_core.EnvelopeError: ...`, and `pickle.dumps` of one fails with

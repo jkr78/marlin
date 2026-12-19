@@ -59,9 +59,18 @@ part that matters; each step's command is in the justfile.
    `gh actions-lock --verify` on `main` says which entry is wrong, and
    the head of `.github/workflows/ci.yml` says how the lockfile is
    written again. The tag goes on the commit that fixes it, once step 4
-   holds for that commit. The workflow points the relative links of the
-   bindings README at that tag before it builds, so the page on PyPI
-   links to the guide and the crates of the release.
+   holds for that commit. On a run that passes these, the `publish` job
+   waits in the environment `pypi` until a required reviewer approves
+   it: once the jobs before it are green, approve it on the page of the
+   run ("Review deployments"). A job that is not approved uploads
+   nothing: it waits 30 days and then fails, and a rejection ends it
+   sooner. An upload that PyPI refuses with `invalid-publisher` has
+   uploaded nothing either: the trusted publisher at pypi.org and the
+   job disagree on the repository, the workflow or the environment.
+   Correct the publisher and run the failed job again, which waits for
+   approval again; the tag stays. The workflow points the relative links
+   of the bindings README at that tag before it builds, so the page on
+   PyPI links to the guide and the crates of the release.
 6. **Publish the crates** from the tagged checkout, once the run of the
    tag is green, leaf first, each waiting for the previous one's index
    entry: `marlin-field`,
