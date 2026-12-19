@@ -3,6 +3,39 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Stop BitReader::u(64) from panicking past the end in a debug build **DONE 2026-12-19**
+  `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
+  when the first bit is at or past the end. With overflow checks
+  `BitReader::new(&[], 0).u(64)` panics; in release it returns 0.
+  ADR-0007 and `docs/architecture.md` say that no read panics. The
+  Python `BitReader` fast-forwards with `u(64)`, so a debug build of
+  the bindings panics on a read 64 bits past the end; the wheel is a
+  release build. The fuzz target gives a width of 63 at most, though
+  its header says widths above 64 are read: widen it with the fix.
+  Found 2026-12-18 in a review. [ais][ready]
+  Landed: `u` counts the bits that come before the end, reads those and
+  shifts once for the rest, which it skips when no bit was read; the
+  end is one private method that `string` calls too. Five unit tests
+  hold the 64-bit read at the end, from both sides. An op of the fuzz
+  target is two bytes, the second a width of 0 to 255, and a `u` or an
+  `i` that starts at or past the end must be 0; its seeds are
+  hand-curated for that format, beside the input the widened target
+  found on the old code. The docs of `u` and of `remaining()` say that
+  a buffer shorter than `total_bits` ends a read too. Not landed: no
+  Python change and no Python test, since the wheel and `just py-dev`
+  are release builds; no Python test reads 64 bits or more past the
+  end. 0.4.0 alone, no 0.3.1: no body decoder reads 64 bits.
+- [x] Check the buffer length in the body decoders **CANCELLED 2026-12-19** no public path hands over a buffer shorter than `total_bits`; reopen when one does, or a caller reports a decoded zero
+  A public body decoder, such as `decode_position_report_a`, checks its
+  minimum length against `total_bits` alone. Given a buffer that holds
+  fewer bits than `total_bits`, it decodes the fields past the buffer
+  as zero values: `decode_position_report_a(&[0x04], 168)` is `Ok` with
+  a latitude and a longitude of 0.0, where `docs/architecture.md` says
+  a short payload never yields a fabricated zero. Left as it is:
+  `armor::decode` and the reassembler hand over a pair that agrees, so
+  only a caller that builds a pair by hand meets it, and the docs of
+  `BitReader` say where a read ends. Found 2026-12-19 in a review.
+  [ais]
 - [x] Give the publish job of the bindings a GitHub environment **DONE 2026-12-19**
   The `publish` job of `python-bindings.yml` names no environment,
   so the trusted publisher on PyPI accepts any job of that workflow,

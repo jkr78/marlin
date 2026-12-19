@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Assert in the BitReader fuzz target that a string stops at the end
+  The header of `fuzz/fuzz_targets/ais_bit_reader.rs` says a string
+  must stop at the end, and the `string` arm discards its result, so
+  the target checks `string` for a panic alone. The target knows the
+  end and the cursor since the fix of the 64-bit read: assert that
+  `string(n)` has `n` characters, or as many as start before the end
+  when those are fewer. The unit tests of `string` hold the rule; the
+  target would hold it across the mixes of reads that no test writes.
+  Found 2026-12-19 in a review. [ais][ready]
 - [ ] Make the binding classes pickle
   No binding class pickles: `pickle.dumps` of a decoded message raises
   `TypeError: cannot pickle 'marlin.ais.AisMessage' object`. So a worker
@@ -100,16 +109,6 @@ commit that closes them.
   have `scripts/check_release.py` hold it to the version. Changelog
   stays on `main`, and the docs.rs links on `latest`. Found
   2026-12-18 while pinning the links of the README. [py][ready]
-- [ ] Stop BitReader::u(64) from panicking past the end in a debug build
-  `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
-  when the first bit is at or past the end. With overflow checks
-  `BitReader::new(&[], 0).u(64)` panics; in release it returns 0.
-  ADR-0007 and `docs/architecture.md` say that no read panics. The
-  Python `BitReader` fast-forwards with `u(64)`, so a debug build of
-  the bindings panics on a read 64 bits past the end; the wheel is a
-  release build. The fuzz target gives a width of 63 at most, though
-  its header says widths above 64 are read: widen it with the fix.
-  Found 2026-12-18 in a review. [ais][ready]
 - [ ] Give marlin_ais::BitReader a skip, so a Python read is O(1)
   The Python `BitReader` builds a Rust reader for every read and
   fast-forwards it to its cursor by reading: the Rust type borrows the
