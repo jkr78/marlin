@@ -3,6 +3,40 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Skip the prefix of an AIS message through one helper **CANCELLED 2026-12-19** one line a wire field mirrors the table of the standard; reopen when a decoder gets a width of the prefix wrong
+  The body decoders pass over the message type and the repeat
+  indicator as `r.skip(6); r.skip(2);` in nine places, with literal
+  widths, where `check_message_type` uses `MSG_TYPE_BITS` and no
+  constant holds the width of the repeat indicator. One helper beside
+  `check_message_type` would hold both. Left as it is: the widths are
+  those of ITU-R M.1371 and do not change, and each line names its
+  field. Found 2026-12-19 in a review. [ais]
+- [x] Give marlin_ais::BitReader a skip, so a Python read is O(1) **DONE 2026-12-19**
+  The Python `BitReader` builds a Rust reader for every read and
+  fast-forwards it to its cursor by reading: the Rust type borrows the
+  bytes and has no way to move its cursor. So a read costs time in
+  proportion to the cursor, and the cursor has no bound: it runs past
+  the end of the payload, and the loop runs with it: a read after
+  `string(10**10)` took 0.2 s, so after `string(10**15)` about 6 hours.
+  A `BitReader::skip(bits)`, or a constructor at an offset, makes a read
+  O(1) and lets the cost sentence leave `help(BitReader)`. It adds to
+  the public API of marlin-ais: decide the name, and whether the
+  cursor stops at the end. Found 2026-12-18 in a review. [ais][draft]
+  Landed: `BitReader::skip(n)` moves the cursor by the whole `n`, past
+  the end and above 64 bits, and `BitReader::position()` reports the
+  cursor; ADR-0007 states the rule of the cursor. The Python class
+  builds a reader at its cursor with a skip, takes the cursor back
+  from `position()` and repeats none of that arithmetic, and has a
+  `skip` and a `position` of its own. A read costs the same at any
+  cursor: a payload of a million bits, read 8 bits at a time, took
+  40 s and takes 0.01 s. A read after `string(10**10)` took 0.76 s on
+  the commit before, not the 0.2 s above, which was measured before
+  the fix of the 64-bit read. The body decoders skip the 30 fields
+  they read and dropped. The fuzz target skips too, and holds
+  `position()` and `remaining()` after every operation. Not landed:
+  the cursor does not stop at the end; the `repr` of the Python class
+  still says `cursor=`; no timeout holds the Python test of the cost,
+  which hangs if a read walks to the cursor again.
 - [x] Stop BitReader::u(64) from panicking past the end in a debug build **DONE 2026-12-19**
   `marlin_ais::BitReader::u(64)` and `i(64)` shift a `u64` left by 64
   when the first bit is at or past the end. With overflow checks

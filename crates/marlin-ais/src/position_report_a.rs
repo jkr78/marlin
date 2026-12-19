@@ -262,9 +262,9 @@ pub fn decode_position_report_a(
 
     let mut r = BitReader::new(bits, total_bits);
     // message type (6 bits), checked above
-    let _ = r.u(6);
+    r.skip(6);
     // repeat indicator (2 bits) — `decode_message` puts it on `AisMessage`.
-    let _ = r.u(2);
+    r.skip(2);
 
     // u(30) fits easily in u32.
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
@@ -286,7 +286,7 @@ pub fn decode_position_report_a(
         sentinel::MANOEUVRE_NOT_AVAILABLE,
         ManoeuvreIndicator::from_code,
     );
-    let _ = r.u(2); // spare
+    r.skip(2); // spare
     let transmit_power = read_transmit_power(&mut r);
     let raim = r.b();
     // radio_status: 19 bits.

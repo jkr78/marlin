@@ -18,16 +18,16 @@ and without one the round-trip assertions and the walk past the first
 packet never run. `envelope` holds four hand-curated inputs
 beside its minimised ones, for the same reason: a blind run rarely
 builds a sentence that parses after TAG blocks.
-`ais_bit_reader` holds six hand-curated inputs beside the one a run
-found, for another reason: they are the reads that once panicked, a
+`ais_bit_reader` holds nine hand-curated inputs beside the one a run
+found, for another reason: six are the reads that once panicked, a
 read of 64 bits or more that starts at or past the end, and their
-neighbours.
+neighbours, and three are skips, which none of the other seeds runs.
 
 | Target | Examples |
 | --- | --- |
 | `envelope` | `!` (truncated AIS start), `$` (truncated NMEA start), `$*` (start + checksum, no body), `$$` (double start), two line ends; hand-curated: a tagged sentence, two TAG blocks before a `!` sentence, a TAG block before a line end, two TAG blocks alone |
 | `ais_armor` | `\0`, `\003` (control bytes through the 6-bit alphabet) |
-| `ais_bit_reader` | `u(64)` and `i(64)` with 0 bits declared, `u(64)` with 8 bits declared, two `u(64)` with 2040 bits declared over 32, `u(255)` and `string(255)` with 0 bits declared (hand-curated: each is a first byte for `total_bits` and pairs of an operation and a width); and the input a run found for the panic, `u(65)` with 0 bits declared |
+| `ais_bit_reader` | `u(64)` and `i(64)` with 0 bits declared, `u(64)` with 8 bits declared, two `u(64)` with 2040 bits declared over 32, `u(255)` and `string(255)` with 0 bits declared, `skip(255)` with 0 bits declared, `skip(100)` then `u(64)` with 2040 bits declared over 32, `skip(3)` then `u(8)` with 16 bits declared (hand-curated: each is a first byte for `total_bits` and pairs of an operation and a width); and the input a run found for the panic, `u(65)` with 0 bits declared |
 | `ais_parser` | Truncations of the full envelope→armor→decode pipeline |
 | `nmea_0183_decode` | Well-formed sentences with a not-available, invalid or half-filled paired field (hand-curated, not libfuzzer-minimised) |
 | `klv_decode` | Checksum-valid ST 0601 sets: every typed tag, every signed-tag sentinel, a wrong-length tag, a wrong-length occurrence beside a readable one, a tag with two readable occurrences and an unknown tag between them, tags of 128 and above up to the largest, the minimal set; and five sets `decode` refuses, there to reach those branches: two Tag 2 items, a Tag 1 with an item after it, two Tag 1 items, a tag with a leading `0x80` byte, a tag above `u32::MAX` (hand-curated, not libfuzzer-minimised; a blind run rarely produces a valid Tag 1) |

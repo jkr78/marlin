@@ -37,7 +37,7 @@ just fuzz-release              # one CPU-hour per target, before a release
 | ---------------- | -------------------------------------------------------- |
 | `envelope`       | `Streaming` feed, pull and `clear`; `OneShot` against `parse` |
 | `ais_armor`      | `armor::decode(payload, fill_bits)`                      |
-| `ais_bit_reader` | `BitReader::{u,i,b,string}` over arbitrary packed bytes  |
+| `ais_bit_reader` | `BitReader::{u,i,b,string,skip}` over arbitrary packed bytes; asserts `position()` and `remaining()` after each |
 | `ais_parser`     | Full `AisFragmentParser<Streaming>` pipeline (envelope → AIVDM wrapper → reassembler → armor → typed decode) |
 | `ais_reassembler` | `AisReassembler` under arbitrary headers and ticks; asserts every fragment fed is completed, errored, counted in a discard record or held |
 | `ais_tagged_parser` | `AisFragmentParser::next_tagged_message` over `Streaming` with built lines and ticks (envelope → TAG block group assembler → reassembler → typed decode); asserts both keep within their limits and a message has the TAG blocks of its lines |

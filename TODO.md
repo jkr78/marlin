@@ -7,11 +7,31 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Drop the allows of cast_possible_truncation that suppress nothing
+  Thirteen `#[allow(clippy::cast_possible_truncation)]` stand in the
+  non-test code of marlin-ais: one on each of six body decoders, four
+  in `static_data_b.rs`, one in `shared_types.rs` and two in
+  `message.rs`. Every cast under them follows a mask, which clippy
+  reads: it passes with all thirteen deleted, and fails on a cast
+  with no mask. An allow over a whole function lets a later unmasked
+  cast through. Delete them, and look for the same in the other
+  crates. Measured 2026-12-19 in a review, clippy 0.1.100.
+  [ais][ready]
+- [ ] Settle whether an OverflowError test names its message
+  A test of the bindings that gives invalid input names the exact
+  error, with `match=`. The tests of an integer that no machine word
+  holds differ: `test_ais.py` and `test_nmea.py` assert
+  `OverflowError` alone, and `test_nmea.py` says why (the message
+  comes from the conversion of the argument and has changed wording),
+  while `test_klv.py` passes `match=`. Decide which, state the
+  exception in the rule if there is one, and align the three files.
+  Found 2026-12-19 in a review. [py][draft]
 - [ ] Assert in the BitReader fuzz target that a string stops at the end
   The header of `fuzz/fuzz_targets/ais_bit_reader.rs` says a string
   must stop at the end, and the `string` arm discards its result, so
-  the target checks `string` for a panic alone. The target knows the
-  end and the cursor since the fix of the 64-bit read: assert that
+  the target holds where a `string` leaves the cursor and nothing of
+  what it returns. The target knows the end, and `position()` gives it
+  the cursor: assert that
   `string(n)` has `n` characters, or as many as start before the end
   when those are fewer. The unit tests of `string` hold the rule; the
   target would hold it across the mixes of reads that no test writes.
@@ -109,17 +129,6 @@ commit that closes them.
   have `scripts/check_release.py` hold it to the version. Changelog
   stays on `main`, and the docs.rs links on `latest`. Found
   2026-12-18 while pinning the links of the README. [py][ready]
-- [ ] Give marlin_ais::BitReader a skip, so a Python read is O(1)
-  The Python `BitReader` builds a Rust reader for every read and
-  fast-forwards it to its cursor by reading: the Rust type borrows the
-  bytes and has no way to move its cursor. So a read costs time in
-  proportion to the cursor, and the cursor has no bound: it runs past
-  the end of the payload, and the loop runs with it: a read after
-  `string(10**10)` took 0.2 s, so after `string(10**15)` about 6 hours.
-  A `BitReader::skip(bits)`, or a constructor at an offset, makes a read
-  O(1) and lets the cost sentence leave `help(BitReader)`. It adds to
-  the public API of marlin-ais: decide the name, and whether the
-  cursor stops at the end. Found 2026-12-18 in a review. [ais][draft]
 - [ ] Make the stub module docstrings agree with the runtime ones
   The module docstring of each of the six stubs differs from the
   runtime one, and no test compares them. They are not copies that

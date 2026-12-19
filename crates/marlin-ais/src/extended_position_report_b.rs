@@ -91,10 +91,10 @@ pub fn decode_extended_position_report_b(
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // message type, checked above
-    let _ = r.u(2); // repeat indicator
+    r.skip(6); // message type, checked above
+    r.skip(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _ = r.u(8); // spare
+    r.skip(8); // spare
 
     let speed_over_ground_kn = SPEED_OVER_GROUND.read(r.u(10));
     let position_accuracy = r.b();
@@ -103,7 +103,7 @@ pub fn decode_extended_position_report_b(
     let course_over_ground_deg = COURSE_OVER_GROUND.read(r.u(12));
     let true_heading_deg = TRUE_HEADING.read(r.u(9));
     let timestamp = timestamp(r.u(6));
-    let _ = r.u(4); // spare
+    r.skip(4); // spare
 
     let vessel_name = trim_ais_string(r.string(20));
     let ship_type = read_ship_type(&mut r);
@@ -112,7 +112,7 @@ pub fn decode_extended_position_report_b(
     let raim = r.b();
     let dte = r.b();
     let assigned_flag = r.b();
-    let _ = r.u(4); // spare
+    r.skip(4); // spare
 
     Ok(ExtendedPositionReportB {
         mmsi,

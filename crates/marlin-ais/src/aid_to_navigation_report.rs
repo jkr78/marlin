@@ -266,8 +266,8 @@ pub fn decode_aid_to_navigation_report(
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // message type, checked above
-    let _ = r.u(2); // repeat indicator
+    r.skip(6); // message type, checked above
+    r.skip(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let aton_type = AtonType::from_u5((r.u(5) & 0x1F) as u8);
     let mut name = r.string(NAME_CHARS);
@@ -282,7 +282,7 @@ pub fn decode_aid_to_navigation_report(
     let raim = r.b();
     let virtual_aton = r.b();
     let assigned_flag = r.b();
-    let _ = r.b(); // spare
+    r.skip(1); // spare
 
     // Cannot underflow: the floor check above guarantees total_bits >= 272.
     let extension_chars =

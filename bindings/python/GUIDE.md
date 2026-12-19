@@ -373,8 +373,8 @@ from marlin.ais import BitReader, Other
 
 if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
     reader = BitReader(body.raw_payload, body.total_bits)
-    reader.u(6)                              # message type
-    reader.u(2)                              # repeat indicator
+    reader.skip(6)                           # message type
+    reader.skip(2)                           # repeat indicator
     mmsi = reader.u(30)
     year = reader.u(14)
     month = reader.u(4)
@@ -389,8 +389,11 @@ if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
 
 - The reader starts at the first bit of the payload, so the message
   type, the repeat indicator and the MMSI come before the other fields.
+- `skip(n)` passes over `n` bits and reads none of them, and
+  `position()` is how far the cursor is from the first bit.
 - `u(n)` and `i(n)` read 64 bits at most: a larger `n` raises
-  `ValueError` and reads nothing. Read a wider field in parts.
+  `ValueError` and reads nothing. Read a wider field in parts. A skip
+  has no such limit.
 - A `u`, `i` or `b` read past the end of the payload returns zeros and
   raises nothing, and an `Other` body can be shorter than the layout of
   its message type. Compare `total_bits` with the length of the layout,

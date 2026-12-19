@@ -446,7 +446,8 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 - `bit_reader` — `BitReader` reads unsigned, two's-complement signed,
   boolean, and 6-bit-ASCII string fields (ITU-R M.1371-6 §A7-3,
   Table 45). A read past the end returns zeros and never panics; a
-  string stops at the end.
+  string stops at the end. `skip` moves the cursor with no read, and
+  `position` reports it.
 - `reassembly` — `AisReassembler` joins multi-sentence payloads and
   keeps the TAG block run of each fragment with its message:
   `ReassembledPayload::tag_blocks()` reads them as one run.

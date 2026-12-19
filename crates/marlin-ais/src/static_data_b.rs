@@ -262,10 +262,10 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
         return Err(AisError::PayloadTooShort);
     }
     let mut peek = BitReader::new(bits, total_bits);
-    let _ = peek.u(6); // message type, checked above
-    let _ = peek.u(2); // repeat indicator
+    peek.skip(6); // message type, checked above
+    peek.skip(2); // repeat indicator
     let mmsi_preview = peek.u(30);
-    let part = peek.u(2);
+    let part = peek.u(PART_NUMBER_BITS);
 
     match part {
         PART_A => decode_static_data_b_24a(bits, total_bits).map(StaticDataB::PartA),
@@ -298,10 +298,10 @@ pub fn decode_static_data_b_24a(
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // message type, checked above
-    let _ = r.u(2); // repeat indicator
+    r.skip(6); // message type, checked above
+    r.skip(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _ = r.u(2); // part number, checked above
+    r.skip(PART_NUMBER_BITS); // part number, checked above
     let vessel_name = trim_ais_string(r.string(20));
     // Remaining bits are spare / padding in Part A.
     Ok(StaticDataB24A { mmsi, vessel_name })
@@ -325,10 +325,10 @@ pub fn decode_static_data_b_24b(
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // message type, checked above
-    let _ = r.u(2); // repeat indicator
+    r.skip(6); // message type, checked above
+    r.skip(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
-    let _ = r.u(2); // part number, checked above
+    r.skip(PART_NUMBER_BITS); // part number, checked above
     let ship_type = read_ship_type(&mut r);
     // One 42-bit field, read both ways (ADR-0025): `text_reader` reads
     // it again from the same bit as seven characters.
@@ -367,7 +367,7 @@ fn check_part_number(bits: &[u8], total_bits: usize, takes: u64) -> Result<(), A
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(PART_NUMBER_OFFSET_BITS); // message type, repeat indicator, MMSI
+    r.skip(PART_NUMBER_OFFSET_BITS); // message type, repeat indicator, MMSI
     let got = r.u(PART_NUMBER_BITS);
     if got == takes {
         return Ok(());

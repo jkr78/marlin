@@ -202,8 +202,8 @@ pub fn decode_static_and_voyage_a(
         return Err(AisError::PayloadTooShort);
     }
     let mut r = BitReader::new(bits, total_bits);
-    let _ = r.u(6); // message type, checked above
-    let _ = r.u(2); // repeat indicator
+    r.skip(6); // message type, checked above
+    r.skip(2); // repeat indicator
     let mmsi = (r.u(30) & 0xFFFF_FFFF) as u32;
     let ais_version = AisVersion::from_u2((r.u(2) & 0x03) as u8);
     let imo_number = IMO_NUMBER.read(r.u(30));

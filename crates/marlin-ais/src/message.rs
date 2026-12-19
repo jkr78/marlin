@@ -121,9 +121,9 @@ pub enum AisMessageBody {
 /// and wraps the result in [`AisMessage`] with the repeat indicator and
 /// the caller-provided `is_own_ship` flag.
 ///
-/// Each body decoder reads the `msg_type` and repeat indicator prefix
-/// again and compares the message type with its own; the peek here
-/// does not advance a shared cursor. The dispatcher picks the decoder
+/// Each body decoder starts again at the first bit: it compares the
+/// message type with its own and skips that prefix; the peek here does
+/// not advance a shared cursor. The dispatcher picks the decoder
 /// by the same number, so it never returns
 /// [`AisError::WrongMessageType`] or [`AisError::WrongPartNumber`].
 ///

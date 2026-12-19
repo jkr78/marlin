@@ -157,6 +157,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `AisError::WrongPartNumber { got }`, which a body decoder returns for
   a payload that is not its own. Each is `#[non_exhaustive]` on the
   variant, so a pattern on one ends in `..`. See Changed.
+- `BitReader::skip` and `BitReader::position`. `skip(n)` moves the
+  cursor `n` bits on and reads none of them, with no limit of 64 bits;
+  for an `n` of 64 or less it leaves the reader where a `u(n)` leaves
+  it. `position()` is the cursor, in bits from the start of the buffer.
+  A read or a skip past the end moves the cursor as one before the end
+  does, so the position can be above `total_bits` (ADR-0007).
 
 ### Fixed
 

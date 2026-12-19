@@ -25,3 +25,16 @@ given a buffer shorter than that decodes what it did, so no decoded
 message changed. A clamp on the count, as `u` clamps a width to 64, was
 turned down because the standard has no number that bounds a string; a
 `Result` on `string` alone was turned down for the reason above.
+
+The cursor moves by the count of a read whether or not the bits are
+there, and from 0.4 that rule is public: `position()` reports the cursor,
+which can be above `total_bits`, and `skip` moves it by any count of
+bits, with no read and no clamp to 64. A read moves it by its width,
+which `u` and `i` clamp to 64, and `string` by 6 bits a character. It
+stops at `usize::MAX`. A `skip` that stopped at the end, while a read
+does not, was turned down: it would leave the reader where a read of the
+same width does not, and a caller that keeps a position, as the Python
+`BitReader` does between two reads, could not put a reader back where a
+read past the end had left it. A cursor that stopped at the end for
+every operation was turned down as well: a read has moved it past the
+end in each release, and the `repr` of the Python `BitReader` prints it.
