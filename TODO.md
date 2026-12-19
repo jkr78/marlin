@@ -7,17 +7,58 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Move the bindings to a pyo3 without the two open advisories
-  `bindings/python` builds on pyo3 0.27.2, and two advisories of
-  2026-06-12 cover every version below 0.29.0: GHSA-36hh-v3qg-5jq4
-  (high, an out-of-bounds read in `nth` and `nth_back` of the list
-  and tuple iterators) and GHSA-chgr-c6px-7xpp (medium, no `Sync`
-  bound on `PyCFunction::new_closure`). The source of the bindings
-  calls neither, so no wheel is known to be at risk; the alerts stay
-  open and marlin-py 0.3.0 was built on 0.27. pyo3 0.29 needs Rust
-  1.83 and the bindings declare 1.82: decide the new floor first.
-  The security update of Dependabot failed. Found 2026-12-19 when
-  the alerts were turned on. [py][draft]
+- [ ] Let pyo3 name the variant classes of the bindings
+  `name_and_document_variants` (`bindings/python/src/field.rs`) sets
+  `__name__`, `__qualname__` and `__doc__` on each variant class of a
+  sum type. pyo3 0.30 gives both names itself (tried 2026-12-19 with
+  the three `setattr` off: `Value` and `FieldState.Value`) and takes
+  the docstring from the doc comment on the Rust variant, which today
+  only points at `VARIANTS`. Take out the two name lines once a test
+  holds both names for each sum type. Decide whether the docstrings
+  move to the Rust variants, which ends the helper and the `VARIANTS`
+  tables. [py][draft]
+- [ ] Move the Python matrix of the bindings to 3.15
+  The matrix of `python-bindings.yml` and `py_matrix` of the `justfile`
+  are 3.10 and 3.14, the classifiers of `pyproject.toml` stop at 3.14,
+  and the README says "3.10 through 3.14+". Python 3.15.0 is out. Move
+  the upper version in the four places and see that the abi3 wheel
+  imports and passes there. Found 2026-12-19 in a review. [py][ready]
+- [ ] Point the cache of the bindings jobs at their target directory
+  `Swatinem/rust-cache` keeps `./target` unless told otherwise, and the
+  bindings build into `bindings/python/target`. So the `test` job of
+  `python-bindings.yml` restores the registry and nothing of the
+  build. The `msrv` job has `workspaces: bindings/python`: give `test`
+  the same and see in a second run that the build is restored. The
+  `sdist` job compiles nothing, so decide whether it keeps the cache.
+  Found 2026-12-19 in a review. [ci][ready]
+- [ ] Run the bindings on a free-threaded Python before claiming it
+  The extension module says `gil_used = true`, so a free-threaded
+  interpreter turns the GIL on when it imports `marlin`; pyo3 0.28 and
+  later would otherwise declare the module safe without it. Such an
+  interpreter cannot load the `cp310-abi3` wheels, so this reaches a
+  build from the sdist alone. To support it: a CI job on 3.14t that
+  builds from source and runs the tests, a decision on what two
+  threads that share one parser get (pyo3 raises on the second
+  borrow), and a wheel that such an interpreter loads. Found
+  2026-12-19 in the move to pyo3 0.30. [py][draft]
+- [ ] Drop the extension-module feature of pyo3 from the bindings
+  `bindings/python/Cargo.toml` and `[tool.maturin]` of `pyproject.toml`
+  turn on `pyo3/extension-module`. The guide of pyo3 0.30 calls the
+  feature deprecated: remove it and build with maturin 1.9.4 or later,
+  which sets `PYO3_BUILD_EXTENSION_MODULE` in its place. 0.30.1 still
+  takes the feature without a warning. The range of maturin is
+  `>=1.7,<2.0` in three places (twice in `pyproject.toml`, once in
+  `python-bindings.yml`) and moves with it. `py-lint` and `py-msrv`
+  call cargo with no maturin, so they must set the variable too, or
+  they need an interpreter again. Not tried; the wheel job imports
+  what it builds. Found 2026-12-19, move to pyo3 0.30. [py][draft]
+- [ ] Make the MSRV job of ci.yml call just msrv
+  The `msrv` job of `ci.yml` spells out the two `cargo build` lines
+  that the `msrv` recipe holds, so one can change without the other.
+  The bindings workflow calls its recipes (`just py-ci`,
+  `just py-msrv`) so that the two cannot diverge. Install `just` in the
+  job and call the recipe. Found 2026-12-19 in the move to pyo3 0.30.
+  [ci][ready]
 - [ ] Hold what the bindings workflow fetches at run time to a version
   The lockfile holds the actions, not what they and the steps
   download when they run. In `python-bindings.yml`,
