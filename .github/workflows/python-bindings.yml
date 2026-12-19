@@ -164,7 +164,6 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-      - uses: Swatinem/rust-cache@v2.9.3
       - name: Install maturin
         run: pip install 'maturin>=1.7,<2.0'
       # As in the wheel build: the sdist carries the same page.
