@@ -53,6 +53,7 @@ use crate::field::{name_and_document_variants, repr_value, unsupported_variant};
     eq,
     eq_int,
     hash,
+    from_py_object,
     module = "marlin.envelope"
 )]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -527,7 +528,7 @@ impl PyOneShotParser {
     }
 
     fn __iter__(slf: PyRef<'_, Self>) -> PyResult<Py<PyRawSentenceIterator>> {
-        // PyO3 0.27 idiom: `impl From<PyRef<T>> for Py<T>` lets us consume
+        // `impl From<PyRef<T>> for Py<T>` lets us consume
         // the borrow directly into an owned handle. `Infallible`, no `?`.
         let py = slf.py();
         let parser: Py<Self> = slf.into();

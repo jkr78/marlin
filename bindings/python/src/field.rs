@@ -308,14 +308,14 @@ pub(crate) fn unsupported_variant(enum_name: &str, variant: &dyn core::fmt::Debu
 /// variants and give each its docstring. `variants` pairs each variant
 /// name with the docstring of its class.
 ///
-/// The `pyo3` 0.27 macros name each variant class after the Rust enum
-/// and variant (`PyFieldState_Value`) and ignore the variant's
-/// `#[pyo3(name)]` for that purpose, so the classes are renamed here:
 /// `type(x).__name__` is the bare variant name (`Value`), which the
 /// dataclass converter keys on, and `__qualname__` is dotted
-/// (`FieldState.Value`). The macros also give a variant class no
-/// docstring: the doc comment on the Rust variant does not reach
-/// Python, so `__doc__` is set here too.
+/// (`FieldState.Value`). The macros of pyo3 0.27 named each variant
+/// class after the Rust enum and variant (`PyFieldState_Value`) and gave
+/// it no docstring. Those of pyo3 0.30 give it both names themselves,
+/// so the two set here are the ones it has, and take its docstring from
+/// the doc comment on the Rust variant, which only points at
+/// `variants`: `__doc__` is set here in its place.
 pub(crate) fn name_and_document_variants(
     base: &Bound<'_, PyType>,
     variants: &[(&str, &str)],

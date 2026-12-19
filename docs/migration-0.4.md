@@ -1907,3 +1907,28 @@ could meet, as in `string(10**15)`, ended the interpreter.
 whole width, so the bits past the 64th were never read. Code that reads
 a wider field reads it in parts:
 `(reader.u(64) << 36) | reader.u(36)` is the 100-bit number.
+
+The bindings are built on PyO3 0.30, where 0.3 was built on 0.27. A
+build from the source distribution needs Rust 1.85, where it needed
+1.82; a wheel needs no Rust.
+
+The `TypeError` for an argument of the wrong type has the wording of
+PyO3 0.30, and a message that started with the name of the argument no
+longer does:
+
+```python
+PositionReportA(navigation_status="moored")
+# 0.3: 'str' object cannot be cast as 'NavStatus'
+# 0.4: 'str' object is not an instance of 'NavStatus'
+
+Hdt(talker=5)
+# 0.3: argument 'talker': 'int' object cannot be cast as 'bytes'
+# 0.4: 'int' object is not an instance of 'bytes'
+```
+
+Where the message named the argument, as for `talker`, the name is in
+a note of the exception on Python 3.11 and later, which a traceback
+prints below the message; on Python 3.10 nothing names it. For an
+argument that takes a field state, as `navigation_status` does, the
+message never named the argument, and no note names it. Code that reads
+the message of such a `TypeError` reads the new wording.
