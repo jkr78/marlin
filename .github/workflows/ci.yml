@@ -75,6 +75,12 @@ jobs:
       - name: fuzz lint
         run: just fuzz-lint
 
+      # The bindings have a workflow of their own. Their lockfile holds
+      # the versions of the crates, so a change to a crate can make it
+      # stale: this job says so beside the change.
+      - name: lockfile of the bindings
+        run: just py-lock-check
+
       - name: TODO.md card format
         run: just todo-check
 

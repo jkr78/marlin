@@ -172,7 +172,8 @@ jobs:
         run: python scripts/pin_readme_links.py
       # `maturin sdist` compiles nothing: it writes a lockfile that does
       # not match again and puts that one into the sdist. So the file is
-      # checked first, as every job that compiles checks it.
+      # checked first, as every job that compiles checks it. The command
+      # is the one of `just py-lock-check`; this job has no `just`.
       - name: Check the lockfile of the bindings
         working-directory: bindings/python
         run: cargo metadata --locked --format-version 1 > /dev/null
