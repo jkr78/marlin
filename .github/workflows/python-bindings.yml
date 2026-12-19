@@ -57,6 +57,30 @@ jobs:
           sccache: true
       - name: Check the wheel metadata for relative links
         run: python scripts/pin_readme_links.py --check bindings/python/dist
+      # The tests run on Linux alone, so this is the one place where the
+      # wheel of each other platform is loaded. It is installed from `dist`
+      # and from nowhere else, then imported, and it decodes one sentence
+      # through a parser that takes an enum of the bindings as an argument.
+      # Two builds stay unloaded: the aarch64 wheel, which is built on an
+      # x86_64 runner, and the x86_64 half of the macOS wheel, which an
+      # arm64 runner does not read.
+      - name: Install the wheel
+        if: matrix.target != 'aarch64-unknown-linux-gnu'
+        run: python -m pip install --no-index --find-links bindings/python/dist marlin-py
+      - name: Import the wheel and decode one sentence
+        if: matrix.target != 'aarch64-unknown-linux-gnu'
+        shell: python
+        run: |
+          import marlin
+          from marlin.envelope import ChecksumPolicy, StreamingParser
+          from marlin.nmea import decode_gga
+
+          print("marlin", marlin.__version__)
+          parser = StreamingParser(checksum=ChecksumPolicy.REQUIRED)
+          parser.feed(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n")
+          (sentence,) = parser
+          gga = decode_gga(sentence)
+          assert gga.satellites_used.value == 8, gga
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: wheel-${{ matrix.target }}
