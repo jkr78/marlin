@@ -1,10 +1,10 @@
-# Binding-local build artifacts. The crate is excluded from the workspace,
-# so it gets its own Cargo.lock — treat it the same way fuzz/ does.
-Cargo.lock
+# `Cargo.lock` is tracked. The crate is excluded from the workspace, so it
+# has a lockfile of its own, and that file decides what goes into the
+# wheels and the sdist. The one of fuzz/ is ignored: nothing built from it
+# is released.
 
 # uv's dev-env lockfile — downstream users install pre-built wheels, so this
-# only pins the local pytest/maturin environment. Same library-vs-binary
-# rationale as Cargo.lock above.
+# only pins the local pytest/maturin environment.
 uv.lock
 
 # Python bytecode + extension modules built in-place by `maturin develop`.
