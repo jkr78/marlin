@@ -10,10 +10,12 @@
 //! how many leading bits of the buffer are valid (fill bits at the end
 //! are padding the reader must not consume).
 //!
-//! Reading past `total_bits` yields **saturating zeros** — consistent
-//! with this crate's panic-free contract (ADR-0007). Callers that need
-//! to detect underrun inspect [`BitReader::remaining`] before or after
-//! a read.
+//! Reading past the end yields **saturating zeros** — consistent with
+//! this crate's panic-free contract (ADR-0007). The end is `total_bits`,
+//! or the end of the buffer when it holds fewer bits than that. Callers
+//! that need to detect underrun inspect [`BitReader::remaining`] before
+//! a read. It counts to `total_bits`, so it does not see the end of a
+//! buffer that holds fewer bits than that.
 //!
 //! [`BitReader::string`] is the one read whose result has no fixed
 //! size, so it stops at the end in place of padding with zeros: no
@@ -68,40 +70,36 @@ impl<'a> BitReader<'a> {
         }
     }
 
-    /// Number of bits remaining between the cursor and `total_bits`.
+    /// Number of bits remaining between the cursor and `total_bits`. A
+    /// buffer that holds fewer bits than `total_bits` ends a read earlier,
+    /// and this count does not see that end.
     #[must_use]
     pub fn remaining(&self) -> usize {
         self.total_bits.saturating_sub(self.cursor)
     }
 
     /// Read `n` unsigned bits. `n` must be ≤ 64 (larger values are
-    /// clamped). Reading past `total_bits` returns saturating zeros
-    /// for the missing tail.
-    #[allow(clippy::indexing_slicing)] // byte_idx derived from bit_pos < total_bits check
+    /// clamped). Reading past the end returns saturating zeros for the
+    /// missing tail. The end is `total_bits` or the end of the buffer,
+    /// whichever comes first.
+    #[allow(clippy::indexing_slicing)] // bit_pos < end, and the end is within the buffer
     pub fn u(&mut self, n: usize) -> u64 {
         let n = n.min(64);
-        if n == 0 {
-            return 0;
-        }
+        // The bits of this read that come before the end. The rest of
+        // the `n` are the zeros of a past-end read.
+        let present = self.end().saturating_sub(self.cursor).min(n);
         let mut value: u64 = 0;
-        for i in 0..n {
+        for i in 0..present {
             let bit_pos = self.cursor.saturating_add(i);
-            if bit_pos >= self.total_bits {
-                // Saturate — fill remaining bits with 0.
-                value <<= n.saturating_sub(i);
-                break;
-            }
-            let byte_idx = bit_pos / 8;
+            let byte = self.bits[bit_pos / 8];
             let bit_in_byte = 7 - (bit_pos % 8);
-            // Guard byte access — buffer may be shorter than total_bits
-            // implies (callers are responsible for sizing, but don't
-            // panic if they get it wrong).
-            let Some(&byte) = self.bits.get(byte_idx) else {
-                value <<= n.saturating_sub(i);
-                break;
-            };
-            let bit = u64::from((byte >> bit_in_byte) & 1);
-            value = (value << 1) | bit;
+            value = (value << 1) | u64::from((byte >> bit_in_byte) & 1);
+        }
+        // Zeros for the bits past the end. A read with no bit before
+        // the end is zero already, and its shift would be by the whole
+        // width of a `u64` when `n` is 64, which overflows.
+        if present > 0 {
+            value <<= n.saturating_sub(present);
         }
         self.cursor = self.cursor.saturating_add(n);
         value
@@ -164,7 +162,7 @@ impl<'a> BitReader<'a> {
     #[allow(clippy::indexing_slicing)] // idx < 64 guaranteed by the 0x3F mask
     pub fn string(&mut self, chars: usize) -> String {
         let start = self.cursor;
-        let end = self.total_bits.min(self.bits.len().saturating_mul(8));
+        let end = self.end();
         let chars_present = end.saturating_sub(start).div_ceil(CHAR_BITS).min(chars);
         let mut out = String::with_capacity(chars_present);
         for _ in 0..chars_present {
@@ -174,6 +172,12 @@ impl<'a> BitReader<'a> {
         }
         self.cursor = start.saturating_add(chars.saturating_mul(CHAR_BITS));
         out
+    }
+
+    /// Where the bits end: `total_bits`, or the end of the buffer when
+    /// it holds fewer bits than that.
+    fn end(&self) -> usize {
+        self.total_bits.min(self.bits.len().saturating_mul(8))
     }
 }
 
@@ -469,6 +473,73 @@ mod tests {
         let mut r = BitReader::new(&buf, 12);
         // 0xFFF followed by 4 zero bits = 0xFFF0
         assert_eq!(r.u(16), 0xFFF0);
+    }
+
+    // -----------------------------------------------------------------
+    // A 64-bit read at the end: one that starts at or past it is all
+    // zeros, and one that starts a bit before it has that bit on top
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn a_64_bit_read_over_an_empty_buffer_is_zero() {
+        let mut unsigned = BitReader::new(&[], 0);
+        assert_eq!(unsigned.u(64), 0);
+        // The cursor advances by the width, as it does before the end:
+        // 100 bits are declared over no buffer, and 36 remain.
+        let mut signed = BitReader::new(&[], 100);
+        assert_eq!(signed.i(64), 0);
+        assert_eq!(signed.remaining(), 36);
+    }
+
+    #[test]
+    fn a_64_bit_read_that_starts_at_total_bits_is_zero() {
+        // The buffer has 16 bits and 8 are declared, so the bits a
+        // read must not return are ones.
+        let buf = [0xFF, 0xFF];
+        let mut unsigned = BitReader::new(&buf, 8);
+        assert_eq!(unsigned.u(8), 0xFF);
+        assert_eq!(unsigned.u(64), 0);
+
+        let mut signed = BitReader::new(&buf, 8);
+        assert_eq!(signed.u(8), 0xFF);
+        assert_eq!(signed.i(64), 0);
+    }
+
+    #[test]
+    fn a_64_bit_read_that_starts_at_the_end_of_a_short_buffer_is_zero() {
+        // 600 bits are declared and the buffer holds 8.
+        let buf = [0xFF];
+        let mut unsigned = BitReader::new(&buf, 600);
+        assert_eq!(unsigned.u(8), 0xFF);
+        assert_eq!(unsigned.u(64), 0);
+        assert_eq!(unsigned.remaining(), 600 - 72);
+
+        let mut signed = BitReader::new(&buf, 600);
+        assert_eq!(signed.u(8), 0xFF);
+        assert_eq!(signed.i(64), 0);
+    }
+
+    #[test]
+    fn a_read_wider_than_64_bits_past_the_end_is_zero() {
+        // The width is clamped to 64, so this is the 64-bit read, and
+        // the cursor advances by 64: 100 are declared and 36 remain.
+        let mut r = BitReader::new(&[], 100);
+        assert_eq!(r.u(65), 0);
+        assert_eq!(r.remaining(), 36);
+    }
+
+    #[test]
+    fn a_64_bit_read_with_one_bit_left_has_it_as_its_top_bit() {
+        // 1111_1111: seven bits are read first, and the last one is
+        // followed by 63 zeros.
+        let buf = [0xFF];
+        let mut unsigned = BitReader::new(&buf, 8);
+        let _ = unsigned.u(7);
+        assert_eq!(unsigned.u(64), 1 << 63);
+
+        let mut signed = BitReader::new(&buf, 8);
+        let _ = signed.u(7);
+        assert_eq!(signed.i(64), i64::MIN);
     }
 
     // -----------------------------------------------------------------
