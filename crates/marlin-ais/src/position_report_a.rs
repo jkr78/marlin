@@ -315,9 +315,11 @@ pub fn decode_position_report_a(
 /// `R = (X / 4.733)² × sign(X)`. `±127` is the no-turn-indicator
 /// status and carries only a direction. The code `-128` is not
 /// available.
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the caller reads eight signed bits, which is the i8 range"
+)]
 fn decode_rate_of_turn(raw: i64) -> FieldState<RateOfTurn> {
-    // r.i(8) always produces a value in the i8 range; narrow it.
     let raw = raw as i8;
     match raw {
         sentinel::ROT_NOT_AVAILABLE => FieldState::NotAvailable,

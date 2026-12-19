@@ -137,7 +137,10 @@ impl<'a> BitReader<'a> {
         let sign_bit = 1u64 << (n.saturating_sub(1));
         if u_val & sign_bit == 0 {
             // Non-negative — top bits are already zero.
-            #[allow(clippy::cast_possible_wrap)] // top bit clear, fits i64
+            #[expect(
+                clippy::cast_possible_wrap,
+                reason = "the top bit is clear, so the value fits i64"
+            )]
             {
                 u_val as i64
             }
@@ -149,7 +152,10 @@ impl<'a> BitReader<'a> {
             // interpreted as wrapping.
             let two_n: u64 = if n == 64 { 0 } else { 1u64 << n };
             // wrapping_sub handles the n==64 case (two_n=0 wraps).
-            #[allow(clippy::cast_possible_wrap)] // intentional two's-complement
+            #[expect(
+                clippy::cast_possible_wrap,
+                reason = "the wrap is the two's-complement value"
+            )]
             {
                 (u_val.wrapping_sub(two_n)) as i64
             }
