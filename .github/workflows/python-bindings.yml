@@ -122,6 +122,28 @@ jobs:
       - name: just py-ci
         run: just py-ci
 
+  # The bindings declare a newer minimum Rust version than the workspace
+  # crates do, and the MSRV job of `ci.yml` builds the workspace, which
+  # the bindings are not part of. `py-msrv` names the toolchain itself,
+  # so it is installed and not made the default. The cache is told where
+  # the bindings build: it looks at the root of the repository otherwise.
+  msrv:
+    name: MSRV of the bindings (1.85)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install Rust (1.85)
+        run: rustup toolchain install 1.85 --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: bindings/python
+      - name: Install just
+        uses: taiki-e/install-action@v2.91.0
+        with:
+          tool: just
+      - name: just py-msrv
+        run: just py-msrv
+
   sdist:
     name: Source distribution
     runs-on: ubuntu-latest
@@ -174,7 +196,7 @@ jobs:
   # Publishes wheels + sdist to PyPI on tag push (refs/tags/v*), or on a
   # manual workflow_dispatch that is started on such a tag. Skipped on
   # branch pushes, on PRs and on a dispatch that is started on a branch.
-  # Runs once `release-check` and the three jobs before it have passed.
+  # Runs once `release-check`, `build`, `test` and `sdist` have passed.
   #
   # Auth: PyPI Trusted Publishing via OIDC. Requires a "pending publisher"
   # configured at https://pypi.org/manage/account/publishing/ before the
