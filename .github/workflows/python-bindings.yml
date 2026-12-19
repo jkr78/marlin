@@ -107,7 +107,14 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
           rustup default stable
+      # The cache looks at the root of the repository unless it is told
+      # where the bindings build. Each Python version has a cache of its
+      # own: pyo3 builds again for another interpreter, and one entry for
+      # both would be saved by the first job to finish.
       - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: bindings/python
+          key: ${{ matrix.python-version }}
       - name: Install just
         uses: taiki-e/install-action@v2.91.0
         with:
