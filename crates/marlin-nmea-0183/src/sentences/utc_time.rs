@@ -33,7 +33,6 @@ impl FromStr for UtcTime {
 
     /// Parse `hhmmss` or `hhmmss.fff`. Fractional digits beyond three
     /// are truncated; fewer are padded (`.1` is 100 ms).
-    #[allow(clippy::indexing_slicing)] // string length validated above each slice
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let (fixed, frac) = match s.find('.') {
             Some(dot) => (&s[..dot], &s[dot.saturating_add(1)..]),
@@ -99,7 +98,6 @@ pub struct ParseUtcDateError;
 impl FromStr for UtcDate {
     type Err = ParseUtcDateError;
 
-    #[allow(clippy::indexing_slicing)] // length validated above each slice
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_digit()) {
             return Err(ParseUtcDateError);
