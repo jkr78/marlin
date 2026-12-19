@@ -7,6 +7,29 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Settle whether a UTC time with a dot and no fraction is rejected
+  `123519.` parses as a `UtcTime` of 0 ms, and such a field can
+  arrive in a sentence. The doc of `from_str` gives `hhmmss` or
+  `hhmmss.fff`. Strict by default would make it an error; a talker
+  that pads the field this way would then lose its time. Decide,
+  then hold the choice with a test and say it in the doc.
+  Found 2026-12-19 in a review. [nmea-0183][draft]
+- [ ] Read the fraction of a UTC time from bytes
+  The `from_str` of `UtcTime` (`utc_time.rs`) reads the fraction by
+  collecting three chars into a `String` and parsing it, behind a
+  check for ASCII digits some lines above. The parse has an error
+  branch no text can reach, and no test holds the check: without it
+  `123519.+12` would read as 12 ms, since `u16::from_str` takes a
+  plus sign (read, not run). Add the test first, then read the
+  digits as bytes with no allocation, as the pairs are read.
+  Found 2026-12-19 in a review. [nmea-0183][ready]
+- [ ] Hold the range and length bounds of a UTC time and date with tests
+  Mutants of the `from_str` of `UtcTime` and of `UtcDate`
+  (`utc_time.rs`) pass every test: a minute of 60, a second of 61, a
+  day of 32, a month of 0 and a date longer than six bytes are each
+  accepted by one. Tests hold the hour, a month above 12, a day of
+  0 and a text that is too short. Add a test for each bound that
+  has none. Found 2026-12-19 in a review. [nmea-0183][ready]
 - [ ] Drop the allow of dead_code on the test fixture modules
   The `testing.rs` of marlin-ais, marlin-klv, marlin-nmea-0183 and
   marlin-nmea-envelope each open with an allow of `dead_code`. None

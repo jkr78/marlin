@@ -3,6 +3,13 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give six test modules the allow block of four lints **CANCELLED 2026-12-19** a shorter block allows less; a module takes the whole block when a test in it needs the lint it lacks
+  Five test modules of marlin-nmea-envelope (`lib.rs`, `line.rs`,
+  `tag_block.rs`, `sentence.rs`, `grouping.rs`) and that of
+  `reassembly.rs` in marlin-ais allow `unwrap_used`, `expect_used`
+  and `panic`, where 44 others also allow `indexing_slicing`. Left
+  as they are: the shorter block allows less, and nothing fails.
+  Found 2026-12-19 in a review. [crates]
 - [x] Settle whether clippy::string_slice guards the slices of a str **DONE 2026-12-19**
   `indexing_slicing`, denied in the workspace, does not read a slice
   of a `str`, which panics off a character boundary or past the end.
