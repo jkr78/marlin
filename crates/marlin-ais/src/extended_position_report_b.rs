@@ -81,7 +81,6 @@ pub struct ExtendedPositionReportB {
 ///
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 19.
 /// - [`AisError::PayloadTooShort`] if `total_bits < 312`.
-#[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_extended_position_report_b(
     bits: &[u8],
     total_bits: usize,

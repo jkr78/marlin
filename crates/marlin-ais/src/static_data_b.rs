@@ -255,7 +255,6 @@ pub enum StaticDataB {
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
 /// - [`AisError::PayloadTooShort`] if `total_bits < 160`, or if the
 ///   payload is a Part B and `total_bits < 168`.
-#[allow(clippy::cast_possible_truncation)]
 pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticDataB, AisError> {
     check_message_type(bits, total_bits, &[24])?;
     if total_bits < STATIC_DATA_B_24A_BITS {
@@ -287,7 +286,6 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
 /// - [`AisError::WrongPartNumber`] if its part number is not 0.
 /// - [`AisError::PayloadTooShort`] if `total_bits < 160`.
-#[allow(clippy::cast_possible_truncation)]
 pub fn decode_static_data_b_24a(
     bits: &[u8],
     total_bits: usize,
@@ -314,7 +312,6 @@ pub fn decode_static_data_b_24a(
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
 /// - [`AisError::WrongPartNumber`] if its part number is not 1.
 /// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
-#[allow(clippy::cast_possible_truncation)]
 pub fn decode_static_data_b_24b(
     bits: &[u8],
     total_bits: usize,
@@ -372,7 +369,6 @@ fn check_part_number(bits: &[u8], total_bits: usize, takes: u64) -> Result<(), A
     if got == takes {
         return Ok(());
     }
-    #[allow(clippy::cast_possible_truncation)] // masked to the two bits read
     Err(AisError::WrongPartNumber {
         got: (got & 0b11) as u8,
     })

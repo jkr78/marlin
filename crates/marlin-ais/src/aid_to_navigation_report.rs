@@ -256,7 +256,6 @@ pub struct AidToNavigationReport {
 ///
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 21.
 /// - [`AisError::PayloadTooShort`] if `total_bits < 272`.
-#[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_aid_to_navigation_report(
     bits: &[u8],
     total_bits: usize,
@@ -327,8 +326,7 @@ pub fn decode_aid_to_navigation_report(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation
+    clippy::indexing_slicing
 )]
 mod tests {
     use alloc::vec::Vec;

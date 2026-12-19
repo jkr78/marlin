@@ -382,7 +382,6 @@ pub(crate) fn check_message_type(
     if total_bits < MSG_TYPE_BITS {
         return Err(AisError::PayloadTooShort);
     }
-    #[allow(clippy::cast_possible_truncation)] // masked to the six bits read
     let got = (BitReader::new(bits, total_bits).u(MSG_TYPE_BITS) & 0x3F) as u8;
     if takes.contains(&got) {
         return Ok(());
@@ -470,13 +469,13 @@ pub(crate) fn tenths(raw: i64) -> f64 {
 }
 
 /// A whole-unit code of at most 16 bits.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // partitioned to 0..=65_535
+#[allow(clippy::cast_sign_loss)] // partitioned to 0..=65_535
 pub(crate) fn whole_u16(raw: i64) -> u16 {
     (raw & 0xFFFF) as u16
 }
 
 /// A whole-unit code of at most 8 bits.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // partitioned to 0..=255
+#[allow(clippy::cast_sign_loss)] // partitioned to 0..=255
 pub(crate) fn whole_u8(raw: i64) -> u8 {
     (raw & 0xFF) as u8
 }

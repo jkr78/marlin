@@ -250,7 +250,6 @@ pub const POSITION_REPORT_A_BITS: usize = 168;
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 1, 2
 ///   or 3.
 /// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
-#[allow(clippy::cast_possible_truncation)] // every narrowing is masked to its field width
 pub fn decode_position_report_a(
     bits: &[u8],
     total_bits: usize,

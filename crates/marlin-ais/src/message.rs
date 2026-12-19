@@ -144,9 +144,7 @@ pub fn decode_message(
     // pathological inputs (empty slice with total_bits >= 8). The
     // reader's own bounds check prevents out-of-bounds indexing.
     let mut prefix = BitReader::new(bits, total_bits);
-    #[allow(clippy::cast_possible_truncation)]
     let msg_type = (prefix.u(MSG_TYPE_BITS) & 0x3F) as u8;
-    #[allow(clippy::cast_possible_truncation)]
     let repeat_indicator = (prefix.u(REPEAT_INDICATOR_BITS) & 0b11) as u8;
 
     let body = match msg_type {
@@ -216,9 +214,7 @@ fn other_payload(msg_type: u8, bits: &[u8], total_bits: usize) -> AisMessageBody
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap
+    clippy::indexing_slicing
 )]
 mod tests {
     use super::*;
