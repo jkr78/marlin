@@ -16,9 +16,10 @@ part that matters; each step's command is in the justfile.
    the lockfile of the workspace. `cargo update` in `bindings/python`
    refreshes the one of the bindings, which holds the versions of the
    crates and decides what the wheels and the sdist are built from: it
-   takes the newest version that `Cargo.toml` allows of each dependency,
-   and the gate of step 3 tests that set; the MSRV job of the bindings
-   builds it with their minimum Rust version in step 4. `just
+   takes, of each dependency, the newest version that `Cargo.toml`
+   allows and that builds with the Rust version of the bindings, and the
+   gate of step 3 tests that set; the MSRV job of the bindings builds it
+   with their minimum Rust version in step 4. `just
    release-check` confirms the fields agree and has `cargo-semver-checks`
    compare the public API of each crate with
    its latest version on crates.io. A release whose version says it is

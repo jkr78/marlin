@@ -22,7 +22,7 @@ plain `marlin`.
 
 ```bash
 # From PyPI — wheels for Linux x86_64 / aarch64, macOS universal2,
-# Windows x86_64. abi3 wheel covers Python 3.10 through 3.14+.
+# Windows x86_64. abi3 wheel covers Python 3.10 through 3.15+.
 pip install marlin-py
 
 # Local development — build the extension in-place

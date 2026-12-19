@@ -36,30 +36,17 @@ commit that closes them.
   holds both names for each sum type. Decide whether the docstrings
   move to the Rust variants, which ends the helper and the `VARIANTS`
   tables. [py][draft]
-- [ ] Move the Python matrix of the bindings to 3.15
-  The matrix of `python-bindings.yml` and `py_matrix` of the `justfile`
-  are 3.10 and 3.14, the classifiers of `pyproject.toml` stop at 3.14,
-  and the README says "3.10 through 3.14+". Python 3.15.0 is out. Move
-  the upper version in the four places and see that the abi3 wheel
-  imports and passes there. Found 2026-12-19 in a review. [py][ready]
-- [ ] Point the cache of the bindings jobs at their target directory
-  `Swatinem/rust-cache` keeps `./target` unless told otherwise, and the
-  bindings build into `bindings/python/target`. So the `test` job of
-  `python-bindings.yml` restores the registry and nothing of the
-  build. The `msrv` job has `workspaces: bindings/python`: give `test`
-  the same and see in a second run that the build is restored. The
-  `sdist` job compiles nothing, so decide whether it keeps the cache.
-  Found 2026-12-19 in a review. [ci][ready]
 - [ ] Run the bindings on a free-threaded Python before claiming it
   The extension module says `gil_used = true`, so a free-threaded
   interpreter turns the GIL on when it imports `marlin`; pyo3 0.28 and
   later would otherwise declare the module safe without it. Such an
   interpreter cannot load the `cp310-abi3` wheels, so this reaches a
-  build from the sdist alone. To support it: a CI job on 3.14t that
+  build from the sdist alone. To support it: a CI job on 3.15t that
   builds from source and runs the tests, a decision on what two
   threads that share one parser get (pyo3 raises on the second
-  borrow), and a wheel that such an interpreter loads. Found
-  2026-12-19 in the move to pyo3 0.30. [py][draft]
+  borrow), and a wheel that such an interpreter loads: pyo3 0.30 has
+  the features `abi3t` and `abi3t-py315` for one. Found 2026-12-19 in
+  the move to pyo3 0.30. [py][draft]
 - [ ] Drop the extension-module feature of pyo3 from the bindings
   `bindings/python/Cargo.toml` and `[tool.maturin]` of `pyproject.toml`
   turn on `pyo3/extension-module`. The guide of pyo3 0.30 calls the
@@ -71,13 +58,6 @@ commit that closes them.
   call cargo with no maturin, so they must set the variable too, or
   they need an interpreter again. Not tried; the wheel job imports
   what it builds. Found 2026-12-19, move to pyo3 0.30. [py][draft]
-- [ ] Make the MSRV job of ci.yml call just msrv
-  The `msrv` job of `ci.yml` spells out the two `cargo build` lines
-  that the `msrv` recipe holds, so one can change without the other.
-  The bindings workflow calls its recipes (`just py-ci`,
-  `just py-msrv`) so that the two cannot diverge. Install `just` in the
-  job and call the recipe. Found 2026-12-19 in the move to pyo3 0.30.
-  [ci][ready]
 - [ ] Hold what the bindings workflow fetches at run time to a version
   The lockfile holds the actions, not what they and the steps
   download when they run. In `python-bindings.yml`,

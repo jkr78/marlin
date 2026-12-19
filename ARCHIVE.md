@@ -3,6 +3,37 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide whether the sdist job of the bindings keeps its cache **DONE 2026-12-19**
+  The `sdist` job of `python-bindings.yml` runs `Swatinem/rust-cache`
+  and compiles nothing: `cargo metadata` and `maturin sdist` fetch the
+  crates and stop there. The cache keeps `./target`, which that job
+  never fills. Take the step out, or point it at what the job fetches.
+  The `test` job was pointed at `bindings/python/target` on 2026-12-19,
+  with one entry for each Python version; a second run of it has yet
+  to show the build restored. [ci][ready]
+  Landed: the step is out. The job checks the lockfile and packs the
+  sources, and fetches some twenty small crates for that. Not shown: a
+  second run of the `test` job that restores its build.
+- [x] Move the Python matrix of the bindings to 3.15 **DONE 2026-12-19**
+  The matrix of `python-bindings.yml` and `py_matrix` of the `justfile`
+  are 3.10 and 3.14, the classifiers of `pyproject.toml` stop at 3.14,
+  and the README says "3.10 through 3.14+". Python 3.15.0 is out. Move
+  the upper version in the four places and see that the abi3 wheel
+  imports and passes there. Found 2026-12-19 in a review. [py][ready]
+  Landed: the test matrix, `py_matrix`, the classifiers and the README
+  name 3.15. The first run there was the run of the pull request:
+  the tests, mypy, pyright and stubtest pass on 3.15.3. The wheels are
+  built and imported on 3.12, as before. `just py-ci-all` needs a
+  `python3.15` from now on.
+- [x] Make the MSRV job of ci.yml call just msrv **DONE 2026-12-19**
+  The `msrv` job of `ci.yml` spells out the two `cargo build` lines
+  that the `msrv` recipe holds, so one can change without the other.
+  The bindings workflow calls its recipes (`just py-ci`,
+  `just py-msrv`) so that the two cannot diverge. Install `just` in the
+  job and call the recipe. Found 2026-12-19 in the move to pyo3 0.30.
+  [ci][ready]
+  Landed: the job installs `just` and Rust 1.82 and calls the recipe,
+  which names the toolchain itself.
 - [x] Track the bindings lockfile so wheels resolve like a local build **DONE 2026-12-19**
   `bindings/python/Cargo.lock` is ignored, so every wheel and the sdist
   resolve PyO3 and the rest fresh (it cost a build during the 0.3.0 release;

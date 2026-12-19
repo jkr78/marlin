@@ -80,9 +80,10 @@ doc-open:
 # fuzz envelope 30`). The third verifies the lockfile of the actions:
 # `gh actions-lock --verify`. The Python bindings have a workflow of
 # their own; `just py-ci` is its local gate, and `just py-msrv` (Rust
-# 1.85) is its MSRV job.
+# 1.85) is its MSRV job. Of the `py-*` recipes one runs here,
+# `py-lock-check`: a change to a crate can make their lockfile stale.
 [doc("Run what the CI check job runs, with the toolchain and commit checks.")]
-ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint todo-check doc-width-check spell-check commit-check
+ci: toolchain-check fmt-check build test test-all-features lint doc fuzz-fmt-check fuzz-lint py-lock-check todo-check doc-width-check spell-check commit-check
 
 # Build with the minimum supported Rust version, as CI's msrv job does:
 # with the default features, then with every feature. The version is
@@ -340,6 +341,15 @@ py-fmt-check:
 py-lint:
     cd bindings/python && cargo clippy --locked --all-targets -- -D warnings
 
+# Check that the lockfile of the bindings matches their manifest and the
+# crates that they take by path. A new version or a new dependency of a
+# crate makes it stale, and every build that maturin or a recipe makes
+# then stops; `cargo update -w` in bindings/python writes it again. The
+# one `py-*` recipe that is part of `ci`. Needs no Python.
+[doc("Check that the lockfile of the bindings matches the crates.")]
+py-lock-check:
+    cd bindings/python && cargo metadata --locked --format-version 1 > /dev/null
+
 # Build the bindings crate with its minimum Rust version, as the msrv job
 # of the bindings workflow does. The version is `rust-version` in
 # bindings/python/Cargo.toml. The bindings are not part of the workspace,
@@ -361,7 +371,7 @@ py-ci: py-fmt-check py-lint py-dev py-test py-type-check
 # classifiers of the package name, each in its own venv under
 # .venv-<version>, created on first run. Release-day step; doubles the
 # gate's time, so not part of `py-ci`.
-py_matrix := "3.10 3.14"
+py_matrix := "3.10 3.15"
 
 # Run `py-ci` on each Python version of the CI matrix.
 py-ci-all:
