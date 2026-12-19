@@ -163,6 +163,12 @@ jobs:
       # As in the wheel build: the sdist carries the same page.
       - name: Pin the README links to the release tag
         run: python scripts/pin_readme_links.py
+      # `maturin sdist` compiles nothing: it writes a lockfile that does
+      # not match again and puts that one into the sdist. So the file is
+      # checked first, as every job that compiles checks it.
+      - name: Check the lockfile of the bindings
+        working-directory: bindings/python
+        run: cargo metadata --locked --format-version 1 > /dev/null
       - name: Build sdist
         working-directory: bindings/python
         run: maturin sdist --out dist/

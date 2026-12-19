@@ -333,19 +333,22 @@ py-fmt-check:
     cd bindings/python && cargo fmt --check
 
 # Clippy the bindings crate Rust with warnings as errors. Workspace-
-# excluded, so `just lint` skips it.
+# excluded, so `just lint` skips it. `--locked`: cargo writes a lockfile
+# that does not match again and carries on, and maturin refuses one, so
+# this stops where maturin would.
 [doc("Run clippy on the bindings crate Rust with warnings as errors.")]
 py-lint:
-    cd bindings/python && cargo clippy --all-targets -- -D warnings
+    cd bindings/python && cargo clippy --locked --all-targets -- -D warnings
 
 # Build the bindings crate with its minimum Rust version, as the msrv job
 # of the bindings workflow does. The version is `rust-version` in
 # bindings/python/Cargo.toml. The bindings are not part of the workspace,
-# so `just msrv` does not build them. Not part of `py-ci`: it needs a
-# second toolchain, `rustup toolchain install 1.85`.
+# so `just msrv` does not build them. It builds the versions of their
+# lockfile, which are the ones that the sdist carries. Not part of
+# `py-ci`: it needs a second toolchain, `rustup toolchain install 1.85`.
 [doc("Build the bindings crate with its minimum Rust version.")]
 py-msrv:
-    cd bindings/python && RUSTFLAGS="-D warnings" cargo +1.85 build --all-targets
+    cd bindings/python && RUSTFLAGS="-D warnings" cargo +1.85 build --locked --all-targets
 
 # Regenerate the golden files of the Python tests.
 py-golden-regenerate: py-dev
