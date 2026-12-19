@@ -20,6 +20,11 @@
 //! [`BitReader::string`] is the one read whose result has no fixed
 //! size, so it stops at the end in place of padding with zeros: no
 //! count of characters allocates more than the payload has.
+//!
+//! [`BitReader::skip`] moves the cursor with no read, and
+//! [`BitReader::position`] reports it. A read and a skip move the
+//! cursor whether or not the bits are there, so the position can be
+//! above `total_bits` (ADR-0007).
 
 use alloc::string::String;
 
@@ -36,8 +41,10 @@ const CHAR_BITS: usize = 6;
 /// Cursor-based reader over a bit-packed AIS payload.
 ///
 /// Construct with [`new`](Self::new); read with [`u`](Self::u),
-/// [`i`](Self::i), [`b`](Self::b), or [`string`](Self::string); check
+/// [`i`](Self::i), [`b`](Self::b), or [`string`](Self::string); pass
+/// over bits with [`skip`](Self::skip); check
 /// [`remaining`](Self::remaining) to detect underrun.
+/// [`position`](Self::position) is where the cursor is.
 ///
 /// # Example
 ///
@@ -76,6 +83,16 @@ impl<'a> BitReader<'a> {
     #[must_use]
     pub fn remaining(&self) -> usize {
         self.total_bits.saturating_sub(self.cursor)
+    }
+
+    /// The position of the cursor, in bits from the start of the buffer.
+    ///
+    /// A read or a [`skip`](Self::skip) moves the cursor whether or not
+    /// the bits are there, so the position can be above `total_bits`
+    /// (ADR-0007). It stops at `usize::MAX`.
+    #[must_use]
+    pub fn position(&self) -> usize {
+        self.cursor
     }
 
     /// Read `n` unsigned bits. `n` must be ≤ 64 (larger values are
@@ -172,6 +189,19 @@ impl<'a> BitReader<'a> {
         }
         self.cursor = start.saturating_add(chars.saturating_mul(CHAR_BITS));
         out
+    }
+
+    /// Move the cursor `n` bits on and read none of them. `n` has no
+    /// upper limit: where [`u`](Self::u) clamps a width to 64, a skip
+    /// moves by the whole `n`.
+    ///
+    /// For `n` ≤ 64 the reader is left where a `u(n)` leaves it. A skip
+    /// past the end moves the cursor as a read past the end does. A
+    /// `u`, an `i` or a `b` after it returns zero and a `string` is
+    /// empty, and [`remaining`](Self::remaining) is 0 once the cursor
+    /// is at or past `total_bits`. The cursor stops at `usize::MAX`.
+    pub fn skip(&mut self, n: usize) {
+        self.cursor = self.cursor.saturating_add(n);
     }
 
     /// Where the bits end: `total_bits`, or the end of the buffer when
@@ -557,6 +587,162 @@ mod tests {
         assert_eq!(r.remaining(), 3);
         r.u(3);
         assert_eq!(r.remaining(), 0);
+    }
+
+    // -----------------------------------------------------------------
+    // skip() moves the cursor as a read does, with no limit of 64 bits
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn skip_passes_over_bits_and_the_next_read_starts_after_them() {
+        // 0001_0010 0011_0100 0101_0110. Twelve bits are skipped,
+        // across the first byte boundary, and the next eight are
+        // 0100_0101.
+        let buf = [0x12, 0x34, 0x56];
+        let mut r = BitReader::new(&buf, 24);
+        r.skip(12);
+        assert_eq!(r.position(), 12);
+        assert_eq!(r.remaining(), 12);
+        assert_eq!(r.u(8), 0x45);
+    }
+
+    #[test]
+    fn skip_leaves_the_reader_where_a_read_of_the_same_width_leaves_it() {
+        // Every width a read takes, from every start, on a 32-bit
+        // buffer under declared lengths before its end, at it and past
+        // it. Single-bit reads take both readers to the start, so the
+        // start does not rest on `skip`.
+        let buf = [0xA5, 0x3C, 0x0F, 0x81];
+        for total_bits in [0, 5, 20, 32, 48] {
+            for start in 0..=70 {
+                for n in 0..=64 {
+                    let mut by_skip = BitReader::new(&buf, total_bits);
+                    let mut by_read = BitReader::new(&buf, total_bits);
+                    for _ in 0..start {
+                        let _ = by_skip.b();
+                        let _ = by_read.b();
+                    }
+
+                    by_skip.skip(n);
+                    let _ = by_read.u(n);
+
+                    assert_eq!(
+                        by_skip.position(),
+                        start + n,
+                        "total_bits={total_bits} start={start} n={n}"
+                    );
+                    assert_eq!(by_skip.position(), by_read.position());
+                    assert_eq!(by_skip.remaining(), by_read.remaining());
+                    assert_eq!(
+                        by_skip.u(13),
+                        by_read.u(13),
+                        "total_bits={total_bits} start={start} n={n}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn skip_above_64_bits_moves_by_the_whole_count() {
+        // 104 bits, zeros but for the last four, 1010. A `u(100)` would
+        // move 64 bits; a skip of 100 leaves those four.
+        let mut buf = [0u8; 13];
+        buf[12] = 0x0A;
+        let mut r = BitReader::new(&buf, 104);
+        r.skip(100);
+        assert_eq!(r.position(), 100);
+        assert_eq!(r.remaining(), 4);
+        assert_eq!(r.u(4), 0b1010);
+    }
+
+    #[test]
+    fn skip_past_the_end_leaves_nothing_remaining_and_the_reads_zero() {
+        // The buffer has 16 bits and 8 are declared, so the bits a
+        // read must not return are ones.
+        let buf = [0xFF, 0xFF];
+        let mut r = BitReader::new(&buf, 8);
+        r.skip(12);
+        assert_eq!(r.position(), 12);
+        assert_eq!(r.remaining(), 0);
+        assert_eq!(r.u(4), 0);
+        assert_eq!(r.string(2), "");
+    }
+
+    #[test]
+    fn skip_saturates_the_cursor_on_a_count_that_overflows_it() {
+        // From bit 1 the count is 1 past `usize::MAX`: a cursor that
+        // wrapped would be at 0, and one that refused the skip at 1.
+        let buf = [0xFF];
+        let mut r = BitReader::new(&buf, 8);
+        r.skip(1);
+        r.skip(usize::MAX);
+        assert_eq!(r.position(), usize::MAX);
+        r.skip(1);
+        assert_eq!(r.position(), usize::MAX);
+        assert_eq!(r.remaining(), 0);
+    }
+
+    #[test]
+    fn a_read_with_the_cursor_at_usize_max_leaves_it_there() {
+        // A cursor that wrapped on the read would be back among the
+        // ones of the buffer.
+        let buf = [0xFF];
+        let mut r = BitReader::new(&buf, 8);
+        r.skip(usize::MAX);
+        assert_eq!(r.u(8), 0);
+        assert_eq!(r.position(), usize::MAX);
+        assert_eq!(r.i(8), 0);
+        assert_eq!(r.position(), usize::MAX);
+        assert!(!r.b());
+        assert_eq!(r.position(), usize::MAX);
+        assert_eq!(r.string(1), "");
+        assert_eq!(r.position(), usize::MAX);
+    }
+
+    // -----------------------------------------------------------------
+    // position() is the cursor, which each read moves by its own count
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn position_follows_each_kind_of_read() {
+        // 24 bits, "ABT ", as in string_decodes_six_bit_ais_chars.
+        let buf = [0x04, 0x25, 0x20];
+        let mut r = BitReader::new(&buf, 24);
+        assert_eq!(r.position(), 0);
+        let _ = r.u(3);
+        assert_eq!(r.position(), 3);
+        let _ = r.i(5);
+        assert_eq!(r.position(), 8);
+        let _ = r.b();
+        assert_eq!(r.position(), 9);
+        let _ = r.string(1);
+        assert_eq!(r.position(), 15);
+        let _ = r.u(0);
+        assert_eq!(r.position(), 15);
+    }
+
+    #[test]
+    fn position_moves_by_the_whole_count_of_a_string_the_end_cut_short() {
+        // 12 bits, "AB". Four characters are asked for, two come back,
+        // and the cursor is 24 bits on.
+        let buf = [0x04, 0x20];
+        let mut r = BitReader::new(&buf, 12);
+        assert_eq!(r.string(4), "AB");
+        assert_eq!(r.position(), 24);
+    }
+
+    #[test]
+    fn position_moves_by_64_for_a_read_wider_than_64_bits() {
+        // `u` and `i` clamp a width to 64, and the cursor moves by the
+        // clamped width.
+        let mut unsigned = BitReader::new(&[], 200);
+        let _ = unsigned.u(100);
+        assert_eq!(unsigned.position(), 64);
+
+        let mut signed = BitReader::new(&[], 200);
+        let _ = signed.i(100);
+        assert_eq!(signed.position(), 64);
     }
 
     // -----------------------------------------------------------------
