@@ -118,7 +118,12 @@ impl FromStr for UtcDate {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 mod tests {
     use alloc::string::ToString;
 
@@ -176,6 +181,32 @@ mod tests {
     }
 
     #[test]
+    fn rejects_a_sign_in_place_of_a_digit() {
+        // A sign is no digit: `u8::from_str` would read "+1" as 1.
+        for text in ["+12345", "12+345", "1234+5"] {
+            assert_eq!(text.parse::<UtcTime>(), Err(ParseUtcTimeError), "{text}");
+        }
+    }
+
+    #[test]
+    fn rejects_every_ascii_byte_that_is_no_digit_in_each_place() {
+        for place in 0..6 {
+            for byte in (0..=0x7F_u8).filter(|byte| !byte.is_ascii_digit()) {
+                let mut bytes = *b"000000";
+                bytes[place] = byte;
+                let text = core::str::from_utf8(&bytes).unwrap();
+                assert_eq!(text.parse::<UtcTime>(), Err(ParseUtcTimeError), "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_multi_byte_text_without_a_panic() {
+        // Six bytes: `é` is two, and lies across the minute and the second.
+        assert_eq!("123é5".parse::<UtcTime>(), Err(ParseUtcTimeError));
+    }
+
+    #[test]
     fn allows_leap_second() {
         // 23:59:60 is valid for a positive leap second.
         let t: UtcTime = "235960".parse().unwrap();
@@ -208,6 +239,32 @@ mod tests {
     #[test]
     fn utc_date_rejects_zero_day() {
         assert_eq!("000394".parse::<UtcDate>(), Err(ParseUtcDateError));
+    }
+
+    #[test]
+    fn utc_date_rejects_a_sign_in_place_of_a_digit() {
+        // A sign is no digit: `u8::from_str` would read "+1" as 1.
+        for text in ["+10394", "23+394", "2303+4"] {
+            assert_eq!(text.parse::<UtcDate>(), Err(ParseUtcDateError), "{text}");
+        }
+    }
+
+    #[test]
+    fn utc_date_rejects_every_ascii_byte_that_is_no_digit_in_each_place() {
+        for place in 0..6 {
+            for byte in (0..=0x7F_u8).filter(|byte| !byte.is_ascii_digit()) {
+                let mut bytes = *b"010100";
+                bytes[place] = byte;
+                let text = core::str::from_utf8(&bytes).unwrap();
+                assert_eq!(text.parse::<UtcDate>(), Err(ParseUtcDateError), "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn utc_date_rejects_multi_byte_text_without_a_panic() {
+        // Six bytes: `é` is two, and lies across the month and the year.
+        assert_eq!("123é5".parse::<UtcDate>(), Err(ParseUtcDateError));
     }
 
     #[test]
