@@ -160,6 +160,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `BitReader::u` and `BitReader::i` no longer panic on a 64-bit read
+  that starts at or past the end, in a build with overflow checks (a
+  debug build): `BitReader::new(&[], 0).u(64)` panicked with "attempt
+  to shift left with overflow" and now returns 0. A width above 64, which
+  is clamped to 64, did the same. A build without overflow checks
+  returned 0 already, and every other read is as it was.
 - The docs of `AisError::ReassemblyOutOfOrder` and the errors list of
   `AisReassembler` left out a test and an exception: a fragment whose
   fragment count differs from the partial's is out of order, and a
