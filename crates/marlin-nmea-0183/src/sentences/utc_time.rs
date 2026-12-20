@@ -21,11 +21,11 @@ pub struct UtcTime {
     pub millisecond: u16,
 }
 
-/// Error from parsing a [`UtcTime`]: the text is not `hhmmss[.sss]`
+/// Error from parsing a [`UtcTime`]: the text is not `hhmmss[.ss]`
 /// with the hour, minute and second in range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-#[error("not a UTC time of the form hhmmss[.sss]")]
+#[error("not a UTC time of the form hhmmss[.ss]")]
 pub struct ParseUtcTimeError;
 
 impl FromStr for UtcTime {
@@ -296,7 +296,7 @@ mod tests {
     fn parse_errors_display_the_expected_form() {
         assert_eq!(
             ParseUtcTimeError.to_string(),
-            "not a UTC time of the form hhmmss[.sss]"
+            "not a UTC time of the form hhmmss[.ss]"
         );
         assert_eq!(
             ParseUtcDateError.to_string(),

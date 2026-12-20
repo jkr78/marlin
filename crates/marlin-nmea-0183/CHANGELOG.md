@@ -153,6 +153,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
 
 - The message of `ParsePsxnLayoutError::TooManySlots` reads "PSXN layout
   string has more than 6 data fields", where it said "data slots".
+- The message of `ParseUtcTimeError` reads "not a UTC time of the form
+  hhmmss[.ss]", the form the docs of `UtcTime` give, where it said
+  `hhmmss[.sss]`. The text that parses as a `UtcTime` does not change.
 
 ## [0.3.0] - 2026-10-09
 
