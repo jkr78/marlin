@@ -44,9 +44,9 @@ pub struct GllData {
 /// GLL has at least 6 fields in pre-NMEA-2.3 form:
 ///
 /// ```text
-/// 0 : Latitude         ddmm.mmmm
+/// 0 : Latitude         ddmm[.mm]
 /// 1 : N/S
-/// 2 : Longitude        dddmm.mmmm
+/// 2 : Longitude        dddmm[.mm]
 /// 3 : E/W
 /// 4 : UTC time         hhmmss[.ss]
 /// 5 : Status           A=valid, V=void

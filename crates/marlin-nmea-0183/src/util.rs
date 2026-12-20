@@ -112,21 +112,22 @@ pub(crate) fn paired<T: Neg<Output = T>>(
     }
 }
 
-/// Decode a latitude paired field (`ddmm.mmmm` with `N`/`S`) into signed
-/// decimal degrees, north positive. A magnitude beyond 90° is
-/// `Invalid(Unparsable)`.
+/// Decode a latitude paired field (`ddmm[.mm]` with `N`/`S`) into signed
+/// decimal degrees, north positive. A magnitude that is not in the form
+/// [`degrees_from_dm`] reads, or is beyond 90°, is `Invalid(Unparsable)`.
 pub(crate) fn latitude(value_bytes: &[u8], hemi_bytes: &[u8]) -> FieldState<f64> {
     paired(value_bytes, hemi_bytes, b'N', b'S', |s| {
-        degrees_from_dm(s).filter(|d| (0.0..=90.0).contains(d))
+        degrees_from_dm(s, 2).filter(|d| (0.0..=90.0).contains(d))
     })
 }
 
-/// Decode a longitude paired field (`dddmm.mmmm` with `E`/`W`) into
-/// signed decimal degrees, east positive. A magnitude beyond 180° is
+/// Decode a longitude paired field (`dddmm[.mm]` with `E`/`W`) into
+/// signed decimal degrees, east positive. A magnitude that is not in the
+/// form [`degrees_from_dm`] reads, or is beyond 180°, is
 /// `Invalid(Unparsable)`.
 pub(crate) fn longitude(value_bytes: &[u8], hemi_bytes: &[u8]) -> FieldState<f64> {
     paired(value_bytes, hemi_bytes, b'E', b'W', |s| {
-        degrees_from_dm(s).filter(|d| (0.0..=180.0).contains(d))
+        degrees_from_dm(s, 3).filter(|d| (0.0..=180.0).contains(d))
     })
 }
 
@@ -158,15 +159,36 @@ pub(crate) fn reference_target(bytes: &[u8]) -> FieldState<bool> {
     }
 }
 
-/// `ddmm.mmmm` (or `dddmm.mmmm`) text to unsigned decimal degrees.
-fn degrees_from_dm(s: &str) -> Option<f64> {
-    let num: f64 = s.parse().ok()?;
-    if num < 0.0 {
+/// Coordinate text to unsigned decimal degrees: `degree_digits` digits
+/// of degrees, two digits of minutes, then an optional decimal point
+/// and fraction of minutes (`ddmm[.mm]` for a latitude, `dddmm[.mm]` for
+/// a longitude).
+///
+/// The standard fixes both digit counts, with leading zeros, and gives
+/// the field no sign: the hemisphere letter carries the direction. Text
+/// with fewer or more digits before the point is not read, since only
+/// the fixed width tells degrees and minutes from decimal degrees
+/// (`48.1173` would be 48 minutes). Minutes are below 60. The fraction
+/// has any number of digits, and a decimal point with none after it
+/// reads as no fraction.
+///
+/// The result is the degrees plus the minutes over 60, each read from
+/// its own digits.
+fn degrees_from_dm(text: &str, degree_digits: usize) -> Option<f64> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let all_digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if whole.len() != degree_digits + 2 || !all_digits(whole) || !all_digits(fraction) {
         return None;
     }
-    let degrees_int = (num / 100.0).trunc();
-    let minutes = num - (degrees_int * 100.0);
-    Some(degrees_int + (minutes / 60.0))
+    // Every byte before the point is an ASCII digit, so the split falls
+    // on a character boundary.
+    let (degrees, minutes) = text.split_at_checked(degree_digits)?;
+    if !minutes.starts_with(|tens| ('0'..='5').contains(&tens)) {
+        return None;
+    }
+    let degrees: f64 = degrees.parse().ok()?;
+    let minutes: f64 = minutes.parse().ok()?;
+    Some(degrees + minutes / 60.0)
 }
 
 #[cfg(test)]
@@ -199,5 +221,120 @@ mod tests {
             latitude(b"4807.", b"N"),
             FieldState::Value(48.0 + 7.0 / 60.0)
         );
+    }
+
+    #[test]
+    fn latitude_with_three_or_five_digits_before_the_point_is_invalid() {
+        // Two digits of degrees and two of minutes: 8 degrees is `08`.
+        // Read as `81` and `2.038`, or as `01` and `207.038` cut to
+        // fit, either text would pass every other rule.
+        assert_eq!(
+            latitude(b"812.038", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            latitude(b"01207.038", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn longitude_with_four_or_six_digits_before_the_point_is_invalid() {
+        // Three digits of degrees and two of minutes: 11 degrees is `011`.
+        assert_eq!(
+            longitude(b"1131.000", b"E"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            longitude(b"001131.000", b"E"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn coordinate_with_one_digit_before_the_point_is_invalid() {
+        // The text of 7.5 decimal degrees, which is not 7.5 minutes.
+        assert_eq!(
+            latitude(b"7.5", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            longitude(b"7.5", b"E"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn latitude_with_a_sign_is_invalid() {
+        // The hemisphere letter carries the direction. A sign in the
+        // place of a digit keeps the count of four before the point.
+        assert_eq!(
+            latitude(b"+807.038", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            latitude(b"-007.038", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            latitude(b"+4807.038", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn latitude_minutes_of_60_or_more_are_invalid() {
+        assert_eq!(
+            latitude(b"4860.000", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            latitude(b"4875.000", b"N"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn latitude_minutes_just_below_60_are_a_value() {
+        assert_eq!(
+            latitude(b"4859.999", b"N"),
+            FieldState::Value(48.0 + 59.999 / 60.0)
+        );
+    }
+
+    #[test]
+    fn latitude_with_no_decimal_point_is_a_value() {
+        // 48 degrees and 7 minutes north.
+        assert_eq!(
+            latitude(b"4807", b"N"),
+            FieldState::Value(48.0 + 7.0 / 60.0)
+        );
+    }
+
+    #[test]
+    fn latitude_reads_a_fraction_of_seven_digits_in_full() {
+        // 44 degrees and 4.1237962 minutes north, as a survey-grade GNSS
+        // unit writes it.
+        assert_eq!(
+            latitude(b"4404.1237962", b"N"),
+            FieldState::Value(44.0 + 4.123_796_2 / 60.0)
+        );
+    }
+
+    #[test]
+    fn latitude_minutes_below_60_in_the_text_are_a_value_when_they_round_to_60() {
+        // The rule reads the digits. These minutes are below 60 as
+        // written, and the nearest `f64` to them is 60.
+        assert_eq!(
+            latitude(b"4859.99999999999999999999", b"N"),
+            FieldState::Value(49.0)
+        );
+    }
+
+    #[test]
+    fn degrees_from_dm_takes_only_digits_in_the_fraction() {
+        // `numeric_text` stops this text before a coordinate producer
+        // reads it; the reader does not lean on that.
+        assert_eq!(degrees_from_dm("4807.1e5", 2), None);
     }
 }

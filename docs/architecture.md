@@ -380,6 +380,13 @@ with every field empty is well formed. The producer rules:
   HDG and RMC `E`/`W` magnitudes) takes one state: both halves empty is
   `NotAvailable`, exactly one empty is `Invalid(Unparsable)`, a letter
   outside the pair is `Invalid(Undefined(RawCode(byte)))`.
+- A latitude or longitude is read only in the form of the standard: two
+  digits of degrees (latitude) or three (longitude), two digits of
+  minutes below 60, then an optional decimal point and a fraction of
+  any number of digits, with no sign. Any other text, or a result
+  beyond 90° or 180°, is `Invalid(Unparsable)`. Only the fixed width
+  tells degrees and minutes from decimal degrees, so text with fewer or
+  more digits is not read.
 - TTM and TLL `name`: non-UTF-8 is `Invalid(Unparsable)`.
 - TTM and TLL `reference_target` is `FieldState<bool>`: empty or absent
   is `Value(false)`, the standard's encoding of "not the reference

@@ -102,9 +102,9 @@ impl GgaFixQuality {
 ///
 /// ```text
 /// 0  : UTC time        (hhmmss[.ss])
-/// 1  : Latitude        (ddmm.mmmm)
+/// 1  : Latitude        (ddmm[.mm])
 /// 2  : N/S indicator
-/// 3  : Longitude       (dddmm.mmmm)
+/// 3  : Longitude       (dddmm[.mm])
 /// 4  : E/W indicator
 /// 5  : Fix quality     (0..=8)
 /// 6  : Satellites used (integer)

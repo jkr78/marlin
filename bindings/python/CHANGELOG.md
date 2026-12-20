@@ -427,6 +427,17 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   fields as well raises for its sentence type. `decode`, `decode_with`
   and `Nmea0183Parser` pick the decoder by the sentence type and never
   raise the variant.
+- A latitude or longitude is read only in the form the standard gives
+  the field: two digits of degrees for a latitude and three for a
+  longitude, two digits of minutes below 60, then an optional decimal
+  point and a fraction of minutes of any number of digits (`ddmm[.mm]`,
+  `dddmm[.mm]`), with no sign. Any other text is
+  `FieldState.Invalid(None)` in the `latitude_deg` or
+  `longitude_deg` of `Gga`, `Gll`, `Rmc` and `Tll`, where `807.038,N`,
+  `1131.000,E`, `7.5,E`, `+4807.038,N`, `4860.000,N` and `4875.000,N`
+  were values. A value can differ in its last place from the one 0.3
+  gave: `4807.038,N` is `48.1173`, where it was `48.11729999999999`.
+  See the `marlin-nmea-0183` changelog.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
   the message lists the eleven. The stub types the `type_tag` argument
