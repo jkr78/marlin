@@ -3,6 +3,26 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle the form that the error of a UTC time names **DONE 2026-12-20**
+  `utc_time.rs` writes the form of a UTC time two ways: `hhmmss[.ss]`
+  in the docs of the module, of `UtcTime` and of its `from_str`, and
+  `hhmmss[.sss]` in the `Display` of `ParseUtcTimeError` and in the
+  doc of that error. A test pins the text, so a new text is a Changed
+  entry in the changelog. Decide whether the text takes `hhmmss[.ss]`
+  or stays, then align the doc of the error with it.
+  Found 2026-12-19 in a review. [nmea-0183][draft]
+  Landed: the text takes `hhmmss[.ss]`, and so does the doc of the
+  error. The standard gives the field as `hhmmss.ss`, with the point
+  and the fraction optional and the fraction of any number of
+  digits; the brackets are the notation of this crate for the
+  optional part, and `.sss` claimed a width that neither the standard
+  nor the parser has. Only that token changed: the error stays a
+  unit struct, and its text names no range and no cause, as the text
+  of `ParseUtcDateError` names none. The pinned test holds the new
+  text, and the changelog has the entry under Changed. Not changed:
+  the entry of 0.3.0 in the changelog, which was true of that
+  release, and the sentence templates of TTM and TLL, which quote the
+  bare `hhmmss.ss` of the standard.
 - [x] Settle whether a UTC time with a dot and no fraction is rejected **DONE 2026-12-19**
   `123519.` parses as a `UtcTime` of 0 ms, and such a field can
   arrive in a sentence. The doc of `from_str` gives `hhmmss` or
