@@ -3,6 +3,58 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle what a latitude or longitude must look like to be read **DONE 2026-12-20**
+  The coordinate reader of marlin-nmea-0183 (`util.rs`) checks the
+  range of the result and nothing of the text. `4875.000,N` reads as
+  49.25° (75 minutes), `7.5,E` as 0.125° and `+4807.038,N` as 48.117°.
+  The standard fixes two digits of minutes and two (latitude) or
+  three (longitude) of degrees, and gives the field no sign. Decide
+  which of these is `Invalid(Unparsable)`, then hold each with a
+  test. Measured 2026-12-19. [nmea-0183][draft]
+  Landed: only the form of the standard is read, and any other text
+  is `Invalid(Unparsable)`. A latitude has exactly two digits of
+  degrees and a longitude three, then two digits of minutes below 60,
+  then an optional decimal point and a fraction of any number of
+  digits, with no sign. So `7.5,E`, `807.038,N`, `1131.000,E`,
+  `04807.038,N`, `+4807.038,N`, `4875.000,N` and `4860.000,N` are
+  invalid; `4807,N` and `4807.,N` stay values. NMEA 0183 v3.01 and
+  IEC 61162-1:2007 fix the digit counts "to maintain fixed length",
+  omit the sign of a positive value and make the point and fraction
+  optional; they give minutes no range. The widths are exact because
+  nothing else tells degrees and minutes from decimal degrees:
+  `48.1173,N` has two readings and was read as 48 minutes. That is
+  the case the rule against guessing at a wire format guards, where
+  the decimal point with no fraction had one reading. Minutes of
+  exactly 60 have one reading too, and two software senders write
+  them when a rounding carries; they are invalid all the same, so
+  that the rule stays one rule. The minutes are judged by their
+  digits: text below 60 whose nearest `f64` is 60 is a value. Of ten
+  other parsers read, most split by arithmetic and take every such
+  text; only marnav and the unreleased Rust `nmea` reject minutes of
+  60, and only the latter holds the digit counts. Degrees and minutes
+  are each read from their own digits, so a value can differ in its
+  last place (`4807.038,N` was 48.11729999999999 and is 48.1173); the
+  golden files of the Python bindings moved with it. Tests hold each
+  rule, and a mutant of the reader without a rule fails the test
+  named for it. The changelogs of the crate and of the bindings have
+  the change under Changed (BREAKING), and the migration guide has a
+  section. Not changed: the docs of the eight public fields, which
+  say what the value is; `number` and `signed_ew`, the latter with a
+  card of its own. No ADR: a looser reader later breaks no one.
+- [x] Add an option that reads a coordinate outside the standard's form **CANCELLED 2026-12-20** no consumer has a sender that needs it; reopen when one reports a sender whose coordinates the reader rejects
+  The coordinate reader of marlin-nmea-0183 takes the form of the
+  standard only, and `DecodeOptions` has nothing that loosens it.
+  Senders known to write another form: the Baofeng DM-32UV with
+  firmware 01.L01.048, which drops the leading zeros of the degrees
+  (`742.1234,E`, M7OCM/DM-32UV pull 20); a proprietary converter that
+  writes three digits of degrees for a latitude (`02348.3822990,S`,
+  pynmeagps issue 37); the NMEA 2000 converter of canboat until
+  2026-11-18, with both faults (pull 1224); and `nmeaout` of
+  MAVProxy, which writes `3560.00000` for 36° when a rounding carries
+  (pull 1778). Each loses the field, as `Invalid(Unparsable)`. An
+  option would have to say what the sender writes, as `PsxnLayout`
+  does, since text without its leading zeros cannot be told from
+  decimal degrees. Found 2026-12-20 in a grilling round. [nmea-0183]
 - [x] Settle the form that the error of a UTC time names **DONE 2026-12-20**
   `utc_time.rs` writes the form of a UTC time two ways: `hhmmss[.ss]`
   in the docs of the module, of `UtcTime` and of its `from_str`, and
