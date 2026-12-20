@@ -148,6 +148,23 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   pattern on it ends in `..`. To decode a sentence that carries
   a standard layout under another address, set `sentence_type` on a
   clone of the sentence.
+- A latitude or longitude is read only in the form the standard gives
+  the field: two digits of degrees for a latitude and three for a
+  longitude, two digits of minutes below 60, then an optional decimal
+  point and a fraction of minutes of any number of digits (`ddmm[.mm]`,
+  `dddmm[.mm]`), with no sign. Any other text is `Invalid(Unparsable)`
+  in the `latitude_deg` or `longitude_deg` of GGA, GLL, RMC and TLL.
+  The decoder read any numeric text, split it by arithmetic and checked
+  only that the result was within 90° or 180°: `807.038,N` and
+  `1131.000,E` (degrees with no leading zero), `7.5,E`, `+4807.038,N`
+  and `4875.000,N` (75 minutes) were all values. Only the fixed width
+  tells degrees and minutes from decimal degrees: `48.1173,N` read as 48
+  minutes. Minutes of exactly 60, which a sender can write when its
+  rounding carries, are invalid as well. `4807,N` and `4807.,N` stay
+  values, and a negative magnitude stays invalid.
+  A value can differ in its last place from the one 0.3 gave, since
+  degrees and minutes are each read from their own digits: `4807.038,N` is 48.1173,
+  where it was 48.11729999999999.
 
 ### Changed
 

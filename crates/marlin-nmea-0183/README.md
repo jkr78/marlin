@@ -77,8 +77,10 @@ had a checksum. `Nmea0183Message::Unknown` hands back the
   `Option<T>`. A field's value never fails the sentence; `decode`
   fails only with `Nmea0183DecodeError::NotEnoughFields`, for a
   sentence below its decoder's floor.
-- **Coordinate conversion**: NMEA's `ddmm.mmmm` format → signed decimal
-  degrees, with hemisphere characters folded in.
+- **Coordinate conversion**: NMEA's `ddmm[.mm]` and `dddmm[.mm]` forms
+  → signed decimal degrees, with hemisphere characters folded in. Only
+  those forms are read: text with another count of digits before the
+  decimal point, a sign, or minutes of 60 or more is an invalid field.
 - **Strict dispatch**: unknown sentence types return
   `Nmea0183Message::Unknown(RawSentence)` so callers can decide whether
   to log, ignore, or decode further — the raw bytes are preserved.

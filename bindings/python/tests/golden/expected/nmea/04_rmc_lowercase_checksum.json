@@ -19,7 +19,7 @@
     "latitude_deg": {
       "__class__": "Value",
       "kind": "value",
-      "value": 48.11729999999999
+      "value": 48.1173
     },
     "longitude_deg": {
       "__class__": "Value",

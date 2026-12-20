@@ -7,14 +7,15 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Settle what a latitude or longitude must look like to be read
-  The coordinate reader of marlin-nmea-0183 (`util.rs`) checks the
-  range of the result and nothing of the text. `4875.000,N` reads as
-  49.25° (75 minutes), `7.5,E` as 0.125° and `+4807.038,N` as 48.117°.
-  The standard fixes two digits of minutes and two (latitude) or
-  three (longitude) of degrees, and gives the field no sign. Decide
-  which of these is `Invalid(Unparsable)`, then hold each with a
-  test. Measured 2026-12-19. [nmea-0183][draft]
+- [ ] Settle whether a magnitude paired with E or W may carry a sign
+  `signed_ew` of marlin-nmea-0183 (`util.rs`) reads the magnitude of
+  an HDG deviation or variation, and of an RMC magnetic variation, as
+  any numeric text and then applies the letter. `-3.1,W` reads as
+  +3.1° and `+3.1,W` as -3.1°: the sign and the letter both turn the
+  value. The standard gives the field a letter for the direction.
+  Decide whether a signed magnitude is `Invalid(Unparsable)`, as it
+  is for a latitude, then hold the choice with a test.
+  Measured 2026-12-20. [nmea-0183][draft]
 - [ ] Read the fraction of a UTC time from bytes
   The `from_str` of `UtcTime` (`utc_time.rs`) reads the fraction by
   collecting three chars into a `String` and parsing it, behind a

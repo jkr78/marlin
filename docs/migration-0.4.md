@@ -82,6 +82,10 @@ A KLV tag is a `u32`, and a set with a tag of 128 or above decodes; see
 A sentence decoder such as `decode_gga` no longer reads a sentence of
 another sentence type; see
 [A sentence decoder takes its own sentence type](#a-sentence-decoder-takes-its-own-sentence-type).
+A latitude or longitude that is not in the form of the standard is an
+invalid field, where some such text was a value, with no compile error;
+see
+[A latitude or longitude is read in the form of the standard](#a-latitude-or-longitude-is-read-in-the-form-of-the-standard).
 A `BitReader` string read past the end of the payload is shorter, where
 it was padded with `@`, with no compile error; see
 [A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload).
@@ -1361,6 +1365,49 @@ restated.sentence_type = "GGA";
 let gga = marlin_nmea_0183::decode_gga(&restated)?;
 ```
 
+## A latitude or longitude is read in the form of the standard
+
+NMEA 0183 and IEC 61162-1 give a latitude two digits of degrees and a
+longitude three, then two digits of minutes, each with its leading
+zeros, then an optional decimal point and a fraction of minutes of any
+number of digits: `ddmm[.mm]` and `dddmm[.mm]`. The field has no sign;
+the hemisphere letter beside it gives the direction. From 0.4 the
+`latitude_deg` and `longitude_deg` of GGA, GLL, RMC and TLL are read in
+that form only, with minutes below 60, and any other text is
+`Invalid(Unparsable)`.
+
+Through 0.3 the decoder read any numeric text, took the last two digits
+before the decimal point as minutes by arithmetic, and checked only
+that the result was within 90° or 180°:
+
+| Fields | 0.3 | 0.4 |
+|---|---|---|
+| `0807.038,N` | `Value(8.1173)` | `Value(8.1173)` |
+| `807.038,N` | `Value(8.1173)` | `Invalid(Unparsable)` |
+| `04807.038,N` | `Value(48.11729999999999)` | `Invalid(Unparsable)` |
+| `1131.000,E` | `Value(11.516666666666667)` | `Invalid(Unparsable)` |
+| `7.5,E` | `Value(0.125)` | `Invalid(Unparsable)` |
+| `+4807.038,N` | `Value(48.11729999999999)` | `Invalid(Unparsable)` |
+| `4860.000,N` | `Value(49.0)` | `Invalid(Unparsable)` |
+| `4875.000,N` | `Value(49.25)` | `Invalid(Unparsable)` |
+| `4807,N` and `4807.,N` | `Value(48.11666666666667)` | `Value(48.11666666666667)` |
+
+Only the fixed width tells degrees and minutes from decimal degrees. A
+sender that writes `48.1173,N` may mean 48.1173°, and 0.3 read it as 48
+minutes, 0.80°, in a value state. An invalid field is one the caller
+can see; a position read the wrong way is not.
+
+Nothing fails to compile. A sender that writes its degrees with no
+leading zero, or that lets a rounding carry write `60.000` minutes,
+gave a value and now gives an invalid field. The decoder has no option
+that reads such text. A caller that has to read it takes the field
+from `RawSentence::fields`.
+
+A value can differ from 0.3 in its last place. Degrees and minutes are
+each read from their own digits, where the whole text was read as one
+number and split: `4807.038,N` is 48.1173, where it was
+48.11729999999999.
+
 ## A body decoder takes its own message type
 
 Each message type that `marlin-ais` decodes has a public body decoder:
@@ -1874,6 +1921,22 @@ except Nmea0183DecodeError as e:
 sentence type and raise only `"not_enough_fields"`. A `RawSentence` is
 read-only in Python, so a sentence that carries a standard layout under
 another address cannot be given to the decoder of the layout.
+
+The `latitude_deg` and `longitude_deg` of `Gga`, `Gll`, `Rmc` and `Tll`
+follow
+[A latitude or longitude is read in the form of the standard](#a-latitude-or-longitude-is-read-in-the-form-of-the-standard):
+text in another form is `FieldState.Invalid(None)`, and
+`RawSentence.fields` has the bytes. A value can differ in its last
+place, so a comparison with `==` against a number that 0.3 printed can
+fail:
+
+```python
+gga = decode_gga(parse(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"))
+
+# 0.3: 48.11729999999999
+# 0.4: 48.1173
+gga.latitude_deg.value
+```
 
 `AisParser.one_shot` and `AisParser.streaming` take `clock` by keyword
 alone, and `None` is not a clock mode. In 0.3 `clock=None` meant

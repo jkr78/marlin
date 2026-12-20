@@ -102,9 +102,9 @@ impl RmcNavStatus {
 /// ```text
 /// 0  : UTC time             hhmmss[.ss]
 /// 1  : Status               A=valid, V=void
-/// 2  : Latitude             ddmm.mmmm
+/// 2  : Latitude             ddmm[.mm]
 /// 3  : N/S
-/// 4  : Longitude            dddmm.mmmm
+/// 4  : Longitude            dddmm[.mm]
 /// 5  : E/W
 /// 6  : Speed over ground    knots
 /// 7  : Course over ground   degrees true
