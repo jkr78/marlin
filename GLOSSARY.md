@@ -296,8 +296,9 @@ _Avoid_: slot, element, sub-field (for a wire field inside a grouping)
 **Paired field**:
 Two adjacent 0183 wire fields that together encode one quantity, a magnitude
 and its sign letter, such as latitude with its `N`/`S` hemisphere or magnetic
-variation with its `E`/`W` direction. The pair receives one field state; a
-half-filled pair is invalid, not not available.
+variation with its `E`/`W` direction. The magnitude carries no sign of its
+own: the letter alone gives the direction. The pair receives one field state;
+a half-filled pair is invalid, not not available.
 _Avoid_: composite field, coordinate pair (in prose), hemisphere field (for
 the pair)
 

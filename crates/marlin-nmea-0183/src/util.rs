@@ -83,10 +83,18 @@ pub(crate) fn text(bytes: &[u8]) -> FieldState<String> {
 /// (`N`/`S`, `E`/`W`), matched case-insensitively; `magnitude_of` turns
 /// the magnitude text into the unsigned value, `None` when it cannot.
 ///
+/// The magnitude has no sign of its own: the letter alone gives the
+/// direction. With a leading `-` the text has two readings (`-3.1,W` is
+/// 3.1 west with a sign that says it twice, or 3.1 east with both
+/// applied), so it is not read. A leading `+` has one reading and is
+/// not read either: the standard never writes it, and "no sign" is one
+/// rule.
+///
 /// Both empty → `NotAvailable`; exactly one empty → `Invalid(Unparsable)`;
-/// a magnitude the decoder cannot read → `Invalid(Unparsable)`; one-byte
-/// letter outside the pair → `Invalid(Undefined(RawCode(byte)))`; letter of
-/// two or more bytes → `Invalid(Unparsable)`; else `Value(signed)`.
+/// one-byte letter outside the pair → `Invalid(Undefined(RawCode(byte)))`;
+/// letter of two or more bytes → `Invalid(Unparsable)`; a magnitude with
+/// a sign, or one the decoder cannot read → `Invalid(Unparsable)`; else
+/// `Value(signed)`. The letter is judged before the magnitude.
 pub(crate) fn paired<T: Neg<Output = T>>(
     magnitude_bytes: &[u8],
     sign_bytes: &[u8],
@@ -104,7 +112,10 @@ pub(crate) fn paired<T: Neg<Output = T>>(
         // A half-filled pair, or a letter of two or more bytes.
         _ => return FieldState::Invalid(Invalid::Unparsable),
     };
-    let magnitude = numeric_text(magnitude_bytes).and_then(magnitude_of);
+    let magnitude = match magnitude_bytes {
+        [b'+' | b'-', ..] => None,
+        _ => numeric_text(magnitude_bytes).and_then(magnitude_of),
+    };
     match magnitude {
         Some(m) if negate => FieldState::Value(-m),
         Some(m) => FieldState::Value(m),
@@ -133,7 +144,9 @@ pub(crate) fn longitude(value_bytes: &[u8], hemi_bytes: &[u8]) -> FieldState<f64
 
 /// Decode a degrees magnitude paired with an `E`/`W` direction into a
 /// signed `f64` (`E` positive, `W` negative): HDG deviation and
-/// variation, RMC magnetic variation.
+/// variation, RMC magnetic variation. The magnitude is numeric text
+/// with no sign, read as [`number`] reads it; with a sign, or when it
+/// does not parse, it is `Invalid(Unparsable)`.
 pub(crate) fn signed_ew(magnitude_bytes: &[u8], dir_bytes: &[u8]) -> FieldState<f64> {
     paired(magnitude_bytes, dir_bytes, b'E', b'W', |s| s.parse().ok())
 }
@@ -283,6 +296,56 @@ mod tests {
     }
 
     #[test]
+    fn signed_ew_magnitude_with_a_minus_is_invalid() {
+        // The letter carries the direction. With a minus as well the
+        // text has two readings: 3.1 degrees west with a sign that says
+        // it twice, or 3.1 degrees east with both applied.
+        assert_eq!(
+            signed_ew(b"-3.1", b"W"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            signed_ew(b"-3.1", b"E"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn signed_ew_magnitude_with_a_plus_is_invalid() {
+        assert_eq!(
+            signed_ew(b"+3.1", b"W"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            signed_ew(b"+3.1", b"E"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn signed_ew_magnitude_of_zero_with_a_sign_is_invalid() {
+        // The rule reads the text: a sign on a zero is a sign.
+        assert_eq!(
+            signed_ew(b"-0.0", b"E"),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn signed_ew_magnitude_with_no_sign_takes_its_direction_from_the_letter() {
+        assert_eq!(signed_ew(b"3.1", b"E"), FieldState::Value(3.1));
+        assert_eq!(signed_ew(b"3.1", b"W"), FieldState::Value(-3.1));
+    }
+
+    #[test]
+    fn signed_ew_letter_outside_the_pair_is_judged_before_the_sign() {
+        assert_eq!(
+            signed_ew(b"-3.1", b"X"),
+            FieldState::Invalid(Invalid::Undefined(RawCode(i64::from(b'X'))))
+        );
+    }
+
+    #[test]
     fn latitude_minutes_of_60_or_more_are_invalid() {
         assert_eq!(
             latitude(b"4860.000", b"N"),
@@ -329,6 +392,13 @@ mod tests {
             latitude(b"4859.99999999999999999999", b"N"),
             FieldState::Value(49.0)
         );
+    }
+
+    #[test]
+    fn degrees_from_dm_takes_only_digits_before_the_point() {
+        // `paired` stops a signed magnitude before a coordinate producer
+        // reads it; the reader does not lean on that.
+        assert_eq!(degrees_from_dm("+807.038", 2), None);
     }
 
     #[test]

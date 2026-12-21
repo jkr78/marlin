@@ -379,7 +379,12 @@ with every field empty is well formed. The producer rules:
 - A paired field (latitude with `N`/`S`, longitude with `E`/`W`, the
   HDG and RMC `E`/`W` magnitudes) takes one state: both halves empty is
   `NotAvailable`, exactly one empty is `Invalid(Unparsable)`, a letter
-  outside the pair is `Invalid(Undefined(RawCode(byte)))`.
+  outside the pair is `Invalid(Undefined(RawCode(byte)))`. The magnitude
+  has no sign: the letter alone gives the direction, and a magnitude
+  that starts with `+` or `-` is `Invalid(Unparsable)`. With a minus
+  and a letter the text has two readings (`-3.1,W` is 3.1° west, or
+  3.1° east with both applied); a plus has one, and the standard never
+  writes it.
 - A latitude or longitude is read only in the form of the standard: two
   digits of degrees (latitude) or three (longitude), two digits of
   minutes below 60, then an optional decimal point and a fraction of

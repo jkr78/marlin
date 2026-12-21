@@ -438,6 +438,14 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   were values. A value can differ in its last place from the one 0.3
   gave: `4807.038,N` is `48.1173`, where it was `48.11729999999999`.
   See the `marlin-nmea-0183` changelog.
+- The magnitude of a paired field is read only with no sign. A
+  magnitude that starts with `-` or `+` is `FieldState.Invalid(None)`
+  in the `deviation_deg` and `variation_deg` of `Hdg` and in the
+  `magnetic_variation_deg` of `Rmc`, as it is in a latitude or
+  longitude. A minus and the letter both turned the value: `-2.5,W`
+  was `2.5` and `-2.5,E` was `-2.5`. A plus changed nothing and is
+  invalid all the same. A field that is a number with no letter keeps
+  its sign. See the `marlin-nmea-0183` changelog.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
   the message lists the eleven. The stub types the `type_tag` argument
