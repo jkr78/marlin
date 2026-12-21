@@ -86,6 +86,10 @@ A latitude or longitude that is not in the form of the standard is an
 invalid field, where some such text was a value, with no compile error;
 see
 [A latitude or longitude is read in the form of the standard](#a-latitude-or-longitude-is-read-in-the-form-of-the-standard).
+A deviation or variation whose magnitude has a sign beside its `E` or
+`W` is an invalid field, where it was a value, with no compile error;
+see
+[The magnitude of a paired field has no sign](#the-magnitude-of-a-paired-field-has-no-sign).
 A `BitReader` string read past the end of the payload is shorter, where
 it was padded with `@`, with no compile error; see
 [A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload).
@@ -1408,6 +1412,50 @@ each read from their own digits, where the whole text was read as one
 number and split: `4807.038,N` is 48.1173, where it was
 48.11729999999999.
 
+## The magnitude of a paired field has no sign
+
+HDG gives the magnetic deviation and the magnetic variation, and RMC
+the magnetic variation, each as a paired field: a magnitude in degrees
+and the letter `E` or `W`. NMEA 0183 and IEC 61162-1 give the direction
+to the letter: an easterly correction is added to a magnetic reading
+and a westerly one subtracted from it. The note of RMC says the same
+from the side of a true course, where east subtracts. From 0.4 a
+magnitude that starts with `-` or `+` is `Invalid(Unparsable)` in the
+`deviation_deg` and `variation_deg` of HDG and in the
+`magnetic_variation_deg` of RMC, as it is in a latitude or longitude.
+
+Through 0.3 the decoder read the sign and then applied the letter, so
+with a minus both turned the value:
+
+| Fields | 0.3 | 0.4 |
+|---|---|---|
+| `3.1,E` | `Value(3.1)` | `Value(3.1)` |
+| `3.1,W` | `Value(-3.1)` | `Value(-3.1)` |
+| `-3.1,W` | `Value(3.1)` | `Invalid(Unparsable)` |
+| `-3.1,E` | `Value(-3.1)` | `Invalid(Unparsable)` |
+| `+3.1,W` | `Value(-3.1)` | `Invalid(Unparsable)` |
+| `+3.1,E` | `Value(3.1)` | `Invalid(Unparsable)` |
+| `-0.0,E` | `Value(-0.0)` | `Invalid(Unparsable)` |
+
+A magnitude with a minus beside its letter has two readings. `-3.1,W`
+is 3.1° west from a sender that writes the direction twice, or 3.1°
+east when both are applied, and 0.3 picked the second in a value state.
+The standard lets a number carry a minus and says nothing of one beside
+a direction letter. A plus has one reading, which 0.3 gave. It is
+invalid all the same: the standard never writes a plus, and the rule
+is one rule, no sign, for every paired field.
+
+Nothing fails to compile. One sender is known to write such a pair: the
+HDG of `signalk-to-nmea0183` before its fix of 2026-04-16 has every
+westerly variation with a minus and the letter `E`, in the place of the
+deviation (`$IIHDG,28.65,-5.73,E,,` for 5.73° west). 0.3 read that as
+-5.73, the value the sender meant, and 0.4 gives an invalid field. The
+decoder has no option that reads such text. A caller that has to read
+it takes the two fields from `RawSentence::fields`.
+
+A field that is a number with no letter beside it keeps its sign:
+`-0.5` and `+12.5` are values in a heading, as they were.
+
 ## A body decoder takes its own message type
 
 Each message type that `marlin-ais` decodes has a public body decoder:
@@ -1937,6 +1985,12 @@ gga = decode_gga(parse(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,4
 # 0.4: 48.1173
 gga.latitude_deg.value
 ```
+
+The `deviation_deg` and `variation_deg` of `Hdg` and the
+`magnetic_variation_deg` of `Rmc` follow
+[The magnitude of a paired field has no sign](#the-magnitude-of-a-paired-field-has-no-sign):
+a magnitude with a sign is `FieldState.Invalid(None)`, and
+`RawSentence.fields` has the bytes.
 
 `AisParser.one_shot` and `AisParser.streaming` take `clock` by keyword
 alone, and `None` is not a clock mode. In 0.3 `clock=None` meant

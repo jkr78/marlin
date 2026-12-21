@@ -159,6 +159,16 @@ mod tests {
     }
 
     #[test]
+    fn decode_hdg_signed_magnitude_is_invalid_and_the_heading_is_read() {
+        // A software converter wrote a variation of 5.73 degrees west
+        // this way for years, in the place of the deviation.
+        let hdg = decode(b"IIHDG,28.65,-5.73,E,,");
+        assert_eq!(hdg.heading_magnetic_deg, FieldState::Value(28.65));
+        assert_eq!(hdg.deviation_deg, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(hdg.variation_deg, FieldState::NotAvailable);
+    }
+
+    #[test]
     fn decode_hdg_non_finite_magnitude_is_invalid() {
         let hdg = decode(b"HCHDG,98.3,inf,E,nan,W");
         assert_eq!(hdg.deviation_deg, FieldState::Invalid(Invalid::Unparsable));

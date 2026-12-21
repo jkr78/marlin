@@ -165,6 +165,20 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   A value can differ in its last place from the one 0.3 gave, since
   degrees and minutes are each read from their own digits: `4807.038,N` is 48.1173,
   where it was 48.11729999999999.
+- The magnitude of a paired field is read only with no sign. A
+  magnitude that starts with `-` or `+` is `Invalid(Unparsable)` in the
+  `deviation_deg` and `variation_deg` of HDG and in the
+  `magnetic_variation_deg` of RMC, as it is in a latitude or longitude.
+  The decoder read the sign and then applied the letter, so with a
+  minus both turned the value: `-3.1,W` was 3.1 and `-3.1,E` was -3.1.
+  The standard gives the direction to the letter, and a magnitude with
+  a minus beside it has two readings: `-3.1,W` is 3.1° west, or 3.1°
+  east with both applied. A plus has one reading, and `+3.1,W` was
+  -3.1; it is invalid all the same, since the standard never writes it
+  and "no sign" is one rule. One sender is known to write a minus: the
+  HDG of `signalk-to-nmea0183` before its fix of 2026-04-16 has a
+  variation of 5.73° west as `-5.73,E`, which read as -5.73 and is now
+  invalid. A field that is a number with no letter keeps its sign.
 
 ### Changed
 

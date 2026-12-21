@@ -7,15 +7,16 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Settle whether a magnitude paired with E or W may carry a sign
-  `signed_ew` of marlin-nmea-0183 (`util.rs`) reads the magnitude of
-  an HDG deviation or variation, and of an RMC magnetic variation, as
-  any numeric text and then applies the letter. `-3.1,W` reads as
-  +3.1° and `+3.1,W` as -3.1°: the sign and the letter both turn the
-  value. The standard gives the field a letter for the direction.
-  Decide whether a signed magnitude is `Invalid(Unparsable)`, as it
-  is for a latitude, then hold the choice with a test.
-  Measured 2026-12-20. [nmea-0183][draft]
+- [ ] Settle whether an angle beyond its range is a value
+  The decoders of marlin-nmea-0183 check the range of a latitude, a
+  longitude, a UTC time and a date, and of no angle: a heading or a
+  course of `999` and a deviation or variation of `999,E` are values
+  (read, not run). The standard gives the HDG and RMC fields no
+  range; one receiver manual gives a variation 000.0 to 180.0, and
+  gpsd rejects an HDG variation beyond 360. Decide for heading,
+  course, deviation and variation together which text is
+  `Invalid(Unparsable)`, then hold each bound with a test.
+  Found 2026-12-21 in a grilling round. [nmea-0183][draft]
 - [ ] Read the fraction of a UTC time from bytes
   The `from_str` of `UtcTime` (`utc_time.rs`) reads the fraction by
   collecting three chars into a `String` and parsing it, behind a
