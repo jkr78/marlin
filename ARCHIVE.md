@@ -3,6 +3,52 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle whether a magnitude paired with E or W may carry a sign **DONE 2026-12-21**
+  `signed_ew` of marlin-nmea-0183 (`util.rs`) reads the magnitude of
+  an HDG deviation or variation, and of an RMC magnetic variation, as
+  any numeric text and then applies the letter. `-3.1,W` reads as
+  +3.1° and `+3.1,W` as -3.1°: the sign and the letter both turn the
+  value. The standard gives the field a letter for the direction.
+  Decide whether a signed magnitude is `Invalid(Unparsable)`, as it
+  is for a latitude, then hold the choice with a test.
+  Measured 2026-12-20. [nmea-0183][draft]
+  Landed: the magnitude of a paired field has no sign. One that
+  starts with `-` or `+` is `Invalid(Unparsable)` in the deviation
+  and variation of HDG and in the magnetic variation of RMC, as it
+  already was in a latitude or longitude. NMEA 0183 v3.01 and IEC
+  61162-1:2007 let any number carry a minus, give the direction of
+  these fields to the letter and say nothing of a minus beside one,
+  so `-3.1,W` has two readings: 3.1° west said twice, or 3.1° east
+  with both applied, which the reader picked. That is the case the
+  rule against guessing at a wire format guards. A plus has one
+  reading and is invalid all the same: the standard never writes it,
+  and "no sign" is one rule. Of twelve code paths read in other
+  parsers, nine apply both; gpsd rejects a negative HDG magnitude by
+  a range check. The check sits in `paired`, so every pair has it;
+  the letter is still judged first, and `-3.1,X` reports the letter.
+  Cost: the HDG of `signalk-to-nmea0183` before 2026-04-16 has every
+  westerly variation as `-5.73,E`, which read as the value meant and
+  is now invalid. No hardware was found that writes a sign. Tests
+  hold each rule, and a mutant of the reader without a rule fails
+  the test named for it. The glossary says the magnitude carries no
+  sign of its own. The changelogs of the crate and of the bindings
+  have the change under Changed (BREAKING), and the migration guide
+  has a section. Not changed: `number`, where `+12.5` and `-0.5` have
+  one reading and stay values; the docs of the three public fields;
+  the range of the magnitude, which has a card of its own. No ADR: a
+  looser reader later breaks no one.
+- [x] Add an option that reads a signed magnitude of a paired field **CANCELLED 2026-12-21** no consumer has a sender that needs it; reopen when one reports a sender whose deviation or variation the reader rejects
+  The reader of a paired field of marlin-nmea-0183 takes a magnitude
+  with no sign only, and `DecodeOptions` has nothing that loosens it.
+  One sender is known to write a sign: the HDG encoder of
+  `signalk-to-nmea0183` from 2018-05-08 to its fix of 2026-04-16
+  (issue 147, pull 148), which writes every westerly variation with
+  a minus and the letter `E`, in the fields of the deviation
+  (`$IIHDG,28.65,-5.73,E,,`). It loses the field, as
+  `Invalid(Unparsable)`. An option would have to say what the sender
+  writes, as `PsxnLayout` does: for this one the sign carries the
+  direction and the letter does not. Found 2026-12-21 in a grilling
+  round. [nmea-0183]
 - [x] Settle what a latitude or longitude must look like to be read **DONE 2026-12-20**
   The coordinate reader of marlin-nmea-0183 (`util.rs`) checks the
   range of the result and nothing of the text. `4875.000,N` reads as
