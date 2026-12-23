@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Settle whether the unit letters of HDT and VTG are read
+  `decode_hdt` of marlin-nmea-0183 requires the second field of an
+  HDT and never reads it: `HEHDT,123.4,M` gives the same true
+  heading as `HEHDT,123.4,T` (run 2026-12-23 in a review). The doc
+  of `VTG_MIN_FIELDS` (`vtg.rs`) says "We don't validate the unit
+  letters", on purpose, and no test holds either. The standard fixes
+  each letter: `T` for HDT, and `T`, `M`, `N` and `K` for VTG.
+  Decide for both whether another letter makes the number beside it
+  invalid, then hold the choice with a test.
+  Found 2026-12-23 in a review. [nmea-0183][draft]
 - [ ] Read a number of 309 digits or more as invalid
   `number` of marlin-nmea-0183 (`util.rs`) parses numeric text
   through `FromStr`, and Rust reads 309 digits or more as infinity.
