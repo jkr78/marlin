@@ -3,6 +3,43 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle whether the unit letters of HDT and VTG are read **DONE 2026-12-23**
+  `decode_hdt` of marlin-nmea-0183 requires the second field of an
+  HDT and never reads it: `HEHDT,123.4,M` gives the same true
+  heading as `HEHDT,123.4,T` (run 2026-12-23 in a review). The doc
+  of `VTG_MIN_FIELDS` (`vtg.rs`) says "We don't validate the unit
+  letters", on purpose, and no test holds either. The standard fixes
+  each letter: `T` for HDT, and `T`, `M`, `N` and `K` for VTG.
+  Decide for both whether another letter makes the number beside it
+  invalid, then hold the choice with a test.
+  Found 2026-12-23 in a review. [nmea-0183][draft]
+  Landed: a number is a value only beside its defined field
+  (ADR-0033), the name NMEA 0183 and IEC 61162-1 give a field that
+  the sentence definition fixes to a constant. Seven numbers take
+  the rule, the two of GGA beyond what the card named: the heading
+  of HDT with `T`; the courses of VTG with `T` and `M` and its
+  speeds with `N` and `K`; the altitude and the geoid separation of
+  GGA with `M`. Beside another single byte the number is
+  `Invalid(Undefined(RawCode(byte)))`, and beside an empty field or
+  one of two or more bytes `Invalid(Unparsable)`. The letter is
+  taken in either case and judged before the number. An empty
+  number is not available whatever stands beside it: `,,T` and both
+  fields empty are ordinary traffic, so the two are not a paired
+  field. Each letter qualifies the number before it alone. The
+  decoder does not convert an altitude beside `F` and does not
+  follow letters that stand in another order. A missing field stays
+  `NotEnoughFields`, a VTG without letters included. Of 59,201
+  lines of HDT, VTG and GGA from public logs and samples, none has
+  another letter or a number with none but four lines of one log
+  with spliced sentences. The editions read are v3.01 and 2007.
+  gpsd and OpenCPN read none of these letters, by their source.
+  Tests hold each rule and each of the seven fields; a mutant of
+  either fails the test named for it. `with_defined_field` is the
+  reader. The changelogs of the crate and of the bindings have the
+  change under Changed (BREAKING); the migration guide has a
+  section; the seven field docs state the rule; the glossary has
+  **Defined field**. Not done: no option reads such text. Opened
+  from the count: "Settle whether a GGA of 13 fields decodes".
 - [x] Settle whether an angle beyond its range is a value **DONE 2026-12-23**
   The decoders of marlin-nmea-0183 check the range of a latitude, a
   longitude, a UTC time and a date, and of no angle: a heading or a
