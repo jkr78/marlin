@@ -10,7 +10,7 @@
 use marlin_field::FieldState;
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::{code, number, optional};
+use crate::util::{angle_360, code, number, optional};
 use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__VTG` sentence.
@@ -26,10 +26,12 @@ pub struct VtgData {
     /// but the field is `Option` to match
     /// [`RawSentence::talker`]'s shape.
     pub talker: Option<[u8; 2]>,
-    /// Course over ground, true (degrees).
+    /// Course over ground, true, in degrees from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub course_true_deg: FieldState<f64>,
-    /// Course over ground, magnetic (degrees). Not available for
-    /// receivers without a compass sensor.
+    /// Course over ground, magnetic, in degrees from 0 to 360 with both
+    /// ends included. A number outside that range is invalid. Not
+    /// available when the sender has no compass sensor.
     pub course_magnetic_deg: FieldState<f64>,
     /// Speed over ground in knots.
     pub speed_kn: FieldState<f64>,
@@ -119,8 +121,8 @@ pub fn decode_vtg(raw: &RawSentence<'_>) -> Result<VtgData, Nmea0183DecodeError>
 
     Ok(VtgData {
         talker: raw.talker,
-        course_true_deg: number(f[0]),
-        course_magnetic_deg: number(f[2]),
+        course_true_deg: angle_360(f[0]),
+        course_magnetic_deg: angle_360(f[2]),
         speed_kn: number(f[4]),
         speed_kmh: number(f[6]),
         // Mode indicator (NMEA 2.3+) — may be missing entirely or empty.
@@ -161,6 +163,28 @@ mod tests {
         assert!((vtg.speed_kn.value().unwrap() - 5.5).abs() < 0.01);
         assert!((vtg.speed_kmh.value().unwrap() - 10.2).abs() < 0.01);
         assert_eq!(vtg.mode, FieldState::Value(VtgMode::Autonomous));
+    }
+
+    #[test]
+    fn decode_vtg_true_course_beyond_360_is_invalid() {
+        let vtg = decode(b"GPVTG,999,T,034.4,M,005.5,N,010.2,K,A");
+        assert_eq!(vtg.course_true_deg, unparsable());
+        assert_eq!(vtg.course_magnetic_deg, FieldState::Value(34.4));
+    }
+
+    #[test]
+    fn decode_vtg_magnetic_course_beyond_360_is_invalid() {
+        let vtg = decode(b"GPVTG,054.7,T,999,M,005.5,N,010.2,K,A");
+        assert_eq!(vtg.course_magnetic_deg, unparsable());
+        assert_eq!(vtg.course_true_deg, FieldState::Value(54.7));
+    }
+
+    #[test]
+    fn decode_vtg_course_of_360_is_a_value() {
+        // A line of the survey ship Okeanos Explorer, whose log has
+        // 360.0 beside 359.9 and 0.0.
+        let vtg = decode(b"GPVTG,360.0,T,348.2,M,10.2,N,18.9,K,D");
+        assert_eq!(vtg.course_true_deg, FieldState::Value(360.0));
     }
 
     // -----------------------------------------------------------------

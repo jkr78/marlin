@@ -392,6 +392,15 @@ with every field empty is well formed. The producer rules:
   beyond 90° or 180°, is `Invalid(Unparsable)`. Only the fixed width
   tells degrees and minutes from decimal degrees, so text with fewer or
   more digits is not read.
+- A heading, a course or a bearing (HDT, HDG, RMC, VTG, TTM, the
+  PRDID heading) is a value from 0 to 360, both ends included, and a
+  deviation or a variation (the HDG and RMC `E`/`W` magnitudes) with a
+  magnitude up to 180 (ADR-0032). A number outside the range is
+  `Invalid(Unparsable)`: the standard gives the fields no range, the
+  bound is the one of the quantity, and a number beyond it can be a
+  mark for "no data". 360 stays 360. The rule reads the number, so
+  `-0.0` is a value. The pitch and roll of PRDID and PSXN take no
+  bound.
 - TTM and TLL `name`: non-UTF-8 is `Invalid(Unparsable)`.
 - TTM and TLL `reference_target` is `FieldState<bool>`: empty or absent
   is `Value(false)`, the standard's encoding of "not the reference

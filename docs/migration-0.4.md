@@ -90,6 +90,10 @@ A deviation or variation whose magnitude has a sign beside its `E` or
 `W` is an invalid field, where it was a value, with no compile error;
 see
 [The magnitude of a paired field has no sign](#the-magnitude-of-a-paired-field-has-no-sign).
+A heading, a course or a bearing outside 0 to 360, or a deviation or
+variation with a magnitude above 180, is an invalid field, where it was
+a value, with no compile error; see
+[An angle is read within the range of its quantity](#an-angle-is-read-within-the-range-of-its-quantity).
 A `BitReader` string read past the end of the payload is shorter, where
 it was padded with `@`, with no compile error; see
 [A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload).
@@ -1454,7 +1458,66 @@ decoder has no option that reads such text. A caller that has to read
 it takes the two fields from `RawSentence::fields`.
 
 A field that is a number with no letter beside it keeps its sign:
-`-0.5` and `+12.5` are values in a heading, as they were.
+`+12.5` is a value in a heading and `-0.5` in a pitch, as they were.
+A heading of `-0.5` is invalid from 0.4 for another reason, its range:
+see the next section.
+
+## An angle is read within the range of its quantity
+
+Through 0.3 the decoder checked the range of a latitude and a
+longitude, and of no other angle. From 0.4 two more groups of fields
+have a range, and a number outside it is `Invalid(Unparsable)`
+(ADR-0032):
+
+| Fields | Range |
+|---|---|
+| HDT `heading_true_deg`, HDG `heading_magnetic_deg`, RMC `course_true_deg`, VTG `course_true_deg` and `course_magnetic_deg`, TTM `bearing_deg` and `course_deg`, PRDID `heading_deg` | 0 to 360, both ends included |
+| HDG `deviation_deg` and `variation_deg`, RMC `magnetic_variation_deg` | a magnitude up to 180, so -180 to 180 with the letter applied |
+
+A heading, a course or a bearing:
+
+| Text | 0.3 | 0.4 |
+|---|---|---|
+| `0`, `359.9` | `Value(0.0)`, `Value(359.9)` | the same |
+| `360.0` | `Value(360.0)` | `Value(360.0)` |
+| `360.5` | `Value(360.5)` | `Invalid(Unparsable)` |
+| `999` | `Value(999.0)` | `Invalid(Unparsable)` |
+| `-5` | `Value(-5.0)` | `Invalid(Unparsable)` |
+| `-0.0` | `Value(-0.0)` | `Value(-0.0)` |
+| `+12.5` | `Value(12.5)` | `Value(12.5)` |
+
+A deviation or a variation:
+
+| Fields | 0.3 | 0.4 |
+|---|---|---|
+| `180.0,E` | `Value(180.0)` | `Value(180.0)` |
+| `180.0,W` | `Value(-180.0)` | `Value(-180.0)` |
+| `180.5,E` | `Value(180.5)` | `Invalid(Unparsable)` |
+| `999.5,E` | `Value(999.5)` | `Invalid(Unparsable)` |
+
+NMEA 0183 and IEC 61162-1 give none of these fields a range. The
+bounds are those of the quantity, as 90° is that of a latitude: a
+direction is an angle of one turn, and a deviation or a variation is an
+angle east or west of a reference. A number beyond the bound has two
+readings, an angle or a mark for "no data", and 0.3 picked the angle in
+a value state.
+
+360 is a value because senders write it: one that rounds 359.96 to one
+decimal has `360.0`. It stays 360, so a caller that wants a range that
+ends before 360 folds that one value into 0. The rule reads the number
+and not the text, so `-0.0` is a value. A TTM bearing or course has the
+same range whether its reference is true or relative. The pitch and
+roll of PRDID and PSXN have no range, as before.
+
+Nothing fails to compile. No sender is known to write a heading, a
+course or a bearing outside the range; the documentation of one maker
+has a PRDID heading of `366.91` in an example. A variation above 180
+is known from two. A capture of a Caterpillar MS352 has `999.9000,E`
+in every RMC, which reads as a mark for "no variation". One line of a
+SeaTalk router has `244.00,E` in an HDG, and was reported as a fault.
+0.3 read these as variations of 999.9° and 244°, and 0.4 gives an
+invalid field. The decoder has no option that reads such text. A
+caller that has to read it takes the field from `RawSentence::fields`.
 
 ## A body decoder takes its own message type
 
@@ -1991,6 +2054,13 @@ The `deviation_deg` and `variation_deg` of `Hdg` and the
 [The magnitude of a paired field has no sign](#the-magnitude-of-a-paired-field-has-no-sign):
 a magnitude with a sign is `FieldState.Invalid(None)`, and
 `RawSentence.fields` has the bytes.
+
+The headings, courses and bearings of `Hdt`, `Hdg`, `Rmc`, `Vtg`, `Ttm`
+and the two typed `Prdid` classes, and the deviation and variation of
+`Hdg` and `Rmc`, follow
+[An angle is read within the range of its quantity](#an-angle-is-read-within-the-range-of-its-quantity):
+a number outside the range is `FieldState.Invalid(None)`. A constructor
+takes any number, as before.
 
 `AisParser.one_shot` and `AisParser.streaming` take `clock` by keyword
 alone, and `None` is not a clock mode. In 0.3 `clock=None` meant

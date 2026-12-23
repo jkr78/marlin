@@ -178,7 +178,27 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   and "no sign" is one rule. One sender is known to write a minus: the
   HDG of `signalk-to-nmea0183` before its fix of 2026-04-16 has a
   variation of 5.73° west as `-5.73,E`, which read as -5.73 and is now
-  invalid. A field that is a number with no letter keeps its sign.
+  invalid. A field that is a number with no letter keeps its sign, and
+  the next entry gives nine such fields a range that starts at 0.
+- A heading, a course or a bearing is a value only from 0 to 360, and a
+  deviation or a variation only with a magnitude up to 180 (ADR-0032).
+  A number outside the range is `Invalid(Unparsable)`. Below 0 or above
+  360 it is so in the `heading_true_deg` of HDT, the
+  `heading_magnetic_deg` of HDG, the `course_true_deg` of RMC, the
+  `course_true_deg` and `course_magnetic_deg` of VTG, the `bearing_deg`
+  and `course_deg` of TTM and the `heading_deg` of both PRDID dialects.
+  Above 180 it is so in the `deviation_deg` and `variation_deg` of HDG
+  and the `magnetic_variation_deg` of RMC. The decoder checked the
+  range of no angle but a latitude and a longitude: `999`, `720.0` and
+  `-5` were headings, and `999.9,E` was a variation. The standard gives
+  these fields no range, and the bound is the one of the quantity. A
+  number beyond it can be a mark for "no data": a capture of a
+  Caterpillar MS352 has `999.9000,E` as the variation of every RMC.
+  Both ends are in the range. `360.0`, which a sender writes when it
+  rounds 359.96, stays the value 360 and is not turned into 0, and
+  `-0.0` stays a value. A TTM bearing or course has the same range
+  whether it is true or relative. The pitch and roll of PRDID and PSXN
+  take no bound.
 
 ### Changed
 

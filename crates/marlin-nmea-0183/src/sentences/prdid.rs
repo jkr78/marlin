@@ -45,7 +45,7 @@ use alloc::vec::Vec;
 use marlin_field::FieldState;
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::number;
+use crate::util::{angle_360, number};
 use crate::Nmea0183DecodeError;
 
 // ---------------------------------------------------------------------------
@@ -61,7 +61,8 @@ pub struct PrdidPitchRollHeading {
     pub pitch_deg: FieldState<f64>,
     /// Roll in degrees.
     pub roll_deg: FieldState<f64>,
-    /// True heading in degrees (0..360).
+    /// True heading in degrees, from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub heading_deg: FieldState<f64>,
 }
 
@@ -76,7 +77,8 @@ pub struct PrdidRollPitchHeading {
     pub roll_deg: FieldState<f64>,
     /// Pitch in degrees.
     pub pitch_deg: FieldState<f64>,
-    /// True heading in degrees (0..360).
+    /// True heading in degrees, from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub heading_deg: FieldState<f64>,
 }
 
@@ -200,7 +202,7 @@ pub fn decode_prdid_pitch_roll_heading(
     Ok(PrdidPitchRollHeading {
         pitch_deg: number(f[0]),
         roll_deg: number(f[1]),
-        heading_deg: number(f[2]),
+        heading_deg: angle_360(f[2]),
     })
 }
 
@@ -228,7 +230,7 @@ pub fn decode_prdid_roll_pitch_heading(
     Ok(PrdidRollPitchHeading {
         roll_deg: number(f[0]),
         pitch_deg: number(f[1]),
-        heading_deg: number(f[2]),
+        heading_deg: angle_360(f[2]),
     })
 }
 
@@ -436,6 +438,44 @@ mod tests {
         assert_eq!(rph.roll_deg, unparsable());
         assert_eq!(rph.pitch_deg, unparsable());
         assert_eq!(rph.heading_deg, unparsable());
+    }
+
+    #[test]
+    fn decode_prdid_pitch_roll_heading_heading_beyond_360_is_invalid() {
+        let bytes = build(b"PRDID,1.0,2.0,999");
+        let raw = parse_raw(&bytes);
+        let prh = decode_prdid_pitch_roll_heading(&raw).expect("decode");
+        assert_eq!(prh.heading_deg, unparsable());
+        assert_eq!(prh.pitch_deg, FieldState::Value(1.0));
+        assert_eq!(prh.roll_deg, FieldState::Value(2.0));
+    }
+
+    #[test]
+    fn decode_prdid_roll_pitch_heading_heading_beyond_360_is_invalid() {
+        let bytes = build(b"PRDID,1.0,2.0,999");
+        let raw = parse_raw(&bytes);
+        let rph = decode_prdid_roll_pitch_heading(&raw).expect("decode");
+        assert_eq!(rph.heading_deg, unparsable());
+        assert_eq!(rph.roll_deg, FieldState::Value(1.0));
+        assert_eq!(rph.pitch_deg, FieldState::Value(2.0));
+    }
+
+    #[test]
+    fn decode_prdid_pitch_roll_heading_pitch_and_roll_take_no_bound() {
+        let bytes = build(b"PRDID,-181,999,90.0");
+        let raw = parse_raw(&bytes);
+        let prh = decode_prdid_pitch_roll_heading(&raw).expect("decode");
+        assert_eq!(prh.pitch_deg, FieldState::Value(-181.0));
+        assert_eq!(prh.roll_deg, FieldState::Value(999.0));
+    }
+
+    #[test]
+    fn decode_prdid_roll_pitch_heading_roll_and_pitch_take_no_bound() {
+        let bytes = build(b"PRDID,-181,999,90.0");
+        let raw = parse_raw(&bytes);
+        let rph = decode_prdid_roll_pitch_heading(&raw).expect("decode");
+        assert_eq!(rph.roll_deg, FieldState::Value(-181.0));
+        assert_eq!(rph.pitch_deg, FieldState::Value(999.0));
     }
 
     #[test]

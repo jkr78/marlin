@@ -17,7 +17,7 @@
 use marlin_field::FieldState;
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::{code, latitude, longitude, number, optional, signed_ew};
+use crate::util::{angle_360, code, latitude, longitude, number, optional, signed_ew};
 use crate::Nmea0183DecodeError;
 
 use super::{DataStatus, UtcDate, UtcTime, VtgMode};
@@ -51,13 +51,15 @@ pub struct RmcData {
     pub longitude_deg: FieldState<f64>,
     /// Speed over ground in knots.
     pub speed_kn: FieldState<f64>,
-    /// Course over ground, true (degrees).
+    /// Course over ground, true, in degrees from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub course_true_deg: FieldState<f64>,
     /// UTC date (`ddmmyy`). The 2-digit year is preserved as raw —
     /// callers apply their own century-resolution rule.
     pub date: FieldState<UtcDate>,
     /// Magnetic variation in signed decimal degrees (east positive,
     /// west negative). A paired field with the `E`/`W` direction letter.
+    /// A magnitude above 180 is invalid.
     pub magnetic_variation_deg: FieldState<f64>,
     /// Mode indicator (NMEA 2.3+). Not available if the sentence
     /// predates 2.3 or the field is present but empty.
@@ -142,7 +144,7 @@ pub fn decode_rmc(raw: &RawSentence<'_>) -> Result<RmcData, Nmea0183DecodeError>
         latitude_deg: latitude(f[2], f[3]),
         longitude_deg: longitude(f[4], f[5]),
         speed_kn: number(f[6]),
-        course_true_deg: number(f[7]),
+        course_true_deg: angle_360(f[7]),
         date: number(f[8]),
         magnetic_variation_deg: signed_ew(f[9], f[10]),
         mode: code(optional(f, 11), VtgMode::from_byte),
@@ -328,6 +330,25 @@ mod tests {
     fn decode_rmc_eastern_variation_is_positive() {
         let rmc = decode(b"GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,005.0,E,A");
         assert!((rmc.magnetic_variation_deg.value().unwrap() - 5.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn decode_rmc_variation_of_999_9_is_invalid() {
+        // A line of a Caterpillar MS352. Every RMC of the capture has
+        // this variation, which reads as its mark for none.
+        let rmc = decode(
+            b"GPRMC,113938.50,A,3842.86006889,N,11705.43645510,W,0.011,46.405,231122,999.9000,E,D",
+        );
+        assert_eq!(rmc.magnetic_variation_deg, unparsable());
+        assert_eq!(rmc.course_true_deg, FieldState::Value(46.405));
+        assert_eq!(rmc.mode, FieldState::Value(VtgMode::Differential));
+    }
+
+    #[test]
+    fn decode_rmc_course_beyond_360_is_invalid() {
+        let rmc = decode(b"GPRMC,123519,A,4807.038,N,01131.000,E,022.4,999,230394,003.1,W,A");
+        assert_eq!(rmc.course_true_deg, unparsable());
+        assert_eq!(rmc.speed_kn, FieldState::Value(22.4));
     }
 
     #[test]

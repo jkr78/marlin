@@ -481,6 +481,19 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
+    fn decode_psxn_direct_roll_and_pitch_take_no_bound() {
+        let layout = PsxnLayout {
+            angles_in_degrees: true,
+            ..PsxnLayout::default()
+        };
+        let bytes = build(b"PSXN,10,t,999,-181,0.3,,,");
+        let raw = parse_raw(&bytes);
+        let data = decode_psxn(&raw, &layout).expect("parse");
+        assert_eq!(data.roll_deg, FieldState::Value(999.0));
+        assert_eq!(data.pitch_deg, FieldState::Value(-181.0));
+    }
+
+    #[test]
     fn decode_psxn_angles_in_degrees_takes_direct_angles_as_sent() {
         let layout = PsxnLayout {
             angles_in_degrees: true,

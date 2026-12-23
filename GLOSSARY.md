@@ -271,6 +271,12 @@ which no one such number can be read (unparsable text, a wrong-length tag,
 a **repeated tag**).
 _Avoid_: rejected, malformed (reserved for sentence framing), corrupt
 
+**Range failure**:
+A 0183 **wire field** or **paired field** whose text reads as a number its
+quantity cannot have: a latitude beyond 90°, a heading beyond 360°, an hour
+above 23. The field is **invalid**.
+_Avoid_: over-range (a field state), out-of-range (said of a sentinel code)
+
 **Over-range**:
 The field state for a sentinel meaning the true value is at or beyond a
 known bound the field carries, so the decoded number is that bound (speed

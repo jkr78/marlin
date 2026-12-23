@@ -12,7 +12,7 @@ use marlin_nmea_envelope::RawSentence;
 
 use crate::sentences::status::TargetStatus;
 use crate::sentences::utc_time::UtcTime;
-use crate::util::{code, number, optional, reference_target, text};
+use crate::util::{angle_360, code, number, optional, reference_target, text};
 use crate::Nmea0183DecodeError;
 
 /// Bearing/course reference, shared by TTM fields 3 and 6. An unnamed
@@ -96,13 +96,15 @@ pub struct TtmData {
     pub target_number: FieldState<u16>,
     /// Distance from own ship, in the unit given by [`units`](Self::units).
     pub distance: FieldState<f64>,
-    /// Bearing to the target, degrees.
+    /// Bearing to the target in degrees, from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub bearing_deg: FieldState<f64>,
     /// Reference frame of [`bearing_deg`](Self::bearing_deg).
     pub bearing_reference: FieldState<AngleReference>,
     /// Target speed, in the unit given by [`units`](Self::units).
     pub speed: FieldState<f64>,
-    /// Target course, degrees.
+    /// Target course in degrees, from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub course_deg: FieldState<f64>,
     /// Reference frame of [`course_deg`](Self::course_deg).
     pub course_reference: FieldState<AngleReference>,
@@ -156,10 +158,10 @@ pub fn decode_ttm(raw: &RawSentence<'_>) -> Result<TtmData, Nmea0183DecodeError>
         talker: raw.talker,
         target_number: number(f[0]),
         distance: number(f[1]),
-        bearing_deg: number(f[2]),
+        bearing_deg: angle_360(f[2]),
         bearing_reference: code(f[3], AngleReference::from_byte),
         speed: number(f[4]),
-        course_deg: number(f[5]),
+        course_deg: angle_360(f[5]),
         course_reference: code(f[6], AngleReference::from_byte),
         cpa: number(f[7]),
         tcpa_min: number(f[8]),
@@ -246,6 +248,32 @@ mod tests {
         assert_eq!(ttm.reference_target, FieldState::Value(false));
         assert_eq!(ttm.utc_time, FieldState::NotAvailable);
         assert_eq!(ttm.acquisition, FieldState::NotAvailable);
+    }
+
+    #[test]
+    fn decode_ttm_bearing_beyond_360_is_invalid() {
+        let ttm = decode(b"RATTM,3,5.0,999,T,10.0,270.0,T,1.0,5.0,N,,Q,");
+        assert_eq!(ttm.bearing_deg, unparsable());
+        assert_eq!(ttm.course_deg, FieldState::Value(270.0));
+    }
+
+    #[test]
+    fn decode_ttm_course_beyond_360_is_invalid() {
+        let ttm = decode(b"RATTM,3,5.0,180.0,T,10.0,999,T,1.0,5.0,N,,Q,");
+        assert_eq!(ttm.course_deg, unparsable());
+        assert_eq!(ttm.bearing_deg, FieldState::Value(180.0));
+    }
+
+    #[test]
+    fn decode_ttm_negative_relative_bearing_is_invalid() {
+        // A relative bearing runs clockwise from the bow through 360,
+        // as a true one runs from north.
+        let ttm = decode(b"RATTM,3,5.0,-5.0,R,10.0,270.0,T,1.0,5.0,N,,Q,");
+        assert_eq!(ttm.bearing_deg, unparsable());
+        assert_eq!(
+            ttm.bearing_reference,
+            FieldState::Value(AngleReference::Relative)
+        );
     }
 
     #[test]
