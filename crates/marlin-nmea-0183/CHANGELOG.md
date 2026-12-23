@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   as the parser has read it since 0.3.0. The doc gave `hhmmss` and
   `hhmmss.fff` and left that form out. A number, a latitude and a
   longitude read the form the same way (`545.` is 545).
+- The doc of `HdtData` says that the decoder requires the second field
+  of an HDT and does not read it. It said the `T` was checked.
 
 ### Changed (BREAKING)
 

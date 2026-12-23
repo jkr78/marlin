@@ -8,9 +8,10 @@ use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__HDT` sentence.
 ///
-/// HDT carries a single data field: the true heading in degrees. A
-/// second trailing field `T` (unit indicator) is always present and
-/// checked structurally.
+/// HDT carries the true heading in degrees, then a field with the
+/// letter `T`, which marks the heading as true. The decoder requires
+/// two fields and does not read the second: any text there, or none,
+/// passes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct HdtData {
@@ -22,7 +23,7 @@ pub struct HdtData {
     pub heading_true_deg: FieldState<f64>,
 }
 
-/// Minimum fields for a HDT payload: heading + `T` unit indicator.
+/// Minimum fields for an HDT payload: the heading and the letter `T`.
 const HDT_MIN_FIELDS: usize = 2;
 
 /// Decode an HDT sentence.
