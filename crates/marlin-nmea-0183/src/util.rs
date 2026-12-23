@@ -2,8 +2,11 @@
 //!
 //! Private module: each producer maps one wire field (or one paired
 //! field, or a number and its defined field) to a [`FieldState`] and
-//! never fails the sentence. Every producer reads an empty field as
-//! [`FieldState::NotAvailable`].
+//! never fails the sentence. Every producer but `reference_target`
+//! reads what is empty as [`FieldState::NotAvailable`]: an empty wire
+//! field, a paired field with both halves empty, a number that is
+//! empty before its defined field. `optional` is no producer: it hands
+//! out the bytes of a trailing field for a producer to read.
 
 use alloc::string::{String, ToString};
 use core::ops::Neg;

@@ -347,10 +347,10 @@ bytes → marlin-nmea-envelope → RawSentence → decode → Nmea0183Message
 - `util` — the crate-private producers every decoder reads a field
   through: `number`, `angle_360`, `code`, `text`, `paired` (with the
   `latitude`, `longitude` and `signed_ew` wrappers),
-  `with_defined_field`, `reference_target` and `optional` for a
-  trailing field a short sentence may omit. Each maps one wire field,
-  one paired field, or a number and its defined field, to a
-  `FieldState`.
+  `with_defined_field` and `reference_target`. Each maps one wire
+  field, one paired field, or a number and its defined field, to a
+  `FieldState`. Beside them `optional` hands out the bytes of a
+  trailing field that a short sentence may omit.
 - `error` — `Nmea0183DecodeError` (`non_exhaustive`), with
   `NotEnoughFields` and `WrongSentenceType`, and `Nmea0183Error`, the
   parser's umbrella over it and the envelope's `EnvelopeError`. A
