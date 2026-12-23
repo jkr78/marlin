@@ -9,15 +9,15 @@ commit that closes them.
 
 - [ ] Stop the macOS wheel job from failing a run for lack of a runner
   The `universal2-apple-darwin` job of `python-bindings.yml` runs on
-  `macos-latest`, the arm64 pool. On 2026-12-23 GitHub cancelled it
-  five times after 15 minutes in the queue ("not acquired by Runner
-  of type hosted"), and one re-run of three passed. With a runner it
-  builds in a minute; 27 of the last 30 runs passed, by the last
-  attempt of each. The workflow sets no timeout: the limit is
-  GitHub's. Count the attempts first. Then pick: an Intel macOS
-  label, the macOS wheel on `main` and tags only, or a job that
-  gates no pull request. None is tested: weigh them again when the
-  count or GitHub's documents say more. [ci][draft]
+  `macos-latest`, arm64. GitHub offers a job to a runner three times,
+  5 minutes apart, and cancels it at 15: no setting moves that. Since
+  2026-12-14, 15 of 82 jobs got no runner. A probe on 2026-12-23: arm64
+  died 11 times in 18 (`macos-15` too), Intel 0 in 12, and
+  `continue-on-error` left each run failed. Decided 2026-12-23: keep
+  arm64, since an Intel runner loads the x86_64 half alone. GitHub
+  plans more capacity for January and February
+  (actions/runner-images#15291). Count again in March: if jobs still
+  die, move to `macos-26-intel`. [ci][blocked:GitHub adds arm64 capacity]
 - [ ] Settle whether the unit letters of HDT and VTG are read
   `decode_hdt` of marlin-nmea-0183 requires the second field of an
   HDT and never reads it: `HEHDT,123.4,M` gives the same true
