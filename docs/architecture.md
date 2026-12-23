@@ -345,11 +345,12 @@ bytes → marlin-nmea-envelope → RawSentence → decode → Nmea0183Message
   which the crate re-exports (ADR-0005). `with_options` takes the
   `DecodeOptions`.
 - `util` — the crate-private producers every decoder reads a field
-  through: `number`, `code`, `text`, `paired` (with the `latitude`,
-  `longitude` and `signed_ew` wrappers), `with_defined_field`,
-  `reference_target` and `optional` for a trailing field a short
-  sentence may omit. Each maps one wire field, one paired field, or a
-  number and its defined field, to a `FieldState`.
+  through: `number`, `angle_360`, `code`, `text`, `paired` (with the
+  `latitude`, `longitude` and `signed_ew` wrappers),
+  `with_defined_field`, `reference_target` and `optional` for a
+  trailing field a short sentence may omit. Each maps one wire field,
+  one paired field, or a number and its defined field, to a
+  `FieldState`.
 - `error` — `Nmea0183DecodeError` (`non_exhaustive`), with
   `NotEnoughFields` and `WrongSentenceType`, and `Nmea0183Error`, the
   parser's umbrella over it and the envelope's `EnvelopeError`. A
