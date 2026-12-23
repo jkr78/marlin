@@ -3,7 +3,7 @@
 use marlin_field::{FieldState, Invalid, RawCode};
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::{latitude, longitude, number};
+use crate::util::{latitude, longitude, number, with_defined_field};
 use crate::Nmea0183DecodeError;
 
 use super::UtcTime;
@@ -39,10 +39,15 @@ pub struct GgaData {
     pub satellites_used: FieldState<u8>,
     /// Horizontal dilution of precision.
     pub hdop: FieldState<f64>,
-    /// Altitude above mean sea level, in meters.
+    /// Altitude above mean sea level, in meters. A number with anything
+    /// but `M` or `m` in the defined field after it is invalid, with the
+    /// byte of another letter as its raw code: one beside `F` is not
+    /// converted from feet.
     pub altitude_m: FieldState<f64>,
     /// Geoidal separation (difference between WGS-84 ellipsoid and MSL),
-    /// in meters.
+    /// in meters. A number with anything but `M` or `m` in the defined
+    /// field after it is invalid, with the byte of another letter as its
+    /// raw code.
     pub geoid_separation_m: FieldState<f64>,
     /// Age of differential GPS corrections, in seconds.
     pub dgps_age_s: FieldState<f64>,
@@ -110,9 +115,9 @@ impl GgaFixQuality {
 /// 6  : Satellites used (integer)
 /// 7  : HDOP
 /// 8  : Altitude (MSL)
-/// 9  : Altitude unit (always M)
+/// 9  : Defined field   (`M`, the unit of the altitude)
 /// 10 : Geoid separation
-/// 11 : Geoid separation unit (always M)
+/// 11 : Defined field   (`M`, the unit of the geoid separation)
 /// 12 : Age of DGPS correction (s)
 /// 13 : DGPS station ID
 /// ```
@@ -145,8 +150,8 @@ pub fn decode_gga(raw: &RawSentence<'_>) -> Result<GgaData, Nmea0183DecodeError>
         fix_quality: fix_quality(f[5]),
         satellites_used: number(f[6]),
         hdop: number(f[7]),
-        altitude_m: number(f[8]),
-        geoid_separation_m: number(f[10]),
+        altitude_m: with_defined_field(f[8], f[9], b'M', number),
+        geoid_separation_m: with_defined_field(f[10], f[11], b'M', number),
         dgps_age_s: number(f[12]),
         dgps_station_id: number(f[13]),
     })
@@ -181,7 +186,7 @@ fn fix_quality(bytes: &[u8]) -> FieldState<GgaFixQuality> {
 )]
 mod tests {
     use super::*;
-    use crate::testing::{build, parse_raw, unparsable};
+    use crate::testing::{build, parse_raw, undefined, unparsable};
 
     fn decode(body: &[u8]) -> GgaData {
         let bytes = build(body);
@@ -430,6 +435,76 @@ mod tests {
             gga.dgps_station_id,
             FieldState::Invalid(Invalid::Unparsable)
         );
+    }
+
+    // -----------------------------------------------------------------
+    // The defined fields: the `M` after the altitude and after the
+    // geoid separation
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn decode_gga_altitude_in_feet_is_invalid_with_the_byte() {
+        // 545.4 feet is not 545.4 meters, and the decoder does not
+        // convert: the standard defines no GGA in feet.
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,F,46.9,M,,");
+        assert_eq!(gga.altitude_m, undefined(b'F'));
+        assert_eq!(gga.geoid_separation_m, FieldState::Value(46.9));
+    }
+
+    #[test]
+    fn decode_gga_geoid_separation_beside_another_letter_is_invalid_alone() {
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,F,,");
+        assert_eq!(gga.altitude_m, FieldState::Value(545.4));
+        assert_eq!(gga.geoid_separation_m, undefined(b'F'));
+    }
+
+    #[test]
+    fn decode_gga_number_beside_an_empty_defined_field_is_invalid() {
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,,46.9,,,");
+        assert_eq!(gga.altitude_m, unparsable());
+        assert_eq!(gga.geoid_separation_m, unparsable());
+    }
+
+    #[test]
+    fn decode_gga_number_beside_a_letter_of_two_bytes_is_invalid_without_a_code() {
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,MM,46.9,M,,");
+        assert_eq!(gga.altitude_m, unparsable());
+        assert_eq!(gga.geoid_separation_m, FieldState::Value(46.9));
+    }
+
+    #[test]
+    fn decode_gga_lowercase_letters_are_accepted() {
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,m,46.9,m,,");
+        assert_eq!(gga.altitude_m, FieldState::Value(545.4));
+        assert_eq!(gga.geoid_separation_m, FieldState::Value(46.9));
+    }
+
+    #[test]
+    fn decode_gga_empty_geoid_separation_with_its_letter_empty_is_not_available() {
+        // A line of a sender made by Oxford Technical Solutions: an
+        // altitude, and no geoid separation with its letter empty too.
+        let gga =
+            decode(b"GPGGA,204132.10,4205.733715,N,08802.040978,W,2,08,1.0,221.921,M,,,3,0138");
+        assert_eq!(gga.altitude_m, FieldState::Value(221.921));
+        assert_eq!(gga.geoid_separation_m, FieldState::NotAvailable);
+        assert_eq!(gga.dgps_station_id, FieldState::Value(138));
+    }
+
+    #[test]
+    fn decode_gga_empty_numbers_beside_their_letters_are_not_available() {
+        // What a Hemisphere sender writes with no fix: the letters
+        // stay.
+        let gga = decode(b"GPGGA,,,,,,0,,,,M,,M,,");
+        assert_eq!(gga.altitude_m, FieldState::NotAvailable);
+        assert_eq!(gga.geoid_separation_m, FieldState::NotAvailable);
+        assert_eq!(gga.fix_quality, FieldState::Value(GgaFixQuality::NoFix));
+    }
+
+    #[test]
+    fn decode_gga_empty_number_is_not_available_beside_another_letter() {
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,,F,,F,,");
+        assert_eq!(gga.altitude_m, FieldState::NotAvailable);
+        assert_eq!(gga.geoid_separation_m, FieldState::NotAvailable);
     }
 
     #[test]

@@ -53,8 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   as the parser has read it since 0.3.0. The doc gave `hhmmss` and
   `hhmmss.fff` and left that form out. A number, a latitude and a
   longitude read the form the same way (`545.` is 545).
-- The doc of `HdtData` says that the decoder requires the second field
-  of an HDT and does not read it. It said the `T` was checked.
 
 ### Changed (BREAKING)
 
@@ -201,6 +199,28 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `-0.0` stays a value. A TTM bearing or course has the same range
   whether it is true or relative. The pitch and roll of PRDID and PSXN
   take no bound.
+- A number is a value only beside its defined field: the letter that
+  the sentence definition fixes after it (ADR-0033). Seven numbers take
+  the rule: the `heading_true_deg` of HDT with `T`; the
+  `course_true_deg`, `course_magnetic_deg`, `speed_kn` and `speed_kmh`
+  of VTG with `T`, `M`, `N` and `K`; the `altitude_m` and
+  `geoid_separation_m` of GGA with `M`. Beside another letter the
+  number is `Invalid(Undefined(RawCode(byte)))` with that letter, and
+  beside an empty field or one of two or more bytes it is
+  `Invalid(Unparsable)`. The decoder required these fields and never
+  read them: `HEHDT,123.4,M` and `HEHDT,123.4,` gave a true heading of
+  123.4, and a GGA altitude of `545.4,F` was 545.4 in `altitude_m`.
+  With another letter the text has two readings, a true heading with a
+  wrong letter or a magnetic heading in the wrong sentence, and feet
+  are not meters. The letter is taken in either case and judged before
+  the number. An empty number is `NotAvailable` whatever stands beside
+  it, so `HEHDT,,T` and `GPVTG,,,,,,,,,N` decode as they did. Each
+  letter qualifies the number before it alone: a VTG with `T` and `M`
+  in each other's place has two invalid courses, and an altitude
+  beside `F` is not converted. No sender is known to write another
+  letter or a number with none: 59,201 lines of public logs and
+  samples have neither, but for four lines of one log with spliced
+  sentences. A missing field is `NotEnoughFields`, as before.
 
 ### Changed
 

@@ -3,15 +3,14 @@
 use marlin_field::FieldState;
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::angle_360;
+use crate::util::{angle_360, with_defined_field};
 use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__HDT` sentence.
 ///
-/// HDT carries the true heading in degrees, then a field with the
-/// letter `T`, which marks the heading as true. The decoder requires
-/// two fields and does not read the second: any text there, or none,
-/// passes.
+/// HDT carries the true heading in degrees, then a defined field with
+/// the letter `T`, which marks the heading as true. The heading is a
+/// value only beside that letter.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct HdtData {
@@ -19,11 +18,14 @@ pub struct HdtData {
     /// `Some(*b"HE")` for a heading sensor).
     pub talker: Option<[u8; 2]>,
     /// True heading in degrees, from 0 to 360 with both ends
-    /// included. A number outside that range is invalid.
+    /// included. A number outside that range is invalid, and so is a
+    /// number with anything but `T` or `t` in the defined field after
+    /// it, with the byte of another letter as its raw code.
     pub heading_true_deg: FieldState<f64>,
 }
 
-/// Minimum fields for an HDT payload: the heading and the letter `T`.
+/// Minimum fields for an HDT payload: the heading and its defined
+/// field, the letter `T`.
 const HDT_MIN_FIELDS: usize = 2;
 
 /// Decode an HDT sentence.
@@ -46,7 +48,7 @@ pub fn decode_hdt(raw: &RawSentence<'_>) -> Result<HdtData, Nmea0183DecodeError>
 
     Ok(HdtData {
         talker: raw.talker,
-        heading_true_deg: angle_360(f[0]),
+        heading_true_deg: with_defined_field(f[0], f[1], b'T', angle_360),
     })
 }
 
@@ -61,7 +63,7 @@ mod tests {
     use marlin_field::Invalid;
 
     use super::*;
-    use crate::testing::{build, parse_raw, unparsable};
+    use crate::testing::{build, parse_raw, undefined, unparsable};
 
     #[test]
     fn decode_hdt_basic() {
@@ -169,6 +171,66 @@ mod tests {
             hdt.heading_true_deg,
             FieldState::Invalid(Invalid::Unparsable)
         );
+    }
+
+    // -----------------------------------------------------------------
+    // The defined field: the `T` after the heading
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn decode_hdt_heading_beside_another_letter_is_invalid_with_the_byte() {
+        // A true heading with a wrong letter, or a magnetic heading in
+        // the wrong sentence: the decoder does not pick one.
+        let bytes = build(b"HEHDT,123.4,M");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, undefined(b'M'));
+    }
+
+    #[test]
+    fn decode_hdt_heading_beside_a_letter_of_two_bytes_is_invalid_without_a_code() {
+        let bytes = build(b"HEHDT,123.4,TT");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, unparsable());
+    }
+
+    #[test]
+    fn decode_hdt_heading_beside_an_empty_defined_field_is_invalid() {
+        let bytes = build(b"HEHDT,123.4,");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, unparsable());
+    }
+
+    #[test]
+    fn decode_hdt_lowercase_letter_is_accepted() {
+        let bytes = build(b"HEHDT,123.4,t");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, FieldState::Value(123.4));
+    }
+
+    #[test]
+    fn decode_hdt_empty_heading_is_not_available_whatever_is_beside_it() {
+        // `,,T` is what a sender with no heading writes. With no number
+        // there is nothing another letter could mislabel.
+        for body in [&b"HEHDT,,T"[..], b"HEHDT,,", b"HEHDT,,M"] {
+            let bytes = build(body);
+            let raw = parse_raw(&bytes);
+            let hdt = decode_hdt(&raw).expect("parse");
+            assert_eq!(hdt.heading_true_deg, FieldState::NotAvailable, "{body:?}");
+        }
+    }
+
+    #[test]
+    fn decode_hdt_letter_is_judged_before_the_heading() {
+        for body in [&b"HEHDT,north,M"[..], b"HEHDT,999,M"] {
+            let bytes = build(body);
+            let raw = parse_raw(&bytes);
+            let hdt = decode_hdt(&raw).expect("parse");
+            assert_eq!(hdt.heading_true_deg, undefined(b'M'), "{body:?}");
+        }
     }
 
     #[test]

@@ -346,9 +346,10 @@ bytes → marlin-nmea-envelope → RawSentence → decode → Nmea0183Message
   `DecodeOptions`.
 - `util` — the crate-private producers every decoder reads a field
   through: `number`, `code`, `text`, `paired` (with the `latitude`,
-  `longitude` and `signed_ew` wrappers), `reference_target` and
-  `optional` for a trailing field a short sentence may omit. Each maps
-  one wire field, or one paired field, to a `FieldState`.
+  `longitude` and `signed_ew` wrappers), `with_defined_field`,
+  `reference_target` and `optional` for a trailing field a short
+  sentence may omit. Each maps one wire field, one paired field, or a
+  number and its defined field, to a `FieldState`.
 - `error` — `Nmea0183DecodeError` (`non_exhaustive`), with
   `NotEnoughFields` and `WrongSentenceType`, and `Nmea0183Error`, the
   parser's umbrella over it and the envelope's `EnvelopeError`. A
@@ -401,6 +402,14 @@ with every field empty is well formed. The producer rules:
   mark for "no data". 360 stays 360. The rule reads the number, so
   `-0.0` is a value. The pitch and roll of PRDID and PSXN take no
   bound.
+- A number with a defined field after it (the heading of HDT with `T`;
+  the courses and speeds of VTG with `T`, `M`, `N` and `K`; the
+  altitude and the geoid separation of GGA with `M`) is a value only
+  beside that letter, in either case (ADR-0033). Beside another single
+  byte it is `Invalid(Undefined(RawCode(byte)))`, and beside an empty
+  field or one of two or more bytes `Invalid(Unparsable)`. An empty
+  number is `NotAvailable` whatever stands beside it, so the two are
+  not a paired field.
 - TTM and TLL `name`: non-UTF-8 is `Invalid(Unparsable)`.
 - TTM and TLL `reference_target` is `FieldState<bool>`: empty or absent
   is `Value(false)`, the standard's encoding of "not the reference

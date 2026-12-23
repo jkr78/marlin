@@ -1,7 +1,8 @@
 //! VTG — Course Over Ground and Ground Speed.
 //!
-//! The sentence has a pre-NMEA-2.3 form with 8 fields (course/unit
-//! pairs for true + magnetic, speed/unit pairs for knots + km/h) and a
+//! The sentence has a pre-NMEA-2.3 form with 8 fields (two courses,
+//! true and magnetic, and two speeds, in knots and in km/h, each
+//! followed by a defined field with its letter) and a
 //! NMEA-2.3+ form that adds a 9th field — the mode indicator. This
 //! decoder accepts both: the mode is not available for pre-2.3
 //! sentences *and* for sentences where the mode field is present but
@@ -10,7 +11,7 @@
 use marlin_field::FieldState;
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::{angle_360, code, number, optional};
+use crate::util::{angle_360, code, number, optional, with_defined_field};
 use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__VTG` sentence.
@@ -27,15 +28,23 @@ pub struct VtgData {
     /// [`RawSentence::talker`]'s shape.
     pub talker: Option<[u8; 2]>,
     /// Course over ground, true, in degrees from 0 to 360 with both ends
-    /// included. A number outside that range is invalid.
+    /// included. A number outside that range is invalid, and so is a
+    /// number with anything but `T` or `t` in the defined field after
+    /// it, with the byte of another letter as its raw code.
     pub course_true_deg: FieldState<f64>,
     /// Course over ground, magnetic, in degrees from 0 to 360 with both
-    /// ends included. A number outside that range is invalid. Not
+    /// ends included. A number outside that range is invalid, and so is
+    /// a number with anything but `M` or `m` in the defined field after
+    /// it, with the byte of another letter as its raw code. Not
     /// available when the sender has no compass sensor.
     pub course_magnetic_deg: FieldState<f64>,
-    /// Speed over ground in knots.
+    /// Speed over ground in knots. A number with anything but `N` or
+    /// `n` in the defined field after it is invalid, with the byte of
+    /// another letter as its raw code.
     pub speed_kn: FieldState<f64>,
-    /// Speed over ground in kilometers per hour.
+    /// Speed over ground in kilometers per hour. A number with anything
+    /// but `K` or `k` in the defined field after it is invalid, with the
+    /// byte of another letter as its raw code.
     pub speed_kmh: FieldState<f64>,
     /// Mode indicator (NMEA 2.3+). Not available if the sentence
     /// predates 2.3 (fewer than 9 fields) or if the field is present but
@@ -85,19 +94,20 @@ impl VtgMode {
 ///
 /// ```text
 /// 0 : Course over ground, true     (degrees)
-/// 1 : Unit indicator               (always `T`)
+/// 1 : Defined field                (`T`)
 /// 2 : Course over ground, magnetic (degrees)
-/// 3 : Unit indicator               (always `M`)
+/// 3 : Defined field                (`M`)
 /// 4 : Speed over ground            (knots)
-/// 5 : Unit indicator               (always `N`)
+/// 5 : Defined field                (`N`)
 /// 6 : Speed over ground            (km/h)
-/// 7 : Unit indicator               (always `K`)
+/// 7 : Defined field                (`K`)
 /// 8 : Mode indicator (NMEA 2.3+)   (A/D/E/N/M/S)   — optional
 /// ```
 ///
-/// We don't validate the unit letters — they're redundant with the
-/// struct field names. Only the numeric fields and the mode letter
-/// are decoded.
+/// Each defined field qualifies the number before it and no other: a
+/// number is a value only beside its own letter, and the decoder does
+/// not follow letters that stand in another order. A sender with no
+/// number writes the letter all the same, or leaves both fields empty.
 const VTG_MIN_FIELDS: usize = 8;
 
 /// Decode a VTG sentence into typed fields.
@@ -121,10 +131,10 @@ pub fn decode_vtg(raw: &RawSentence<'_>) -> Result<VtgData, Nmea0183DecodeError>
 
     Ok(VtgData {
         talker: raw.talker,
-        course_true_deg: angle_360(f[0]),
-        course_magnetic_deg: angle_360(f[2]),
-        speed_kn: number(f[4]),
-        speed_kmh: number(f[6]),
+        course_true_deg: with_defined_field(f[0], f[1], b'T', angle_360),
+        course_magnetic_deg: with_defined_field(f[2], f[3], b'M', angle_360),
+        speed_kn: with_defined_field(f[4], f[5], b'N', number),
+        speed_kmh: with_defined_field(f[6], f[7], b'K', number),
         // Mode indicator (NMEA 2.3+) — may be missing entirely or empty.
         mode: code(optional(f, 8), VtgMode::from_byte),
     })
@@ -141,7 +151,7 @@ mod tests {
     use marlin_field::{Invalid, RawCode};
 
     use super::*;
-    use crate::testing::{build, parse_raw, unparsable};
+    use crate::testing::{build, parse_raw, undefined, unparsable};
 
     fn decode(body: &[u8]) -> VtgData {
         let bytes = build(body);
@@ -242,6 +252,130 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
+    // The defined fields: `T`, `M`, `N` and `K`, each after its number
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn decode_vtg_true_course_beside_another_letter_is_invalid_alone() {
+        let vtg = decode(b"GPVTG,054.7,X,034.4,M,005.5,N,010.2,K,A");
+        assert_eq!(vtg.course_true_deg, undefined(b'X'));
+        assert_eq!(vtg.course_magnetic_deg, FieldState::Value(34.4));
+        assert_eq!(vtg.speed_kn, FieldState::Value(5.5));
+        assert_eq!(vtg.speed_kmh, FieldState::Value(10.2));
+    }
+
+    #[test]
+    fn decode_vtg_magnetic_course_beside_another_letter_is_invalid_alone() {
+        let vtg = decode(b"GPVTG,054.7,T,034.4,X,005.5,N,010.2,K,A");
+        assert_eq!(vtg.course_true_deg, FieldState::Value(54.7));
+        assert_eq!(vtg.course_magnetic_deg, undefined(b'X'));
+        assert_eq!(vtg.speed_kn, FieldState::Value(5.5));
+        assert_eq!(vtg.speed_kmh, FieldState::Value(10.2));
+    }
+
+    #[test]
+    fn decode_vtg_speed_in_knots_beside_another_letter_is_invalid_alone() {
+        let vtg = decode(b"GPVTG,054.7,T,034.4,M,005.5,X,010.2,K,A");
+        assert_eq!(vtg.course_true_deg, FieldState::Value(54.7));
+        assert_eq!(vtg.course_magnetic_deg, FieldState::Value(34.4));
+        assert_eq!(vtg.speed_kn, undefined(b'X'));
+        assert_eq!(vtg.speed_kmh, FieldState::Value(10.2));
+    }
+
+    #[test]
+    fn decode_vtg_speed_in_kmh_beside_another_letter_is_invalid_alone() {
+        let vtg = decode(b"GPVTG,054.7,T,034.4,M,005.5,N,010.2,X,A");
+        assert_eq!(vtg.course_true_deg, FieldState::Value(54.7));
+        assert_eq!(vtg.course_magnetic_deg, FieldState::Value(34.4));
+        assert_eq!(vtg.speed_kn, FieldState::Value(5.5));
+        assert_eq!(vtg.speed_kmh, undefined(b'X'));
+    }
+
+    #[test]
+    fn decode_vtg_swapped_course_letters_make_both_courses_invalid() {
+        // The decoder does not follow the letters: the standard defines
+        // no VTG with the magnetic course first.
+        let vtg = decode(b"GPVTG,034.4,M,054.7,T,005.5,N,010.2,K,A");
+        assert_eq!(vtg.course_true_deg, undefined(b'M'));
+        assert_eq!(vtg.course_magnetic_deg, undefined(b'T'));
+        assert_eq!(vtg.speed_kn, FieldState::Value(5.5));
+    }
+
+    #[test]
+    fn decode_vtg_swapped_speed_letters_make_both_speeds_invalid() {
+        let vtg = decode(b"GPVTG,054.7,T,034.4,M,010.2,K,005.5,N,A");
+        assert_eq!(vtg.speed_kn, undefined(b'K'));
+        assert_eq!(vtg.speed_kmh, undefined(b'N'));
+        assert_eq!(vtg.course_true_deg, FieldState::Value(54.7));
+    }
+
+    #[test]
+    fn decode_vtg_number_beside_an_empty_defined_field_is_invalid() {
+        let vtg = decode(b"GPVTG,054.7,,034.4,,005.5,,010.2,,A");
+        assert_eq!(vtg.course_true_deg, unparsable());
+        assert_eq!(vtg.course_magnetic_deg, unparsable());
+        assert_eq!(vtg.speed_kn, unparsable());
+        assert_eq!(vtg.speed_kmh, unparsable());
+        assert_eq!(vtg.mode, FieldState::Value(VtgMode::Autonomous));
+    }
+
+    #[test]
+    fn decode_vtg_number_beside_a_letter_of_two_bytes_is_invalid_without_a_code() {
+        let vtg = decode(b"GPVTG,054.7,TT,034.4,M,005.5,N,010.2,K,A");
+        assert_eq!(vtg.course_true_deg, unparsable());
+        assert_eq!(vtg.course_magnetic_deg, FieldState::Value(34.4));
+    }
+
+    #[test]
+    fn decode_vtg_lowercase_letters_are_accepted() {
+        let vtg = decode(b"GPVTG,054.7,t,034.4,m,005.5,n,010.2,k,A");
+        assert_eq!(vtg.course_true_deg, FieldState::Value(54.7));
+        assert_eq!(vtg.course_magnetic_deg, FieldState::Value(34.4));
+        assert_eq!(vtg.speed_kn, FieldState::Value(5.5));
+        assert_eq!(vtg.speed_kmh, FieldState::Value(10.2));
+    }
+
+    #[test]
+    fn decode_vtg_letter_is_judged_before_its_number() {
+        let vtg = decode(b"GPVTG,999,X,034.4,M,fast,X,010.2,K,A");
+        assert_eq!(vtg.course_true_deg, undefined(b'X'));
+        assert_eq!(vtg.speed_kn, undefined(b'X'));
+    }
+
+    #[test]
+    fn decode_vtg_with_every_field_empty_is_not_available() {
+        // What a u-blox LEA-5Q writes with no fix: the letters are empty
+        // with the numbers.
+        let vtg = decode(b"GPVTG,,,,,,,,,N");
+        assert_eq!(vtg.course_true_deg, FieldState::NotAvailable);
+        assert_eq!(vtg.course_magnetic_deg, FieldState::NotAvailable);
+        assert_eq!(vtg.speed_kn, FieldState::NotAvailable);
+        assert_eq!(vtg.speed_kmh, FieldState::NotAvailable);
+        assert_eq!(vtg.mode, FieldState::Value(VtgMode::NotValid));
+    }
+
+    #[test]
+    fn decode_vtg_empty_number_with_its_letter_empty_leaves_the_rest_values() {
+        // A line of a Saab R4 AIS transponder: no magnetic course and no
+        // speed in km/h, each with its letter empty too.
+        let vtg = decode(b"GPVTG,3.0,T,,,0.50,N,,,D");
+        assert_eq!(vtg.course_true_deg, FieldState::Value(3.0));
+        assert_eq!(vtg.course_magnetic_deg, FieldState::NotAvailable);
+        assert_eq!(vtg.speed_kn, FieldState::Value(0.5));
+        assert_eq!(vtg.speed_kmh, FieldState::NotAvailable);
+        assert_eq!(vtg.mode, FieldState::Value(VtgMode::Differential));
+    }
+
+    #[test]
+    fn decode_vtg_empty_number_is_not_available_beside_another_letter() {
+        let vtg = decode(b"GPVTG,,X,,X,,X,,X,A");
+        assert_eq!(vtg.course_true_deg, FieldState::NotAvailable);
+        assert_eq!(vtg.course_magnetic_deg, FieldState::NotAvailable);
+        assert_eq!(vtg.speed_kn, FieldState::NotAvailable);
+        assert_eq!(vtg.speed_kmh, FieldState::NotAvailable);
+    }
+
+    // -----------------------------------------------------------------
     // Mode indicator — every recognized variant, through the decoder
     // -----------------------------------------------------------------
 
@@ -287,6 +421,22 @@ mod tests {
     // -----------------------------------------------------------------
     // Error: too few fields
     // -----------------------------------------------------------------
+
+    #[test]
+    fn decode_vtg_without_letters_is_too_few_fields() {
+        // Two courses and two speeds with no defined field after any:
+        // no text of the standard has this form, and the decoder does
+        // not read it.
+        let bytes = build(b"GPVTG,054.7,034.4,005.5,010.2");
+        let raw = parse_raw(&bytes);
+        assert_eq!(
+            decode_vtg(&raw).err(),
+            Some(Nmea0183DecodeError::NotEnoughFields {
+                expected: 8,
+                got: 4,
+            })
+        );
+    }
 
     #[test]
     fn decode_vtg_rejects_too_few_fields() {

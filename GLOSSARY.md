@@ -308,6 +308,16 @@ a half-filled pair is invalid, not not available.
 _Avoid_: composite field, coordinate pair (in prose), hemisphere field (for
 the pair)
 
+**Defined field**:
+A 0183 wire field whose content the sentence definition fixes to one
+constant, such as the `T` after the heading of HDT or the `M` after the GGA
+altitude. It qualifies the number before it, which is a value only beside
+that letter, and has no field state of its own. The two are not a **paired
+field**: a sender with no number writes the letter all the same.
+_Avoid_: unit letter (the `T` and `M` of a heading or a course name a
+reference), fixed field (the standard's fixed field has a fixed length),
+constant field
+
 **Plain field**:
 A wire field the sender cannot put in any state but value, such as a one-bit
 flag, the **repeat indicator** or an opaque bit block, so it is decoded
