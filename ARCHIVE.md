@@ -3,6 +3,63 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle whether an angle beyond its range is a value **DONE 2026-12-23**
+  The decoders of marlin-nmea-0183 check the range of a latitude, a
+  longitude, a UTC time and a date, and of no angle: a heading or a
+  course of `999` and a deviation or variation of `999,E` are values
+  (read, not run). The standard gives the HDG and RMC fields no
+  range; one receiver manual gives a variation 000.0 to 180.0, and
+  gpsd rejects an HDG variation beyond 360. Decide for heading,
+  course, deviation and variation together which text is
+  `Invalid(Unparsable)`, then hold each bound with a test.
+  Found 2026-12-21 in a grilling round. [nmea-0183][draft]
+  Landed: an angle is read within the range of its quantity
+  (ADR-0032). A heading, a course or a bearing is a value from 0 to
+  360, both ends included, in nine fields: the heading of HDT and of
+  HDG, the course of RMC, both courses of VTG, the bearing and the
+  course of TTM, and the heading of both PRDID dialects. A deviation
+  or a variation is a value with a magnitude up to 180, in the three
+  pairs of HDG and RMC. A number outside is `Invalid(Unparsable)`.
+  NMEA 0183 v3.01 and IEC 61162-1:2007 give these fields no range;
+  the bounds are those of the quantity, as 90 is that of a latitude.
+  A number beyond them has two readings, an angle or a mark for "no
+  data", which the reader picked in a value state: a capture of a
+  Caterpillar MS352 has `999.9000,E` as the variation of every RMC.
+  360 is a value and stays 360, since a sender that rounds 359.96
+  writes it; a day of VTG of one survey ship has it in 30 lines of
+  86,400. That differs from marlin-ais and from the minutes of a
+  latitude, and the ADR says why. The rule reads the number, so
+  `-0.0` and `+12.5` are values; `-0.5`, a heading by a test until
+  now, is invalid. Of fifteen parsers read, fourteen pass every
+  number, and gpsd checks 0 to 360 on HDT and HDG. No sender is
+  known to write a heading, a course or a bearing outside the range.
+  The pitch and roll of PRDID and PSXN take no bound, and tests hold
+  that. Tests hold each bound and each of the nine fields; a mutant
+  of either fails the test named for it. `angle_360` is the reader
+  of the nine, and `signed_ew` has the bound of the pairs. The
+  changelogs of the crate and of the bindings have the change under
+  Changed (BREAKING); the migration guide has a section; the twelve
+  field docs state their range; the glossary has **Range failure**.
+  No option reads a number outside the range.
+- [x] Add an option that reads an angle beyond its range **CANCELLED 2026-12-23** no consumer has a sender that needs it; reopen when one reports a sender whose heading, course, bearing, deviation or variation the reader rejects
+  The readers of marlin-nmea-0183 take a heading, a course or a
+  bearing from 0 to 360 and a deviation or a variation with a
+  magnitude up to 180 (ADR-0032), and `DecodeOptions` has nothing
+  that loosens either. Text known to be outside: `999.9000,E` as the
+  RMC variation of a Caterpillar MS352, `244.00,E` in one HDG of a
+  SeaTalk router, and a PRDID heading of `366.91` in an example of
+  the documentation of SBG. None is an angle a consumer has asked
+  for. A caller that must read such text has it in
+  `RawSentence::fields`.
+- [x] Bound the pitch and roll of PRDID and PSXN **CANCELLED 2026-12-23** no source gives a range; reopen when a consumer reports a pitch or a roll no vessel can have
+  The pitch and roll of both PRDID dialects and the direct roll and
+  pitch of PSXN take any number: `999` and `-181` are values, held
+  by tests. The manuals read for PRDID and for PSXN state no range
+  for them. One effect to know when this reopens: a direct PSXN
+  pitch beyond 90° turns the sign of a roll recovered from a sine.
+  Under `sphx1`, a roll sine of 0.5 with a pitch of 180 gives a roll
+  of -30° (run 2026-12-21), and a test of `psxn.rs` decodes at a
+  pitch of 90.01° on purpose.
 - [x] Settle whether a magnitude paired with E or W may carry a sign **DONE 2026-12-21**
   `signed_ew` of marlin-nmea-0183 (`util.rs`) reads the magnitude of
   an HDG deviation or variation, and of an RMC magnetic variation, as

@@ -9,7 +9,7 @@
 use marlin_field::FieldState;
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::{number, signed_ew};
+use crate::util::{angle_360, signed_ew};
 use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__HDG` sentence.
@@ -18,14 +18,17 @@ use crate::Nmea0183DecodeError;
 pub struct HdgData {
     /// Two-byte talker (e.g. `Some(*b"HC")` for a magnetic compass).
     pub talker: Option<[u8; 2]>,
-    /// Magnetic sensor heading in degrees.
+    /// Magnetic sensor heading in degrees, from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub heading_magnetic_deg: FieldState<f64>,
     /// Magnetic deviation in degrees, signed (`E` positive, `W`
     /// negative). A paired field: not available when both magnitude and
-    /// direction are empty, invalid when only one of them is.
+    /// direction are empty, invalid when only one of them is. A
+    /// magnitude above 180 is invalid.
     pub deviation_deg: FieldState<f64>,
     /// Magnetic variation in degrees, signed (`E` positive, `W`
-    /// negative). A paired field like [`deviation_deg`](Self::deviation_deg).
+    /// negative). A paired field like [`deviation_deg`](Self::deviation_deg),
+    /// with the same bound.
     pub variation_deg: FieldState<f64>,
 }
 
@@ -55,7 +58,7 @@ pub fn decode_hdg(raw: &RawSentence<'_>) -> Result<HdgData, Nmea0183DecodeError>
 
     Ok(HdgData {
         talker: raw.talker,
-        heading_magnetic_deg: number(f[0]),
+        heading_magnetic_deg: angle_360(f[0]),
         deviation_deg: signed_ew(f[1], f[2]),
         variation_deg: signed_ew(f[3], f[4]),
     })
@@ -211,6 +214,30 @@ mod tests {
             FieldState::Invalid(Invalid::Unparsable)
         );
         assert!((hdg.variation_deg.value().unwrap() - -12.6).abs() < 0.01);
+    }
+
+    #[test]
+    fn decode_hdg_heading_beyond_360_is_invalid() {
+        let hdg = decode(b"HCHDG,999,0.0,E,12.6,W");
+        assert_eq!(hdg.heading_magnetic_deg, unparsable());
+        assert_eq!(hdg.variation_deg, FieldState::Value(-12.6));
+    }
+
+    #[test]
+    fn decode_hdg_variation_above_180_is_invalid() {
+        // A SeaTalk router wrote this line, which was reported as a
+        // fault of it.
+        let hdg = decode(b"GPHDG,234.00,,,244.00,E");
+        assert_eq!(hdg.heading_magnetic_deg, FieldState::Value(234.0));
+        assert_eq!(hdg.deviation_deg, FieldState::NotAvailable);
+        assert_eq!(hdg.variation_deg, unparsable());
+    }
+
+    #[test]
+    fn decode_hdg_deviation_above_180_is_invalid() {
+        let hdg = decode(b"HCHDG,98.3,180.1,E,12.6,W");
+        assert_eq!(hdg.deviation_deg, unparsable());
+        assert_eq!(hdg.variation_deg, FieldState::Value(-12.6));
     }
 
     #[test]

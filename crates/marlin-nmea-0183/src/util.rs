@@ -147,8 +147,36 @@ pub(crate) fn longitude(value_bytes: &[u8], hemi_bytes: &[u8]) -> FieldState<f64
 /// variation, RMC magnetic variation. The magnitude is numeric text
 /// with no sign, read as [`number`] reads it; with a sign, or when it
 /// does not parse, it is `Invalid(Unparsable)`.
+///
+/// A magnitude above 180 is `Invalid(Unparsable)` as well. The standard
+/// gives the fields no range; the bound is the one of the quantity, an
+/// angle east or west of a reference, as 90 is the one of a latitude.
+/// A sender that has no variation may write `999.9`.
 pub(crate) fn signed_ew(magnitude_bytes: &[u8], dir_bytes: &[u8]) -> FieldState<f64> {
-    paired(magnitude_bytes, dir_bytes, b'E', b'W', |s| s.parse().ok())
+    paired(magnitude_bytes, dir_bytes, b'E', b'W', |s| {
+        s.parse::<f64>()
+            .ok()
+            .filter(|degrees| (0.0..=180.0).contains(degrees))
+    })
+}
+
+/// Decode a heading, a course or a bearing: degrees clockwise from a
+/// reference (true north, magnetic north or the bow), from 0 to 360
+/// with both ends included.
+///
+/// The text is read as [`number`] reads it. A number below 0 or above
+/// 360 is `Invalid(Unparsable)`. The standard gives these fields no
+/// range; the bound is the one of the quantity, and a sender that
+/// writes `999` may mean that it has no data. 360 is a value and stays
+/// 360: a sender that rounds 359.96 to one decimal writes `360.0`. The
+/// rule reads the number and not the text, so `-0.0` is a value too.
+pub(crate) fn angle_360(bytes: &[u8]) -> FieldState<f64> {
+    match number(bytes) {
+        FieldState::Value(degrees) if !(0.0..=360.0).contains(&degrees) => {
+            FieldState::Invalid(Invalid::Unparsable)
+        }
+        state => state,
+    }
 }
 
 /// The bytes of an optional trailing field: empty when the sentence is
@@ -342,6 +370,93 @@ mod tests {
         assert_eq!(
             signed_ew(b"-3.1", b"X"),
             FieldState::Invalid(Invalid::Undefined(RawCode(i64::from(b'X'))))
+        );
+    }
+
+    #[test]
+    fn signed_ew_magnitude_of_180_is_a_value_either_way() {
+        assert_eq!(signed_ew(b"180.0", b"E"), FieldState::Value(180.0));
+        assert_eq!(signed_ew(b"180.0", b"W"), FieldState::Value(-180.0));
+    }
+
+    #[test]
+    fn signed_ew_magnitude_above_180_is_invalid() {
+        // A deviation or a variation is an angle east or west of a
+        // reference, so it ends at 180. One sender has 999.9 in every
+        // sentence, which reads as its mark for no variation. 400
+        // digits read as infinity.
+        for (magnitude, letter) in [
+            (&b"180.1"[..], b"E"),
+            (b"180.1", b"W"),
+            (b"360.0", b"E"),
+            (b"999.9", b"E"),
+            (&[b'9'; 400], b"E"),
+        ] {
+            assert_eq!(
+                signed_ew(magnitude, letter),
+                FieldState::Invalid(Invalid::Unparsable),
+                "{magnitude:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn angle_360_reads_a_number_from_0_to_360() {
+        assert_eq!(angle_360(b"0"), FieldState::Value(0.0));
+        assert_eq!(angle_360(b"359.9"), FieldState::Value(359.9));
+        assert_eq!(angle_360(b"+12.5"), FieldState::Value(12.5));
+        assert_eq!(angle_360(b""), FieldState::NotAvailable);
+    }
+
+    #[test]
+    fn angle_360_of_exactly_360_is_a_value_as_sent() {
+        // A sender that rounds 359.96 to one decimal writes 360.0. The
+        // field holds 360, not 0.
+        for text in [&b"360"[..], b"360.0", b"360.00"] {
+            assert_eq!(angle_360(text), FieldState::Value(360.0), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn angle_360_above_360_is_invalid() {
+        for text in [&b"360.1"[..], b"360.5", b"720.0", b"999"] {
+            assert_eq!(
+                angle_360(text),
+                FieldState::Invalid(Invalid::Unparsable),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn angle_360_below_zero_is_invalid() {
+        for text in [&b"-5"[..], b"-0.5"] {
+            assert_eq!(
+                angle_360(text),
+                FieldState::Invalid(Invalid::Unparsable),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn angle_360_of_negative_zero_is_a_value_as_sent() {
+        // The rule reads the number, and -0.0 is not below 0. A sender
+        // that rounds -0.04 to one decimal writes it.
+        let angle = angle_360(b"-0.0");
+        assert_eq!(angle, FieldState::Value(0.0));
+        assert!(
+            angle.value().is_some_and(f64::is_sign_negative),
+            "the sign of the zero is kept"
+        );
+    }
+
+    #[test]
+    fn angle_360_of_more_digits_than_an_f64_holds_is_invalid() {
+        // 400 digits read as infinity, which is beyond 360.
+        assert_eq!(
+            angle_360(&[b'9'; 400]),
+            FieldState::Invalid(Invalid::Unparsable)
         );
     }
 

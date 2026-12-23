@@ -445,7 +445,21 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   longitude. A minus and the letter both turned the value: `-2.5,W`
   was `2.5` and `-2.5,E` was `-2.5`. A plus changed nothing and is
   invalid all the same. A field that is a number with no letter keeps
-  its sign. See the `marlin-nmea-0183` changelog.
+  its sign, and the next entry gives nine such fields a range that
+  starts at 0. See the `marlin-nmea-0183` changelog.
+- A heading, a course or a bearing is a value only from 0 to 360, and a
+  deviation or a variation only with a magnitude up to 180 (ADR-0032).
+  A number outside the range is `FieldState.Invalid(None)`: in
+  `Hdt.heading_true_deg`, `Hdg.heading_magnetic_deg`,
+  `Rmc.course_true_deg`, `Vtg.course_true_deg`,
+  `Vtg.course_magnetic_deg`, `Ttm.bearing_deg`, `Ttm.course_deg` and
+  the `heading_deg` of `PrdidPitchRollHeading` and
+  `PrdidRollPitchHeading` below 0 or above 360, and in
+  `Hdg.deviation_deg`, `Hdg.variation_deg` and
+  `Rmc.magnetic_variation_deg` above 180. `999`, `720.0` and `-5` were
+  headings, and `999.5,E` was a variation of `999.5`. `360.0` stays the
+  value `360.0`, and `-0.0` stays a value. A constructor still takes
+  any number (ADR-0028). See the `marlin-nmea-0183` changelog.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
   the message lists the eleven. The stub types the `type_tag` argument

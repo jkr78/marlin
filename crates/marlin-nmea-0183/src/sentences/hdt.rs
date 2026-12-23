@@ -3,25 +3,27 @@
 use marlin_field::FieldState;
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::number;
+use crate::util::angle_360;
 use crate::Nmea0183DecodeError;
 
 /// Decoded fields of a `$__HDT` sentence.
 ///
-/// HDT carries a single data field: the true heading in degrees. A
-/// second trailing field `T` (unit indicator) is always present and
-/// checked structurally.
+/// HDT carries the true heading in degrees, then a field with the
+/// letter `T`, which marks the heading as true. The decoder requires
+/// two fields and does not read the second: any text there, or none,
+/// passes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct HdtData {
     /// Two-byte talker (e.g. `Some(*b"IN")` for an INS,
     /// `Some(*b"HE")` for a heading sensor).
     pub talker: Option<[u8; 2]>,
-    /// True heading in degrees (0..360).
+    /// True heading in degrees, from 0 to 360 with both ends
+    /// included. A number outside that range is invalid.
     pub heading_true_deg: FieldState<f64>,
 }
 
-/// Minimum fields for a HDT payload: heading + `T` unit indicator.
+/// Minimum fields for an HDT payload: the heading and the letter `T`.
 const HDT_MIN_FIELDS: usize = 2;
 
 /// Decode an HDT sentence.
@@ -44,7 +46,7 @@ pub fn decode_hdt(raw: &RawSentence<'_>) -> Result<HdtData, Nmea0183DecodeError>
 
     Ok(HdtData {
         talker: raw.talker,
-        heading_true_deg: number(f[0]),
+        heading_true_deg: angle_360(f[0]),
     })
 }
 
@@ -126,8 +128,24 @@ mod tests {
     }
 
     #[test]
-    fn decode_hdt_signed_and_fractional_text_are_values() {
-        for (text, expected) in [(&b"+12.5"[..], 12.5), (b"-0.5", -0.5), (b".5", 0.5)] {
+    fn decode_hdt_heading_beyond_360_is_invalid() {
+        let bytes = build(b"HEHDT,999,T");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, unparsable());
+    }
+
+    #[test]
+    fn decode_hdt_negative_heading_is_invalid() {
+        let bytes = build(b"HEHDT,-0.5,T");
+        let raw = parse_raw(&bytes);
+        let hdt = decode_hdt(&raw).expect("parse");
+        assert_eq!(hdt.heading_true_deg, unparsable());
+    }
+
+    #[test]
+    fn decode_hdt_text_with_a_plus_or_a_bare_fraction_is_a_value() {
+        for (text, expected) in [(&b"+12.5"[..], 12.5), (b".5", 0.5)] {
             let mut body = b"HEHDT,".to_vec();
             body.extend_from_slice(text);
             body.extend_from_slice(b",T");

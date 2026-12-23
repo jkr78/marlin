@@ -7,16 +7,27 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Settle whether an angle beyond its range is a value
-  The decoders of marlin-nmea-0183 check the range of a latitude, a
-  longitude, a UTC time and a date, and of no angle: a heading or a
-  course of `999` and a deviation or variation of `999,E` are values
-  (read, not run). The standard gives the HDG and RMC fields no
-  range; one receiver manual gives a variation 000.0 to 180.0, and
-  gpsd rejects an HDG variation beyond 360. Decide for heading,
-  course, deviation and variation together which text is
-  `Invalid(Unparsable)`, then hold each bound with a test.
-  Found 2026-12-21 in a grilling round. [nmea-0183][draft]
+- [ ] Read a number of 309 digits or more as invalid
+  `number` of marlin-nmea-0183 (`util.rs`) parses numeric text
+  through `FromStr`, and Rust reads 309 digits or more as infinity.
+  An `f64` field then holds `Value(inf)`: the speeds, the altitude
+  and the HDOP did for 400 digits (run 2026-12-23 in a review). The
+  doc of `numeric_text` says `inf` never becomes a value. The
+  one-shot source has no line bound, and the streaming one allows
+  4096 bytes. The nine angle fields and the three `E`/`W` pairs are
+  invalid already, by their range. Add a decode test first, then
+  make a number that is not finite `Invalid(Unparsable)`.
+  Found 2026-12-23 in a grilling round. [nmea-0183][ready]
+- [ ] Settle whether a negative speed or distance is a value
+  The decoders of marlin-nmea-0183 read a speed, a distance and an
+  HDOP as any number: `-5.0` is a value in the speed of RMC and VTG,
+  in the distance, speed and CPA of TTM and in the HDOP of GGA (run
+  2026-12-21). IEC 61162-1:2007 says of VTG that the speed over the
+  ground "should always be non-negative", and states no range for
+  the others. Decide for each field which number is
+  `Invalid(Unparsable)`, as was done for an angle (ADR-0032), then
+  hold each bound with a test.
+  Found 2026-12-21 in a survey. [nmea-0183][draft]
 - [ ] Read the fraction of a UTC time from bytes
   The `from_str` of `UtcTime` (`utc_time.rs`) reads the fraction by
   collecting three chars into a `String` and parsing it, behind a
