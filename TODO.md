@@ -7,6 +7,17 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Stop the macOS wheel job from failing a run for lack of a runner
+  The `universal2-apple-darwin` job of `python-bindings.yml` runs on
+  `macos-latest`, the arm64 pool. On 2026-12-23 GitHub cancelled it
+  five times after 15 minutes in the queue ("not acquired by Runner
+  of type hosted"), and one re-run of three passed. With a runner it
+  builds in a minute; 27 of the last 30 runs passed, by the last
+  attempt of each. The workflow sets no timeout: the limit is
+  GitHub's. Count the attempts first. Then pick: an Intel macOS
+  label, the macOS wheel on `main` and tags only, or a job that
+  gates no pull request. None is tested: weigh them again when the
+  count or GitHub's documents say more. [ci][draft]
 - [ ] Settle whether the unit letters of HDT and VTG are read
   `decode_hdt` of marlin-nmea-0183 requires the second field of an
   HDT and never reads it: `HEHDT,123.4,M` gives the same true
