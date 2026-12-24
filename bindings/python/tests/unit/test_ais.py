@@ -27,6 +27,7 @@ from marlin.ais import (
     Eta,
     ExtendedPositionReportB,
     HazardCategory,
+    LongRangePositionReport,
     ManoeuvreIndicator,
     ManufacturerId,
     NavStatus,
@@ -80,6 +81,7 @@ from .ais_vectors import (
     AIVDM_TYPE24B_EDITION_6,
     AIVDM_TYPE24B_MANUFACTURER_ID,
     AIVDM_TYPE24B_SHIP_TYPE_100,
+    AIVDM_TYPE27,
     aivdm,
     tag_block,
 )
@@ -964,6 +966,7 @@ BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
     "type9": SarAircraftPositionReport(mmsi=9),
     "type18": PositionReportB(mmsi=18),
     "type19": ExtendedPositionReportB(mmsi=19),
+    "type27": LongRangePositionReport(mmsi=27),
     "type21": AidToNavigationReport(mmsi=21),
     "type24a": StaticDataB24A(mmsi=24),
     "type24b": StaticDataB24B(mmsi=24),
@@ -984,6 +987,7 @@ SENTENCES_OF_TYPE_TAG: dict[TypeTag, bytes] = {
     "type21": AIVDM_TYPE21_LABEL,
     "type24a": AIVDM_TYPE24A_GPSD,
     "type24b": AIVDM_TYPE24B_MANUFACTURER_ID,
+    "type27": AIVDM_TYPE27,
     "other": AIVDM_TYPE4_GPSD,
 }
 
@@ -1748,6 +1752,44 @@ def test_aid_to_navigation_report_gpsd_t21_1() -> None:
     assert body.raim is False
     assert body.virtual_aton is False
     assert body.assigned_flag is False
+
+
+def test_long_range_position_report_shape() -> None:
+    p = LongRangePositionReport(
+        mmsi=577305000,
+        navigation_status=NavStatus.MOORED,
+        latitude_deg=5.0,
+        speed_over_ground_kn=12,
+    )
+    assert p.mmsi == 577305000
+    assert p.navigation_status == FieldState.Value(NavStatus.MOORED)
+    assert p.latitude_deg.value == pytest.approx(5.0)
+    assert p.speed_over_ground_kn == FieldState.Value(12)
+    # Defaults:
+    assert p.longitude_deg == FieldState.NotAvailable()
+    assert p.course_over_ground_deg == FieldState.NotAvailable()
+    assert p.position_accuracy is False
+    assert p.raim is False
+    assert p.high_position_latency is True
+
+
+def test_long_range_position_report_decodes_type_27() -> None:
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE27)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == "type27"
+    body = msgs[0].body
+    assert isinstance(body, LongRangePositionReport)
+    assert body.mmsi == 577305000
+    assert body.position_accuracy is True
+    assert body.raim is False
+    assert body.navigation_status == FieldState.Value(NavStatus.MOORED)
+    assert body.longitude_deg.value == pytest.approx(-4000 / 600)
+    assert body.latitude_deg.value == pytest.approx(5.0)
+    assert body.speed_over_ground_kn == FieldState.Value(12)
+    assert body.course_over_ground_deg == FieldState.Value(223)
+    assert body.high_position_latency is True
 
 
 # ---------- reassembly clock ----------

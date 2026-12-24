@@ -341,8 +341,8 @@ commit that closes them.
   remains is the `message.rs` routing builders, `build_with_repeat_indicator`
   (2026-12-10) included. Raised by a Standards review.
   [ais][ready]
-- [ ] Decode AIS Types 4 and 27, and binary Types 6 and 8
-  Still routed to `Other`. Types 4 and 27 did not appear in the 2026-09-22
+- [ ] Decode AIS Type 4, and binary Types 6 and 8
+  Still routed to `Other`. Type 4 did not appear in the 2026-09-22
   Kystverket capture; Types 6 and 8 (78 messages there) have no consumer use yet.
   Before adding the binding classes, read the archived card "Generate each
   binding class from one field list".
