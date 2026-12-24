@@ -7,16 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Settle whether a GGA of 13 fields decodes
-  `decode_gga` of marlin-nmea-0183 requires 14 fields. Every GGA of
-  gpsd's capture of a Saab R4 AIS transponder has 13, with a valid
-  checksum: `$GPGGA,130711,5012.790800,N,00806.879600,W,2,,,,,,,*6A`
-  (12 of 12, counted 2026-12-23). The last field, the ID of the
-  differential reference station, is absent, and each sentence is
-  `NotEnoughFields`, so its position is lost with the rest. Decide
-  whether a trailing field of a GGA may be absent, as the mode of a
-  VTG may, then hold the choice with a test.
-  Found 2026-12-23 in a count of captures. [nmea-0183][draft]
 - [ ] Stop the macOS wheel job from failing a run for lack of a runner
   The `universal2-apple-darwin` job of `python-bindings.yml` runs on
   `macos-latest`, arm64. GitHub offers a job to a runner three times,

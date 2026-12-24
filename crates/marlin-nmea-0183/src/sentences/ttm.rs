@@ -134,7 +134,7 @@ pub struct TtmData {
 
 /// Minimum fields: target number through target status (indices 0–11).
 /// Reference target (12), UTC time (13), and acquisition (14) are
-/// optional and read via `get`.
+/// optional and read through `optional`.
 const TTM_MIN_FIELDS: usize = 12;
 
 /// Decode a TTM sentence.

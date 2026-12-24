@@ -42,7 +42,7 @@ pub struct TllData {
 
 /// Minimum fields: target number + latitude pair + longitude pair
 /// (indices 0–4). Name (5), UTC time (6), status (7), and reference
-/// target (8) are optional and read via `get`.
+/// target (8) are optional and read through `optional`.
 const TLL_MIN_FIELDS: usize = 5;
 
 /// Decode a TLL sentence.

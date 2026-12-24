@@ -3,7 +3,7 @@
 use marlin_field::{FieldState, Invalid, RawCode};
 use marlin_nmea_envelope::RawSentence;
 
-use crate::util::{latitude, longitude, number, with_defined_field};
+use crate::util::{latitude, longitude, number, optional, with_defined_field};
 use crate::Nmea0183DecodeError;
 
 use super::UtcTime;
@@ -51,7 +51,8 @@ pub struct GgaData {
     pub geoid_separation_m: FieldState<f64>,
     /// Age of differential GPS corrections, in seconds.
     pub dgps_age_s: FieldState<f64>,
-    /// Differential reference station ID.
+    /// Differential reference station ID. Not available when the field
+    /// is empty or the sentence ends before it.
     pub dgps_station_id: FieldState<u16>,
 }
 
@@ -102,8 +103,8 @@ impl GgaFixQuality {
     }
 }
 
-/// Field indices within the GGA payload (0-based). GGA has 14 fields
-/// after the address (`__GGA`):
+/// Field indices of a GGA (0-based). GGA has 14 fields after the
+/// address (`__GGA`), and at least 13:
 ///
 /// ```text
 /// 0  : UTC time        (hhmmss[.ss])
@@ -119,9 +120,19 @@ impl GgaFixQuality {
 /// 10 : Geoid separation
 /// 11 : Defined field   (`M`, the unit of the geoid separation)
 /// 12 : Age of DGPS correction (s)
-/// 13 : DGPS station ID
+/// 13 : DGPS station ID   — optional
 /// ```
-const GGA_MIN_FIELDS: usize = 14;
+///
+/// The standard writes a GGA with 14 fields, and a Saab R4 AIS
+/// transponder writes one with 13. The fields are read by position: a
+/// GGA of 13 fields has an age and no station ID, whichever field its
+/// sender left out.
+///
+/// A GGA of 12 fields fails. gpsd's document on NMEA gives one as its
+/// example, and its checksum does not show that a sender wrote it so:
+/// two field delimiters cancel in a checksum, so the same sentence
+/// with its two empty fields has the same one.
+const GGA_MIN_FIELDS: usize = 13;
 
 /// Decode a GGA sentence into typed fields.
 ///
@@ -129,8 +140,8 @@ const GGA_MIN_FIELDS: usize = 14;
 ///
 /// - [`Nmea0183DecodeError::WrongSentenceType`] if the sentence type is
 ///   not `GGA`.
-/// - [`Nmea0183DecodeError::NotEnoughFields`] if the payload has fewer than 14
-///   fields.
+/// - [`Nmea0183DecodeError::NotEnoughFields`] if the sentence has fewer
+///   than 13 fields.
 #[allow(clippy::indexing_slicing)] // field count validated above
 pub fn decode_gga(raw: &RawSentence<'_>) -> Result<GgaData, Nmea0183DecodeError> {
     super::check_sentence_type(raw, "GGA")?;
@@ -153,7 +164,7 @@ pub fn decode_gga(raw: &RawSentence<'_>) -> Result<GgaData, Nmea0183DecodeError>
         altitude_m: with_defined_field(f[8], f[9], b'M', number),
         geoid_separation_m: with_defined_field(f[10], f[11], b'M', number),
         dgps_age_s: number(f[12]),
-        dgps_station_id: number(f[13]),
+        dgps_station_id: number(optional(f, 13)),
     })
 }
 
@@ -507,13 +518,79 @@ mod tests {
         assert_eq!(gga.geoid_separation_m, FieldState::NotAvailable);
     }
 
+    // -----------------------------------------------------------------
+    // The floor: a GGA may end before the ID of the reference station
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn decode_gga_of_13_fields_has_no_station_id() {
+        // Every GGA of gpsd's capture of a Saab R4 AIS transponder has
+        // 13 fields, the seven after the quality empty.
+        let raw = parse_raw(b"$GPGGA,130711,5012.790800,N,00806.879600,W,2,,,,,,,*6A");
+        assert_eq!(raw.fields.len(), 13, "fixture sanity: one field short");
+
+        let gga = decode_gga(&raw).expect("parse");
+
+        assert_eq!(
+            gga.utc,
+            FieldState::Value(UtcTime {
+                hour: 13,
+                minute: 7,
+                second: 11,
+                millisecond: 0
+            })
+        );
+        assert!((gga.latitude_deg.value().unwrap() - 50.21318).abs() < 0.00001);
+        assert!((gga.longitude_deg.value().unwrap() + 8.11466).abs() < 0.00001);
+        assert_eq!(gga.fix_quality, FieldState::Value(GgaFixQuality::DgpsFix));
+        assert_eq!(gga.satellites_used, FieldState::NotAvailable);
+        assert_eq!(gga.hdop, FieldState::NotAvailable);
+        assert_eq!(gga.altitude_m, FieldState::NotAvailable);
+        assert_eq!(gga.geoid_separation_m, FieldState::NotAvailable);
+        assert_eq!(gga.dgps_age_s, FieldState::NotAvailable);
+        assert_eq!(gga.dgps_station_id, FieldState::NotAvailable);
+    }
+
+    #[test]
+    fn decode_gga_of_13_fields_reads_the_age_it_ends_with() {
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,2,08,0.9,545.4,M,46.9,M,2.0");
+        assert_eq!(gga.dgps_age_s, FieldState::Value(2.0));
+        assert_eq!(gga.dgps_station_id, FieldState::NotAvailable);
+    }
+
+    #[test]
+    fn decode_gga_of_13_fields_reads_its_last_field_by_position() {
+        // The text may be the station ID of a sender that left the age
+        // out. The decoder does not guess: field 12 is the age.
+        let gga = decode(b"GPGGA,123519,4807.038,N,01131.000,E,2,08,0.9,545.4,M,46.9,M,0138");
+        assert_eq!(gga.dgps_age_s, FieldState::Value(138.0));
+        assert_eq!(gga.dgps_station_id, FieldState::NotAvailable);
+    }
+
+    #[test]
+    fn decode_gga_of_12_fields_fails() {
+        // The GGA that gpsd's document on NMEA gives as its example.
+        // Its checksum is the one of the same sentence with `,,` after
+        // the last `M`, so it does not show a sender that wrote 12
+        // fields.
+        let raw =
+            parse_raw(b"$GNGGA,001043.00,4404.14036,N,12118.85961,W,1,12,0.98,1113.0,M,-21.3,M*47");
+        assert_eq!(
+            decode_gga(&raw).err(),
+            Some(Nmea0183DecodeError::NotEnoughFields {
+                expected: 13,
+                got: 12,
+            })
+        );
+    }
+
     #[test]
     fn decode_gga_rejects_too_few_fields() {
         let bytes = build(b"GPGGA,1,2,3");
         let raw = parse_raw(&bytes);
         match decode_gga(&raw) {
             Err(Nmea0183DecodeError::NotEnoughFields {
-                expected: 14,
+                expected: 13,
                 got: 3,
             }) => {}
             other => panic!("expected NotEnoughFields, got {other:?}"),

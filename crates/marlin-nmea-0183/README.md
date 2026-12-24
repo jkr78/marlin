@@ -7,7 +7,7 @@ Typed decoders for NMEA 0183 sentences. Built on top of
 
 | Type | Status | Notes |
 | --- | --- | --- |
-| `$__GGA` | ✅ done | Global Positioning System Fix Data |
+| `$__GGA` | ✅ done | Global Positioning System Fix Data; a GGA may end before the station ID |
 | `$__GLL` | ✅ done | Geographic Position, Latitude/Longitude (NMEA 2.3+ mode) |
 | `$__HDG` | ✅ done | Heading, Deviation and Variation; the two corrections decode to signed degrees (`E` positive, `W` negative) |
 | `$__HDT` | ✅ done | True Heading |

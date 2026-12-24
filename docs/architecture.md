@@ -426,6 +426,16 @@ the newest known version are ignored. `decode` on a known sentence type
 with enough fields never returns `Err`, which the `nmea_0183_decode`
 fuzz target asserts.
 
+A floor follows traffic, as an AIS floor does (ADR-0034). It is the
+shortest field count that an edition of the standard defines or that a
+sender is seen to write in a sentence whose checksum verifies: RMC, VTG
+and GLL take the sentence of an edition before 2.3, and GGA takes one
+that ends before the ID of the differential reference station (see
+`decode_gga`). The floors of TLL and TTM are older than the rule and
+cite no evidence. A floor never parts a number from its defined field
+and never splits a paired field. The fields are read by position, and
+one past the end of the sentence is read as an empty field.
+
 ### Proprietary sentences
 
 Both proprietary decoders are strict by default: the bytes alone do not

@@ -1588,9 +1588,12 @@ metres, and 0.4 gives an invalid field. The decoder has no option that
 reads such text. A caller that has to read it takes the two fields
 from `RawSentence::fields`.
 
-A sentence with a field missing is `NotEnoughFields`, as before: an
-HDT of one field, a VTG of fewer than eight, a GGA of fewer than
-fourteen.
+A sentence that ends before one of these letters is `NotEnoughFields`,
+as before: an HDT of one field, a VTG of fewer than eight, a GGA of
+fewer than twelve. The floor of a GGA is thirteen fields, where it was
+fourteen in 0.3: one that ends before the ID of the differential
+reference station decodes in 0.4 with that field not available, and
+one of twelve fields fails as it did (ADR-0034).
 
 ## A body decoder takes its own message type
 
