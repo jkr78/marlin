@@ -56,7 +56,7 @@ class KlvDecodeError(KlvError):
 
     A packet with several faults raises one of them, picked by the fault
     order of `decode`:
-    https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors
+    <https://docs.rs/marlin-klv/latest/marlin_klv/fn.decode.html#errors>
 
     A `KlvSplitError` has a `"truncated"` and a `"length_overflow"` too,
     and there they are about a buffer, not a packet.
