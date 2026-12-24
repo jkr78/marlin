@@ -57,7 +57,7 @@ create_exception!(
     marlin.ais,
     AisError,
     MarlinError,
-    "A sentence could not be decoded as an AIS message. Raised by an `AisParser`: the sentence is not an AIS sentence (it does not begin with `!`, or its sentence type is not `VDM` or `VDO`), the fields around its payload are malformed, the payload has a character outside the armor alphabet, the fill-bits count is above 5, or the payload is too short for its message type.\n\nAn envelope failure is an `AisError` too, with the `EnvelopeError` as its `__cause__`; read `variant` there.\n\nIt has no `variant` of its own: the message names the fault. `ReassemblyError` and `GroupDiscardedError` are its subclasses, so catching it catches them."
+    "A sentence could not be decoded as an AIS message. Raised by an\n`AisParser`: the sentence is not an AIS sentence (it does not begin\nwith `!`, or its sentence type is not `VDM` or `VDO`), the fields\naround its payload are malformed, the payload has a character outside\nthe armor alphabet, the fill-bits count is above 5, or the payload\nlength is outside the layout of its message type.\n\nAn envelope failure is an `AisError` too, with the `EnvelopeError` as\nits `__cause__`.\n\n`variant` names the fault: `\"envelope\"`, `\"not_an_ais_sentence\"`,\n`\"malformed_wrapper\"`, `\"invalid_armor_char\"`, `\"invalid_fill_bits\"`,\n`\"payload_too_short\"`, `\"payload_below_floor\"`,\n`\"payload_above_ceiling\"`, `\"reassembly_out_of_order\"`,\n`\"reassembly_discarded\"` or `\"group_discarded\"`.\n\n`\"payload_below_floor\"` sets `msg_type`, `total_bits` and\n`floor_bits`, and `\"payload_above_ceiling\"` sets `msg_type`,\n`total_bits` and `ceiling_bits`. An attribute that does not apply is\n`None`.\n\n`ReassemblyError` and `GroupDiscardedError` are its subclasses, so\ncatching it catches them."
 );
 create_exception!(
     marlin.ais,
@@ -204,14 +204,19 @@ pub(crate) fn nmea0183_decode_err(py: Python<'_>, err: RustNmea0183DecodeError) 
 /// a line that cannot join its group is the `EnvelopeGroupError`
 /// that `TagBlockGroupAssembler.feed` raises for it, and a discarded
 /// group is a `GroupDiscardedError` whose `group` is the record.
+///
+/// Every exception of this function's own classes carries the `variant`,
+/// `msg_type`, `total_bits`, `floor_bits` and `ceiling_bits` attributes,
+/// `None` where they do not apply.
 pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
     use marlin_ais::AisError::{
         Envelope, Group, GroupDiscarded, InvalidArmorChar, InvalidFillBits, MalformedWrapper,
-        NotAnAisSentence, PayloadTooLong, PayloadTooShort, ReassemblyDiscarded,
-        ReassemblyOutOfOrder, WrongMessageType, WrongPartNumber,
+        NotAnAisSentence, PayloadAboveCeiling, PayloadBelowFloor, PayloadTooLong, PayloadTooShort,
+        ReassemblyDiscarded, ReassemblyOutOfOrder, WrongMessageType, WrongPartNumber,
     };
+    let details = AisErrorDetails::of(&err);
     let msg = err.to_string();
-    match err {
+    let pyerr = match err {
         ReassemblyOutOfOrder => ReassemblyError::new_err(msg),
         ReassemblyDiscarded(record) => {
             let Some(partial) = PyDiscardedPartial::from_rust(record) else {
@@ -226,7 +231,7 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
             let _ = pyerr.value(py).setattr("partial", partial);
             pyerr
         }
-        Group(inner) => envelope_group_err(py, inner),
+        Group(inner) => return envelope_group_err(py, inner),
         GroupDiscarded(record) => {
             let group = match Py::new(py, PyDiscardedGroup::from_rust(*record)) {
                 Ok(group) => group,
@@ -259,8 +264,85 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
         | PayloadTooShort
         | PayloadTooLong
         | WrongMessageType { .. }
-        | WrongPartNumber { .. } => AisError::new_err(msg),
-        other => unsupported_variant("AisError", &other),
+        | WrongPartNumber { .. }
+        | PayloadBelowFloor { .. }
+        | PayloadAboveCeiling { .. } => AisError::new_err(msg),
+        other => return unsupported_variant("AisError", &other),
+    };
+    // Same setattr-infallibility rationale as envelope_err above.
+    let value = pyerr.value(py);
+    let _ = value.setattr("variant", details.variant);
+    let _ = value.setattr("msg_type", details.msg_type);
+    let _ = value.setattr("total_bits", details.total_bits);
+    let _ = value.setattr("floor_bits", details.floor_bits);
+    let _ = value.setattr("ceiling_bits", details.ceiling_bits);
+    pyerr
+}
+
+/// The attributes of a Python `AisError`: a stable snake-case tag for the
+/// variant, and the payload-length fields of the variants that have them.
+#[derive(Default)]
+struct AisErrorDetails {
+    variant: &'static str,
+    msg_type: Option<u8>,
+    total_bits: Option<u16>,
+    floor_bits: Option<u16>,
+    ceiling_bits: Option<u16>,
+}
+
+impl AisErrorDetails {
+    /// A variant with no payload-length fields. A variant these bindings
+    /// do not know never reaches Python: `ais_err` raises
+    /// `unsupported_variant` for it.
+    fn tag(variant: &'static str) -> Self {
+        Self {
+            variant,
+            ..Self::default()
+        }
+    }
+
+    fn of(err: &RustAisError) -> Self {
+        match *err {
+            RustAisError::PayloadBelowFloor {
+                msg_type,
+                floor_bits,
+                total_bits,
+                ..
+            } => Self {
+                variant: "payload_below_floor",
+                msg_type: Some(msg_type),
+                total_bits: Some(total_bits),
+                floor_bits: Some(floor_bits),
+                ceiling_bits: None,
+            },
+            RustAisError::PayloadAboveCeiling {
+                msg_type,
+                ceiling_bits,
+                total_bits,
+                ..
+            } => Self {
+                variant: "payload_above_ceiling",
+                msg_type: Some(msg_type),
+                total_bits: Some(total_bits),
+                floor_bits: None,
+                ceiling_bits: Some(ceiling_bits),
+            },
+            RustAisError::Envelope(_) => Self::tag("envelope"),
+            RustAisError::NotAnAisSentence => Self::tag("not_an_ais_sentence"),
+            RustAisError::MalformedWrapper => Self::tag("malformed_wrapper"),
+            RustAisError::InvalidArmorChar(_) => Self::tag("invalid_armor_char"),
+            RustAisError::InvalidFillBits(_) => Self::tag("invalid_fill_bits"),
+            RustAisError::PayloadTooShort => Self::tag("payload_too_short"),
+            RustAisError::PayloadTooLong => Self::tag("payload_too_long"),
+            RustAisError::ReassemblyOutOfOrder => Self::tag("reassembly_out_of_order"),
+            RustAisError::ReassemblyDiscarded(_) => Self::tag("reassembly_discarded"),
+            RustAisError::GroupDiscarded(_) => Self::tag("group_discarded"),
+            RustAisError::WrongMessageType { .. } => Self::tag("wrong_message_type"),
+            RustAisError::WrongPartNumber { .. } => Self::tag("wrong_part_number"),
+            // `ais_err` raises another exception for a group error and for
+            // a variant unknown here.
+            _ => Self::tag("unknown"),
+        }
     }
 }
 

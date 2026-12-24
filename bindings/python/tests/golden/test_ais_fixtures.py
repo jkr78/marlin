@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from marlin.ais import AisParser, RateOfTurn, Timestamp, Type24BExtent
+from marlin.ais import AisCorrection, AisParser, RateOfTurn, Timestamp, Type24BExtent
 from marlin.field import FieldState
 
 # Two fixture directories: the envelope streams shared with the other
@@ -27,7 +27,7 @@ def _is_getter(attr: Any) -> bool:
 
 
 def _to_json_safe(obj: Any) -> Any:
-    # Same shape as in test_nmea_fixtures.py, plus the three AIS sum types.
+    # Same shape as in test_nmea_fixtures.py, plus the four AIS sum types.
     # If you prefer de-duplication, lift to a shared module under
     # tests/golden/_util.py; two copies at ~30 lines each is acceptable.
     if obj is None:
@@ -47,9 +47,9 @@ def _to_json_safe(obj: Any) -> Any:
         for name in getattr(type(obj), "__match_args__", ()):
             state[name] = _to_json_safe(getattr(obj, name))
         return state
-    if isinstance(obj, (RateOfTurn, Timestamp, Type24BExtent)):
-        # A sum type in field position: the variant's qualified name and
-        # its own payload fields.
+    if isinstance(obj, (RateOfTurn, Timestamp, Type24BExtent, AisCorrection)):
+        # A sum type: the variant's qualified name and its own payload
+        # fields.
         variant: dict[str, Any] = {"__class__": type(obj).__qualname__}
         for name in getattr(type(obj), "__match_args__", ()):
             variant[name] = _to_json_safe(getattr(obj, name))

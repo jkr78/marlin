@@ -265,6 +265,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `marlin.ais.LongRangePositionReport` and its `marlin.dataclasses` mirror:
   the decoded Type 27 (AIS satellite message) payload. A Type 27 message
   now has `type_tag == "type27"` and used to decode as `Other`.
+- `AisDecodeOptions`, `ShortPayload` and `LongPayload`: the payload length
+  policy, passed as `options=` to `AisParser.one_shot` and
+  `AisParser.streaming` and read back as `AisParser.options`. It holds for
+  both pulls. The default fails a payload below its type's floor and
+  accepts one above its ceiling.
+- `AisMessage.corrections`: a tuple of `AisCorrection.PaddedShort` and
+  `AisCorrection.IgnoredTrailing`, and its `marlin.dataclasses` mirror.
+- `AisError` and its subclasses have `variant`, `msg_type`, `total_bits`,
+  `floor_bits` and `ceiling_bits`. An attribute that does not apply is
+  `None`. A payload below its type's floor has the `variant`
+  `"payload_below_floor"`, and one above its ceiling under
+  `LongPayload.REJECT` `"payload_above_ceiling"`.
 
 ### Fixed
 

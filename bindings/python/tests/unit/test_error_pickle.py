@@ -5,8 +5,8 @@ an exception back to its parent by pickling it. `pickle` imports the
 class by its `__module__` and its name, then gives the copy the
 attributes of the original.
 
-Nothing here raises a `PartialDiscardedError` or a `GroupDiscardedError`.
-One that the bindings raise carries a binding class, `partial` or
+No test here pickles a raised `PartialDiscardedError` or
+`GroupDiscardedError`. One that the bindings raise carries a binding class, `partial` or
 `group`, and no binding class pickles.
 """
 
@@ -18,6 +18,7 @@ from collections.abc import Callable
 import pytest
 
 from marlin import MarlinError
+from marlin.ais import GroupDiscardedError, PartialDiscardedError
 
 from .test_error_variants import ROWS, VariantError
 from .test_iterator_names import exported_errors
@@ -35,10 +36,15 @@ def test_an_error_pickles_as_its_class_with_its_message(
     assert copy.args == ("a message",)
 
 
+PICKLABLE = [
+    row for row in ROWS if row[0] not in (PartialDiscardedError, GroupDiscardedError)
+]
+
+
 @pytest.mark.parametrize(
     ("error_class", "variant", "raise_it"),
-    ROWS,
-    ids=[f"{error_class.__name__}-{variant}" for error_class, variant, _ in ROWS],
+    PICKLABLE,
+    ids=[f"{error_class.__name__}-{variant}" for error_class, variant, _ in PICKLABLE],
 )
 def test_a_raised_error_pickles_with_its_attributes(
     error_class: type[VariantError], variant: str, raise_it: Callable[[], object]

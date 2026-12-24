@@ -18,7 +18,13 @@ class EnvelopeGroupError(MarlinError):
     max_lines: int | None
 
 class Nmea0183DecodeError(MarlinError): ...
-class AisError(MarlinError): ...
+class AisError(MarlinError):
+    variant: str
+    msg_type: int | None
+    total_bits: int | None
+    floor_bits: int | None
+    ceiling_bits: int | None
+
 class ReassemblyError(AisError): ...
 class PartialDiscardedError(ReassemblyError):
     partial: Any

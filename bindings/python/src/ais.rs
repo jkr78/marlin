@@ -15,23 +15,25 @@ use pyo3::types::{PyBytes, PyInt, PyModule, PyTuple};
 use pyo3::{IntoPyObjectExt, PyClass};
 
 use marlin_ais::{
-    AidToNavigationReport as RustAidToNavigationReport, AisFragmentParser, AisMessageBody,
-    AisReassembler, AisVersion as RustAisVersion, AltitudeSensor as RustAltitudeSensor,
-    AtonType as RustAtonType, BaseStationReport as RustBaseStationReport,
-    BitReader as RustBitReader, Dimensions as RustDimensions, DiscardCause,
-    DiscardedPartial as RustDiscardedPartial, EpfdType as RustEpfdType, Eta as RustEta,
+    AidToNavigationReport as RustAidToNavigationReport, AisCorrection as RustAisCorrection,
+    AisDecodeOptions as RustAisDecodeOptions, AisFragmentParser, AisMessageBody, AisReassembler,
+    AisVersion as RustAisVersion, AltitudeSensor as RustAltitudeSensor, AtonType as RustAtonType,
+    BaseStationReport as RustBaseStationReport, BitReader as RustBitReader,
+    Dimensions as RustDimensions, DiscardCause, DiscardedPartial as RustDiscardedPartial,
+    EpfdType as RustEpfdType, Eta as RustEta,
     ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
-    HazardCategory as RustHazardCategory, LongRangePositionReport as RustLongRangePositionReport,
+    HazardCategory as RustHazardCategory, LongPayload as RustLongPayload,
+    LongRangePositionReport as RustLongRangePositionReport,
     ManoeuvreIndicator as RustManoeuvreIndicator, ManufacturerId as RustManufacturerId,
     NavStatus as RustNavStatus, PositionReportA as RustPositionReportA,
     PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
     RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
     ShipCategory as RustShipCategory, ShipSubtype as RustShipSubtype, ShipType as RustShipType,
-    StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
-    StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
-    TransmitPower as RustTransmitPower, TurnDirection as RustTurnDirection,
-    Type24BExtent as RustType24BExtent, VdesCapabilities as RustVdesCapabilities,
-    DEFAULT_MAX_PARTIALS,
+    ShortPayload as RustShortPayload, StaticAndVoyageA as RustStaticAndVoyageA,
+    StaticDataB24A as RustStaticDataB24A, StaticDataB24B as RustStaticDataB24B,
+    Timestamp as RustTimestamp, TransmitPower as RustTransmitPower,
+    TurnDirection as RustTurnDirection, Type24BExtent as RustType24BExtent,
+    VdesCapabilities as RustVdesCapabilities, DEFAULT_MAX_PARTIALS,
 };
 use marlin_nmea_envelope::{
     Parser, Streaming, TagBlockGroupAssembler, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_LINE_LEN,
@@ -1399,6 +1401,317 @@ impl From<RustType24BExtent> for PyType24BExtent {
                 dimensions: dimensions.into(),
             },
             RustType24BExtent::MothershipMmsi(mmsi) => Self::MothershipMmsi { mmsi },
+        }
+    }
+}
+
+// ---------- Decode options: ShortPayload, LongPayload, AisDecodeOptions ----------
+
+/// What the decoder does with a payload shorter than its type's floor
+/// (binding class for `ShortPayload`).
+///
+/// One of two variant classes: `ShortPayload.Reject()`, the default, fails
+/// the message with `AisError`; `ShortPayload.Pad(max_bits)` appends zero
+/// bits up to the floor when at most `max_bits` bits are missing, and
+/// reports `AisCorrection.PaddedShort` on the message. A payload too short
+/// to hold the message type, repeat indicator and MMSI is never padded.
+#[pyclass(name = "ShortPayload", from_py_object, frozen, module = "marlin.ais")]
+#[derive(Clone, Debug)]
+pub enum PyShortPayload {
+    /// Fail the message.
+    #[pyo3(name = "Reject")]
+    Reject {},
+    /// Append at most `max_bits` zero bits and decode.
+    #[pyo3(name = "Pad")]
+    Pad {
+        /// The most bits the decoder may append.
+        max_bits: usize,
+    },
+}
+
+#[pymethods]
+impl PyShortPayload {
+    fn __eq__(&self, other: &Self) -> bool {
+        RustShortPayload::from(self) == RustShortPayload::from(other)
+    }
+
+    fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+        let payload = match self {
+            Self::Reject {} => py.None(),
+            Self::Pad { max_bits } => max_bits.into_py_any(py)?,
+        };
+        PyTuple::new(py, [self.variant_name().into_py_any(py)?, payload])?.hash()
+    }
+
+    fn __repr__(&self) -> String {
+        match self {
+            Self::Reject {} => "ShortPayload.Reject()".to_owned(),
+            Self::Pad { max_bits } => format!("ShortPayload.Pad({max_bits})"),
+        }
+    }
+}
+
+impl PyShortPayload {
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        ("Reject", "Fail the message with `AisError`. The default."),
+        (
+            "Pad",
+            "Append zero bits up to the floor when at most `max_bits` bits are\n\
+             missing, and report `AisCorrection.PaddedShort`. A payload too short\n\
+             to hold the message type, repeat indicator and MMSI fails.",
+        ),
+    ];
+
+    fn variant_name(&self) -> &'static str {
+        match self {
+            Self::Reject {} => "Reject",
+            Self::Pad { .. } => "Pad",
+        }
+    }
+
+    fn from_rust(v: RustShortPayload) -> PyResult<Self> {
+        match v {
+            RustShortPayload::Reject => Ok(Self::Reject {}),
+            RustShortPayload::Pad { max_bits } => Ok(Self::Pad { max_bits }),
+            other => Err(unsupported_variant("ShortPayload", &other)),
+        }
+    }
+}
+
+impl From<&PyShortPayload> for RustShortPayload {
+    fn from(v: &PyShortPayload) -> Self {
+        match v {
+            PyShortPayload::Reject {} => Self::Reject,
+            PyShortPayload::Pad { max_bits } => Self::Pad {
+                max_bits: *max_bits,
+            },
+        }
+    }
+}
+
+/// What the decoder does with a payload longer than its type's ceiling
+/// (binding class for `LongPayload`). `ACCEPT`, the default, decodes the
+/// message, ignores the trailing bits and reports
+/// `AisCorrection.IgnoredTrailing`; `REJECT` fails the message with
+/// `AisError`.
+#[pyclass(
+    name = "LongPayload",
+    from_py_object,
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyLongPayload {
+    #[pyo3(name = "ACCEPT")]
+    Accept = 0,
+    #[pyo3(name = "REJECT")]
+    Reject = 1,
+}
+
+impl From<PyLongPayload> for RustLongPayload {
+    fn from(v: PyLongPayload) -> Self {
+        match v {
+            PyLongPayload::Accept => Self::Accept,
+            PyLongPayload::Reject => Self::Reject,
+        }
+    }
+}
+
+impl TryFrom<RustLongPayload> for PyLongPayload {
+    type Error = PyErr;
+    fn try_from(v: RustLongPayload) -> PyResult<Self> {
+        match v {
+            RustLongPayload::Accept => Ok(Self::Accept),
+            RustLongPayload::Reject => Ok(Self::Reject),
+            other => Err(unsupported_variant("LongPayload", &other)),
+        }
+    }
+}
+
+/// Frozen payload length policy of an `AisParser` (binding class for
+/// `AisDecodeOptions`). `AisDecodeOptions()` is the default,
+/// `ShortPayload.Reject()` and `LongPayload.ACCEPT`: a payload below its
+/// type's floor fails, and one above its ceiling decodes with the trailing
+/// bits ignored. Pass the policies as keywords, or chain
+/// `.with_short_payload(...)` / `.with_long_payload(...)`.
+#[pyclass(
+    name = "AisDecodeOptions",
+    from_py_object,
+    frozen,
+    eq,
+    hash,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct PyAisDecodeOptions {
+    pub(crate) inner: RustAisDecodeOptions,
+}
+
+#[pymethods]
+impl PyAisDecodeOptions {
+    #[new]
+    #[pyo3(signature = (*, short_payload = None, long_payload = None))]
+    fn new(short_payload: Option<PyShortPayload>, long_payload: Option<PyLongPayload>) -> Self {
+        let mut inner = RustAisDecodeOptions::default();
+        if let Some(policy) = short_payload {
+            inner = inner.with_short_payload((&policy).into());
+        }
+        if let Some(policy) = long_payload {
+            inner = inner.with_long_payload(policy.into());
+        }
+        Self { inner }
+    }
+
+    #[getter]
+    fn short_payload(&self) -> PyResult<PyShortPayload> {
+        PyShortPayload::from_rust(self.inner.short_payload)
+    }
+
+    #[getter]
+    fn long_payload(&self) -> PyResult<PyLongPayload> {
+        self.inner.long_payload.try_into()
+    }
+
+    fn with_short_payload(&self, policy: PyShortPayload) -> Self {
+        Self {
+            inner: self.inner.with_short_payload((&policy).into()),
+        }
+    }
+
+    fn with_long_payload(&self, policy: PyLongPayload) -> Self {
+        Self {
+            inner: self.inner.with_long_payload(policy.into()),
+        }
+    }
+
+    fn __repr__(&self) -> PyResult<String> {
+        let long = match self.long_payload()? {
+            PyLongPayload::Accept => "ACCEPT",
+            PyLongPayload::Reject => "REJECT",
+        };
+        Ok(format!(
+            "AisDecodeOptions(short_payload={}, long_payload=LongPayload.{long})",
+            self.short_payload()?.__repr__(),
+        ))
+    }
+}
+
+// ---------- AisCorrection ----------
+
+/// A change the decoder made to a payload's length so that its layout
+/// fits (binding class for `AisCorrection`), carried in
+/// `AisMessage.corrections`.
+///
+/// One of two variant classes: `AisCorrection.PaddedShort(floor_bits,
+/// total_bits)`, a short payload padded with zero bits up to the floor
+/// under `ShortPayload.Pad`; or `AisCorrection.IgnoredTrailing(
+/// ceiling_bits, total_bits)`, a long payload whose bits past the ceiling
+/// were ignored under `LongPayload.ACCEPT`. `total_bits` is the payload
+/// length as received.
+#[pyclass(name = "AisCorrection", from_py_object, frozen, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum PyAisCorrection {
+    /// A short payload padded with zero bits up to the floor.
+    #[pyo3(name = "PaddedShort")]
+    PaddedShort {
+        /// The floor of the message type: the bit count decoded.
+        floor_bits: usize,
+        /// The bit count of the payload as received.
+        total_bits: usize,
+    },
+    /// A long payload whose trailing bits were ignored.
+    #[pyo3(name = "IgnoredTrailing")]
+    IgnoredTrailing {
+        /// The ceiling of the message type.
+        ceiling_bits: usize,
+        /// The bit count of the payload as received.
+        total_bits: usize,
+    },
+}
+
+#[pymethods]
+impl PyAisCorrection {
+    fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+
+    fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+        let (limit, total) = self.lengths();
+        PyTuple::new(
+            py,
+            [
+                self.variant_name().into_py_any(py)?,
+                limit.into_py_any(py)?,
+                total.into_py_any(py)?,
+            ],
+        )?
+        .hash()
+    }
+
+    fn __repr__(&self) -> String {
+        let (limit, total) = self.lengths();
+        format!("AisCorrection.{}({limit}, {total})", self.variant_name())
+    }
+}
+
+impl PyAisCorrection {
+    /// Each variant class's name and docstring.
+    const VARIANTS: [(&'static str, &'static str); 2] = [
+        (
+            "PaddedShort",
+            "A short payload padded with zero bits up to `floor_bits`.",
+        ),
+        (
+            "IgnoredTrailing",
+            "A long payload whose bits past `ceiling_bits` were ignored.",
+        ),
+    ];
+
+    fn variant_name(&self) -> &'static str {
+        match self {
+            Self::PaddedShort { .. } => "PaddedShort",
+            Self::IgnoredTrailing { .. } => "IgnoredTrailing",
+        }
+    }
+
+    /// The type's floor or ceiling, then the payload length.
+    fn lengths(&self) -> (usize, usize) {
+        match *self {
+            Self::PaddedShort {
+                floor_bits,
+                total_bits,
+            } => (floor_bits, total_bits),
+            Self::IgnoredTrailing {
+                ceiling_bits,
+                total_bits,
+            } => (ceiling_bits, total_bits),
+        }
+    }
+}
+
+impl TryFrom<RustAisCorrection> for PyAisCorrection {
+    type Error = PyErr;
+    fn try_from(v: RustAisCorrection) -> PyResult<Self> {
+        match v {
+            RustAisCorrection::PaddedShort {
+                floor_bits,
+                total_bits,
+            } => Ok(Self::PaddedShort {
+                floor_bits,
+                total_bits,
+            }),
+            RustAisCorrection::IgnoredTrailing {
+                ceiling_bits,
+                total_bits,
+            } => Ok(Self::IgnoredTrailing {
+                ceiling_bits,
+                total_bits,
+            }),
+            other => Err(unsupported_variant("AisCorrection", &other)),
         }
     }
 }
@@ -3170,17 +3483,19 @@ pub struct PyAisMessage {
     type_tag: TypeTag,
     body: Py<PyAny>,
     repeat_indicator: u8,
+    corrections: Vec<PyAisCorrection>,
 }
 
 #[pymethods]
 impl PyAisMessage {
     #[new]
-    #[pyo3(signature = (*, is_own_ship, type_tag, body, repeat_indicator = 0))]
+    #[pyo3(signature = (*, is_own_ship, type_tag, body, repeat_indicator = 0, corrections = None))]
     fn new(
         is_own_ship: bool,
         type_tag: &str,
         body: Bound<'_, PyAny>,
         repeat_indicator: u8,
+        corrections: Option<Vec<PyAisCorrection>>,
     ) -> PyResult<Self> {
         let Some((body_class, tags_of_class)) = body_class_of(&body) else {
             return Err(pyo3::exceptions::PyTypeError::new_err(format!(
@@ -3202,6 +3517,7 @@ impl PyAisMessage {
             type_tag,
             body: body.unbind(),
             repeat_indicator,
+            corrections: corrections.unwrap_or_default(),
         })
     }
 
@@ -3228,8 +3544,18 @@ impl PyAisMessage {
         self.body.clone_ref(py)
     }
 
-    const PROPERTIES: &'static [&'static str] =
-        &["is_own_ship", "type_tag", "body", "repeat_indicator"];
+    #[getter]
+    fn corrections<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
+        PyTuple::new(py, self.corrections.iter().cloned())
+    }
+
+    const PROPERTIES: &'static [&'static str] = &[
+        "is_own_ship",
+        "type_tag",
+        "body",
+        "repeat_indicator",
+        "corrections",
+    ];
 
     // Written out because `body` is a Python object: the bodies compare
     // as Python compares them.
@@ -3237,6 +3563,7 @@ impl PyAisMessage {
         Ok(self.is_own_ship == other.is_own_ship
             && self.type_tag == other.type_tag
             && self.repeat_indicator == other.repeat_indicator
+            && self.corrections == other.corrections
             && self.body.bind(py).eq(other.body.bind(py))?)
     }
 
@@ -3255,11 +3582,17 @@ impl PyAisMessage {
     pub(crate) fn from_rust(py: Python<'_>, msg: marlin_ais::AisMessage) -> PyResult<Self> {
         let type_tag = Self::tag_for(&msg.body)?;
         let body = message_body_to_py(py, msg.body)?;
+        let corrections = msg
+            .corrections
+            .into_iter()
+            .map(PyAisCorrection::try_from)
+            .collect::<PyResult<_>>()?;
         Ok(Self {
             is_own_ship: msg.is_own_ship,
             type_tag,
             body,
             repeat_indicator: msg.repeat_indicator,
+            corrections,
         })
     }
 
@@ -3656,6 +3989,9 @@ fn build_group_assembler(
 /// raises `ValueError`.
 ///
 /// One clock serves both age limits.
+///
+/// `options`, keyword-only, is the payload length policy of both pulls, an
+/// `AisDecodeOptions`; `None` is the default policy.
 #[pyclass(name = "AisParser", module = "marlin.ais")]
 pub struct PyAisParser {
     inner: AisFragmentParser<Parser>,
@@ -3675,6 +4011,7 @@ impl PyAisParser {
         max_group_lines = 16,
         group_timeout_ms = None,
         checksum = PyChecksumPolicy::Required,
+        options = None,
     ))]
     fn one_shot(
         timeout_ms: Option<u64>,
@@ -3683,6 +4020,7 @@ impl PyAisParser {
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,
         checksum: PyChecksumPolicy,
+        options: Option<PyAisDecodeOptions>,
     ) -> PyResult<Self> {
         // The signature writes the number, for Python to show it.
         const _: () = assert!(DEFAULT_MAX_OPEN_GROUPS == 16);
@@ -3694,9 +4032,11 @@ impl PyAisParser {
             max_open_groups,
             max_group_lines,
             group_timeout_ms,
+            options,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     #[staticmethod]
     #[pyo3(signature = (
         timeout_ms = None,
@@ -3707,6 +4047,7 @@ impl PyAisParser {
         max_group_lines = 16,
         group_timeout_ms = None,
         checksum = PyChecksumPolicy::Required,
+        options = None,
     ))]
     fn streaming(
         timeout_ms: Option<u64>,
@@ -3716,6 +4057,7 @@ impl PyAisParser {
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,
         checksum: PyChecksumPolicy,
+        options: Option<PyAisDecodeOptions>,
     ) -> PyResult<Self> {
         // The signature writes the number, for Python to show it.
         const _: () = assert!(DEFAULT_MAX_LINE_LEN == 4096);
@@ -3729,7 +4071,16 @@ impl PyAisParser {
             max_open_groups,
             max_group_lines,
             group_timeout_ms,
+            options,
         )
+    }
+
+    /// The payload length policy the parser decodes with.
+    #[getter]
+    fn options(&self) -> PyAisDecodeOptions {
+        PyAisDecodeOptions {
+            inner: *self.inner.options(),
+        }
     }
 
     fn feed(&mut self, data: &[u8]) {
@@ -3865,6 +4216,7 @@ impl PyAisParser {
 impl PyAisParser {
     /// A parser over `source`, with the reassembler and the TAG block
     /// group assembler the arguments of a constructor ask for.
+    #[allow(clippy::too_many_arguments)]
     fn build(
         source: Parser,
         timeout_ms: Option<u64>,
@@ -3872,9 +4224,10 @@ impl PyAisParser {
         max_open_groups: usize,
         max_group_lines: u32,
         group_timeout_ms: Option<u64>,
+        options: Option<PyAisDecodeOptions>,
     ) -> PyResult<Self> {
         let clock_mode = ClockMode::parse(clock)?;
-        let inner = AisFragmentParser::with_group_assembler(
+        let mut inner = AisFragmentParser::with_group_assembler(
             source,
             build_reassembler(timeout_ms, clock_mode),
             build_group_assembler(
@@ -3884,6 +4237,7 @@ impl PyAisParser {
                 clock_mode,
             ),
         );
+        inner.set_options(options.unwrap_or_default().inner);
         Ok(Self {
             inner,
             clock_mode,
@@ -3984,6 +4338,16 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     name_and_document_variants(
         &py.get_type::<PyType24BExtent>(),
         &PyType24BExtent::VARIANTS,
+    )?;
+    // Decode options and the corrections they report:
+    m.add_class::<PyShortPayload>()?;
+    name_and_document_variants(&py.get_type::<PyShortPayload>(), &PyShortPayload::VARIANTS)?;
+    m.add_class::<PyLongPayload>()?;
+    m.add_class::<PyAisDecodeOptions>()?;
+    m.add_class::<PyAisCorrection>()?;
+    name_and_document_variants(
+        &py.get_type::<PyAisCorrection>(),
+        &PyAisCorrection::VARIANTS,
     )?;
     // Message variants:
     m.add_class::<PyPositionReportA>()?;

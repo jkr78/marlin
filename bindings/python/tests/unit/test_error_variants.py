@@ -17,6 +17,15 @@ from typing import Union
 
 import pytest
 
+from marlin.ais import (
+    AisDecodeOptions,
+    AisError,
+    AisParser,
+    GroupDiscardedError,
+    LongPayload,
+    PartialDiscardedError,
+    ReassemblyError,
+)
 from marlin.envelope import (
     EnvelopeError,
     EnvelopeGroupError,
@@ -39,11 +48,14 @@ from marlin.klv import (
 )
 from marlin.nmea import Nmea0183DecodeError, decode_hdt
 
+from .ais_vectors import AIVDM_TYPE18_162_BITS, AIVDM_TYPE27_168_BITS, aivdm, tag_block
 from .test_envelope_groups import _sentence, _tagged
 from .test_klv import TIMESTAMP_ITEM, _packet
 from .test_stub_agreement import STUBBED_MODULES, parse_stub
 
-VariantError = Union[KlvError, EnvelopeError, EnvelopeGroupError, Nmea0183DecodeError]
+VariantError = Union[
+    KlvError, EnvelopeError, EnvelopeGroupError, Nmea0183DecodeError, AisError
+]
 
 
 def _decode_a_wrong_checksum() -> None:
@@ -68,6 +80,22 @@ def _feed_a_line_past_the_maximum() -> None:
     p = StreamingParser(max_line_len=64)
     p.feed(b"$" + b"?" * 200)
     next(iter(p.iter(strict=True)))
+
+
+def _decode_ais(*lines: bytes, options: AisDecodeOptions | None = None) -> None:
+    p = AisParser.streaming(options=options)
+    for line in lines:
+        p.feed(line.rstrip(b"\r\n") + b"\r\n")
+    p.next_message()
+
+
+def _replace_a_tag_block_group() -> None:
+    # A second line 1 of a group replaces the open one.
+    p = AisParser.streaming()
+    line = tag_block(b"g:1-2-7") + aivdm(1, 1, None, "A", b"0", 0)
+    p.feed(line.rstrip(b"\r\n") + b"\r\n")
+    p.feed(line.rstrip(b"\r\n") + b"\r\n")
+    list(p.tagged(strict=True))
 
 
 # One row for each string: the class raised, its `variant`, and a call
@@ -149,6 +177,36 @@ ROWS: list[tuple[type[VariantError], str, Callable[[], object]]] = [
         "wrong_sentence_type",
         lambda: decode_hdt(parse(_sentence(b"GPGGA,123519,4807.038"))),
     ),
+    # `AisParser`.
+    (AisError, "envelope", lambda: _decode_ais(b"!AIVDM,nothing*FF")),
+    (AisError, "not_an_ais_sentence", lambda: _decode_ais(_sentence(b"GPGGA,1"))),
+    (AisError, "malformed_wrapper", lambda: _decode_ais(aivdm(0, 0, None, "A", b"0", 0))),
+    (AisError, "invalid_armor_char", lambda: _decode_ais(aivdm(1, 1, None, "A", b"~~~", 0))),
+    (AisError, "invalid_fill_bits", lambda: _decode_ais(aivdm(1, 1, None, "A", b"0", 6))),
+    (AisError, "payload_too_short", lambda: _decode_ais(aivdm(1, 1, None, "A", b"0", 1))),
+    (AisError, "payload_below_floor", lambda: _decode_ais(AIVDM_TYPE18_162_BITS)),
+    (
+        AisError,
+        "payload_above_ceiling",
+        lambda: _decode_ais(
+            AIVDM_TYPE27_168_BITS,
+            options=AisDecodeOptions(long_payload=LongPayload.REJECT),
+        ),
+    ),
+    (
+        ReassemblyError,
+        "reassembly_out_of_order",
+        lambda: _decode_ais(aivdm(2, 2, 1, "A", b"0", 0)),
+    ),
+    (
+        PartialDiscardedError,
+        "reassembly_discarded",
+        lambda: _decode_ais(
+            aivdm(2, 1, 3, "A", b"0", 0),
+            aivdm(2, 1, 3, "A", b"0", 0),
+        ),
+    ),
+    (GroupDiscardedError, "group_discarded", _replace_a_tag_block_group),
 ]
 
 
