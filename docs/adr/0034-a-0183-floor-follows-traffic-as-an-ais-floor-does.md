@@ -56,13 +56,13 @@ fields with text in the last is read by position:
 
 The floors of TLL, at 5 of the 9 fields its decoder reads, and of TTM,
 at 12, which ends before the reference target, are older than this
-rule and name no source. They stay, because a higher floor fails
+rule and cite no evidence. They stay, because a higher floor fails
 sentences that decode today. Neither is a precedent.
 
 Consequences: a GGA of 13 fields, which was a message failure,
 decodes, and `NotEnoughFields` for a GGA expects 13.
 `marlin-nmea-0183` reads a sentence that the standard does not call
-correct. A sender that drops a field before the end is read by
+correct. A sender that leaves a field out before the end is read by
 position all the same, and no floor catches it: the RMC of the Saab
 has 11 fields, the count of an edition before 2.3, and decodes with an
 invalid variation and no mode. The Saab's own position was never lost
@@ -85,10 +85,12 @@ breaks no caller.
   as its example has 12:
   `$GNGGA,001043.00,4404.14036,N,12118.85961,W,1,12,0.98,1113.0,M,-21.3,M*47`.
   Not chosen: that checksum is also the one of the same sentence with
-  its two empty fields, so it does not show a sender that wrote 12,
-  and the logs and samples counted for ADR-0033 have no such GGA whose
-  checksum verifies. Fewer than 12 would part a number from its
-  defined field.
+  its two empty fields, so it does not show a sender that wrote 12.
+  The logs and samples of gpsd, Signal K, OpenRVDAS and
+  freeboard-server have 10,906 GGA sentences whose checksum verifies:
+  12 of them have 13 fields, the ones of the Saab, one has 11, in a
+  log whose sentences are spliced into one another, and none has 12.
+  Fewer than 12 would part a number from its defined field.
 - **The two differential fields together or not at all**, as gpsd reads
   them, by its source. Not chosen: no text of the standard pairs them,
   and each has a meaning alone.

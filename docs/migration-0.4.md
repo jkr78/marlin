@@ -1590,9 +1590,10 @@ from `RawSentence::fields`.
 
 A sentence that ends before one of these letters is `NotEnoughFields`,
 as before: an HDT of one field, a VTG of fewer than eight, a GGA of
-fewer than twelve. A GGA of 13 fields, which ends before the ID of the
-differential reference station and failed in 0.3, decodes in 0.4 with
-that field not available (ADR-0034).
+fewer than twelve. The floor of a GGA is thirteen fields, where it was
+fourteen in 0.3: one that ends before the ID of the differential
+reference station decodes in 0.4 with that field not available, and
+one of twelve fields fails as it did (ADR-0034).
 
 ## A body decoder takes its own message type
 

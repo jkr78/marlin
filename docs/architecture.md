@@ -432,7 +432,7 @@ sender is seen to write in a sentence whose checksum verifies: RMC, VTG
 and GLL take the sentence of an edition before 2.3, and GGA takes one
 that ends before the ID of the differential reference station (see
 `decode_gga`). The floors of TLL and TTM are older than the rule and
-name no source. A floor never parts a number from its defined field
+cite no evidence. A floor never parts a number from its defined field
 and never splits a paired field. The fields are read by position, and
 one past the end of the sentence is read as an empty field.
 

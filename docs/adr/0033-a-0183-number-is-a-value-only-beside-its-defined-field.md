@@ -41,7 +41,8 @@ separation of GGA, each with `M`. The state of the number's field:
 - Each defined field qualifies the number before it and no other. A
   VTG with `T` and `M` in each other's place has two invalid courses.
 - The sentence still decodes, and `RawSentence::fields` has the text.
-  A missing field is a message failure, as before.
+  A sentence that ends before a defined field is a message failure,
+  as before.
 
 The two fields are not a paired field. A half-filled pair is invalid,
 and here one half-filled form is ordinary traffic: a sender with no
