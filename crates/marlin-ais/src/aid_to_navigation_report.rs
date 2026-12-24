@@ -6,8 +6,10 @@
 //! more characters follows, padded with spare bits to a byte boundary.
 //! The extension length is derived from the payload length (gpsd's
 //! rule): `(total_bits − 272) / 6` characters, capped at 14, remainder
-//! bits ignored. Payloads longer than 360 bits are tolerated (the
-//! crate's `<` floor policy); shorter than 272 are rejected.
+//! bits ignored. This decoder rejects a payload shorter than 272 bits
+//! and ignores bits past 360;
+//! [`decode_message_with`](crate::decode_message_with) applies the
+//! caller's length policy to both ends (ADR-0035).
 //!
 //! Edition 6 gives the extension a second use. It continues the name,
 //! or, when it starts with `@@@`, it is a label to show in place of

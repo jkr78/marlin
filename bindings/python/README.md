@@ -112,6 +112,15 @@ multi-sentence messages on its own, so when a feed interleaves the
 fragments of two receivers the parser can complete a message from
 fragments of both.
 
+A payload below its type's floor raises `AisError` by default, with
+`variant` `"payload_below_floor"` and the numbers in `msg_type`,
+`total_bits` and `floor_bits`. Pass
+`options=AisDecodeOptions(short_payload=ShortPayload.Pad(6))` to decode a
+payload that lost its last armor character, or
+`AisDecodeOptions(long_payload=LongPayload.REJECT)` to fail a payload above
+its type's ceiling. `msg.corrections` reports each change the decoder made
+to the payload length. See [`GUIDE.md`](./GUIDE.md).
+
 ## Quickstart: KLV
 
 ```python
@@ -236,8 +245,10 @@ the submodule of its name: `marlin.envelope`, `marlin.nmea`
   never an error
 - `AisError` — a sentence that is not an AIS sentence, malformed fields
   around its payload, a bad armor character or fill-bits count, or a
-  payload too short for its message type; an envelope failure too, with
-  the `EnvelopeError` as its cause
+  payload length outside its message type's layout; an envelope failure
+  too, with the `EnvelopeError` as its cause. `variant` names the reason,
+  and a length failure also carries `msg_type`, `total_bits` and
+  `floor_bits` or `ceiling_bits`
 - `ReassemblyError` — a fragment out of order; the base class of
   `PartialDiscardedError` too, so catching it catches both
 - `PartialDiscardedError` (a `ReassemblyError`) — a partial the

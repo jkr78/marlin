@@ -250,6 +250,27 @@ class Type24BExtent:
         mmsi: int
 
 
+# ---------- AIS decode corrections ----------
+
+
+class AisCorrection:
+    """Namespace of the mirrors of marlin.ais.AisCorrection's variant classes."""
+
+    @dataclass(frozen=True, slots=True)
+    class PaddedShort:
+        """Dataclass mirror of marlin.ais.AisCorrection.PaddedShort."""
+
+        floor_bits: int
+        total_bits: int
+
+    @dataclass(frozen=True, slots=True)
+    class IgnoredTrailing:
+        """Dataclass mirror of marlin.ais.AisCorrection.IgnoredTrailing."""
+
+        ceiling_bits: int
+        total_bits: int
+
+
 # ---------- envelope dataclass mirror ----------
 
 
@@ -678,6 +699,47 @@ class StaticDataB24B:
 
 
 @dataclass(frozen=True, kw_only=True)
+class BaseStationReport:
+    """Dataclass mirror of marlin.ais.BaseStationReport (Types 4 and 11).
+
+    `epfd` carries the enum member's int value (the wire code).
+    """
+
+    mmsi: int
+    year: FieldState[int]
+    month: FieldState[int]
+    day: FieldState[int]
+    hour: FieldState[int]
+    minute: FieldState[int]
+    second: FieldState[int]
+    position_accuracy: bool
+    longitude_deg: FieldState[float]
+    latitude_deg: FieldState[float]
+    epfd: FieldState[int]
+    long_range_broadcast_requested: bool
+    raim: bool
+    radio_status: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class LongRangePositionReport:
+    """Dataclass mirror of marlin.ais.LongRangePositionReport (Type 27).
+
+    `navigation_status` carries the enum member's int value (the wire code).
+    """
+
+    mmsi: int
+    position_accuracy: bool
+    raim: bool
+    navigation_status: FieldState[int]
+    longitude_deg: FieldState[float]
+    latitude_deg: FieldState[float]
+    speed_over_ground_kn: FieldState[int]
+    course_over_ground_deg: FieldState[int]
+    high_position_latency: bool
+
+
+@dataclass(frozen=True, kw_only=True)
 class Other:
     """Dataclass mirror of marlin.ais.Other (the body of a message that is not decoded)."""
 
@@ -696,6 +758,8 @@ AisMessageBody = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    BaseStationReport,
+    LongRangePositionReport,
     Other,
 ]
 
@@ -708,12 +772,18 @@ class AisMessage:
     checks nothing: `marlin.ais.AisMessage` raises for a message body
     that is no instance of a body class and for a type tag that the
     class of the body does not take, and this takes either.
+
+    `corrections` mirrors the binding's, empty when the payload decoded as
+    received.
     """
 
     is_own_ship: bool
     type_tag: TypeTag
     body: AisMessageBody
     repeat_indicator: int = 0
+    corrections: Tuple[
+        Union[AisCorrection.PaddedShort, AisCorrection.IgnoredTrailing], ...
+    ] = ()
 
 
 # ---------- type aliases ----------
@@ -806,8 +876,9 @@ def _convert(value: object) -> object:
     A binding class becomes its dataclass mirror, field by field. A TAG
     block run becomes a tuple of `TagBlock` dataclass mirrors. Any other
     value from a binding module is an enum or a `ShipType` and becomes its
-    integer: the member's value, or the Table 51 code. Everything
-    else (``None``, numbers, ``str``, ``bytes``, tuples of those) passes through.
+    integer: the member's value, or the Table 51 code. A tuple is
+    converted item by item. Everything else (``None``, numbers, ``str``,
+    ``bytes``) passes through.
     """
     if _is_tag_block_run(value):
         return tuple(_convert(tag_block) for tag_block in value)
@@ -823,14 +894,18 @@ def _convert(value: object) -> object:
                 " and does not convert to an int"
             )
         return int(value)
+    if isinstance(value, tuple):
+        return tuple(_convert(item) for item in value)
     return value
 
 
 __all__ = [
     "AidToNavigationReport",
+    "AisCorrection",
     "AisMessage",
     "AisMessageBody",
     "AtLeast",
+    "BaseStationReport",
     "Dimensions",
     "Eta",
     "ExtendedPositionReportB",
@@ -840,6 +915,7 @@ __all__ = [
     "Hdg",
     "Hdt",
     "Invalid",
+    "LongRangePositionReport",
     "ManufacturerId",
     "NmeaMessage",
     "NotAvailable",

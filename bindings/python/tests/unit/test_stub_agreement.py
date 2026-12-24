@@ -250,6 +250,10 @@ def test_the_runtime_has_the_variant_classes() -> None:
         "Timestamp.PositioningStatus",
         "Type24BExtent.Dimensions",
         "Type24BExtent.MothershipMmsi",
+        "ShortPayload.Reject",
+        "ShortPayload.Pad",
+        "AisCorrection.PaddedShort",
+        "AisCorrection.IgnoredTrailing",
     }
 
 

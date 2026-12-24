@@ -366,25 +366,19 @@ arrives as `Other`. End a chain over the body classes or the type tags
 with a branch for one it does not name.
 
 `BitReader` reads the fields of such a payload. This reads the start of
-a Type 4, the base station report, which is 168 bits long:
+a Type 8, the binary broadcast message:
 
 ```python
 from marlin.ais import BitReader, Other
 
-if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
+if isinstance(body, Other) and body.msg_type == 8 and body.total_bits >= 56:
     reader = BitReader(body.raw_payload, body.total_bits)
     reader.skip(6)                           # message type
     reader.skip(2)                           # repeat indicator
     mmsi = reader.u(30)
-    year = reader.u(14)
-    month = reader.u(4)
-    day = reader.u(5)
-    hour = reader.u(5)
-    minute = reader.u(6)
-    second = reader.u(6)
-    position_accurate = reader.b()
-    longitude_deg = reader.i(28) / 600_000   # signed, 1/10 000 minute
-    latitude_deg = reader.i(27) / 600_000
+    reader.skip(2)                           # spare
+    designated_area_code = reader.u(10)
+    function_identifier = reader.u(6)
 ```
 
 - The reader starts at the first bit of the payload, so the message
@@ -399,7 +393,7 @@ if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
   its message type. Compare `total_bits` with the length of the layout,
   as above, or ask `remaining()` before a field that may not be there.
 - The reader returns the integer as sent. The scale is yours to apply,
-  and so are the not-available codes, such as a longitude of 181° here.
+  and so are the not-available codes, such as a longitude of 181°.
 - `string(chars)` reads 6-bit characters, stops at the end of the
   payload and keeps the `@` padding: trim `@` and spaces.
 
@@ -531,6 +525,61 @@ The keyword arguments `max_open_groups`, `max_group_lines` and
 `group_timeout_ms`. `next_message()`
 ignores `g:` and decodes every sentence. Drive a parser with one of the
 two pulls, not both.
+
+#### Payload length policy
+
+Each AIS message type has a layout of a floor and a ceiling in bits. By
+default a payload below the floor raises `AisError`, and a payload above
+the ceiling decodes with its trailing bits ignored. Pass an
+`AisDecodeOptions` to change either policy:
+
+- `ShortPayload.Pad(max_bits)` appends zero bits to a payload that is at
+  most `max_bits` short of its floor, and decodes it. Use `6` for a
+  sentence that lost its last armor character.
+- `LongPayload.REJECT` raises `AisError` for a payload above its ceiling.
+
+`msg.corrections` is a tuple of the `AisCorrection` values the decoder
+made, under every policy. It is empty when the payload decoded as
+received:
+
+```python
+from marlin.ais import AisCorrection, AisDecodeOptions, AisParser, ShortPayload
+
+options = AisDecodeOptions(short_payload=ShortPayload.Pad(6))
+parser = AisParser.streaming(options=options)
+...
+for correction in msg.corrections:
+    match correction:
+        case AisCorrection.PaddedShort(floor_bits, total_bits):
+            print(f"padded {floor_bits - total_bits} bits")
+        case AisCorrection.IgnoredTrailing(ceiling_bits, total_bits):
+            print(f"ignored {total_bits - ceiling_bits} trailing bits")
+```
+
+A payload that the policy fails raises `AisError` with the numbers as
+attributes, so a handler can log or count the failure without a second
+parse. `variant` names the reason for every `AisError`:
+
+- `"payload_below_floor"` sets `msg_type`, `total_bits` and `floor_bits`.
+- `"payload_above_ceiling"` sets `msg_type`, `total_bits` and
+  `ceiling_bits`.
+- Every other variant (`"invalid_armor_char"`, `"payload_too_short"`,
+  `"reassembly_timeout"` and the rest, listed on `AisError`) sets all four
+  to `None`.
+
+Every `AisError`, `ReassemblyError` included, has all five attributes:
+
+```python
+from marlin.ais import AisError
+
+try:
+    msg = parser.next_message()
+except AisError as err:
+    if err.variant == "payload_below_floor":
+        # "Type 18 payload has 162 bits, below the 168-bit floor"
+        log.warning("short type %s: %s of %s bits",
+                    err.msg_type, err.total_bits, err.floor_bits)
+```
 
 ### Both at once
 
@@ -743,7 +792,8 @@ Coverage:
 - typed AIS bodies: `PositionReportA`, `StaticAndVoyageA`,
   `SarAircraftPositionReport`, `PositionReportB`,
   `ExtendedPositionReportB`, `AidToNavigationReport`, `StaticDataB24A`,
-  `StaticDataB24B`, `Other`
+  `StaticDataB24B`, `BaseStationReport`, `LongRangePositionReport`,
+  `Other`
 - AIS wrapper: `AisMessage`
 - field states: `Value`, `AtLeast`, `NotAvailable`, `SenderError` and
   `Invalid`, generic frozen dataclasses with a `kind` literal, which a

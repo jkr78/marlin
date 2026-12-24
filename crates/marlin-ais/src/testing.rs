@@ -225,3 +225,21 @@ pub(crate) fn write_ais_str(w: &mut BitWriter, text: &[u8], chars: usize) {
         w.u(6, u64::from(v));
     }
 }
+
+/// A Type 5 message for `mmsi`, armored and split into two fragment
+/// payloads. Returns the first payload, the second payload and the fill
+/// bits of the second.
+pub(crate) fn type5_fragments(mmsi: u32) -> (Vec<u8>, Vec<u8>, u8) {
+    let mut w = BitWriter::new();
+    w.u(6, 5);
+    w.u(2, 0);
+    w.u(30, u64::from(mmsi));
+    for _ in 0..6 {
+        w.u(64, 0);
+    }
+    w.u(2, 0);
+    let (bits, total_bits) = w.finish();
+    let (payload, fill_bits) = armor_encode(&bits, total_bits);
+    let (first, second) = payload.split_at(payload.len() / 2);
+    (first.to_vec(), second.to_vec(), fill_bits)
+}

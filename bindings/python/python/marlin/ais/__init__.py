@@ -38,12 +38,23 @@ RateOfTurn = _core.ais.RateOfTurn
 Timestamp = _core.ais.Timestamp
 Type24BExtent = _core.ais.Type24BExtent
 
+# Decode options: the payload length policy of `AisParser`. `ShortPayload`
+# is a sum type (`ShortPayload.Reject` / `ShortPayload.Pad`), `LongPayload`
+# an int-backed enum. `AisCorrection` (`AisCorrection.PaddedShort` /
+# `AisCorrection.IgnoredTrailing`) is what `AisMessage.corrections` holds.
+AisCorrection = _core.ais.AisCorrection
+AisDecodeOptions = _core.ais.AisDecodeOptions
+LongPayload = _core.ais.LongPayload
+ShortPayload = _core.ais.ShortPayload
+
 # Power-user primitive
 BitReader = _core.ais.BitReader
 
 # Message variants
 AidToNavigationReport = _core.ais.AidToNavigationReport
+BaseStationReport = _core.ais.BaseStationReport
 ExtendedPositionReportB = _core.ais.ExtendedPositionReportB
+LongRangePositionReport = _core.ais.LongRangePositionReport
 Other = _core.ais.Other
 PositionReportA = _core.ais.PositionReportA
 PositionReportB = _core.ais.PositionReportB
@@ -63,6 +74,8 @@ AisMessageBody = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    BaseStationReport,
+    LongRangePositionReport,
     Other,
 ]
 
@@ -74,13 +87,16 @@ TypeTag = Literal[
     "type1",
     "type2",
     "type3",
+    "type4",
     "type5",
     "type9",
+    "type11",
     "type18",
     "type19",
     "type21",
     "type24a",
     "type24b",
+    "type27",
     "other",
 ]
 
@@ -97,6 +113,8 @@ AisParser = _core.ais.AisParser
 
 __all__ = [
     "AidToNavigationReport",
+    "AisCorrection",
+    "AisDecodeOptions",
     "AisError",
     "AisMessage",
     "AisMessageBody",
@@ -104,6 +122,7 @@ __all__ = [
     "AisVersion",
     "AltitudeSensor",
     "AtonType",
+    "BaseStationReport",
     "BitReader",
     "ClockMode",
     "Dimensions",
@@ -113,6 +132,8 @@ __all__ = [
     "ExtendedPositionReportB",
     "GroupDiscardedError",
     "HazardCategory",
+    "LongPayload",
+    "LongRangePositionReport",
     "ManoeuvreIndicator",
     "ManufacturerId",
     "NavStatus",
@@ -127,6 +148,7 @@ __all__ = [
     "ShipCategory",
     "ShipSubtype",
     "ShipType",
+    "ShortPayload",
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",

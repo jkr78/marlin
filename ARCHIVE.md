@@ -3,6 +3,27 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Let the caller choose the AIS payload length policy **DONE 2026-12-09**
+  Every typed decoder rejected a payload below its floor and ignored bits
+  past its layout with no signal. On 50 M production messages this lost
+  Type 18 positions one armor character short (about 4 per million) and
+  hid Type 5 and "Type 27" payloads of the wrong length, some of them
+  garbage (about 2.5 per million). Landed as ADR-0035: a
+  `floor..=ceiling` layout per type, `AisDecodeOptions` with
+  `ShortPayload::{Reject, Pad { max_bits }}` and
+  `LongPayload::{Accept, Reject}` (defaults unchanged), and
+  `AisMessage::corrections` filled under every policy. Python:
+  `AisParser.one_shot/streaming(options=...)` and
+  `AisMessage.corrections`. [ais][py]
+- [x] Name the message type and bit counts in AIS length errors **DONE 2026-12-09**
+  A consumer that logs decode failures at production volume saw only
+  "payload too short for the chosen decoder" and had to parse the
+  sentence again to learn the type and the shortfall. The dispatcher now
+  fails with `AisError::PayloadBelowFloor { msg_type, floor_bits,
+  total_bits }` and `PayloadAboveCeiling { msg_type, ceiling_bits,
+  total_bits }`; `PayloadTooShort` is left for a payload with no type to
+  name (ADR-0035). Python: `AisError.variant`, `msg_type`, `total_bits`,
+  `floor_bits` and `ceiling_bits`. [ais][py]
 - [x] Settle whether a GGA of 13 fields decodes **DONE 2026-12-24**
   `decode_gga` of marlin-nmea-0183 requires 14 fields. Every GGA of
   gpsd's capture of a Saab R4 AIS transponder has 13, with a valid

@@ -24,8 +24,10 @@ from .ais_vectors import (
     AIVDM_TYPE21_GPSD_T21_1_FRAG2,
     AIVDM_TYPE21_GPSD_T21_2_FRAG1,
     AIVDM_TYPE21_GPSD_T21_2_FRAG2,
+    AIVDM_TYPE4,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
     AIVDM_TYPE24B_SHIP_TYPE_100,
+    AIVDM_TYPE27,
 )
 
 GGA = b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n"
@@ -447,6 +449,53 @@ def test_ais_sar_aircraft_position_report_round_trip() -> None:
     assert d["body"]["radio_status"] == 0x8270
 
 
+def test_ais_base_station_report_round_trip() -> None:
+    from marlin.ais import AisParser, BaseStationReport, EpfdType
+    from marlin.dataclasses import AisMessage as DCAisMessage
+    from marlin.dataclasses import BaseStationReport as DCBaseStationReport
+    from marlin.dataclasses import to_dataclass
+
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE4)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert isinstance(msgs[0].body, BaseStationReport)
+
+    dc = to_dataclass(msgs[0])
+    assert isinstance(dc, DCAisMessage)
+    assert isinstance(dc.body, DCBaseStationReport)
+    assert dc.type_tag == "type4"
+    assert dc.body.mmsi == 2576189
+    # The mirror stores the EpfdType wire value as int.
+    assert dc.body.epfd == Value(int(EpfdType.INTERNAL_GNSS))
+    assert dc.body.year == Value(2020)
+
+
+def test_ais_long_range_position_report_round_trip() -> None:
+    from marlin.ais import AisParser, LongRangePositionReport, NavStatus
+    from marlin.dataclasses import AisMessage as DCAisMessage
+    from marlin.dataclasses import (
+        LongRangePositionReport as DCLongRangePositionReport,
+    )
+    from marlin.dataclasses import to_dataclass
+
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE27)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert isinstance(msgs[0].body, LongRangePositionReport)
+
+    dc = to_dataclass(msgs[0])
+    assert isinstance(dc, DCAisMessage)
+    assert isinstance(dc.body, DCLongRangePositionReport)
+    assert dc.type_tag == "type27"
+    assert dc.body.mmsi == 577305000
+    # The mirror stores the NavStatus wire value as int.
+    assert dc.body.navigation_status == Value(int(NavStatus.MOORED))
+    assert dc.body.speed_over_ground_kn == Value(12)
+    assert dc.body.high_position_latency is True
+
+
 def test_ais_aid_to_navigation_report_round_trip() -> None:
     from marlin.ais import AidToNavigationReport, AisParser, AtonType, EpfdType
     from marlin.dataclasses import (
@@ -734,3 +783,22 @@ def test_field_state_mirrors_are_frozen_with_slots() -> None:
     assert not hasattr(state, "__dict__")
     assert NotAvailable().kind == "not_available"
     assert hash(Value(10.2)) == hash(Value(10.2))
+
+
+def test_ais_message_corrections_round_trip() -> None:
+    from marlin.ais import AisDecodeOptions, AisParser, ShortPayload
+    from marlin.dataclasses import AisCorrection as DCAisCorrection
+    from marlin.dataclasses import AisMessage as DCAisMessage
+    from marlin.dataclasses import to_dataclass
+
+    from .ais_vectors import AIVDM_TYPE18_162_BITS
+
+    p = AisParser.one_shot(options=AisDecodeOptions(short_payload=ShortPayload.Pad(6)))
+    p.feed(AIVDM_TYPE18_162_BITS)
+    msg = p.next_message()
+    assert msg is not None
+    dc = to_dataclass(msg)
+    assert isinstance(dc, DCAisMessage)
+    assert dc.corrections == (DCAisCorrection.PaddedShort(floor_bits=168, total_bits=162),)
+    assert dataclasses.asdict(dc)["corrections"] == ({"floor_bits": 168, "total_bits": 162},)
+    json.dumps(dataclasses.asdict(dc), default=_json_default)

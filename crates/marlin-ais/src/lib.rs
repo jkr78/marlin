@@ -16,19 +16,31 @@
 //!   fill bits) from a [`RawSentence`].
 //! - **Typed message decoders** — [`decode_message`] and [`decode`]
 //!   route on the 6-bit message type to a typed [`AisMessageBody`]
-//!   variant: Types 1/2/3 ([`PositionReportA`]), 5
+//!   variant: Types 1/2/3 ([`PositionReportA`]), 4 and 11
+//!   ([`BaseStationReport`]), 5
 //!   ([`StaticAndVoyageA`]), 9 ([`SarAircraftPositionReport`]), 18
 //!   ([`PositionReportB`]), 19 ([`ExtendedPositionReportB`]), 21
-//!   ([`AidToNavigationReport`]), and 24 Parts A and B
+//!   ([`AidToNavigationReport`]), 27 ([`LongRangePositionReport`]), and
+//!   24 Parts A and B
 //!   ([`StaticDataB24A`], [`StaticDataB24B`]). Every other type
 //!   surfaces as [`AisMessageBody::Other`] with the raw bits. Every
 //!   field the wire can put in a non-value state is a [`FieldState`]:
 //!   a value, an over-range bound (`AtLeast`), not available, or
 //!   invalid with the raw code. A field's value never fails the
-//!   message; a decode fails only for framing or a payload below the
-//!   type's floor. A body decoder called directly, such as
-//!   [`decode_position_report_b`], also fails a payload of another
+//!   message; a decode fails only for framing or a payload length
+//!   outside the type's layout. A body decoder called directly, such
+//!   as [`decode_position_report_b`], also fails a payload of another
 //!   message type.
+//! - **Payload length policy** — every typed message type has a layout
+//!   of `floor..=ceiling` bits. [`AisDecodeOptions`] chooses whether a
+//!   payload below the floor fails or is zero-padded
+//!   ([`ShortPayload`]), and whether a payload above the ceiling fails or
+//!   decodes with the trailing bits ignored ([`LongPayload`]). The
+//!   default fails short payloads and accepts long ones.
+//!   [`decode_message_with`], [`decode_with`] and
+//!   [`AisFragmentParser::with_options`] take the options, and
+//!   [`AisMessage::corrections`] reports each [`AisCorrection`] the
+//!   decoder made, under every policy.
 //! - **Multi-sentence reassembly** — [`AisReassembler`] joins
 //!   fragments keyed on `(channel, sequential_id)`;
 //!   [`AisFragmentParser`] runs the whole pipeline from bytes to
@@ -110,10 +122,14 @@ extern crate alloc;
 mod aid_to_navigation_report;
 mod aivdm;
 pub mod armor;
+mod base_station_report;
 mod bit_reader;
 mod error;
 mod extended_position_report_b;
+mod layout;
+mod long_range_position_report;
 mod message;
+mod options;
 mod parser;
 mod position_report_a;
 mod position_report_b;
@@ -131,12 +147,21 @@ pub use aid_to_navigation_report::{
     decode_aid_to_navigation_report, AidToNavigationReport, AtonType, AID_TO_NAVIGATION_REPORT_BITS,
 };
 pub use aivdm::{parse_aivdm_wrapper, AivdmHeader};
+pub use base_station_report::{
+    decode_base_station_report, BaseStationReport, BASE_STATION_REPORT_BITS,
+};
 pub use bit_reader::BitReader;
 pub use error::AisError;
 pub use extended_position_report_b::{
     decode_extended_position_report_b, ExtendedPositionReportB, EXTENDED_POSITION_REPORT_B_BITS,
 };
-pub use message::{decode, decode_message, AisMessage, AisMessageBody};
+pub use long_range_position_report::{
+    decode_long_range_position_report, LongRangePositionReport, LONG_RANGE_POSITION_REPORT_BITS,
+};
+pub use message::{
+    decode, decode_message, decode_message_with, decode_with, AisMessage, AisMessageBody,
+};
+pub use options::{AisCorrection, AisDecodeOptions, LongPayload, ShortPayload};
 pub use parser::{AisFragmentParser, TaggedAisMessage};
 pub use position_report_a::{
     decode_position_report_a, ManoeuvreIndicator, NavStatus, PositionReportA, RateOfTurn,

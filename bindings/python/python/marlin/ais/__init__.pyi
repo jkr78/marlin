@@ -9,10 +9,13 @@ takes its arguments by keyword only; `Dimensions`, `Eta`, `ManufacturerId`,
 `ShipType` and the variant classes also take theirs in position.
 `RateOfTurn`, `Timestamp` and `Type24BExtent` are sum types with one nested
 variant class each per Rust variant (ADR-0009).
+`ShortPayload` and `AisCorrection`, the payload length policy and the
+report of what it did, are sum types too (ADR-0035).
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from collections.abc import Iterator
 from types import TracebackType
 from typing import Literal, Union, final
@@ -28,15 +31,43 @@ class AisError(MarlinError):
     `AisParser`: the sentence is not an AIS sentence (it does not begin
     with `!`, or its sentence type is not `VDM` or `VDO`), the fields
     around its payload are malformed, the payload has a character outside
-    the armor alphabet, the fill-bits count is above 5, or the payload is
-    too short for its message type.
+    the armor alphabet, the fill-bits count is above 5, or the payload
+    length is outside the layout of its message type.
 
     An envelope failure is an `AisError` too, with the `EnvelopeError` as
-    its `__cause__`; read `variant` there.
+    its `__cause__`.
 
-    It has no `variant` of its own: the message names the fault.
+    `variant` names the fault: `"envelope"`, `"not_an_ais_sentence"`,
+    `"malformed_wrapper"`, `"invalid_armor_char"`, `"invalid_fill_bits"`,
+    `"payload_too_short"`, `"payload_below_floor"`,
+    `"payload_above_ceiling"`, `"reassembly_out_of_order"`,
+    `"reassembly_discarded"` or `"group_discarded"`.
+
+    `"payload_below_floor"` sets `msg_type`, `total_bits` and
+    `floor_bits`, and `"payload_above_ceiling"` sets `msg_type`,
+    `total_bits` and `ceiling_bits`. An attribute that does not apply is
+    `None`.
+
     `ReassemblyError` and `GroupDiscardedError` are its subclasses, so
     catching it catches them."""
+
+    variant: Literal[
+        "envelope",
+        "not_an_ais_sentence",
+        "malformed_wrapper",
+        "invalid_armor_char",
+        "invalid_fill_bits",
+        "payload_too_short",
+        "payload_below_floor",
+        "payload_above_ceiling",
+        "reassembly_out_of_order",
+        "reassembly_discarded",
+        "group_discarded",
+    ]
+    msg_type: int | None
+    total_bits: int | None
+    floor_bits: int | None
+    ceiling_bits: int | None
 
 class ReassemblyError(AisError):
     """Reassembly could not place a fragment, or discarded a partial before
@@ -51,6 +82,7 @@ class ReassemblyError(AisError):
     It is no `GroupDiscardedError`: that one is for a TAG block group,
     which links lines."""
 
+    variant: Literal["reassembly_out_of_order", "reassembly_discarded"]  # pyright: ignore[reportIncompatibleVariableOverride]
 class PartialDiscardedError(ReassemblyError):
     """The reassembler discarded a partial before it completed, and none of
     its fragments was decoded. Raised by an `AisParser`, once for each
@@ -66,6 +98,7 @@ class PartialDiscardedError(ReassemblyError):
     One that the bindings raise cannot be pickled: its `partial` is a
     `DiscardedPartial`, and no binding class pickles."""
 
+    variant: Literal["reassembly_discarded"]  # pyright: ignore[reportIncompatibleVariableOverride]
     partial: DiscardedPartial
 
 class GroupDiscardedError(AisError):
@@ -83,6 +116,7 @@ class GroupDiscardedError(AisError):
     One that the bindings raise cannot be pickled: its `group` is a
     `marlin.envelope.DiscardedGroup`, and no binding class pickles."""
 
+    variant: Literal["group_discarded"]  # pyright: ignore[reportIncompatibleVariableOverride]
     group: DiscardedGroup
 
 @final
@@ -1076,6 +1110,114 @@ class StaticDataB24B:
     def __hash__(self) -> int: ...
 
 @final
+class BaseStationReport:
+    """Base station report (Type 4) or UTC/date response (Type 11).
+
+    Both types share this class, and `AisMessage.type_tag` tells them apart.
+    The date, time, position and EPFD properties are
+    `marlin.field.FieldState`s; `long_range_broadcast_requested` is the
+    transmission control for the Type 27 satellite message. The constructor
+    accepts `FieldState[T] | T | None` for the keyword of each field-state
+    property and defaults every such keyword to `FieldState.NotAvailable()`.
+    """
+
+    def __new__(
+        cls,
+        *,
+        mmsi: int = 0,
+        year: FieldState[int] | int | None = None,
+        month: FieldState[int] | int | None = None,
+        day: FieldState[int] | int | None = None,
+        hour: FieldState[int] | int | None = None,
+        minute: FieldState[int] | int | None = None,
+        second: FieldState[int] | int | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        epfd: FieldState[EpfdType] | EpfdType | None = None,
+        long_range_broadcast_requested: bool = False,
+        raim: bool = False,
+        radio_status: int = 0,
+    ) -> BaseStationReport: ...
+    @property
+    def mmsi(self) -> int: ...
+    @property
+    def year(self) -> FieldState[int]: ...
+    @property
+    def month(self) -> FieldState[int]: ...
+    @property
+    def day(self) -> FieldState[int]: ...
+    @property
+    def hour(self) -> FieldState[int]: ...
+    @property
+    def minute(self) -> FieldState[int]: ...
+    @property
+    def second(self) -> FieldState[int]: ...
+    @property
+    def position_accuracy(self) -> bool: ...
+    @property
+    def longitude_deg(self) -> FieldState[float]: ...
+    @property
+    def latitude_deg(self) -> FieldState[float]: ...
+    @property
+    def epfd(self) -> FieldState[EpfdType]: ...
+    @property
+    def long_range_broadcast_requested(self) -> bool: ...
+    @property
+    def raim(self) -> bool: ...
+    @property
+    def radio_status(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class LongRangePositionReport:
+    """Satellite (long-range) position report (Type 27).
+
+    The navigation status, position, speed and course properties are
+    `marlin.field.FieldState`s; speed is in whole knots and course in whole
+    degrees. `high_position_latency` is True when the position latency is
+    above 5 seconds (wire bit 1). The constructor accepts
+    `FieldState[T] | T | None` for the keyword of each field-state property
+    and defaults every such keyword to `FieldState.NotAvailable()`;
+    `high_position_latency` defaults to True, the wire code 1.
+    """
+
+    def __new__(
+        cls,
+        *,
+        mmsi: int = 0,
+        position_accuracy: bool = False,
+        raim: bool = False,
+        navigation_status: FieldState[NavStatus] | NavStatus | None = None,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        speed_over_ground_kn: FieldState[int] | int | None = None,
+        course_over_ground_deg: FieldState[int] | int | None = None,
+        high_position_latency: bool = True,
+    ) -> LongRangePositionReport: ...
+    @property
+    def mmsi(self) -> int: ...
+    @property
+    def position_accuracy(self) -> bool: ...
+    @property
+    def raim(self) -> bool: ...
+    @property
+    def navigation_status(self) -> FieldState[NavStatus]: ...
+    @property
+    def longitude_deg(self) -> FieldState[float]: ...
+    @property
+    def latitude_deg(self) -> FieldState[float]: ...
+    @property
+    def speed_over_ground_kn(self) -> FieldState[int]: ...
+    @property
+    def course_over_ground_deg(self) -> FieldState[int]: ...
+    @property
+    def high_position_latency(self) -> bool: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class Other:
     def __new__(
         cls,
@@ -1103,10 +1245,126 @@ AisMessageBody: TypeAlias = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    BaseStationReport,
+    LongRangePositionReport,
     Other,
 ]
 
 ClockMode: TypeAlias = Literal["auto", "manual"]
+
+@disjoint_base
+class ShortPayload:
+    """What the decoder does with a payload shorter than its type's floor
+    (binding class for `ShortPayload`).
+
+    One of two variant classes: `ShortPayload.Reject()`, the default, fails
+    the message with `AisError`; `ShortPayload.Pad(max_bits)` appends zero
+    bits up to the floor when at most `max_bits` bits are missing, and
+    reports `AisCorrection.PaddedShort` on the message. A payload too short
+    to hold the message type, repeat indicator and MMSI is never padded.
+    """
+
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+    @final
+    class Reject(ShortPayload):
+        """Fail the message with `AisError`. The default."""
+
+        __match_args__ = ()
+        def __new__(cls) -> Self: ...
+
+    @final
+    class Pad(ShortPayload):
+        """Append zero bits up to the floor when at most `max_bits` bits are
+        missing, and report `AisCorrection.PaddedShort`. A payload too short
+        to hold the message type, repeat indicator and MMSI fails."""
+
+        __match_args__ = ("max_bits",)
+        def __new__(cls, max_bits: int) -> Self: ...
+        @property
+        def max_bits(self) -> int: ...
+
+@final
+class LongPayload:
+    """What the decoder does with a payload longer than its type's ceiling
+    (binding class for `LongPayload`). `ACCEPT`, the default, decodes the
+    message, ignores the trailing bits and reports
+    `AisCorrection.IgnoredTrailing`; `REJECT` fails the message with
+    `AisError`.
+    """
+
+    ACCEPT: LongPayload
+    REJECT: LongPayload
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class AisDecodeOptions:
+    """Frozen payload length policy of an `AisParser` (binding class for
+    `AisDecodeOptions`). `AisDecodeOptions()` is the default,
+    `ShortPayload.Reject()` and `LongPayload.ACCEPT`: a payload below its
+    type's floor fails, and one above its ceiling decodes with the trailing
+    bits ignored. Pass the policies as keywords, or chain
+    `.with_short_payload(...)` / `.with_long_payload(...)`.
+    """
+
+    def __new__(
+        cls,
+        *,
+        short_payload: ShortPayload | None = None,
+        long_payload: LongPayload | None = None,
+    ) -> AisDecodeOptions: ...
+    @property
+    def short_payload(self) -> ShortPayload: ...
+    @property
+    def long_payload(self) -> LongPayload: ...
+    def with_short_payload(self, policy: ShortPayload) -> AisDecodeOptions: ...
+    def with_long_payload(self, policy: LongPayload) -> AisDecodeOptions: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@disjoint_base
+class AisCorrection:
+    """A change the decoder made to a payload's length so that its layout
+    fits (binding class for `AisCorrection`), carried in
+    `AisMessage.corrections`.
+
+    One of two variant classes: `AisCorrection.PaddedShort(floor_bits,
+    total_bits)`, a short payload padded with zero bits up to the floor
+    under `ShortPayload.Pad`; or `AisCorrection.IgnoredTrailing(
+    ceiling_bits, total_bits)`, a long payload whose bits past the ceiling
+    were ignored under `LongPayload.ACCEPT`. `total_bits` is the payload
+    length as received.
+    """
+
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+    def __repr__(self) -> str: ...
+
+    @final
+    class PaddedShort(AisCorrection):
+        """A short payload padded with zero bits up to `floor_bits`."""
+
+        __match_args__ = ("floor_bits", "total_bits")
+        def __new__(cls, floor_bits: int, total_bits: int) -> Self: ...
+        @property
+        def floor_bits(self) -> int: ...
+        @property
+        def total_bits(self) -> int: ...
+
+    @final
+    class IgnoredTrailing(AisCorrection):
+        """A long payload whose bits past `ceiling_bits` were ignored."""
+
+        __match_args__ = ("ceiling_bits", "total_bits")
+        def __new__(cls, ceiling_bits: int, total_bits: int) -> Self: ...
+        @property
+        def ceiling_bits(self) -> int: ...
+        @property
+        def total_bits(self) -> int: ...
 
 # A later version can add a string, for a message whose type tag is
 # "other" today.
@@ -1114,13 +1372,16 @@ TypeTag: TypeAlias = Literal[
     "type1",
     "type2",
     "type3",
+    "type4",
     "type5",
     "type9",
+    "type11",
     "type18",
     "type19",
     "type21",
     "type24a",
     "type24b",
+    "type27",
     "other",
 ]
 
@@ -1133,6 +1394,7 @@ class AisMessage:
         type_tag: TypeTag,
         body: AisMessageBody,
         repeat_indicator: int = 0,
+        corrections: Sequence[AisCorrection] | None = None,
     ) -> AisMessage: ...
     @property
     def is_own_ship(self) -> bool: ...
@@ -1142,6 +1404,8 @@ class AisMessage:
     def type_tag(self) -> TypeTag: ...
     @property
     def body(self) -> AisMessageBody: ...
+    @property
+    def corrections(self) -> tuple[AisCorrection, ...]: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -1251,7 +1515,11 @@ class AisParser:
     `clock`, keyword-only, is `"auto"` or `"manual"`; any other string
     raises `ValueError`.
 
-    One clock serves both age limits."""
+    One clock serves both age limits.
+
+    `options`, keyword-only, is the payload length policy of both pulls, an
+    `AisDecodeOptions`; `None` is the default policy.
+    """
 
     @staticmethod
     def one_shot(
@@ -1262,6 +1530,7 @@ class AisParser:
         max_group_lines: int = 16,
         group_timeout_ms: int | None = None,
         checksum: ChecksumPolicy = ...,
+        options: AisDecodeOptions | None = None,
     ) -> AisParser: ...
     @staticmethod
     def streaming(
@@ -1273,7 +1542,10 @@ class AisParser:
         max_group_lines: int = 16,
         group_timeout_ms: int | None = None,
         checksum: ChecksumPolicy = ...,
+        options: AisDecodeOptions | None = None,
     ) -> AisParser: ...
+    @property
+    def options(self) -> AisDecodeOptions: ...
     def feed(self, data: bytes) -> None: ...
     def tick(self, now_ms: int) -> None:
         """Manual-clock tick — advance the clock to `now_ms`.
@@ -1362,6 +1634,8 @@ class BitReader:
 
 __all__ = [
     "AidToNavigationReport",
+    "AisCorrection",
+    "AisDecodeOptions",
     "AisError",
     "AisMessage",
     "AisMessageBody",
@@ -1369,6 +1643,7 @@ __all__ = [
     "AisVersion",
     "AltitudeSensor",
     "AtonType",
+    "BaseStationReport",
     "BitReader",
     "ClockMode",
     "Dimensions",
@@ -1378,6 +1653,8 @@ __all__ = [
     "ExtendedPositionReportB",
     "GroupDiscardedError",
     "HazardCategory",
+    "LongPayload",
+    "LongRangePositionReport",
     "ManoeuvreIndicator",
     "ManufacturerId",
     "NavStatus",
@@ -1392,6 +1669,7 @@ __all__ = [
     "ShipCategory",
     "ShipSubtype",
     "ShipType",
+    "ShortPayload",
     "StaticAndVoyageA",
     "StaticDataB24A",
     "StaticDataB24B",

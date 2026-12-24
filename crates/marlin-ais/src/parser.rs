@@ -10,8 +10,9 @@
 //! 2. [`parse_aivdm_wrapper`](crate::parse_aivdm_wrapper) to pull the
 //!    AIVDM/AIVDO header out of each `RawSentence`.
 //! 3. [`AisReassembler`] to reassemble multi-fragment messages.
-//! 4. [`decode_message`](crate::decode_message) to turn the armored
-//!    payload into a typed [`AisMessage`].
+//! 4. [`decode_message_with`](crate::decode_message_with) to turn the
+//!    armored payload into a typed [`AisMessage`] under the parser's
+//!    [`AisDecodeOptions`].
 //!
 //! The downstream caller sees the same shape as every other parser in
 //! the workspace:
@@ -39,8 +40,8 @@ use marlin_nmea_envelope::{
 };
 
 use crate::{
-    armor, decode_message, parse_aivdm_wrapper, reassembly::read_held_runs, AisError, AisMessage,
-    AisReassembler, AivdmHeader, ReassembledPayload,
+    armor, decode_message_with, parse_aivdm_wrapper, reassembly::read_held_runs, AisDecodeOptions,
+    AisError, AisMessage, AisReassembler, AivdmHeader, ReassembledPayload,
 };
 
 // ---------------------------------------------------------------------------
@@ -70,6 +71,10 @@ use crate::{
 /// those of one sender, for the reason [`AisReassembler`] and
 /// [`TagBlockGroupAssembler`] each give: a receiver counts its own
 /// sequential ids, and a sender its own group codes.
+///
+/// Every constructor starts with the default [`AisDecodeOptions`], on
+/// both pulls; [`with_options`](Self::with_options) and
+/// [`set_options`](Self::set_options) choose others.
 #[derive(Debug)]
 pub struct AisFragmentParser<P> {
     inner: P,
@@ -83,6 +88,7 @@ pub struct AisFragmentParser<P> {
     /// waiting for
     /// [`next_tagged_message`](AisFragmentParser::next_tagged_message).
     ready: VecDeque<Result<TaggedAisMessage, AisError>>,
+    options: AisDecodeOptions,
 }
 
 impl<P> AisFragmentParser<P> {
@@ -100,6 +106,46 @@ impl<P> AisFragmentParser<P> {
     #[must_use]
     pub fn with_reassembler(inner: P, reassembler: AisReassembler) -> Self {
         Self::with_group_assembler(inner, reassembler, TagBlockGroupAssembler::new())
+    }
+
+    /// Wrap `inner` with a default-sized reassembler and caller-provided
+    /// [`AisDecodeOptions`]. To choose both the reassembler and the
+    /// options, call [`set_options`](Self::set_options) on a parser from
+    /// [`with_reassembler`](Self::with_reassembler).
+    ///
+    /// ```
+    /// use marlin_ais::{
+    ///     AisCorrection, AisDecodeOptions, AisFragmentParser, OneShot, ShortPayload,
+    /// };
+    ///
+    /// // A Type 18 one armor character (6 bits) short of its floor.
+    /// let options = AisDecodeOptions::default()
+    ///     .with_short_payload(ShortPayload::Pad { max_bits: 6 });
+    /// let mut parser = AisFragmentParser::with_options(OneShot::new(), options);
+    /// parser.feed(b"!AIVDM,1,1,,A,B3u?640000CVgO8l;8Md6GqUoP0,0*06");
+    /// let msg = parser.next_message().unwrap().unwrap();
+    /// assert_eq!(
+    ///     msg.corrections,
+    ///     [AisCorrection::PaddedShort { floor_bits: 168, total_bits: 162 }],
+    /// );
+    /// ```
+    #[must_use]
+    pub fn with_options(inner: P, options: AisDecodeOptions) -> Self {
+        let mut parser = Self::new(inner);
+        parser.options = options;
+        parser
+    }
+
+    /// Borrow the current [`AisDecodeOptions`].
+    #[must_use]
+    pub fn options(&self) -> &AisDecodeOptions {
+        &self.options
+    }
+
+    /// Replace the [`AisDecodeOptions`]. Every message that completes
+    /// after this call decodes under the new options.
+    pub fn set_options(&mut self, options: AisDecodeOptions) {
+        self.options = options;
     }
 
     /// Wrap `inner` with a caller-supplied reassembler and a
@@ -121,6 +167,7 @@ impl<P> AisFragmentParser<P> {
             inner,
             reassembler,
             group_assembler,
+            options: AisDecodeOptions::default(),
             ready: VecDeque::new(),
         }
     }
@@ -221,7 +268,7 @@ where
     ///   two results: its own error, then the partial's record. See
     ///   [`AisReassembler`](crate::AisReassembler).
     /// - `Some(Err(..))` — other decoding failures (armor, bit reader,
-    ///   payload length).
+    ///   a payload length the parser's [`AisDecodeOptions`] reject).
     /// - `None` — nothing to yield until more bytes are fed or a
     ///   [`tick`](Self::tick) times a partial out; call
     ///   [`feed`](Self::feed).
@@ -246,7 +293,7 @@ where
                 None => return None,
             };
             match feed_sentence(&mut self.reassembler, &raw) {
-                Ok(Some(assembled)) => return Some(finish_assembled(&assembled)),
+                Ok(Some(assembled)) => return Some(finish_assembled(&assembled, &self.options)),
                 Ok(None) => {}
                 Err(e) => return Some(Err(e)),
             }
@@ -349,14 +396,21 @@ impl<P: LineSource> AisFragmentParser<P> {
                         continue;
                     };
                     match feed_sentence(&mut self.reassembler, &raw) {
-                        Ok(Some(assembled)) => return Some(finish_tagged(assembled)),
+                        Ok(Some(assembled)) => {
+                            return Some(finish_tagged(assembled, &self.options))
+                        }
                         Ok(None) => {}
                         Err(e) => return Some(Err(e)),
                     }
                 }
                 Ok(Grouped::Held) => {}
                 Ok(Grouped::Complete(group)) => {
-                    take_group(&group, &mut self.reassembler, &mut self.ready);
+                    take_group(
+                        &group,
+                        &mut self.reassembler,
+                        &mut self.ready,
+                        &self.options,
+                    );
                 }
                 Err(e) => return Some(Err(AisError::Group(e))),
             }
@@ -445,6 +499,7 @@ fn take_group(
     group: &TagBlockGroup,
     reassembler: &mut AisReassembler,
     ready: &mut VecDeque<Result<TaggedAisMessage, AisError>>,
+    options: &AisDecodeOptions,
 ) {
     let mut runs = Vec::new();
     for line in group.lines() {
@@ -467,7 +522,7 @@ fn take_group(
                     TagBlocks::default()
                 };
                 match reassembler.feed_fragment(&header) {
-                    Ok(Some(assembled)) => ready.push_back(finish_tagged(assembled)),
+                    Ok(Some(assembled)) => ready.push_back(finish_tagged(assembled, options)),
                     Ok(None) => {}
                     Err(e) => ready.push_back(Err(e)),
                 }
@@ -510,15 +565,21 @@ fn claim_the_run(
 /// rustc rejects a `for<'a> SentenceSource<Item<'a> = RawSentence<'a>>`-
 /// bounded method that calls another function sharing the bound
 /// ("P does not live long enough").
-fn finish_assembled(assembled: &ReassembledPayload) -> Result<AisMessage, AisError> {
+fn finish_assembled(
+    assembled: &ReassembledPayload,
+    options: &AisDecodeOptions,
+) -> Result<AisMessage, AisError> {
     let (bits, total_bits) = armor::decode(&assembled.payload, assembled.fill_bits)?;
-    decode_message(&bits, total_bits, assembled.is_own_ship)
+    decode_message_with(&bits, total_bits, assembled.is_own_ship, options)
 }
 
 /// Decode a reassembled armored payload into a [`TaggedAisMessage`],
 /// which takes over its TAG blocks.
-fn finish_tagged(assembled: ReassembledPayload) -> Result<TaggedAisMessage, AisError> {
-    let message = finish_assembled(&assembled)?;
+fn finish_tagged(
+    assembled: ReassembledPayload,
+    options: &AisDecodeOptions,
+) -> Result<TaggedAisMessage, AisError> {
+    let message = finish_assembled(&assembled, options)?;
     Ok(TaggedAisMessage {
         message,
         tag_blocks: assembled.tag_blocks,
@@ -601,6 +662,92 @@ mod tests {
         p.feed(&frame);
         let msg = p.next_message().unwrap().unwrap();
         assert!(matches!(msg.body, AisMessageBody::Type1(_)));
+    }
+
+    // -----------------------------------------------------------------
+    // Decode options
+    // -----------------------------------------------------------------
+
+    /// A Type 18 one armor character short of its 168-bit floor.
+    const TYPE18_162_BITS: &[u8] = b"B3u?640000CVgO8l;8Md6GqUoP0";
+
+    #[test]
+    fn default_options_reject_a_short_payload() {
+        let mut p = AisFragmentParser::new(OneShot::new());
+        assert_eq!(p.options(), &AisDecodeOptions::default());
+        p.feed(&build_aivdm(1, 1, None, Some(b'A'), TYPE18_162_BITS, 0));
+        assert_eq!(
+            p.next_message(),
+            Some(Err(AisError::PayloadBelowFloor {
+                msg_type: 18,
+                floor_bits: 168,
+                total_bits: 162
+            }))
+        );
+    }
+
+    #[test]
+    fn with_options_pads_a_short_payload() {
+        let options = AisDecodeOptions::default()
+            .with_short_payload(crate::ShortPayload::Pad { max_bits: 6 });
+        let mut p = AisFragmentParser::with_options(OneShot::new(), options);
+        assert_eq!(p.options(), &options);
+        p.feed(&build_aivdm(1, 1, None, Some(b'A'), TYPE18_162_BITS, 0));
+        let msg = p.next_message().unwrap().unwrap();
+        assert!(matches!(msg.body, AisMessageBody::Type18(_)));
+        assert_eq!(
+            msg.corrections,
+            [crate::AisCorrection::PaddedShort {
+                floor_bits: 168,
+                total_bits: 162
+            }]
+        );
+    }
+
+    #[test]
+    fn set_options_applies_to_a_reassembled_message() {
+        // A Type 5 of 424 bits plus one trailing armor character.
+        let (frag_a, mut frag_b, fill) = crate::testing::type5_fragments(5_000_005);
+        frag_b.push(b'0');
+        let mut p = AisFragmentParser::with_reassembler(Streaming::new(), AisReassembler::new());
+        p.set_options(AisDecodeOptions::default().with_long_payload(crate::LongPayload::Reject));
+        let mut feed = build_aivdm(2, 1, Some(3), Some(b'A'), &frag_a, 0);
+        feed.extend_from_slice(b"\r\n");
+        feed.extend_from_slice(&build_aivdm(2, 2, Some(3), Some(b'A'), &frag_b, fill));
+        feed.extend_from_slice(b"\r\n");
+        p.feed(&feed);
+        assert_eq!(
+            p.next_message(),
+            Some(Err(AisError::PayloadAboveCeiling {
+                msg_type: 5,
+                ceiling_bits: 424,
+                total_bits: 430
+            }))
+        );
+    }
+
+    #[test]
+    fn the_options_apply_to_the_tagged_pull() {
+        // A Type 18 one armor character short, alone and as the one line
+        // of a TAG block group: the two paths of the tagged pull.
+        let short = b"!AIVDM,1,1,,A,B3u?640000CVgO8l;8Md6GqUoP0,0*06\r\n";
+        let mut grouped = crate::testing::tag_block(b"g:1-1-7");
+        grouped.extend_from_slice(short);
+        let options = AisDecodeOptions::default()
+            .with_short_payload(crate::ShortPayload::Pad { max_bits: 6 });
+
+        for feed in [short.as_slice(), &grouped] {
+            let mut p = AisFragmentParser::with_options(OneShot::new(), options);
+            p.feed(feed);
+            let tagged = p.next_tagged_message().unwrap().unwrap();
+            assert_eq!(
+                tagged.message.corrections,
+                [crate::AisCorrection::PaddedShort {
+                    floor_bits: 168,
+                    total_bits: 162
+                }]
+            );
+        }
     }
 
     // -----------------------------------------------------------------

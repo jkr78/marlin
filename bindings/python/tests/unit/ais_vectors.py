@@ -81,11 +81,15 @@ AIVDM_TYPE1_EDITION_6 = aivdm(1, 1, None, "A", b"11mg=5K000000000000000004000", 
 # Type 2 and Type 3 position reports and a Type 4 base station report:
 # gpsd test/sample.aivdm (BSD-2-Clause), one sentence each, from the
 # sections "Type 2", "Type 3" and "Type 4". Its decodes give MMSI
-# 356302000, 563808000 and 3669702. Type 4 is a message type that is not
-# decoded.
+# 356302000, 563808000 and 3669702. Type 4 decodes to a
+# `BaseStationReport`.
 AIVDM_TYPE2_GPSD = b"!AIVDM,1,1,,B,25Cjtd0Oj;Jp7ilG7=UkKBoB0<06,0*60\r\n"
 AIVDM_TYPE3_GPSD = b"!AIVDM,1,1,,A,38Id705000rRVJhE7cl9n;160000,0*40\r\n"
 AIVDM_TYPE4_GPSD = b"!AIVDM,1,1,,A,403OviQuMGCqWrRO9>E6fE700@GO,0*4D\r\n"
+
+# Synthetic Type 8 binary broadcast: MMSI 366999712, DAC 1, FI 31 and 40
+# zero data bits. Type 8 is a message type that is not decoded.
+AIVDM_TYPE8 = aivdm(1, 1, None, "A", b"85Mwp`00Gh000000", 0)
 
 # Synthetic Type 18 payload (MMSI 123456789, every other field zero) with
 # the transmit power bit set. Pinned by the Rust BitWriter test
@@ -132,6 +136,15 @@ AIVDM_TYPE24B_MANUFACTURER_ID = b"!AIVDM,1,1,,B,H5O<UmTUC=D5m07G4=qplq0p8440,0*6
 # hold the mother-ship MMSI 211000123. Pinned by the Rust BitWriter test
 # `part_b_auxiliary_craft_payload_armors_to_known_string` in
 # crates/marlin-ais/src/static_data_b.rs.
+# Type 27 with known fields, also decoded by libais 0.17: mmsi 577305000,
+# accuracy 1, raim 0, nav status 5, lon -6.6667, lat 5.0, sog 12, cog 223,
+# wire GNSS bit 1.
+# Types 4 and 11 with the same bits, decoded by libais 0.17: mmsi 2576189,
+# 2020-06-01 00:00:00, accuracy 0, lon 10.487328, lat 59.422543, fix type 15,
+# raim 1.
+AIVDM_TYPE4 = aivdm(1, 1, None, "A", b"402M??AvAPP000h0MJR07Ug02H0I", 0)
+AIVDM_TYPE11 = aivdm(1, 1, None, "A", b";02M??AvAPP000h0MJR07Ug02H0I", 0)
+AIVDM_TYPE27 = aivdm(1, 1, None, "A", b"K8VSqb9OhH0GL6=v", 0)
 AIVDM_TYPE24B_AUXILIARY_CRAFT = b"!AIVDM,1,1,,A,H>eq`dDUF>4ijkl3Chhi00<Tqds4,0*3A\r\n"
 
 # Synthetic Type 24 Part B (MMSI 123456789) whose ship type is the
@@ -140,6 +153,12 @@ AIVDM_TYPE24B_AUXILIARY_CRAFT = b"!AIVDM,1,1,,A,H>eq`dDUF>4ijkl3Chhi00<Tqds4,0*3
 # `part_b_ship_type_100_payload_armors_to_known_string` in
 # crates/marlin-ais/src/static_data_b.rs.
 AIVDM_TYPE24B_SHIP_TYPE_100 = aivdm(1, 1, None, "A", b"H1mg=5ETF>4ijkl3Chhi003h:530", 0)
+# Payload lengths outside the layout, seen in production. A Type 18 one armor
+# character (6 bits) short of its 168-bit floor: MMSI 265537040, 17.13141°E
+# 61.622838°N once padded. A "Type 27" of 168 bits, 72 past its 96-bit
+# ceiling. Shared with the Rust tests in crates/marlin-ais/src/message.rs.
+AIVDM_TYPE18_162_BITS = aivdm(1, 1, None, "A", b"B3u?640000CVgO8l;8Md6GqUoP0", 0)
+AIVDM_TYPE27_168_BITS = aivdm(1, 1, None, "A", b"Kk473MSh6LSggPOtl4qvmEEEOP@h", 0)
 
 # Synthetic Type 24 Part B (MMSI 123456789) with EPFD 9 (BDS) and VDES
 # capabilities 3, both of which edition 6 of ITU-R M.1371 assigns.

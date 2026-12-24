@@ -7,6 +7,21 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Mark the field states in padded AIS bits not available
+  Under `ShortPayload::Pad` a field that lies in the appended zero bits
+  decodes from zeros (ADR-0035): with a 6-bit pad, the low bits of the
+  Type 27 course over ground and the last text character of Type 5 and
+  Type 24 Part A. Each decoder would need a bit-range check per field
+  against the received length, as Type 5 already does for `dte`. May not
+  be needed: the `PaddedShort` correction names the padded span, and a
+  6-bit pad changes a numeric field only on Type 27. [ais][draft]
+- [ ] Say why an AIS payload decoded to Other
+  `AisMessageBody::Other` holds both a message type the crate does not
+  decode and a reserved Type 24 part code (2 or 3). A caller tells them
+  apart by `msg_type == 24` today. A reason in the corrections style does
+  not fit: `Other` has no layout, so nothing was corrected. A `reason`
+  field on the variant is a breaking change to a struct variant, so it
+  waits for the next breaking minor if a consumer asks. [ais][draft]
 - [ ] Stop the macOS wheel job from failing a run for lack of a runner
   The `universal2-apple-darwin` job of `python-bindings.yml` runs on
   `macos-latest`, arm64. GitHub offers a job to a runner three times,
@@ -341,13 +356,11 @@ commit that closes them.
   remains is the `message.rs` routing builders, `build_with_repeat_indicator`
   (2026-12-10) included. Raised by a Standards review.
   [ais][ready]
-- [ ] Decode AIS Types 4 and 27, and binary Types 6 and 8
-  Still routed to `Other`. Types 4 and 27 did not appear in the 2026-09-22
-  Kystverket capture; Types 6 and 8 (78 messages there) have no consumer use yet.
+- [ ] Decode AIS binary Types 6 and 8
+  Still routed to `Other`. They (78 messages in the 2026-09-22 Kystverket
+  capture) have no consumer use yet.
   Before adding the binding classes, read the archived card "Generate each
   binding class from one field list".
-  The `BitReader` example in the guide of the bindings and its test read
-  a Type 4: move both to a message type that still arrives as `Other`.
 - [ ] Decode radar sentences OSD, RSD, TTD, TLB in marlin-nmea-0183
   OSD would let an ARPA consumer take own-ship data from the radar instead of
   configuration. Follow-up to the HDG/TTM/TLL decoders.

@@ -1640,6 +1640,18 @@ reads the message type and calls the decoder of that type. `AisError` is
 `#[non_exhaustive]`, so a `match` on it has a wildcard arm already and
 compiles as it is.
 
+## A short payload fails with `PayloadBelowFloor`
+
+Through 0.3 the dispatcher failed a payload below its type's floor with
+`AisError::PayloadTooShort`. From 0.4 `decode_message`, `decode` and
+`AisFragmentParser` fail it with
+`AisError::PayloadBelowFloor { msg_type, floor_bits, total_bits }`. Code
+that matches `PayloadTooShort` to count short payloads still compiles and
+no longer sees them: match the new variant too. `PayloadTooShort` is left
+for a payload with no message type to name, and for a body decoder called
+directly. See
+[ADR-0035](adr/0035-payload-length-policy-and-corrections.md).
+
 ## `StaticDataB::Reserved` holds a part number
 
 `decode_static_data_b` returns `StaticDataB::Reserved` for a Type 24

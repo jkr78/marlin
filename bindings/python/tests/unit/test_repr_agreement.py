@@ -33,6 +33,7 @@ OTHER_FORMS = {
     "Packet": "a summary: it holds the bytes as sent",
     "ShipType": "its code, the one argument of its constructor",
     "TagBlockGroupAssembler": "the default text: a tool, whose properties are settings",
+    "AisParser": "the default text: a tool, whose properties are settings",
 }
 
 
@@ -162,6 +163,8 @@ def instances() -> list[object]:
             mmsi=111257004, altitude_m=300, altitude_sensor=ais.AltitudeSensor.BAROMETRIC
         ),
         ais.PositionReportB(mmsi=257000005, longitude_deg=10.25, class_b_cs_flag=True),
+        ais.BaseStationReport(mmsi=2576189, year=2020),
+        ais.LongRangePositionReport(mmsi=257000027, latitude_deg=5.0),
         ais.ExtendedPositionReportB(mmsi=257000006, vessel_name="X", dimensions=dimensions),
         ais.AidToNavigationReport(
             mmsi=992570007,
@@ -202,6 +205,7 @@ def instances() -> list[object]:
         klv.tags()[0],
         parse(tag_block(b"g:2-3-5649") + sentence(b"GPGGA,1")).tag_blocks.grouping(),
         discarded_partial(),
+        ais.AisDecodeOptions(short_payload=ais.ShortPayload.Pad(6)),
     ]
 
 
