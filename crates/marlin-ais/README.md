@@ -8,6 +8,7 @@ Sans-I/O typed decoders for AIS (AIVDM/AIVDO) messages. Built on top of
 | Type | Struct | Fields |
 | --- | --- | --- |
 | 1, 2, 3 | `PositionReportA` | Class A position report: navigation status, rate of turn, SOG, position, COG, true heading, manoeuvre indicator, transmit power |
+| 4, 11 | `BaseStationReport` | Base station report and UTC/date response: UTC date and time, position, EPFD, RAIM |
 | 5 | `StaticAndVoyageA` | Class A static and voyage data: IMO number, call sign, name, ship type, dimensions, EPFD, ETA, draught, destination |
 | 9 | `SarAircraftPositionReport` | SAR aircraft position report: altitude, SOG in whole knots, position, COG, altitude sensor |
 | 18 | `PositionReportB` | Class B position report: SOG, position, COG, true heading, transmit power, Class B capability flags |
@@ -15,6 +16,7 @@ Sans-I/O typed decoders for AIS (AIVDM/AIVDO) messages. Built on top of
 | 21 | `AidToNavigationReport` | Aid-to-navigation report: AtoN type, name with its optional extension, label, position, dimensions, EPFD, off-position and virtual flags |
 | 24 Part A | `StaticDataB24A` | Class B static data: vessel name |
 | 24 Part B | `StaticDataB24B` | Class B static data: ship type, vendor ID and manufacturer ID (two readings of one field), call sign, EPFD, VDES capabilities, and dimensions or the mother-ship MMSI of an auxiliary craft |
+| 27 | `LongRangePositionReport` | Satellite position report: navigation status, position in 1/10 minute, SOG and COG in whole units, position latency |
 
 Every other message type decodes to `AisMessageBody::Other`, which
 keeps the message type and the raw bit buffer so you can run your own

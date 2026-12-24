@@ -16,10 +16,12 @@
 //!   fill bits) from a [`RawSentence`].
 //! - **Typed message decoders** — [`decode_message`] and [`decode`]
 //!   route on the 6-bit message type to a typed [`AisMessageBody`]
-//!   variant: Types 1/2/3 ([`PositionReportA`]), 5
+//!   variant: Types 1/2/3 ([`PositionReportA`]), 4 and 11
+//!   ([`BaseStationReport`]), 5
 //!   ([`StaticAndVoyageA`]), 9 ([`SarAircraftPositionReport`]), 18
 //!   ([`PositionReportB`]), 19 ([`ExtendedPositionReportB`]), 21
-//!   ([`AidToNavigationReport`]), and 24 Parts A and B
+//!   ([`AidToNavigationReport`]), 27 ([`LongRangePositionReport`]), and
+//!   24 Parts A and B
 //!   ([`StaticDataB24A`], [`StaticDataB24B`]). Every other type
 //!   surfaces as [`AisMessageBody::Other`] with the raw bits. Every
 //!   field the wire can put in a non-value state is a [`FieldState`]:
@@ -110,9 +112,11 @@ extern crate alloc;
 mod aid_to_navigation_report;
 mod aivdm;
 pub mod armor;
+mod base_station_report;
 mod bit_reader;
 mod error;
 mod extended_position_report_b;
+mod long_range_position_report;
 mod message;
 mod parser;
 mod position_report_a;
@@ -131,10 +135,16 @@ pub use aid_to_navigation_report::{
     decode_aid_to_navigation_report, AidToNavigationReport, AtonType, AID_TO_NAVIGATION_REPORT_BITS,
 };
 pub use aivdm::{parse_aivdm_wrapper, AivdmHeader};
+pub use base_station_report::{
+    decode_base_station_report, BaseStationReport, BASE_STATION_REPORT_BITS,
+};
 pub use bit_reader::BitReader;
 pub use error::AisError;
 pub use extended_position_report_b::{
     decode_extended_position_report_b, ExtendedPositionReportB, EXTENDED_POSITION_REPORT_B_BITS,
+};
+pub use long_range_position_report::{
+    decode_long_range_position_report, LongRangePositionReport, LONG_RANGE_POSITION_REPORT_BITS,
 };
 pub use message::{decode, decode_message, AisMessage, AisMessageBody};
 pub use parser::{AisFragmentParser, TaggedAisMessage};

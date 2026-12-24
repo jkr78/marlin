@@ -366,25 +366,19 @@ arrives as `Other`. End a chain over the body classes or the type tags
 with a branch for one it does not name.
 
 `BitReader` reads the fields of such a payload. This reads the start of
-a Type 4, the base station report, which is 168 bits long:
+a Type 8, the binary broadcast message:
 
 ```python
 from marlin.ais import BitReader, Other
 
-if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
+if isinstance(body, Other) and body.msg_type == 8 and body.total_bits >= 56:
     reader = BitReader(body.raw_payload, body.total_bits)
     reader.skip(6)                           # message type
     reader.skip(2)                           # repeat indicator
     mmsi = reader.u(30)
-    year = reader.u(14)
-    month = reader.u(4)
-    day = reader.u(5)
-    hour = reader.u(5)
-    minute = reader.u(6)
-    second = reader.u(6)
-    position_accurate = reader.b()
-    longitude_deg = reader.i(28) / 600_000   # signed, 1/10 000 minute
-    latitude_deg = reader.i(27) / 600_000
+    reader.skip(2)                           # spare
+    designated_area_code = reader.u(10)
+    function_identifier = reader.u(6)
 ```
 
 - The reader starts at the first bit of the payload, so the message
@@ -399,7 +393,7 @@ if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
   its message type. Compare `total_bits` with the length of the layout,
   as above, or ask `remaining()` before a field that may not be there.
 - The reader returns the integer as sent. The scale is yours to apply,
-  and so are the not-available codes, such as a longitude of 181° here.
+  and so are the not-available codes, such as a longitude of 181°.
 - `string(chars)` reads 6-bit characters, stops at the end of the
   payload and keeps the `@` padding: trim `@` and spaces.
 
@@ -743,7 +737,8 @@ Coverage:
 - typed AIS bodies: `PositionReportA`, `StaticAndVoyageA`,
   `SarAircraftPositionReport`, `PositionReportB`,
   `ExtendedPositionReportB`, `AidToNavigationReport`, `StaticDataB24A`,
-  `StaticDataB24B`, `Other`
+  `StaticDataB24B`, `BaseStationReport`, `LongRangePositionReport`,
+  `Other`
 - AIS wrapper: `AisMessage`
 - field states: `Value`, `AtLeast`, `NotAvailable`, `SenderError` and
   `Invalid`, generic frozen dataclasses with a `kind` literal, which a

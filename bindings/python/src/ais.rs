@@ -17,15 +17,16 @@ use pyo3::{IntoPyObjectExt, PyClass};
 use marlin_ais::{
     AidToNavigationReport as RustAidToNavigationReport, AisFragmentParser, AisMessageBody,
     AisReassembler, AisVersion as RustAisVersion, AltitudeSensor as RustAltitudeSensor,
-    AtonType as RustAtonType, BitReader as RustBitReader, Dimensions as RustDimensions,
-    DiscardCause, DiscardedPartial as RustDiscardedPartial, EpfdType as RustEpfdType,
-    Eta as RustEta, ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
-    HazardCategory as RustHazardCategory, ManoeuvreIndicator as RustManoeuvreIndicator,
-    ManufacturerId as RustManufacturerId, NavStatus as RustNavStatus,
-    PositionReportA as RustPositionReportA, PositionReportB as RustPositionReportB,
-    PositioningStatus as RustPositioningStatus, RateOfTurn as RustRateOfTurn,
-    SarAircraftPositionReport as RustSarAircraftPositionReport, ShipCategory as RustShipCategory,
-    ShipSubtype as RustShipSubtype, ShipType as RustShipType,
+    AtonType as RustAtonType, BaseStationReport as RustBaseStationReport,
+    BitReader as RustBitReader, Dimensions as RustDimensions, DiscardCause,
+    DiscardedPartial as RustDiscardedPartial, EpfdType as RustEpfdType, Eta as RustEta,
+    ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
+    HazardCategory as RustHazardCategory, LongRangePositionReport as RustLongRangePositionReport,
+    ManoeuvreIndicator as RustManoeuvreIndicator, ManufacturerId as RustManufacturerId,
+    NavStatus as RustNavStatus, PositionReportA as RustPositionReportA,
+    PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
+    RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
+    ShipCategory as RustShipCategory, ShipSubtype as RustShipSubtype, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
     TransmitPower as RustTransmitPower, TurnDirection as RustTurnDirection,
@@ -2097,6 +2098,311 @@ impl From<RustPositionReportB> for PyPositionReportB {
     }
 }
 
+// ---------- BaseStationReport (Types 4 and 11) ----------
+
+/// Base station report (Type 4) or UTC/date response (Type 11).
+///
+/// Both types share this class, and `AisMessage.type_tag` tells them apart.
+/// The date, time, position and EPFD properties are
+/// `marlin.field.FieldState`s; `long_range_broadcast_requested` is the
+/// transmission control for the Type 27 satellite message. The constructor
+/// accepts `FieldState[T] | T | None` for the keyword of each field-state
+/// property and defaults every such keyword to `FieldState.NotAvailable()`.
+#[allow(clippy::struct_excessive_bools)] // flags are the wire-format reality
+#[pyclass(name = "BaseStationReport", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PyBaseStationReport {
+    #[pyo3(get)]
+    mmsi: u32,
+    year: FieldState<u16>,
+    month: FieldState<u8>,
+    day: FieldState<u8>,
+    hour: FieldState<u8>,
+    minute: FieldState<u8>,
+    second: FieldState<u8>,
+    #[pyo3(get)]
+    position_accuracy: bool,
+    longitude_deg: FieldState<f64>,
+    latitude_deg: FieldState<f64>,
+    epfd: FieldState<PyEpfdType>,
+    #[pyo3(get)]
+    long_range_broadcast_requested: bool,
+    #[pyo3(get)]
+    raim: bool,
+    #[pyo3(get)]
+    radio_status: u32,
+}
+
+#[pymethods]
+impl PyBaseStationReport {
+    #[new]
+    #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+    #[pyo3(signature = (
+        *,
+        mmsi = 0,
+        year = None,
+        month = None,
+        day = None,
+        hour = None,
+        minute = None,
+        second = None,
+        position_accuracy = false,
+        longitude_deg = None,
+        latitude_deg = None,
+        epfd = None,
+        long_range_broadcast_requested = false,
+        raim = false,
+        radio_status = 0,
+    ))]
+    fn new(
+        mmsi: u32,
+        year: Option<&Bound<'_, PyAny>>,
+        month: Option<&Bound<'_, PyAny>>,
+        day: Option<&Bound<'_, PyAny>>,
+        hour: Option<&Bound<'_, PyAny>>,
+        minute: Option<&Bound<'_, PyAny>>,
+        second: Option<&Bound<'_, PyAny>>,
+        position_accuracy: bool,
+        longitude_deg: Option<&Bound<'_, PyAny>>,
+        latitude_deg: Option<&Bound<'_, PyAny>>,
+        epfd: Option<&Bound<'_, PyAny>>,
+        long_range_broadcast_requested: bool,
+        raim: bool,
+        radio_status: u32,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            mmsi,
+            year: field_arg(year)?,
+            month: field_arg(month)?,
+            day: field_arg(day)?,
+            hour: field_arg(hour)?,
+            minute: field_arg(minute)?,
+            second: field_arg(second)?,
+            position_accuracy,
+            longitude_deg: field_arg(longitude_deg)?,
+            latitude_deg: field_arg(latitude_deg)?,
+            epfd: field_arg(epfd)?,
+            long_range_broadcast_requested,
+            raim,
+            radio_status,
+        })
+    }
+
+    #[getter]
+    fn year(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.year)
+    }
+    #[getter]
+    fn month(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.month)
+    }
+    #[getter]
+    fn day(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.day)
+    }
+    #[getter]
+    fn hour(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.hour)
+    }
+    #[getter]
+    fn minute(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.minute)
+    }
+    #[getter]
+    fn second(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.second)
+    }
+    #[getter]
+    fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.longitude_deg)
+    }
+    #[getter]
+    fn latitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.latitude_deg)
+    }
+    #[getter]
+    fn epfd(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.epfd)
+    }
+
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "year",
+        "month",
+        "day",
+        "hour",
+        "minute",
+        "second",
+        "position_accuracy",
+        "longitude_deg",
+        "latitude_deg",
+        "epfd",
+        "long_range_broadcast_requested",
+        "raim",
+        "radio_status",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, Self::PROPERTIES)
+    }
+}
+
+impl TryFrom<RustBaseStationReport> for PyBaseStationReport {
+    type Error = PyErr;
+
+    fn try_from(d: RustBaseStationReport) -> PyResult<Self> {
+        Ok(Self {
+            mmsi: d.mmsi,
+            year: d.year,
+            month: d.month,
+            day: d.day,
+            hour: d.hour,
+            minute: d.minute,
+            second: d.second,
+            position_accuracy: d.position_accuracy,
+            longitude_deg: d.longitude_deg,
+            latitude_deg: d.latitude_deg,
+            epfd: enum_state(d.epfd)?,
+            long_range_broadcast_requested: d.long_range_broadcast_requested,
+            raim: d.raim,
+            radio_status: d.radio_status,
+        })
+    }
+}
+
+// ---------- LongRangePositionReport (Type 27) ----------
+
+/// Satellite (long-range) position report (Type 27).
+///
+/// The navigation status, position, speed and course properties are
+/// `marlin.field.FieldState`s; speed is in whole knots and course in whole
+/// degrees. `high_position_latency` is True when the position latency is
+/// above 5 seconds (wire bit 1). The constructor accepts
+/// `FieldState[T] | T | None` for the keyword of each field-state property
+/// and defaults every such keyword to `FieldState.NotAvailable()`;
+/// `high_position_latency` defaults to True, the wire code 1.
+#[pyclass(name = "LongRangePositionReport", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PyLongRangePositionReport {
+    #[pyo3(get)]
+    mmsi: u32,
+    #[pyo3(get)]
+    position_accuracy: bool,
+    #[pyo3(get)]
+    raim: bool,
+    navigation_status: FieldState<PyNavStatus>,
+    longitude_deg: FieldState<f64>,
+    latitude_deg: FieldState<f64>,
+    speed_over_ground_kn: FieldState<u8>,
+    course_over_ground_deg: FieldState<u16>,
+    #[pyo3(get)]
+    high_position_latency: bool,
+}
+
+#[pymethods]
+impl PyLongRangePositionReport {
+    #[new]
+    #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+    #[pyo3(signature = (
+        *,
+        mmsi = 0,
+        position_accuracy = false,
+        raim = false,
+        navigation_status = None,
+        longitude_deg = None,
+        latitude_deg = None,
+        speed_over_ground_kn = None,
+        course_over_ground_deg = None,
+        high_position_latency = true,
+    ))]
+    fn new(
+        mmsi: u32,
+        position_accuracy: bool,
+        raim: bool,
+        navigation_status: Option<&Bound<'_, PyAny>>,
+        longitude_deg: Option<&Bound<'_, PyAny>>,
+        latitude_deg: Option<&Bound<'_, PyAny>>,
+        speed_over_ground_kn: Option<&Bound<'_, PyAny>>,
+        course_over_ground_deg: Option<&Bound<'_, PyAny>>,
+        high_position_latency: bool,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            mmsi,
+            position_accuracy,
+            raim,
+            navigation_status: field_arg(navigation_status)?,
+            longitude_deg: field_arg(longitude_deg)?,
+            latitude_deg: field_arg(latitude_deg)?,
+            speed_over_ground_kn: field_arg(speed_over_ground_kn)?,
+            course_over_ground_deg: field_arg(course_over_ground_deg)?,
+            high_position_latency,
+        })
+    }
+
+    #[getter]
+    fn navigation_status(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.navigation_status)
+    }
+    #[getter]
+    fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.longitude_deg)
+    }
+    #[getter]
+    fn latitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.latitude_deg)
+    }
+    #[getter]
+    fn speed_over_ground_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_over_ground_kn)
+    }
+    #[getter]
+    fn course_over_ground_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.course_over_ground_deg)
+    }
+
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "position_accuracy",
+        "raim",
+        "navigation_status",
+        "longitude_deg",
+        "latitude_deg",
+        "speed_over_ground_kn",
+        "course_over_ground_deg",
+        "high_position_latency",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, Self::PROPERTIES)
+    }
+}
+
+impl TryFrom<RustLongRangePositionReport> for PyLongRangePositionReport {
+    type Error = PyErr;
+
+    fn try_from(d: RustLongRangePositionReport) -> PyResult<Self> {
+        Ok(Self {
+            mmsi: d.mmsi,
+            position_accuracy: d.position_accuracy,
+            raim: d.raim,
+            navigation_status: enum_state(d.navigation_status)?,
+            longitude_deg: d.longitude_deg,
+            latitude_deg: d.latitude_deg,
+            speed_over_ground_kn: d.speed_over_ground_kn,
+            course_over_ground_deg: d.course_over_ground_deg,
+            high_position_latency: d.high_position_latency,
+        })
+    }
+}
+
 // ---------- ExtendedPositionReportB (Type 19) ----------
 
 /// Class B extended position report (Type 19).
@@ -2697,6 +3003,9 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
         AisMessageBody::Type1(d) | AisMessageBody::Type2(d) | AisMessageBody::Type3(d) => {
             Py::new(py, PyPositionReportA::try_from(d)?)?.into_any()
         }
+        AisMessageBody::Type4(d) | AisMessageBody::Type11(d) => {
+            Py::new(py, PyBaseStationReport::try_from(d)?)?.into_any()
+        }
         AisMessageBody::Type5(d) => Py::new(py, PyStaticAndVoyageA::try_from(d)?)?.into_any(),
         AisMessageBody::Type9(d) => Py::new(py, PySarAircraftPositionReport::from(d))?.into_any(),
         AisMessageBody::Type18(d) => Py::new(py, PyPositionReportB::from(d))?.into_any(),
@@ -2706,6 +3015,9 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
         AisMessageBody::Type21(d) => Py::new(py, PyAidToNavigationReport::try_from(d)?)?.into_any(),
         AisMessageBody::Type24A(d) => Py::new(py, PyStaticDataB24A::from(d))?.into_any(),
         AisMessageBody::Type24B(d) => Py::new(py, PyStaticDataB24B::try_from(d)?)?.into_any(),
+        AisMessageBody::Type27(d) => {
+            Py::new(py, PyLongRangePositionReport::try_from(d)?)?.into_any()
+        }
         AisMessageBody::Other {
             msg_type,
             raw_payload,
@@ -2755,13 +3067,16 @@ type_tags! {
     Type1 => "type1",
     Type2 => "type2",
     Type3 => "type3",
+    Type4 => "type4",
     Type5 => "type5",
     Type9 => "type9",
+    Type11 => "type11",
     Type18 => "type18",
     Type19 => "type19",
     Type21 => "type21",
     Type24A => "type24a",
     Type24B => "type24b",
+    Type27 => "type27",
     Other => "other",
 }
 
@@ -2830,6 +3145,8 @@ body_classes! {
     PyAidToNavigationReport => [Type21],
     PyStaticDataB24A => [Type24A],
     PyStaticDataB24B => [Type24B],
+    PyBaseStationReport => [Type4, Type11],
+    PyLongRangePositionReport => [Type27],
     PyOther => [Other],
 }
 
@@ -2954,6 +3271,8 @@ impl PyAisMessage {
             AisMessageBody::Type1(_) => TypeTag::Type1,
             AisMessageBody::Type2(_) => TypeTag::Type2,
             AisMessageBody::Type3(_) => TypeTag::Type3,
+            AisMessageBody::Type4(_) => TypeTag::Type4,
+            AisMessageBody::Type11(_) => TypeTag::Type11,
             AisMessageBody::Type5(_) => TypeTag::Type5,
             AisMessageBody::Type9(_) => TypeTag::Type9,
             AisMessageBody::Type18(_) => TypeTag::Type18,
@@ -2961,6 +3280,7 @@ impl PyAisMessage {
             AisMessageBody::Type21(_) => TypeTag::Type21,
             AisMessageBody::Type24A(_) => TypeTag::Type24A,
             AisMessageBody::Type24B(_) => TypeTag::Type24B,
+            AisMessageBody::Type27(_) => TypeTag::Type27,
             AisMessageBody::Other { .. } => TypeTag::Other,
             other => return Err(unsupported_variant("AisMessageBody", other)),
         })
@@ -3674,6 +3994,8 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyAidToNavigationReport>()?;
     m.add_class::<PyStaticDataB24A>()?;
     m.add_class::<PyStaticDataB24B>()?;
+    m.add_class::<PyBaseStationReport>()?;
+    m.add_class::<PyLongRangePositionReport>()?;
     m.add_class::<PyOther>()?;
     // Outer message wrapper:
     m.add_class::<PyAisMessage>()?;

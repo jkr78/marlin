@@ -1076,6 +1076,114 @@ class StaticDataB24B:
     def __hash__(self) -> int: ...
 
 @final
+class BaseStationReport:
+    """Base station report (Type 4) or UTC/date response (Type 11).
+
+    Both types share this class, and `AisMessage.type_tag` tells them apart.
+    The date, time, position and EPFD properties are
+    `marlin.field.FieldState`s; `long_range_broadcast_requested` is the
+    transmission control for the Type 27 satellite message. The constructor
+    accepts `FieldState[T] | T | None` for the keyword of each field-state
+    property and defaults every such keyword to `FieldState.NotAvailable()`.
+    """
+
+    def __new__(
+        cls,
+        *,
+        mmsi: int = 0,
+        year: FieldState[int] | int | None = None,
+        month: FieldState[int] | int | None = None,
+        day: FieldState[int] | int | None = None,
+        hour: FieldState[int] | int | None = None,
+        minute: FieldState[int] | int | None = None,
+        second: FieldState[int] | int | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        epfd: FieldState[EpfdType] | EpfdType | None = None,
+        long_range_broadcast_requested: bool = False,
+        raim: bool = False,
+        radio_status: int = 0,
+    ) -> BaseStationReport: ...
+    @property
+    def mmsi(self) -> int: ...
+    @property
+    def year(self) -> FieldState[int]: ...
+    @property
+    def month(self) -> FieldState[int]: ...
+    @property
+    def day(self) -> FieldState[int]: ...
+    @property
+    def hour(self) -> FieldState[int]: ...
+    @property
+    def minute(self) -> FieldState[int]: ...
+    @property
+    def second(self) -> FieldState[int]: ...
+    @property
+    def position_accuracy(self) -> bool: ...
+    @property
+    def longitude_deg(self) -> FieldState[float]: ...
+    @property
+    def latitude_deg(self) -> FieldState[float]: ...
+    @property
+    def epfd(self) -> FieldState[EpfdType]: ...
+    @property
+    def long_range_broadcast_requested(self) -> bool: ...
+    @property
+    def raim(self) -> bool: ...
+    @property
+    def radio_status(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class LongRangePositionReport:
+    """Satellite (long-range) position report (Type 27).
+
+    The navigation status, position, speed and course properties are
+    `marlin.field.FieldState`s; speed is in whole knots and course in whole
+    degrees. `high_position_latency` is True when the position latency is
+    above 5 seconds (wire bit 1). The constructor accepts
+    `FieldState[T] | T | None` for the keyword of each field-state property
+    and defaults every such keyword to `FieldState.NotAvailable()`;
+    `high_position_latency` defaults to True, the wire code 1.
+    """
+
+    def __new__(
+        cls,
+        *,
+        mmsi: int = 0,
+        position_accuracy: bool = False,
+        raim: bool = False,
+        navigation_status: FieldState[NavStatus] | NavStatus | None = None,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        speed_over_ground_kn: FieldState[int] | int | None = None,
+        course_over_ground_deg: FieldState[int] | int | None = None,
+        high_position_latency: bool = True,
+    ) -> LongRangePositionReport: ...
+    @property
+    def mmsi(self) -> int: ...
+    @property
+    def position_accuracy(self) -> bool: ...
+    @property
+    def raim(self) -> bool: ...
+    @property
+    def navigation_status(self) -> FieldState[NavStatus]: ...
+    @property
+    def longitude_deg(self) -> FieldState[float]: ...
+    @property
+    def latitude_deg(self) -> FieldState[float]: ...
+    @property
+    def speed_over_ground_kn(self) -> FieldState[int]: ...
+    @property
+    def course_over_ground_deg(self) -> FieldState[int]: ...
+    @property
+    def high_position_latency(self) -> bool: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class Other:
     def __new__(
         cls,
@@ -1103,6 +1211,8 @@ AisMessageBody: TypeAlias = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    BaseStationReport,
+    LongRangePositionReport,
     Other,
 ]
 
@@ -1114,13 +1224,16 @@ TypeTag: TypeAlias = Literal[
     "type1",
     "type2",
     "type3",
+    "type4",
     "type5",
     "type9",
+    "type11",
     "type18",
     "type19",
     "type21",
     "type24a",
     "type24b",
+    "type27",
     "other",
 ]
 
@@ -1369,6 +1482,7 @@ __all__ = [
     "AisVersion",
     "AltitudeSensor",
     "AtonType",
+    "BaseStationReport",
     "BitReader",
     "ClockMode",
     "Dimensions",
@@ -1378,6 +1492,7 @@ __all__ = [
     "ExtendedPositionReportB",
     "GroupDiscardedError",
     "HazardCategory",
+    "LongRangePositionReport",
     "ManoeuvreIndicator",
     "ManufacturerId",
     "NavStatus",

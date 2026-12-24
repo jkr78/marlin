@@ -43,7 +43,9 @@ BitReader = _core.ais.BitReader
 
 # Message variants
 AidToNavigationReport = _core.ais.AidToNavigationReport
+BaseStationReport = _core.ais.BaseStationReport
 ExtendedPositionReportB = _core.ais.ExtendedPositionReportB
+LongRangePositionReport = _core.ais.LongRangePositionReport
 Other = _core.ais.Other
 PositionReportA = _core.ais.PositionReportA
 PositionReportB = _core.ais.PositionReportB
@@ -63,6 +65,8 @@ AisMessageBody = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    BaseStationReport,
+    LongRangePositionReport,
     Other,
 ]
 
@@ -74,13 +78,16 @@ TypeTag = Literal[
     "type1",
     "type2",
     "type3",
+    "type4",
     "type5",
     "type9",
+    "type11",
     "type18",
     "type19",
     "type21",
     "type24a",
     "type24b",
+    "type27",
     "other",
 ]
 
@@ -104,6 +111,7 @@ __all__ = [
     "AisVersion",
     "AltitudeSensor",
     "AtonType",
+    "BaseStationReport",
     "BitReader",
     "ClockMode",
     "Dimensions",
@@ -113,6 +121,7 @@ __all__ = [
     "ExtendedPositionReportB",
     "GroupDiscardedError",
     "HazardCategory",
+    "LongRangePositionReport",
     "ManoeuvreIndicator",
     "ManufacturerId",
     "NavStatus",

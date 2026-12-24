@@ -258,6 +258,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and no station ID. A GGA of 12 fields or fewer raises as it did,
   with "expected at least 13 fields" in its message. See the
   `marlin-nmea-0183` changelog (ADR-0034).
+- `marlin.ais.BaseStationReport` and its `marlin.dataclasses` mirror: the
+  decoded Type 4 (base station report) and Type 11 (UTC/date response)
+  payload. `AisMessage.type_tag` is `"type4"` or `"type11"`; both types
+  used to decode as `Other`.
+- `marlin.ais.LongRangePositionReport` and its `marlin.dataclasses` mirror:
+  the decoded Type 27 (AIS satellite message) payload. A Type 27 message
+  now has `type_tag == "type27"` and used to decode as `Other`.
 
 ### Fixed
 
