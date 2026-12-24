@@ -25,7 +25,7 @@ class Nmea0183DecodeError(MarlinError):
 
     A sentence with both faults raises one of them, picked by the fault
     order of the Rust type:
-    https://docs.rs/marlin-nmea-0183/latest/marlin_nmea_0183/enum.Nmea0183DecodeError.html
+    <https://docs.rs/marlin-nmea-0183/latest/marlin_nmea_0183/enum.Nmea0183DecodeError.html>
     """
 
     variant: Literal["not_enough_fields", "wrong_sentence_type"]
