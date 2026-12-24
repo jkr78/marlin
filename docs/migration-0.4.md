@@ -94,6 +94,10 @@ A heading, a course or a bearing outside 0 to 360, or a deviation or
 variation with a magnitude above 180, is an invalid field, where it was
 a value, with no compile error; see
 [An angle is read within the range of its quantity](#an-angle-is-read-within-the-range-of-its-quantity).
+A heading of HDT, a course or a speed of VTG, or an altitude or geoid
+separation of GGA that stands beside anything but its letter is an
+invalid field, where it was a value, with no compile error; see
+[A number is a value only beside its defined field](#a-number-is-a-value-only-beside-its-defined-field).
 A `BitReader` string read past the end of the payload is shorter, where
 it was padded with `@`, with no compile error; see
 [A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload).
@@ -1519,6 +1523,75 @@ SeaTalk router has `244.00,E` in an HDG, and was reported as a fault.
 invalid field. The decoder has no option that reads such text. A
 caller that has to read it takes the field from `RawSentence::fields`.
 
+## A number is a value only beside its defined field
+
+NMEA 0183 and IEC 61162-1 fix the content of some fields to one
+letter, and call such a field a defined field: the `T` after the
+heading of HDT, the `T`, `M`, `N` and `K` after the two courses and
+the two speeds of VTG, and the `M` after the altitude and after the
+geoid separation of GGA. Through 0.3 the decoder required these seven
+fields and never read them. From 0.4 each is read with the number
+before it, and the number is a value only beside its letter
+(ADR-0033):
+
+| Sentence | Number | Letter |
+|---|---|---|
+| HDT | `heading_true_deg` | `T` |
+| VTG | `course_true_deg` | `T` |
+| VTG | `course_magnetic_deg` | `M` |
+| VTG | `speed_kn` | `N` |
+| VTG | `speed_kmh` | `K` |
+| GGA | `altitude_m` | `M` |
+| GGA | `geoid_separation_m` | `M` |
+
+The heading of an HDT, with the two fields as the sentence has them:
+
+| Fields | 0.3 | 0.4 |
+|---|---|---|
+| `123.4,T` | `Value(123.4)` | `Value(123.4)` |
+| `123.4,t` | `Value(123.4)` | `Value(123.4)` |
+| `123.4,M` | `Value(123.4)` | `Invalid(Undefined(RawCode(77)))` |
+| `123.4,` | `Value(123.4)` | `Invalid(Unparsable)` |
+| `123.4,TT` | `Value(123.4)` | `Invalid(Unparsable)` |
+| `north,M` | `Invalid(Unparsable)` | `Invalid(Undefined(RawCode(77)))` |
+| `,T` | `NotAvailable` | `NotAvailable` |
+| `,` | `NotAvailable` | `NotAvailable` |
+| `,M` | `NotAvailable` | `NotAvailable` |
+
+The other six numbers read the same way, each with its own letter. The
+raw code is the byte of the letter that stands there, 77 for `M`. The
+letter is judged before the number, so a number that is invalid on its
+own carries the letter when the letter is wrong too.
+
+A number beside another letter has two readings. `123.4,M` in an HDT
+is a true heading with a wrong letter, or a magnetic heading in the
+wrong sentence, and 0.3 picked the first in a value state. The name of
+the field says the rest: 0.3 gave a GGA altitude of `545.4,F` as 545.4
+in `altitude_m`. The decoder does not convert it, since the standard
+defines no GGA in feet. Each letter qualifies the number before it and
+no other: a VTG with `T` and `M` in each other's place has two invalid
+courses, and its speeds are values.
+
+An empty number is not available whatever stands beside it. A sender
+with no heading writes `$IIHDT,,T`, and one with no fix can leave the
+letters empty with the numbers (`$GPVTG,,,,,,,,,N`). Both decode as
+they did.
+
+Nothing fails to compile. No sender is known to write another letter,
+or a number with no letter: 59,201 lines of HDT, VTG and GGA from
+public logs and samples have neither, but for four lines of one log
+whose sentences are spliced into one another. The manual of one survey
+program has an output it calls a pseudo GGA, with grid coordinates in
+the place of the latitude and the longitude, and gives the letter
+after its elevation as "M or F"; 0.3 read an elevation beside `F` as
+metres, and 0.4 gives an invalid field. The decoder has no option that
+reads such text. A caller that has to read it takes the two fields
+from `RawSentence::fields`.
+
+A sentence with a field missing is `NotEnoughFields`, as before: an
+HDT of one field, a VTG of fewer than eight, a GGA of fewer than
+fourteen.
+
 ## A body decoder takes its own message type
 
 Each message type that `marlin-ais` decodes has a public body decoder:
@@ -2061,6 +2134,13 @@ and the two typed `Prdid` classes, and the deviation and variation of
 [An angle is read within the range of its quantity](#an-angle-is-read-within-the-range-of-its-quantity):
 a number outside the range is `FieldState.Invalid(None)`. A constructor
 takes any number, as before.
+
+`Hdt.heading_true_deg`, the two courses and the two speeds of `Vtg`,
+and `Gga.altitude_m` and `Gga.geoid_separation_m` follow
+[A number is a value only beside its defined field](#a-number-is-a-value-only-beside-its-defined-field):
+beside another letter the property is `FieldState.Invalid(code)` with
+the byte of that letter, and beside an empty field it is
+`FieldState.Invalid(None)`. `RawSentence.fields` has the bytes.
 
 `AisParser.one_shot` and `AisParser.streaming` take `clock` by keyword
 alone, and `None` is not a clock mode. In 0.3 `clock=None` meant
