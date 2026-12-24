@@ -17,6 +17,17 @@ commit that closes them.
   whether a trailing field of a GGA may be absent, as the mode of a
   VTG may, then hold the choice with a test.
   Found 2026-12-23 in a count of captures. [nmea-0183][draft]
+- [ ] Stop the macOS wheel job from failing a run for lack of a runner
+  The `universal2-apple-darwin` job of `python-bindings.yml` runs on
+  `macos-latest`, arm64. GitHub offers a job to a runner three times,
+  5 minutes apart, and cancels it at 15: no setting moves that. Since
+  2026-12-14, 15 of 82 jobs got no runner. A probe on 2026-12-23: arm64
+  died 11 times in 18 (`macos-15` too), Intel 0 in 12, and
+  `continue-on-error` left each run failed. Decided 2026-12-23: keep
+  arm64, since an Intel runner loads the x86_64 half alone. GitHub
+  plans more capacity for January and February
+  (actions/runner-images#15291). Count again in March: if jobs still
+  die, move to `macos-26-intel`. [ci][blocked:GitHub adds arm64 capacity]
 - [ ] Read a number of 309 digits or more as invalid
   `number` of marlin-nmea-0183 (`util.rs`) parses numeric text
   through `FromStr`, and Rust reads 309 digits or more as infinity.
