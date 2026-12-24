@@ -1,8 +1,12 @@
 //! Field-level producers shared by the sentence decoders.
 //!
 //! Private module: each producer maps one wire field (or one paired
-//! field) to a [`FieldState`] and never fails the sentence. Every
-//! producer reads an empty field as [`FieldState::NotAvailable`].
+//! field, or a number and its defined field) to a [`FieldState`] and
+//! never fails the sentence. Every producer but `reference_target`
+//! reads what is empty as [`FieldState::NotAvailable`]: an empty wire
+//! field, a paired field with both halves empty, a number that is
+//! empty before its defined field. `optional` is no producer: it hands
+//! out the bytes of a trailing field for a producer to read.
 
 use alloc::string::{String, ToString};
 use core::ops::Neg;
@@ -176,6 +180,39 @@ pub(crate) fn angle_360(bytes: &[u8]) -> FieldState<f64> {
             FieldState::Invalid(Invalid::Unparsable)
         }
         state => state,
+    }
+}
+
+/// Decode a number with the defined field that qualifies it: the
+/// field after it, whose content the sentence definition fixes to one
+/// letter (`constant`), such as the `T` after the heading of HDT or the
+/// `M` after the altitude of GGA. `read` is the producer of the number.
+///
+/// The number is a value only beside its letter, matched
+/// case-insensitively. With another letter the text has two readings
+/// (`123.4,M` in an HDT is a true heading with a wrong letter, or a
+/// magnetic heading in the wrong sentence), so it is not read. No
+/// sender is known to write another letter, or a number with none.
+///
+/// The two fields are not a paired field: the letter gives the number
+/// no sign, and a sender with no number writes the letter all the same
+/// (`,,T`) or leaves both empty.
+///
+/// Empty number → `NotAvailable`, whatever the defined field holds;
+/// else the letter → what `read` gives the number; another one byte →
+/// `Invalid(Undefined(RawCode(byte)))`; empty, or two or more bytes →
+/// `Invalid(Unparsable)`. The letter is judged before the number.
+pub(crate) fn with_defined_field<T>(
+    number_bytes: &[u8],
+    defined_bytes: &[u8],
+    constant: u8,
+    read: fn(&[u8]) -> FieldState<T>,
+) -> FieldState<T> {
+    match (number_bytes, defined_bytes) {
+        ([], _) => FieldState::NotAvailable,
+        (_, &[letter]) if letter.eq_ignore_ascii_case(&constant) => read(number_bytes),
+        (_, &[letter]) => FieldState::Invalid(Invalid::Undefined(RawCode(letter.into()))),
+        _ => FieldState::Invalid(Invalid::Unparsable),
     }
 }
 
@@ -521,5 +558,104 @@ mod tests {
         // `numeric_text` stops this text before a coordinate producer
         // reads it; the reader does not lean on that.
         assert_eq!(degrees_from_dm("4807.1e5", 2), None);
+    }
+
+    #[test]
+    fn with_defined_field_beside_its_letter_gives_the_number_its_own_state() {
+        assert_eq!(
+            with_defined_field(b"123.4", b"T", b'T', angle_360),
+            FieldState::Value(123.4)
+        );
+        assert_eq!(
+            with_defined_field(b"545.4", b"M", b'M', number::<f64>),
+            FieldState::Value(545.4)
+        );
+        // The rules of the number stand: its range and its text.
+        assert_eq!(
+            with_defined_field(b"999", b"T", b'T', angle_360),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+        assert_eq!(
+            with_defined_field(b"north", b"T", b'T', angle_360),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn with_defined_field_takes_its_letter_in_either_case() {
+        assert_eq!(
+            with_defined_field(b"123.4", b"t", b'T', angle_360),
+            FieldState::Value(123.4)
+        );
+    }
+
+    #[test]
+    fn with_defined_field_another_letter_is_invalid_with_the_byte() {
+        // An HDT that says `M` has two readings: a true heading with a
+        // wrong letter, or a magnetic heading in the wrong sentence.
+        assert_eq!(
+            with_defined_field(b"123.4", b"M", b'T', angle_360),
+            FieldState::Invalid(Invalid::Undefined(RawCode(i64::from(b'M'))))
+        );
+        // An altitude in feet is not an altitude in meters.
+        assert_eq!(
+            with_defined_field(b"545.4", b"F", b'M', number::<f64>),
+            FieldState::Invalid(Invalid::Undefined(RawCode(i64::from(b'F'))))
+        );
+    }
+
+    #[test]
+    fn with_defined_field_another_byte_that_is_no_letter_is_invalid_with_the_byte() {
+        // The rule reads one byte, whatever it is: a digit, a space, a
+        // byte that is not ASCII.
+        for byte in [b'1', b' ', 0xC3] {
+            assert_eq!(
+                with_defined_field(b"123.4", &[byte], b'T', angle_360),
+                FieldState::Invalid(Invalid::Undefined(RawCode(i64::from(byte)))),
+                "{byte:#04x}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_defined_field_letter_of_two_bytes_is_invalid_without_a_code() {
+        assert_eq!(
+            with_defined_field(b"123.4", b"TT", b'T', angle_360),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn with_defined_field_number_beside_an_empty_letter_is_invalid() {
+        // A number is a value only beside its letter. No sender is known
+        // to write one without.
+        assert_eq!(
+            with_defined_field(b"123.4", b"", b'T', angle_360),
+            FieldState::Invalid(Invalid::Unparsable)
+        );
+    }
+
+    #[test]
+    fn with_defined_field_empty_number_is_not_available_whatever_is_beside_it() {
+        // `,,T` and `,,` are both ordinary traffic. Another letter has
+        // no number to mislabel.
+        for defined in [&b"T"[..], b"", b"M", b"TT"] {
+            assert_eq!(
+                with_defined_field(b"", defined, b'T', angle_360),
+                FieldState::NotAvailable,
+                "{defined:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_defined_field_letter_is_judged_before_the_number() {
+        for number_text in [&b"north"[..], b"999"] {
+            assert_eq!(
+                with_defined_field(number_text, b"M", b'T', angle_360),
+                FieldState::Invalid(Invalid::Undefined(RawCode(i64::from(b'M')))),
+                "{number_text:?}"
+            );
+        }
     }
 }

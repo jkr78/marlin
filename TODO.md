@@ -7,6 +7,16 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Settle whether a GGA of 13 fields decodes
+  `decode_gga` of marlin-nmea-0183 requires 14 fields. Every GGA of
+  gpsd's capture of a Saab R4 AIS transponder has 13, with a valid
+  checksum: `$GPGGA,130711,5012.790800,N,00806.879600,W,2,,,,,,,*6A`
+  (12 of 12, counted 2026-12-23). The last field, the ID of the
+  differential reference station, is absent, and each sentence is
+  `NotEnoughFields`, so its position is lost with the rest. Decide
+  whether a trailing field of a GGA may be absent, as the mode of a
+  VTG may, then hold the choice with a test.
+  Found 2026-12-23 in a count of captures. [nmea-0183][draft]
 - [ ] Stop the macOS wheel job from failing a run for lack of a runner
   The `universal2-apple-darwin` job of `python-bindings.yml` runs on
   `macos-latest`, arm64. GitHub offers a job to a runner three times,
@@ -18,16 +28,6 @@ commit that closes them.
   plans more capacity for January and February
   (actions/runner-images#15291). Count again in March: if jobs still
   die, move to `macos-26-intel`. [ci][blocked:GitHub adds arm64 capacity]
-- [ ] Settle whether the unit letters of HDT and VTG are read
-  `decode_hdt` of marlin-nmea-0183 requires the second field of an
-  HDT and never reads it: `HEHDT,123.4,M` gives the same true
-  heading as `HEHDT,123.4,T` (run 2026-12-23 in a review). The doc
-  of `VTG_MIN_FIELDS` (`vtg.rs`) says "We don't validate the unit
-  letters", on purpose, and no test holds either. The standard fixes
-  each letter: `T` for HDT, and `T`, `M`, `N` and `K` for VTG.
-  Decide for both whether another letter makes the number beside it
-  invalid, then hold the choice with a test.
-  Found 2026-12-23 in a review. [nmea-0183][draft]
 - [ ] Read a number of 309 digits or more as invalid
   `number` of marlin-nmea-0183 (`util.rs`) parses numeric text
   through `FromStr`, and Rust reads 309 digits or more as infinity.

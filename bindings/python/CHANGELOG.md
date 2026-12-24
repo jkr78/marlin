@@ -460,6 +460,19 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   headings, and `999.5,E` was a variation of `999.5`. `360.0` stays the
   value `360.0`, and `-0.0` stays a value. A constructor still takes
   any number (ADR-0028). See the `marlin-nmea-0183` changelog.
+- A number is a value only beside its defined field, the letter that
+  the sentence definition fixes after it (ADR-0033): `T` for
+  `Hdt.heading_true_deg`; `T`, `M`, `N` and `K` for
+  `Vtg.course_true_deg`, `Vtg.course_magnetic_deg`, `Vtg.speed_kn` and
+  `Vtg.speed_kmh`; `M` for `Gga.altitude_m` and
+  `Gga.geoid_separation_m`. Beside another letter the property is
+  `FieldState.Invalid(code)` with the byte of that letter, and beside
+  an empty field or one of two or more bytes it is
+  `FieldState.Invalid(None)`. These fields were never read:
+  `HEHDT,123.4,M` gave a true heading of `123.4`, and a GGA altitude of
+  `545.4,F` was `545.4`. Either case of the letter is taken. An empty
+  number is `FieldState.NotAvailable` whatever stands beside it, as
+  before. See the `marlin-nmea-0183` changelog.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
   the message lists the eleven. The stub types the `type_tag` argument

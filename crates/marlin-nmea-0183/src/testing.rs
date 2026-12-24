@@ -6,13 +6,20 @@
 
 use alloc::vec::Vec;
 
-use marlin_field::{FieldState, Invalid};
+use marlin_field::{FieldState, Invalid, RawCode};
 use marlin_nmea_envelope::RawSentence;
 
 /// The invalid state of a field whose text the decoder could not read,
 /// for assertions across fields of different types.
 pub(crate) fn unparsable<T>() -> FieldState<T> {
     FieldState::Invalid(Invalid::Unparsable)
+}
+
+/// The invalid state of a field with `byte` where the decoder reads a
+/// letter and the standard defines another, for assertions across
+/// fields of different types.
+pub(crate) fn undefined<T>(byte: u8) -> FieldState<T> {
+    FieldState::Invalid(Invalid::Undefined(RawCode(byte.into())))
 }
 
 /// Parse a byte slice containing one complete sentence into a typed
