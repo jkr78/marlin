@@ -369,8 +369,10 @@ reports: the first in it.
 _Avoid_: precedence, priority, error order
 
 **Layout**:
-The field count or bit length a decoder expects of a message. Fewer than
-the floor fails the message; more is ignored.
+The field count or bit length a decoder expects of a message: for an AIS
+message type, a range from its floor to its ceiling. Fewer than the floor
+fails the message and more is ignored, unless an AIS length policy says
+otherwise.
 _Avoid_: schema, format, shape (reserved for the Rust type of a field)
 
 **Floor**:
@@ -379,6 +381,34 @@ still identifiable, taken from traffic seen in the wild rather than the
 standard's table. Fields past the transmitted end are not available; a text
 field keeps the whole characters transmitted and loses only the partial one.
 _Avoid_: minimum length, table length, nominal length
+
+**Ceiling**:
+The longest AIS payload whose every bit an AIS message type's layout
+defines, spare bits included. Bits past it are trailing bits.
+_Avoid_: maximum length, table length, nominal length
+
+**Trailing bits**:
+The bits of an AIS payload past its type's ceiling. The default length
+policy ignores them and reports a correction.
+_Avoid_: extra bits, overflow, garbage
+
+**Length policy**:
+The caller's choice of what an AIS decoder does with a payload below its
+floor (reject, or pad with zero bits) or above its ceiling (accept, or
+reject), carried in `AisDecodeOptions`.
+_Avoid_: strictness, leniency, tolerance
+
+**Padding**:
+Zero bits the decoder appends to a short AIS payload, up to its floor,
+under the pad policy. The appended bits read as zeros, as a past-end read
+does.
+_Avoid_: fill bits (the armor's own padding), zero-fill, extension
+
+**Correction**:
+A change the decoder made to an AIS payload's length so that its layout
+fits, padding or ignored trailing bits, reported on the decoded message
+under every length policy.
+_Avoid_: repair, fixup, warning, note
 
 **Packet**:
 One top-level KLV unit on the wire: the 16-byte **key**, the **outer

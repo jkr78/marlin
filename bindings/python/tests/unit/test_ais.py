@@ -2204,7 +2204,7 @@ def test_ais_envelope_failure_is_an_ais_error_caused_by_the_envelope_error() -> 
     assert cause.variant == "checksum_mismatch"
 
 
-# ---------- payload length policy and corrections (ADR-0020) ----------
+# ---------- payload length policy and corrections (ADR-0035) ----------
 
 
 def assert_ais_error(

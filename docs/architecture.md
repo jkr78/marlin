@@ -492,12 +492,18 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 - `reassembly` — `AisReassembler` joins multi-sentence payloads and
   keeps the TAG block run of each fragment with its message:
   `ReassembledPayload::tag_blocks()` reads them as one run.
-- `message` — `AisMessage { is_own_ship, repeat_indicator, body }`, the
-  `AisMessageBody` enum, and the dispatcher: `decode_message` for a bit
-  buffer, `decode` for a single-fragment `RawSentence`.
+- `message` — `AisMessage { is_own_ship, repeat_indicator, body,
+  corrections }`, the `AisMessageBody` enum, and the dispatcher:
+  `decode_message` for a bit buffer, `decode` for a single-fragment
+  `RawSentence`, and their `_with` forms that take `AisDecodeOptions`.
+- `options` — `AisDecodeOptions` with its `ShortPayload` and
+  `LongPayload` policies, and `AisCorrection`.
+- `layout` — crate-private: the `floor..=ceiling` bit range of each
+  typed message type, the policy check against it, and the stack buffer a
+  padded payload is copied into.
 - `parser` — `AisFragmentParser<P>` runs the whole pipeline over any
-  envelope `SentenceSource`. For a source mode chosen at runtime it
-  wraps the envelope's `Parser` enum, which the crate re-exports; the
+  envelope `SentenceSource` under one `AisDecodeOptions`. For a source
+  mode chosen at runtime it wraps the envelope's `Parser` enum, which the crate re-exports; the
   crate has no mode enum of its own (ADR-0005). It has two pulls, and a
   parser is driven by one of them (ADR-0022). `next_message` reads
   sentences and yields an `AisMessage`. `next_tagged_message` reads
@@ -613,6 +619,36 @@ crate does not judge between them. It is the one field read against
 more than edition 6. See
 [ADR-0025](adr/0025-the-vendor-id-of-type-24-part-b-is-read-both-ways.md).
 
+### Payload length policy
+
+Each typed message type has a layout of `floor..=ceiling` bits, in one
+table in `layout.rs`; the per-type ranges and their sources are in
+ADR-0035. The dispatcher, not the per-type decoders, compares the payload
+with the layout, so every type applies the caller's `AisDecodeOptions` in
+the same way:
+
+- Below the floor: `ShortPayload::Reject` (the default) fails with
+  `PayloadBelowFloor`. `ShortPayload::Pad { max_bits }` copies the
+  payload into a zero-filled stack buffer of the floor length and decodes
+  that, but never from fewer than the 38 identity bits (40 for Type 24).
+- Above the ceiling: `LongPayload::Accept` (the default) decodes and
+  ignores the trailing bits. `LongPayload::Reject` fails with
+  `PayloadAboveCeiling`.
+
+Both errors carry the message type, the bit count of the payload and the
+floor or ceiling, so a caller can log or count a failure without a second
+parse. `PayloadTooShort` is left for a payload with no message type to
+name: fewer than the 8 bits of the type and the repeat
+indicator, a fill-bits count larger than the payload, or a per-type `decode_*` function called
+directly.
+
+The outcome is on the message: `AisMessage::corrections` holds
+`PaddedShort` or `IgnoredTrailing` under every policy, and is an empty
+`Vec`, which does not allocate, when the payload fits. The per-type
+`decode_*` functions keep their strict floor and ignore bits past their
+layout. See
+[ADR-0035](adr/0035-payload-length-policy-and-corrections.md).
+
 ### Type 24 Part B extent
 
 The 30-bit field after the call sign holds ship dimensions, except on
@@ -704,6 +740,12 @@ other classes of the assembler (`Grouping`, `TagBlockGroup`,
 yields, has none either: its `message` and its `tag_blocks` each
 convert. `marlin.ais.DiscardedPartial`, the discard record of a
 `PartialDiscardedError`, is a working object too and has none.
+
+The decode options and their report follow the same rule outside a field
+position: `ShortPayload.Reject` / `ShortPayload.Pad` and
+`AisCorrection.PaddedShort` / `AisCorrection.IgnoredTrailing` are variant
+classes, `AisMessage.corrections` is a tuple of them, and `LongPayload`,
+which carries no data, is an int-backed enum.
 
 A binding class compares and hashes by what it holds: the classes of a
 message, the value types, the enums, the sum types, the classes of
