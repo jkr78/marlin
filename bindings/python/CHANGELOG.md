@@ -250,6 +250,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `position()` is the cursor, in bits from the start of the payload. A
   read or a skip past the end moves the cursor as one before the end
   does, so the position can be above `total_bits`.
+- `marlin.nmea.decode`, `decode_gga` and `Nmea0183Parser` decode a GGA
+  of 13 fields, where they raised `Nmea0183DecodeError` with the
+  variant `"not_enough_fields"`: a sentence that ends before the field
+  of `Gga.dgps_station_id`, which is then `FieldState.NotAvailable()`.
+  The fields are read by position, so a GGA of 13 fields has an age
+  and no station ID. A GGA of 12 fields or fewer raises as it did,
+  with "expected at least 13 fields" in its message. See the
+  `marlin-nmea-0183` changelog (ADR-0034).
 
 ### Fixed
 

@@ -363,14 +363,14 @@ mod tests {
     #[test]
     fn parser_propagates_decode_error_for_short_gga() {
         let mut parser = Nmea0183Parser::new(OneShot::new());
-        // Envelope-valid $GPGGA but only 3 fields (GGA needs 14).
+        // Envelope-valid $GPGGA but only 3 fields (GGA needs 13).
         parser.feed(&build(b"GPGGA,1,2,3"));
         let err = parser.next_message().unwrap().unwrap_err();
         assert!(
             matches!(
                 err,
                 Nmea0183Error::Decode(Nmea0183DecodeError::NotEnoughFields {
-                    expected: 14,
+                    expected: 13,
                     got: 3
                 })
             ),

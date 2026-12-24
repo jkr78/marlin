@@ -3,6 +3,40 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Settle whether a GGA of 13 fields decodes **DONE 2026-12-24**
+  `decode_gga` of marlin-nmea-0183 requires 14 fields. Every GGA of
+  gpsd's capture of a Saab R4 AIS transponder has 13, with a valid
+  checksum: `$GPGGA,130711,5012.790800,N,00806.879600,W,2,,,,,,,*6A`
+  (12 of 12, counted 2026-12-23). The last field, the ID of the
+  differential reference station, is absent, and each sentence is
+  `NotEnoughFields`, so its position is lost with the rest. Decide
+  whether a trailing field of a GGA may be absent, as the mode of a
+  VTG may, then hold the choice with a test.
+  Found 2026-12-23 in a count of captures. [nmea-0183][draft]
+  Landed: a GGA of 13 fields decodes, and the ID of the differential
+  reference station is then not available. The floor of `decode_gga`
+  is 13, and a GGA of 12 fields or fewer stays `NotEnoughFields`. A
+  rule now sets every 0183 floor (ADR-0034): the shortest field
+  count that an edition of the standard defines, or that a sender is
+  seen to write in a sentence whose checksum verifies. A floor never
+  parts a number from its defined field. The fields are read by
+  position: `…,M,46.9,M,0138` in 13 fields is an age of 138 s and no
+  station, and the decoder does not guess which field was left out.
+  The sender miscounts and writes no older edition: its RMC in the
+  same capture is one field short in the middle, and decodes with an
+  invalid variation and no mode. The position was not lost: the GLL
+  and the RMC of the same second carry it. Not done: a floor of 12.
+  gpsd's document on NMEA gives a GGA of 12 fields as its example,
+  and gpsd takes one, by its source. Two field delimiters cancel in a
+  checksum, so that sentence verifies with its two empty fields and
+  without them, and no capture counted has one. A capture that has
+  one lowers the floor. The floors of TLL and TTM are older than the
+  rule, name no source and stay. Tests hold the sentence of the
+  capture, the reading by position and the failure at 12 fields; a
+  floor of 12 or of 14 fails a test. The glossary's **Floor** covers
+  a field count, and **Not available** a sentence that ends before
+  the field. The changelogs of the crate and of the bindings have the
+  change under Added.
 - [x] Settle whether the unit letters of HDT and VTG are read **DONE 2026-12-23**
   `decode_hdt` of marlin-nmea-0183 requires the second field of an
   HDT and never reads it: `HEHDT,123.4,M` gives the same true

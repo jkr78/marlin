@@ -45,6 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the `PartialEq` and `Eq` they had. Two `DecodeOptions` are equal when
   their PSXN layout and their PRDID dialect are, and any of the four
   types can key a hashed collection.
+- `decode_gga` takes a GGA of 13 fields, which was `NotEnoughFields`:
+  a sentence that ends before the ID of the differential reference
+  station. `dgps_station_id` is then `NotAvailable`. The standard
+  writes a GGA with 14 fields, and gpsd's capture of a Saab R4 AIS
+  transponder has 13 in every GGA, each with a checksum that verifies.
+  The fields are read by position, so a GGA of 13 fields has an age
+  and no station ID. A GGA of 12 fields or fewer fails as it did, and
+  `NotEnoughFields` for a GGA has `expected: 13`. A floor of this crate
+  follows what senders write, as a floor of `marlin-ais` does
+  (ADR-0034); no other floor moves.
 
 ### Fixed
 
@@ -220,7 +230,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   beside `F` is not converted. No sender is known to write another
   letter or a number with none: 59,201 lines of public logs and
   samples have neither, but for four lines of one log with spliced
-  sentences. A missing field is `NotEnoughFields`, as before.
+  sentences. A sentence that ends before a defined field is
+  `NotEnoughFields`, as before.
 
 ### Changed
 

@@ -253,8 +253,8 @@ _Avoid_: magic number, placeholder
 
 **Not available**:
 The field state meaning the sender supplied no value for the field, by
-sentinel code, empty 0183 field, omitted optional KLV tag, or a payload that
-ends before the field.
+sentinel code, empty 0183 field, omitted optional KLV tag, or a payload or a
+sentence that ends before the field.
 _Avoid_: unknown, invalid, missing, null, absent
 
 **Sender error**:
@@ -282,8 +282,8 @@ The field state for a sentinel meaning the true value is at or beyond a
 known bound the field carries, so the decoded number is that bound (speed
 102.2 kn or more, altitude 4094 m or more). Carries information; not
 available does not.
-_Avoid_: saturated (past-end bit reads), floor (minimum payload length),
-clamped, capped
+_Avoid_: saturated (past-end bit reads), floor (the shortest length a decoder
+takes), clamped, capped
 
 **Raw code**:
 The undecoded wire integer the sender-error and invalid states retain: an
@@ -374,10 +374,10 @@ the floor fails the message; more is ignored.
 _Avoid_: schema, format, shape (reserved for the Rust type of a field)
 
 **Floor**:
-The shortest payload length at which a message type's layout is still
-identifiable, taken from traffic seen in the wild rather than the standard's
-table. Fields past the transmitted end are not available; a text field
-keeps the whole characters transmitted and loses only the partial one.
+The shortest bit length or field count at which a message's **layout** is
+still identifiable, taken from traffic seen in the wild rather than the
+standard's table. Fields past the transmitted end are not available; a text
+field keeps the whole characters transmitted and loses only the partial one.
 _Avoid_: minimum length, table length, nominal length
 
 **Packet**:
