@@ -366,25 +366,26 @@ arrives as `Other`. End a chain over the body classes or the type tags
 with a branch for one it does not name.
 
 `BitReader` reads the fields of such a payload. This reads the start of
-a Type 4, the base station report, which is 168 bits long:
+a Type 22, the channel management message, which is 168 bits long:
 
 ```python
 from marlin.ais import BitReader, Other
 
-if isinstance(body, Other) and body.msg_type == 4 and body.total_bits >= 168:
+if isinstance(body, Other) and body.msg_type == 22 and body.total_bits >= 168:
     reader = BitReader(body.raw_payload, body.total_bits)
     reader.skip(6)                           # message type
     reader.skip(2)                           # repeat indicator
     mmsi = reader.u(30)
-    year = reader.u(14)
-    month = reader.u(4)
-    day = reader.u(5)
-    hour = reader.u(5)
-    minute = reader.u(6)
-    second = reader.u(6)
-    position_accurate = reader.b()
-    longitude_deg = reader.i(28) / 600_000   # signed, 1/10 000 minute
-    latitude_deg = reader.i(27) / 600_000
+    reader.skip(2)                           # spare
+    channel_a = reader.u(12)
+    channel_b = reader.u(12)
+    tx_rx_mode = reader.u(4)
+    low_power = reader.b()
+    north_east_longitude_deg = reader.i(18) / 600   # signed, 1/10 minute
+    north_east_latitude_deg = reader.i(17) / 600
+    south_west_longitude_deg = reader.i(18) / 600
+    south_west_latitude_deg = reader.i(17) / 600
+    addressed = reader.b()                   # set: the corners are two MMSIs
 ```
 
 - The reader starts at the first bit of the payload, so the message

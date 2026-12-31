@@ -81,11 +81,17 @@ AIVDM_TYPE1_EDITION_6 = aivdm(1, 1, None, "A", b"11mg=5K000000000000000004000", 
 # Type 2 and Type 3 position reports and a Type 4 base station report:
 # gpsd test/sample.aivdm (BSD-2-Clause), one sentence each, from the
 # sections "Type 2", "Type 3" and "Type 4". Its decodes give MMSI
-# 356302000, 563808000 and 3669702. Type 4 is a message type that is not
-# decoded.
+# 356302000, 563808000 and 3669702.
 AIVDM_TYPE2_GPSD = b"!AIVDM,1,1,,B,25Cjtd0Oj;Jp7ilG7=UkKBoB0<06,0*60\r\n"
 AIVDM_TYPE3_GPSD = b"!AIVDM,1,1,,A,38Id705000rRVJhE7cl9n;160000,0*40\r\n"
 AIVDM_TYPE4_GPSD = b"!AIVDM,1,1,,A,403OviQuMGCqWrRO9>E6fE700@GO,0*4D\r\n"
+
+# Type 22 channel management message: gpsd test/sample.aivdm
+# (BSD-2-Clause), section "Type 22". Its decode gives MMSI 3160048,
+# channels 2087 and 2088, and an area from -44100, 27330 (north-east) to
+# -48100, 25400 (south-west) in 1/10 minute. Type 22 is a message type
+# that is not decoded.
+AIVDM_TYPE22_GPSD = b"!AIVDM,1,1,,A,F030ot22N2P6aoQbhe4736L20000,0*1A\r\n"
 
 # Synthetic Type 18 payload (MMSI 123456789, every other field zero) with
 # the transmit power bit set. Pinned by the Rust BitWriter test
