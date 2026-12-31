@@ -721,6 +721,25 @@ mod tests {
     }
 
     #[test]
+    fn longer_payload_decodes_to_the_body_of_its_first_bits() {
+        // The DTE flag and the spare bit after it are zero and the tail
+        // is ones: a read that ran into the tail would show. So would a
+        // destination of more than its 20 characters, which the length
+        // of the payload would give it.
+        let (mut bits, total) = build_type5(&Fields {
+            destination: b"HAMBURG",
+            dte: false,
+            ..Fields::default()
+        });
+        assert_eq!(total, 424);
+        let at_424_bits = decode_static_and_voyage_a(&bits, total).unwrap();
+        bits.push(0xFF); // 8 bits past the layout
+        let longer = decode_static_and_voyage_a(&bits, total + 8).unwrap();
+        assert_eq!(longer, at_424_bits);
+        assert_eq!(longer.dte, FieldState::Value(false));
+    }
+
+    #[test]
     fn ais_version_covers_every_value() {
         assert_eq!(AisVersion::from_u2(0), AisVersion::Itu1371v1);
         assert_eq!(AisVersion::from_u2(1), AisVersion::Itu1371v3);

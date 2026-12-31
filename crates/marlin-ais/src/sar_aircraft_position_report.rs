@@ -412,14 +412,18 @@ mod tests {
     }
 
     #[test]
-    fn longer_payload_is_tolerated() {
-        let (mut bits, _) = build_type9(&Fields {
-            mmsi: 123,
+    fn longer_payload_decodes_to_the_body_of_its_first_bits() {
+        // The radio status alternates its bits and the tail is ones: a
+        // read that ran into the tail would show.
+        let (mut bits, total) = build_type9(&Fields {
+            radio: 0xA_AAAA,
             ..Fields::default()
         });
-        bits.push(0xFF); // 8 trailing bits the decoder must ignore
-        let msg = decode_sar_aircraft_position_report(&bits, 176).unwrap();
-        assert_eq!(msg.mmsi, 123);
+        let at_the_floor = decode_sar_aircraft_position_report(&bits, total).unwrap();
+        bits.push(0xFF); // 8 bits past the layout
+        let longer = decode_sar_aircraft_position_report(&bits, total + 8).unwrap();
+        assert_eq!(longer, at_the_floor);
+        assert_eq!(longer.radio_status, 0xA_AAAA);
     }
 
     /// gpsd `test/sample.aivdm` T9-1 (BSD-2-Clause), values from its

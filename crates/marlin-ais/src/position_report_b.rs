@@ -424,6 +424,21 @@ mod tests {
     }
 
     #[test]
+    fn longer_payload_decodes_to_the_body_of_its_first_bits() {
+        // The radio status alternates its bits and the tail is ones: a
+        // read that ran into the tail would show.
+        let (mut bits, total) = build_prb(&Fields {
+            radio: 0xA_AAAA,
+            ..Fields::default()
+        });
+        let at_the_floor = decode_position_report_b(&bits, total).unwrap();
+        bits.push(0xFF); // 8 bits past the layout
+        let longer = decode_position_report_b(&bits, total + 8).unwrap();
+        assert_eq!(longer, at_the_floor);
+        assert_eq!(longer.radio_status, 0xA_AAAA);
+    }
+
+    #[test]
     fn payload_of_another_message_type_fails() {
         // A Type 1 has the 168 bits of a Type 18. At the floor, and at 8
         // bits where the payload is too short as well.

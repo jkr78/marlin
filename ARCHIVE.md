@@ -3,6 +3,26 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Test that every AIS body decoder ignores bits past its layout **DONE 2027-01-01**
+  A layout takes more bits than it needs and ignores them, and no
+  test holds that for five floor checks. With those of Types 1 to
+  3, 18, 19 and both parts of Type 24 changed to fail every length
+  but their own, all 349 unit tests of marlin-ais pass (run
+  2026-12-24 on a copy). The same change fails tests of Types 5, 9
+  and 21. gpsd has seen a Type 1 of 204 bits. Add a test for each of
+  the five that a longer payload decodes to the body of its first
+  bits.
+  Found 2026-12-24 in the tests of pull request #10. [ais][ready]
+  Landed: a test per decoder, named for what it holds, builds a
+  payload at the layout's length, appends a tail of ones and
+  compares the two bodies. The decoder of Types 1 to 3 runs, on a
+  Type 1, at 8 and at 36 bits past, the 36 being a payload of 204.
+  Each part of Type 24 goes through its own decoder and through
+  `decode_static_data_b`, which no test held to take more than 168
+  bits; Part A runs at 168, the longest that gpsd takes. Type 5
+  gets a test of its own, where only fixtures of the parser tests
+  held it, and the test of Type 9 compares the whole body where it
+  compared the MMSI.
 - [x] Head the groups of GLOSSARY.md that follow the field states **CANCELLED 2027-01-01**
   The "Field state" section also holds the terms of a message
   failure, the KLV terms and seven entries on times and statuses. A
