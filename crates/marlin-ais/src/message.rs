@@ -817,11 +817,11 @@ mod tests {
 
     // -----------------------------------------------------------------
     // decode(&RawSentence): end-to-end pipeline with the workspace's
-    // sample sentence (known Type 1 MMSI 244 708 736)
+    // sample sentence (Type 1, MMSI 244 708 736)
     // -----------------------------------------------------------------
 
     #[test]
-    fn decode_runs_full_pipeline_on_classic_type1_fixture() {
+    fn decode_runs_full_pipeline_on_sample_type1() {
         let bytes = build_aivdm(1, 1, None, Some(b'A'), b"13aGmP0P00PD;88MD5MTDww@2<0L", 0);
         let raw = parse_raw(&bytes);
         let msg = decode(&raw).unwrap();

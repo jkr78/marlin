@@ -1633,7 +1633,7 @@ def test_ais_streaming_single_fragment() -> None:
     assert messages[0].type_tag == "type1"
 
 
-def test_ais_classic_type1_decodes_field_states() -> None:
+def test_ais_sample_type1_decodes_field_states() -> None:
     # The sample Type 1 sentence: ROT -128 and heading 511 are not
     # available, the timestamp is second 40, the manoeuvre code 0 is not
     # available, navigational status 0 is a value.

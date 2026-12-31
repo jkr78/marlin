@@ -3,6 +3,31 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Find where the Type 1 sample of the workspace came from **DONE 2027-01-01**
+  The sentence `!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23` is
+  the Type 1 of the rustdoc examples, the parser tests, an envelope
+  fixture and the Python vectors, and no file names its source. It
+  is in no file of gpsd (commit 8a6f165, read 2027-01-01). A GitHub
+  code search found it in no other repository, which its punctuation
+  may explain. Find the source and cite it with its licence, or say
+  where the sentence is defined that it is the workspace's own.
+  Found 2027-01-01 with the source of the Type 5 fixture. [ais][draft]
+  Landed: the sentence has no source. It is in no other public code
+  and on no web page that a search found, apart from marlin's own
+  package page. A search for one token of its payload finds
+  `!AIVDM,1,1,,A,133m@ogP00PD;88MD5MTDww@2D7k,0*46` in ten
+  repositories, marnav's tests among them. The two payloads have
+  the same bits from the rate of turn to the RAIM flag:
+  51.229637° N, 4.407047° E, a course over ground of 110.7° and a
+  timestamp of 40. The MMSI, the navigational status and the radio
+  status differ. Where the other sentence came from was not found.
+  Nothing shows how the sample was made; it is in the first commit.
+  The row of `03_aivdm_encapsulation.nmea` in the catalogue of the
+  envelope fixtures now says that the sample is synthetic and names
+  the other sentence. Five Rust test names, one of them with
+  "annex5", one Python test name and two comments called the
+  sentence "classic"; they now say "sample". The sentence is
+  unchanged.
 - [x] Find where the Type 5 fixture of the parser tests came from **DONE 2027-01-01**
   `parser.rs` says `TYPE5_FRAG_A` and `TYPE5_FRAG_B` are "taken from
   the gpsd AIS test corpus (public domain)". Neither fragment is in

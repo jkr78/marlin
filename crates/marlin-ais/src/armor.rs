@@ -156,10 +156,11 @@ mod tests {
     }
 
     #[test]
-    fn decode_classic_aivdm_payload_type1_position() {
-        // The sample sentence used across the workspace (a Type 1
-        // position report). Payload "13aGmP0P00PD;88MD5MTDww@2<0L" with
-        // fill_bits=0 is 28*6 = 168 bits.
+    fn decode_sample_aivdm_payload_type1_position() {
+        // The sample sentence used across the workspace, a synthetic
+        // Type 1 position report. Payload
+        // "13aGmP0P00PD;88MD5MTDww@2<0L" with fill_bits=0 is 28*6 = 168
+        // bits.
         let (bits, total) = decode(b"13aGmP0P00PD;88MD5MTDww@2<0L", 0).unwrap();
         assert_eq!(total, 168);
         assert_eq!(bits.len(), 21); // 168 / 8
