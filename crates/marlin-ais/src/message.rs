@@ -883,8 +883,10 @@ mod tests {
     /// sentences are exactly 160 bits (27 chars × 6 - 2 fill). The
     /// decoder previously enforced a 168-bit floor on both parts and
     /// rejected every Part A frame. Reported by a python-bindings
-    /// consumer with a batch of 160 sentences. This test pulls one
-    /// exemplar through the full envelope → armor → decode pipeline.
+    /// consumer with a batch of 161 sentences. This test pulls one
+    /// exemplar through the full envelope → armor → decode pipeline;
+    /// it is the first sentence of the Type 24 pair of gpsd
+    /// `test/sample.aivdm` (BSD-2-Clause).
     #[test]
     fn decode_real_world_type_24_part_a_at_160_bits() {
         let bytes = b"!AIVDM,1,1,,A,H42O55i18tMET00000000000000,2*6D";
