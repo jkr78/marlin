@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Find where the Type 1 sample of the workspace came from
+  The sentence `!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23` is
+  the Type 1 of the rustdoc examples, the parser tests, an envelope
+  fixture and the Python vectors, and no file names its source. It
+  is in no file of gpsd (commit 8a6f165, read 2027-01-01). A GitHub
+  code search found it in no other repository, which its punctuation
+  may explain. Find the source and cite it with its licence, or say
+  where the sentence is defined that it is the workspace's own.
+  Found 2027-01-01 with the source of the Type 5 fixture. [ais][draft]
 - [ ] Test the floor check of the Type 24 dispatcher
   `decode_static_data_b` fails a payload below 160 bits before it
   reads the part number. With that check removed, all 398 unit
