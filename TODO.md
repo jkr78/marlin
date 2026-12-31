@@ -7,6 +7,24 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Find where the Type 5 fixture of the parser tests came from
+  `parser.rs` says `TYPE5_FRAG_A` and `TYPE5_FRAG_B` are "taken from
+  the gpsd AIS test corpus (public domain)". Neither fragment is in
+  gpsd's `test/sample.aivdm` (read 2027-01-01, the only gpsd file
+  checked), the payload is 454 bits where a Type 5 is 424, and the
+  other fixtures of the crate cite gpsd as BSD-2-Clause. Find the
+  source and cite it with its licence, or replace the fixture with
+  a recorded Type 5 that is cited.
+  Found 2027-01-01 at the review of the longer-payload tests. [ais][draft]
+- [ ] Test the floor check of the Type 24 dispatcher
+  `decode_static_data_b` fails a payload below 160 bits before it
+  reads the part number. With that check removed, all 398 unit
+  tests of marlin-ais pass (run 2027-01-01 on a copy): a Part A or
+  a Part B below 160 bits still fails at the floor of its own
+  decoder. A reserved part number of 40 to 159 bits would decode to
+  `Reserved`, where the rustdoc says `PayloadTooShort`. Add a test
+  that a reserved part number at 159 bits fails.
+  Found 2027-01-01 at the review of the longer-payload tests. [ais][ready]
 - [ ] Report the message type and both lengths in an AIS floor failure
   `AisError::PayloadTooShort` is a unit variant, and its text is
   "payload too short for the chosen decoder" for every message type
