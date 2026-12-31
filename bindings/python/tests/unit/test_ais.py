@@ -2052,6 +2052,38 @@ def test_base_station_report_keeps_the_raw_code_of_an_invalid_field() -> None:
     assert body.radio_status == 0x8C8
 
 
+@pytest.mark.parametrize(
+    ("payload", "whole", "type_tag"),
+    [
+        (b"403OviQuMGCqWrRO9>E6fE700@GO", AIVDM_TYPE4_GPSD, "type4"),
+        (b";4R33:1uUK2F`q?mOt@@GoQ00000", AIVDM_TYPE11_GPSD, "type11"),
+    ],
+    ids=["type4", "type11"],
+)
+def test_base_station_report_below_168_bits_is_a_message_failure(
+    payload: bytes, whole: bytes, type_tag: TypeTag
+) -> None:
+    # The payload of the gpsd sample of each message type, in a sentence
+    # that declares one fill bit: 167 bits, one below the floor.
+    short = aivdm(1, 1, None, "A", payload, 1)
+
+    p = AisParser.streaming()
+    p.feed(short)
+    with pytest.raises(AisError, match="payload too short"):
+        p.next_message()
+
+    p = AisParser.streaming()
+    p.feed(short)
+    with pytest.raises(AisError, match="payload too short"):
+        list(p.iter(strict=True))
+
+    # Lenient iteration skips it and yields the message after it.
+    p = AisParser.streaming()
+    p.feed(short)
+    p.feed(whole)
+    assert [m.type_tag for m in p] == [type_tag]
+
+
 def test_aid_to_navigation_report_gpsd_t21_1() -> None:
     # A two-fragment Type 21 payload (346 bits, misaligned fill) decodes to
     # AidToNavigationReport with type_tag "type21". Expected values are the
