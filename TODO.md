@@ -7,17 +7,26 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Give the UTC time field of a 0183 sentence one name
+  GGA, GLL and RMC name the field `utc`; TTM and TLL name the same
+  kind of field `utc_time`. All five are a `FieldState<UtcTime>`, and
+  the Python properties and dataclass mirrors carry the same split.
+  Decide which name wins and rename the other in Rust and Python,
+  with a line in the migration guide. A breaking rename, so it
+  belongs before 0.4.0 is released.
+  Found 2026-12-31 while naming the date and time of AIS Types 4 and
+  11. [nmea-0183][draft]
 - [ ] Decode AIS Types 4 and 11, the base station report
   Both arrive as `Other`. They share one layout of 168 bits (ITU-R
-  M.1371-6 Table 49): a UTC date and time in six fields, a position,
-  the EPFD type, one bit of transmission control for the AIS
-  satellite message, 9 spare bits, RAIM and the communication state.
-  gpsd skips that bit as spare, as pull request #4 does; libais
-  reads it. Decide whether the date and time are six fields or one
-  struct, as `Eta` is. gpsd's samples hold both types. Move the
-  `BitReader` example of the guide and its test to a type still in
-  `Other`, and read the archived card "Generate each binding class
-  from one field list" first. [ais][draft]
+  M.1371-6 Table 49). Decided 2026-12-31: one `BaseStationReport`
+  under `Type4` and `Type11`; the date and time as one value type,
+  `UtcDateTime`, of six field states, as `Eta` is; the transmission
+  control bit, which gpsd skips as spare, read into a two-variant
+  `TransmissionControl`; a floor of 168. Vectors: the five samples
+  of gpsd. In a commit of its own before the decoder, the `BitReader`
+  example of the guide and the tests that use Type 4 as a type that
+  is not decoded move to Type 22. Binding classes are written by
+  hand. [ais][ready]
 - [ ] Decode AIS Type 27, the AIS satellite message
   It arrives as `Other`. 96 bits (ITU-R M.1371-6 Table 83): a
   position in 1/10 min, a speed in whole knots where 62 is "62 knots
