@@ -77,6 +77,8 @@ pub struct ExtendedPositionReportB {
 
 /// Decode a Type 19 Class B extended position report.
 ///
+/// Bits past 312 are ignored.
+///
 /// # Errors
 ///
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 19.
@@ -477,6 +479,24 @@ mod tests {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn longer_payload_decodes_to_the_body_of_its_first_bits() {
+        // The last three flags and the four spare bits after them are
+        // zero and the tail is ones: a read that ran into the tail
+        // would show.
+        let (mut bits, total) = build_t19(&Fields {
+            raim: false,
+            dte: false,
+            assigned: false,
+            ..Fields::default()
+        });
+        let at_the_floor = decode_extended_position_report_b(&bits, total).unwrap();
+        bits.push(0xFF); // 8 bits past the layout
+        let longer = decode_extended_position_report_b(&bits, total + 8).unwrap();
+        assert_eq!(longer, at_the_floor);
+        assert!(!longer.assigned_flag);
     }
 
     #[test]

@@ -1007,6 +1007,29 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
+    // A payload longer than 168 bits
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn longer_payload_decodes_to_the_body_of_its_first_bits() {
+        // The radio status alternates its bits and the tail is ones: a
+        // read that ran into the tail would show.
+        let (mut bits, total) = build_pra(&Fields {
+            radio: 0x2_AAAA,
+            ..Fields::default()
+        });
+        let at_the_floor = decode_position_report_a(&bits, total).unwrap();
+        // 8 bits past the layout, then the 36 of a payload of 204 bits,
+        // a length gpsd has samples of.
+        for past in [8usize, 36] {
+            bits.resize(21 + past.div_ceil(8), 0xFF);
+            let longer = decode_position_report_a(&bits, total + past).unwrap();
+            assert_eq!(longer, at_the_floor, "{past} bits past the layout");
+        }
+        assert_eq!(at_the_floor.radio_status, 0x2_AAAA);
+    }
+
+    // -----------------------------------------------------------------
     // Works for Type 2 and Type 3 as well (layout is identical)
     // -----------------------------------------------------------------
 

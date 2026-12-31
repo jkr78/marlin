@@ -649,9 +649,9 @@ mod tests {
     // -----------------------------------------------------------------
     //
     // These are well-known public-sample fragments for a Type 5 static-
-    // and-voyage report. Reassembled they produce a single valid
-    // 424-bit Type 5 payload; we just need to confirm the reassembly
-    // path yields Type5 (not an error).
+    // and-voyage report. Reassembled they produce a single Type 5
+    // payload of 454 bits, 30 past its layout; we just need to confirm
+    // the reassembly path yields Type5 (not an error).
     const TYPE5_FRAG_A: &[u8] = b"55P5TL01VIaAL@7WKO@mBplU@<PDhh000000001S;AJ::4A80?4i@E53";
     const TYPE5_FRAG_B: &[u8] = b"1CQWBDhH888888888880";
 

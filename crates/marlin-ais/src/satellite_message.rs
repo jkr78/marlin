@@ -546,12 +546,13 @@ mod tests {
 
     #[test]
     fn longer_payload_decodes_to_the_body_of_its_first_bits() {
-        // The last two bits of the layout set, with a tail of ones
-        // behind them: a read that ran into the tail would show.
+        // The last two bits of the layout are zero and the tail is
+        // ones: a read that ran into the tail, or one taken from the
+        // end of the payload, would show.
         let (mut bits, total) = build(&Fields {
             course: 359,
-            latency: true,
-            spare: 1,
+            latency: false,
+            spare: 0,
             ..Fields::default()
         });
         let at_the_floor = decode_satellite_message(&bits, total).unwrap();

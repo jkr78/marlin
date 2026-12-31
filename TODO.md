@@ -7,16 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Test that every AIS body decoder ignores bits past its layout
-  A layout takes more bits than it needs and ignores them, and no
-  test holds that for five floor checks. With those of Types 1 to
-  3, 18, 19 and both parts of Type 24 changed to fail every length
-  but their own, all 349 unit tests of marlin-ais pass (run
-  2026-12-24 on a copy). The same change fails tests of Types 5, 9
-  and 21. gpsd has seen a Type 1 of 204 bits. Add a test for each of
-  the five that a longer payload decodes to the body of its first
-  bits.
-  Found 2026-12-24 in the tests of pull request #10. [ais][ready]
 - [ ] Report the message type and both lengths in an AIS floor failure
   `AisError::PayloadTooShort` is a unit variant, and its text is
   "payload too short for the chosen decoder" for every message type

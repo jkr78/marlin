@@ -76,6 +76,8 @@ pub struct PositionReportB {
 
 /// Decode a Type 18 Class B position report.
 ///
+/// Bits past 168 are ignored.
+///
 /// # Errors
 ///
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 18.
@@ -421,6 +423,21 @@ mod tests {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn longer_payload_decodes_to_the_body_of_its_first_bits() {
+        // The radio status alternates its bits and the tail is ones: a
+        // read that ran into the tail would show.
+        let (mut bits, total) = build_prb(&Fields {
+            radio: 0xA_AAAA,
+            ..Fields::default()
+        });
+        let at_the_floor = decode_position_report_b(&bits, total).unwrap();
+        bits.push(0xFF); // 8 bits past the layout
+        let longer = decode_position_report_b(&bits, total + 8).unwrap();
+        assert_eq!(longer, at_the_floor);
+        assert_eq!(longer.radio_status, 0xA_AAAA);
     }
 
     #[test]

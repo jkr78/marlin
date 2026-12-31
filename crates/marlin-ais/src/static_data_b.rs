@@ -248,7 +248,8 @@ pub enum StaticDataB {
 /// The dispatcher uses the Part A floor (160 bits) as its own; the
 /// part decoder it dispatches to has its own (168 for Part B). It takes
 /// every part number, so it never returns
-/// [`AisError::WrongPartNumber`].
+/// [`AisError::WrongPartNumber`]. Bits past 160 of a Part A and past
+/// 168 of a Part B are ignored.
 ///
 /// # Errors
 ///
@@ -279,7 +280,7 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
 /// Decode a Type 24 Part A payload (vessel name).
 ///
 /// Use [`decode_static_data_b`] to decode whichever part a payload
-/// holds.
+/// holds. Bits past 160 are ignored.
 ///
 /// # Errors
 ///
@@ -306,6 +307,8 @@ pub fn decode_static_data_b_24a(
 }
 
 /// Decode a Type 24 Part B payload.
+///
+/// Bits past 168 are ignored.
 ///
 /// # Errors
 ///
@@ -990,6 +993,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn longer_part_a_payload_decodes_to_the_body_of_its_first_bits() {
+        // 168 bits, the longest Part A that gpsd takes. The name fills
+        // its 20 characters and the tail is ones: a read that ran into
+        // the tail would show.
+        let (mut bits, total) = build_part_a(42, b"ABCDEFGHIJKLMNOPQRST");
+        assert_eq!(total, STATIC_DATA_B_24A_BITS);
+        let at_the_floor = decode_static_data_b_24a(&bits, total).unwrap();
+        bits.push(0xFF); // 8 bits past the layout
+        let longer = decode_static_data_b_24a(&bits, total + 8).unwrap();
+        assert_eq!(longer, at_the_floor);
+        assert_eq!(longer.vessel_name, text("ABCDEFGHIJKLMNOPQRST"));
+        // The dispatcher has a floor check of its own.
+        assert_eq!(
+            decode_static_data_b(&bits, total + 8),
+            Ok(StaticDataB::PartA(at_the_floor))
+        );
+    }
+
+    #[test]
+    fn longer_part_b_payload_decodes_to_the_body_of_its_first_bits() {
+        // The VDES capabilities end in a zero bit and the tail is ones:
+        // a read that ran into the tail would show.
+        let (mut bits, total) = build_part_b(&Fields {
+            vdes: 2,
+            ..Fields::default()
+        });
+        assert_eq!(total, STATIC_DATA_B_24B_BITS);
+        let at_the_floor = decode_static_data_b_24b(&bits, total).unwrap();
+        bits.push(0xFF); // 8 bits past the layout
+        let longer = decode_static_data_b_24b(&bits, total + 8).unwrap();
+        assert_eq!(longer, at_the_floor);
+        assert_eq!(longer.vdes_capabilities, VdesCapabilities::AsmVdeTer);
+        // The dispatcher has a floor check of its own.
+        assert_eq!(
+            decode_static_data_b(&bits, total + 8),
+            Ok(StaticDataB::PartB(at_the_floor))
+        );
+    }
+
     // -----------------------------------------------------------------
     // Error: payload of another message type, or of the other part
     // -----------------------------------------------------------------
@@ -1043,7 +1086,7 @@ mod tests {
             Err(AisError::WrongPartNumber { got: 0 })
         );
 
-        // Stations pad a Part A to 168 bits, which is the Part B floor.
+        // A Part A of 168 bits is at the Part B floor.
         let mut padded = bits;
         padded.push(0);
         assert_eq!(
