@@ -27,10 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     to stop: `TransmissionControl::Stop` (0) or `Request` (1), with
     `code()`. gpsd reads the bit as spare. A station built before the
     standard had Type 27 sends 0 and reads as `Stop`.
-  - The floor is 168 bits and the bits past it are ignored. A payload
-    of either message type below the floor is
-    `AisError::PayloadTooShort`. It gave `AisMessageBody::Other`. The
-    9 spare bits are not read.
+  - The floor is 168 bits and the bits past it are ignored. The 9
+    spare bits are not read.
   See [Types 4 and 11 are decoded](../../docs/migration-0.4.md#types-4-and-11-are-decoded).
 - Type 27 decodes: `decode_satellite_message`, `SatelliteMessage`,
   `PositionLatency` and `SATELLITE_MESSAGE_BITS` (96), with the variant
@@ -53,9 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `PositionLatency::LessThan5Seconds` (0) or `GreaterThan5Seconds`
     (1), with `code()`. gpsd and libais name the bit GNSS.
   - The floor is 96 bits and the bits past it are ignored: receivers
-    also hand the message over at 168 bits. A payload below the floor
-    is `AisError::PayloadTooShort`. It gave `AisMessageBody::Other`.
-    The spare bit is not read.
+    also hand the message over at 168 bits. The spare bit is not read.
   - The repeat indicator is not checked. The standard asks for 3 on
     every Type 27, stations send others, and
     `AisMessage::repeat_indicator` has what was sent.
@@ -285,6 +281,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   with a wildcard arm now takes them there.
   `NavStatus::Underway` replaces `UnderwayUsingEngine` (code 0), which
   is removed: edition 6 gives the code as under way.
+- Types 4, 11 and 27 no longer arrive as `AisMessageBody::Other`: they
+  decode to `AisMessageBody::Type4`, `Type11` and `Type27` (see Added).
+  An arm that read one of them out of `Other` no longer sees it, and
+  the compiler does not say so: a wildcard arm now takes it. A payload
+  below the floor of its message type, 168 bits for Types 4 and 11 and
+  96 bits for Type 27, is `AisError::PayloadTooShort`. It gave an
+  `Other` of that length. See
+  [Types 4 and 11 are decoded](../../docs/migration-0.4.md#types-4-and-11-are-decoded)
+  and [Type 27 is decoded](../../docs/migration-0.4.md#type-27-is-decoded).
 - `AtonType::RaconOrMaton` replaces `Racon` (code 2) and
   `AtonType::FixedStructure` replaces `FixedStructureOffshore`
   (code 3), as edition 6 widens both; the old names are removed. What
