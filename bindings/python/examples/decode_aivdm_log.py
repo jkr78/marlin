@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decode a captured AIVDM log into AIS messages.
+"""Decode an AIVDM log into AIS messages.
 
 Demonstrates:
  - single-fragment Type 1 (position report A)
@@ -8,13 +8,14 @@ Demonstrates:
 
 from marlin.ais import AisParser, AisMessage, Other, PositionReportA, StaticAndVoyageA
 
-# Type 1: position report A, single fragment.
+# Type 1: position report A, single fragment. A synthetic sentence.
 # Type 5: static + voyage data, split across two !AIVDM fragments
-# sharing sequence-id "3".
+# sharing sequential id 3: the multi-fragment example of gpsd
+# www/AIVDM.adoc (BSD-2-Clause).
 LOG = (
     b"!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23\r\n"
-    b"!AIVDM,2,1,3,A,55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp888,0*1E\r\n"
-    b"!AIVDM,2,2,3,A,88888888880,2*27\r\n"
+    b"!AIVDM,2,1,3,B,55P5TL01VIaAL@7WKO@mBplU@<PDhh000000001S;AJ::4A80?4i@E53,0*3E\r\n"
+    b"!AIVDM,2,2,3,B,1@0000000000000,2*55\r\n"
 )
 
 

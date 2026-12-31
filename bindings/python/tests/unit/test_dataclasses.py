@@ -343,7 +343,7 @@ def test_ais_position_report_a_round_trip() -> None:
     assert d["body"]["mmsi"] > 0
     # An enum payload is the member's int value inside the state mirror.
     assert d["body"]["navigation_status"] == {"kind": "value", "value": 0}
-    # Classic fixture carries ROT -128 and heading 511: not available.
+    # The sample sentence carries ROT -128 and heading 511: not available.
     assert d["body"]["rate_of_turn"] == {"kind": "not_available"}
     assert d["body"]["true_heading_deg"] == {"kind": "not_available"}
     assert d["body"]["timestamp"] == {"kind": "value", "value": {"second": 40}}

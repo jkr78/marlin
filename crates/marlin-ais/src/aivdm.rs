@@ -214,8 +214,8 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn parses_classic_single_fragment_aivdm() {
-        // Classic Type 1 position report fixture.
+    fn parses_sample_single_fragment_aivdm() {
+        // The workspace's sample Type 1 position report.
         let bytes = build_aivdm(1, 1, None, Some(b'A'), b"13aGmP0P00PD;88MD5MTDww@2<0L", 0);
         let raw = parse_raw(&bytes);
         let h = parse_aivdm_wrapper(&raw).expect("parse");

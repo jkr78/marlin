@@ -4,9 +4,9 @@ Golden-file test inputs for `marlin-nmea-envelope`. Each file is a
 byte-exact NMEA 0183 payload; corresponding assertions live in
 `../golden.rs`.
 
-Envelope fixtures may be synthetic. Higher-layer crates
-(`marlin-nmea-0183`, `marlin-ais`) will use real captures when those are
-implemented.
+Envelope fixtures may be synthetic. The higher-layer crates
+(`marlin-nmea-0183`, `marlin-ais`) test against recorded sentences as
+well.
 
 ## Catalogue
 
@@ -14,7 +14,7 @@ implemented.
 | --- | --- | --- |
 | `01_gga_basic.nmea` | Classic `$GPGGA` with CRLF terminator and 14 fields (two trailing empty) | NMEA 0183 specification example (widely cited; checksum `*47`) |
 | `02_hdt_no_terminator.nmea` | `$INHDT` with **no** terminator — the UDP-datagram case | Synthetic |
-| `03_aivdm_encapsulation.nmea` | `!AIVDM` encapsulation sentence with CRLF | Synthetic (payload follows ITU-R M.1371 armor) |
+| `03_aivdm_encapsulation.nmea` | `!AIVDM` encapsulation sentence with CRLF: the workspace's sample Type 1 sentence | Synthetic: no source is known. A Type 1 position report (MMSI 244708736). Its position, course over ground and timestamp are those of the widely copied `!AIVDM,1,1,,A,133m@ogP00PD;88MD5MTDww@2D7k,0*46`; the MMSI, navigational status and radio status differ. |
 | `04_rmc_lowercase_checksum.nmea` | `$GPRMC` with the checksum rendered in **lowercase** hex | Synthetic |
 | `05_stream_mixed_terminators.nmea` | Three back-to-back sentences terminated by CRLF / LF / CR respectively | Synthetic |
 | `06_tagged_sentence.nmea` | `\c:1577836800*XX\$GPGGA...` — NMEA 4.10 TAG block with valid checksum | Synthetic (timestamp tag format per IEC 61162-450) |

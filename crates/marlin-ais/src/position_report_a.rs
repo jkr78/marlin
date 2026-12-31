@@ -450,7 +450,7 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn decodes_classic_annex5_position_report() {
+    fn decodes_sample_position_report() {
         let (bits, total) = crate::armor::decode(b"13aGmP0P00PD;88MD5MTDww@2<0L", 0).unwrap();
         let pra = decode_position_report_a(&bits, total).unwrap();
         assert_eq!(pra.mmsi, 244_708_736);

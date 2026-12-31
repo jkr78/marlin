@@ -555,7 +555,7 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn one_shot_single_fragment_classic_type1() {
+    fn one_shot_single_fragment_sample_type1() {
         let mut p = AisFragmentParser::new(OneShot::new());
         let sentence = build_aivdm(1, 1, None, Some(b'A'), b"13aGmP0P00PD;88MD5MTDww@2<0L", 0);
         p.feed(&sentence);

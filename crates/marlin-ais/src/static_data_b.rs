@@ -948,7 +948,9 @@ mod tests {
     /// That matches ITU-R M.1371-6 §A7-3.22, Table 76 (40-bit header +
     /// 120-bit name). v0.1.0 enforced 168 as the floor for both parts and
     /// rejected every Part A frame with `PayloadTooShort`. Reported by
-    /// a Python-bindings consumer with a batch of 160 sentences.
+    /// a Python-bindings consumer with a batch of 161 sentences. The
+    /// payload is that of the first sentence of the Type 24 pair of
+    /// gpsd `test/sample.aivdm` (BSD-2-Clause).
     #[test]
     fn part_a_at_spec_canonical_160_bits_decodes() {
         let payload = b"H42O55i18tMET00000000000000";
