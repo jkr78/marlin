@@ -3,6 +3,18 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Head the groups of GLOSSARY.md that follow the field states **CANCELLED 2027-01-01**
+  The "Field state" section also holds the terms of a message
+  failure, the KLV terms and seven entries on times and statuses. A
+  review of 2026-12-31 asked for headings. Three were tried (Message
+  failures, KLV, Fields) and dropped at review: "Fields" misnames its
+  group, since two of the seven are not single fields while nineteen
+  field entries stay under other headings, and the 0.3 migration
+  guide says its terms are the "Field state" entries, of which it
+  uses Layout and Timestamp. Nothing reads the headings and a term
+  is found by its name, so the section stays as it is. Reopen with a
+  regrouping of the whole glossary, or when a reader cannot find a
+  term under its heading. [docs]
 - [x] Decode AIS Type 27, the AIS satellite message **DONE 2026-12-31**
   It arrives as `Other`. 96 bits (ITU-R M.1371-6 Table 83): a
   position in 1/10 min, a speed in whole knots where 62 is "62 knots
