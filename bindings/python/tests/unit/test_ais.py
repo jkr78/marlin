@@ -815,7 +815,7 @@ def test_base_station_report_shape() -> None:
     assert p.transmission_control == TransmissionControl.REQUEST
     assert p.raim is True
     assert p.radio_status == 0x105DF
-    # Defaults fire for unset fields:
+    # A keyword left out takes its default:
     assert p.position_accuracy is False
 
 
@@ -887,7 +887,7 @@ def test_sar_aircraft_position_report_shape() -> None:
     assert p.longitude_deg.value == pytest.approx(-6.2)
     assert p.altitude_sensor == AltitudeSensor.BAROMETRIC
     assert p.dte is True
-    # Defaults fire for unset fields:
+    # A keyword left out takes its default:
     assert p.position_accuracy is False
     assert p.course_over_ground_deg == FieldState.NotAvailable()
     assert p.timestamp == FieldState.NotAvailable()
@@ -969,7 +969,7 @@ def test_aid_to_navigation_report_shape() -> None:
     assert p.off_position is True
     assert p.aton_status == 0xA5
     assert p.virtual_aton is True
-    # Defaults fire for unset fields:
+    # A keyword left out takes its default:
     assert p.position_accuracy is False
     assert p.raim is False
     assert p.assigned_flag is False
