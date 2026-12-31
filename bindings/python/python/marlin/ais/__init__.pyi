@@ -186,7 +186,7 @@ class TransmitPower:
 
 @final
 class TransmissionControl:
-    """Transmission control for the AIS satellite broadcast message: one bit
+    """Transmission control for the AIS satellite message: one bit
     of Types 4 and 11 (ITU-R M.1371-6 Table 49), by which a base station
     tells the Class A stations in its coverage area to transmit Type 27 or
     to stop. The int values are the wire codes: `STOP = 0`, `REQUEST = 1`.

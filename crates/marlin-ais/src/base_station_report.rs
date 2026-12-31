@@ -4,9 +4,9 @@
 //! sends Type 4 on a schedule; a mobile station sends Type 11, the UTC
 //! and date response, only in answer to a Type 10 inquiry. The two
 //! share one layout: a UTC date and time, the position of the station,
-//! and one bit of transmission control for the AIS satellite broadcast
-//! message. The 19-bit `radio_status` is the SOTDMA communication
-//! state, as on Types 1 to 3.
+//! and one bit of transmission control for the AIS satellite message.
+//! The 19-bit `radio_status` is the SOTDMA communication state, as on
+//! Types 1 to 3.
 
 use marlin_field::FieldState;
 
@@ -29,9 +29,9 @@ const YEAR: Partition<u16> = Partition {
     scale: whole_u16,
 };
 
-/// Transmission control for the AIS satellite broadcast message, one
-/// bit of Types 4 and 11 (ITU-R M.1371-6 Table 49): what a base station
-/// tells the Class A stations in its coverage area about Type 27.
+/// Transmission control for the AIS satellite message, one bit of
+/// Types 4 and 11 (ITU-R M.1371-6 Table 49): what a base station tells
+/// the Class A stations in its coverage area about Type 27.
 /// Exhaustive: a one-bit field cannot grow.
 ///
 /// The bit was spare before the standard had Type 27, and a station
