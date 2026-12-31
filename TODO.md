@@ -7,6 +7,15 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Cite a public source for the short Type 21 sentence
+  The 246-bit Type 21 of `04_type21_short.nmea` and of the T21-neg
+  test of `aid_to_navigation_report.rs` names a line of a file in a
+  private repository as its source, and that line now holds another
+  sentence. The sentence is in `squidpickles/ais`
+  (`src/messages/aid_to_navigation_report.rs`) and in
+  `sarfata/kbox-firmware` (`tools/nmea-tester/nmea-sample.log`).
+  Check the licence of each, pick one and cite it at both sites.
+  Found 2027-01-01 with the source of the Type 1 sample. [ais][ready]
 - [ ] Test the floor check of the Type 24 dispatcher
   `decode_static_data_b` fails a payload below 160 bits before it
   reads the part number. With that check removed, all 398 unit
