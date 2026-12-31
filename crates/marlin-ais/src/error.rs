@@ -10,8 +10,8 @@
 /// could not use whole. A field's value never
 /// fails the message: a sentinel, reserved or out-of-range code decodes
 /// to the field's [`FieldState`](crate::FieldState), and a field whose
-/// bits lie past the payload end is not available. Trailing bits past
-/// the type's length are ignored, and a message type that
+/// bits lie past the payload end is not available. Bits past the
+/// layout are ignored, and a message type that
 /// [`decode_message`](crate::decode_message) does not decode is a raw
 /// payload, not an error.
 ///

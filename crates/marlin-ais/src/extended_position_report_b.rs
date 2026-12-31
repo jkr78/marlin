@@ -77,6 +77,8 @@ pub struct ExtendedPositionReportB {
 
 /// Decode a Type 19 Class B extended position report.
 ///
+/// Bits past 312 are ignored.
+///
 /// # Errors
 ///
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 19.

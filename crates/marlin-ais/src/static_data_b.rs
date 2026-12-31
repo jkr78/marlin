@@ -248,7 +248,8 @@ pub enum StaticDataB {
 /// The dispatcher uses the Part A floor (160 bits) as its own; the
 /// part decoder it dispatches to has its own (168 for Part B). It takes
 /// every part number, so it never returns
-/// [`AisError::WrongPartNumber`].
+/// [`AisError::WrongPartNumber`]. Bits past 160 of a Part A and past
+/// 168 of a Part B are ignored.
 ///
 /// # Errors
 ///
@@ -279,7 +280,7 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
 /// Decode a Type 24 Part A payload (vessel name).
 ///
 /// Use [`decode_static_data_b`] to decode whichever part a payload
-/// holds.
+/// holds. Bits past 160 are ignored.
 ///
 /// # Errors
 ///
@@ -306,6 +307,8 @@ pub fn decode_static_data_b_24a(
 }
 
 /// Decode a Type 24 Part B payload.
+///
+/// Bits past 168 are ignored.
 ///
 /// # Errors
 ///

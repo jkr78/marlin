@@ -76,6 +76,8 @@ pub struct PositionReportB {
 
 /// Decode a Type 18 Class B position report.
 ///
+/// Bits past 168 are ignored.
+///
 /// # Errors
 ///
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 18.
