@@ -31,6 +31,7 @@ POSITIONAL = {
     "UtcDate": "a value type: a date is its day, month and year",
     "Dimensions": "a value type: the four distances from the reference point to the hull",
     "Eta": "a value type: an ETA is its month, day, hour and minute",
+    "UtcDateTime": "a value type: a date and time is its year, month, day, hour, minute and second",
     "ManufacturerId": "a value type: a mnemonic code, a unit model code and a serial number",
     "ShipType": "one code",
     "BitReader": "a tool: a payload and its length in bits",

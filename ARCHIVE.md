@@ -3,6 +3,28 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decode AIS Types 4 and 11, the base station report **DONE 2026-12-31**
+  Both arrive as `Other`. They share one layout of 168 bits (ITU-R
+  M.1371-6 Table 49). Decided 2026-12-31: one `BaseStationReport`
+  under `Type4` and `Type11`; the date and time as one value type,
+  `UtcDateTime`, of six field states, as `Eta` is; the transmission
+  control bit, which gpsd skips as spare, read into a two-variant
+  `TransmissionControl`; a floor of 168. Vectors: the five samples
+  of gpsd. In a commit of its own before the decoder, the `BitReader`
+  example of the guide and the tests that use Type 4 as a type that
+  is not decoded move to Type 22. Binding classes are written by
+  hand. [ais][ready]
+  Landed: `decode_base_station_report` reads both message types into
+  one `BaseStationReport`, under `AisMessageBody::Type4` and
+  `Type11`, and in Python under the type tags `"type4"` and
+  `"type11"`. The five samples of gpsd decode to its checked values.
+  All five have the transmission control bit at 0, so `Request` is
+  held by a built payload alone. The month, day, hour and minute
+  partitions of the ETA moved to the shared types, where the date and
+  time reads them too. A Type 4 or 11 shorter than 168 bits, which
+  was an `Other` of that length, is now a message failure. The guide
+  reads a Type 22 where it read a Type 4. Not done: the generation of
+  binding classes from one field list, whose card stays closed.
 - [x] Settle whether a GGA of 13 fields decodes **DONE 2026-12-24**
   `decode_gga` of marlin-nmea-0183 requires 14 fields. Every GGA of
   gpsd's capture of a Saab R4 AIS transponder has 13, with a valid

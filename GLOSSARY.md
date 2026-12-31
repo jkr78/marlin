@@ -440,8 +440,16 @@ not available, 61–63 are positioning-system statuses (manual input, dead
 reckoning, inoperative).
 _Avoid_: time stamp, UTC second
 
+**UTC date and time**:
+The date and time of day a **base station report** carries: a year, month,
+day, hour, minute and second, each a **wire field** with its own **field
+state**. A **value type**.
+_Avoid_: timestamp (the second of a position fix), datetime, UTC time (a
+time of day in 0183)
+
 **Radio status**:
-The communication-state tail of a position report: the SOTDMA/ITDMA
+The communication-state tail of a position report or a **base station
+report**: the SOTDMA/ITDMA
 slot-allocation bits, with the selector bit where the message has one.
 _Avoid_: communication state (ITU's wording), sync state
 
@@ -534,6 +542,22 @@ M.2092) a station declares it supports beyond AIS, in Type 24 Part B. A
 **plain field**. A station built before edition 6 sends the code for AIS
 only.
 _Avoid_: VDES support, VDES flags
+
+**Base station report**:
+The **message body** of Types 4 and 11: a UTC date and time, the position
+of the station that sent it and its **transmission control**. A base
+station sends Type 4 on a schedule; a mobile station sends Type 11 only in
+answer to an inquiry.
+_Avoid_: UTC and date response (for the body: it is ITU's name for a Type
+11 alone), UTC report, base station message
+
+**Transmission control**:
+Whether a base station asks the Class A stations in its coverage area to
+send Type 27, the AIS satellite message, or to stop sending it, as a
+**base station report** carries it. A **plain field**. A station built
+before the standard had Type 27 sends the code for stop.
+_Avoid_: long-range control (edition 5's wording), Message 27 flag,
+satellite flag
 
 **SAR aircraft**:
 A search-and-rescue aircraft reporting via Type 9, MMSI `111MIDxxx`. Reports

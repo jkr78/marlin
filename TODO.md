@@ -7,6 +7,100 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Give the UTC time field of a 0183 sentence one name
+  GGA, GLL and RMC name the field `utc`; TTM and TLL name the same
+  kind of field `utc_time`. All five are a `FieldState<UtcTime>`, and
+  the Python properties and dataclass mirrors carry the same split.
+  Decide which name wins and rename the other in Rust and Python,
+  with a line in the migration guide. A breaking rename, so it
+  belongs before 0.4.0 is released.
+  Found 2026-12-31 while naming the date and time of AIS Types 4 and
+  11. [nmea-0183][draft]
+- [ ] Decode AIS Type 27, the AIS satellite message
+  It arrives as `Other`. 96 bits (ITU-R M.1371-6 Table 83): a
+  position in 1/10 min, a speed in whole knots where 62 is "62 knots
+  or faster", a course in whole degrees, one bit of position
+  latency, and a repeat indicator that is always 3. Receivers also
+  hand it over at 168 bits, which gpsd calls the more common: in one
+  such payload the 16 bits after the body are its frame check
+  sequence. So the floor is 96, and a test holds a payload of 168.
+  Decide the names: gpsd, libais and pull request #2 call the
+  latency bit GNSS. Fixtures: two samples of gpsd and two payloads
+  of pull requests #2 and #10. [ais][draft]
+- [ ] Test that every AIS body decoder ignores bits past its layout
+  A layout takes more bits than it needs and ignores them, and no
+  test holds that for five floor checks. With those of Types 1 to
+  3, 18, 19 and both parts of Type 24 changed to fail every length
+  but their own, all 349 unit tests of marlin-ais pass (run
+  2026-12-24 on a copy). The same change fails tests of Types 5, 9
+  and 21. gpsd has seen a Type 1 of 204 bits. Add a test for each of
+  the five that a longer payload decodes to the body of its first
+  bits.
+  Found 2026-12-24 in the tests of pull request #10. [ais][ready]
+- [ ] Report the message type and both lengths in an AIS floor failure
+  `AisError::PayloadTooShort` is a unit variant, and its text is
+  "payload too short for the chosen decoder" for every message type
+  and length. `NotEnoughFields` of marlin-nmea-0183 carries
+  `expected` and `got`. A caller that counts failures by message
+  type reads the payload again. Decide: a variant beside it with the
+  message type, the floor and the bit count (ADR-0013), or a change
+  to the unit variant before 0.4.0 is released. A body decoder
+  knows its message type, so it can raise the failure itself.
+  Found 2026-12-24 in pull request #10. [ais][draft]
+- [ ] Settle whether the Python AisError gets a variant
+  `EnvelopeError`, `EnvelopeGroupError`, `Nmea0183DecodeError` and
+  the three KLV errors carry `variant`, the name of the Rust variant
+  in snake case. `AisError` has none, and its docstring says so:
+  "the message names the fault". A caller tells a bad armor
+  character from a short payload by the text of the message. If it
+  gets one: set it on `AisError` and its subclasses, type it as a
+  `Literal` in the stub, and list the tags in the docstring and the
+  guide.
+  Found 2026-12-24 in pull request #10. [py][draft]
+- [ ] Settle whether a decoded AIS message says how long its payload was
+  A body decoder ignores the bits past its layout, and only `Other`
+  keeps `total_bits`. A caller of the parser cannot tell a Type 27
+  of 96 bits from one of 168, which gpsd calls the more common, or
+  a Type 1 of 168 from one of 204. Of two Type 27 of 168 bits read,
+  one is a whole message with its frame check sequence after it,
+  and one gives a ship at 57 kn with a repeat indicator the standard
+  does not allow. Options: `total_bits` on `AisMessage`, a failure
+  the caller asks for, or nothing.
+  Found 2026-12-24 in pull request #10. [ais][draft]
+- [ ] Settle whether an AIS payload one armor character short decodes
+  A Type 18 of 162 bits is a message failure: the floor is 168, and
+  gpsd and libais fail it too. One such payload came with a pull
+  request, without the sentence of its receiver. It holds a whole
+  position, and its 13 bits of communication state begin the fixed
+  state of a Class B "CS" unit. Its sender counts 4 such per
+  million, not checked. A floor follows traffic (ADR-0008): 168 as
+  now, or 162 with a `radio_status` that can be not available,
+  which Types 1 to 3 were refused at 163. Zero bits in place of the
+  lost ones would be a value nobody sent.
+  Found 2026-12-24 in pull request #10. [ais][draft]
+- [ ] Give a decoded AIS message its message type number
+  Only `AisMessageBody::Other` carries `msg_type`. A caller that
+  publishes the type number of every message writes its own match
+  from variant to number (1, 2, 3, 4, 5, 9, 11, 18, 19, 21, 24). Add
+  an accessor on `AisMessageBody` that gives the number for every
+  variant, 24 for both parts of Type 24, with a test per variant.
+  Found 2026-12-24 while ais-ingest moved to `main`. [ais][ready]
+- [ ] Give every coded enum of marlin-ais a code()
+  `NavStatus`, `EpfdType`, `ManoeuvreIndicator`, `PositioningStatus`,
+  `AtonType` and `ShipType` have `code() -> u8`. `TransmitPower`,
+  `VdesCapabilities`, `AltitudeSensor` and `AisVersion` have none, so
+  a caller that carries the number writes a match for each of the
+  four. Add `code()` to the four, with a test that it is the number
+  the decoder read.
+  Found 2026-12-24 while ais-ingest moved to `main`. [ais][ready]
+- [ ] Correct the docs of the reassembler timeout and the sequential id
+  `AisReassembler::with_timeout_ms` (`reassembly.rs`) says "a partial
+  older than `timeout_ms` is discarded"; `tick` measures the time
+  since the last fragment of the partial, not since the first. The
+  doc of `AivdmHeader::sequential_id` (`aivdm.rs`) says `None` for a
+  single-fragment message; `parse_aivdm_wrapper` gives `Some` when
+  such a sentence carries an id. Say in each what the code does.
+  Found 2026-12-24 while ais-ingest moved to `main`. [ais][ready]
 - [ ] Stop the macOS wheel job from failing a run for lack of a runner
   The `universal2-apple-darwin` job of `python-bindings.yml` runs on
   `macos-latest`, arm64. GitHub offers a job to a runner three times,
@@ -186,13 +280,16 @@ commit that closes them.
   them. The `marlin.ais` stub cites ADR-0009, which a reader of the
   wheel cannot open, and the runtime `marlin.envelope` says "any
   shape", a word the glossary avoids. Measured 2026-12-18. [py][draft]
-- [ ] Give each stub property the docstring it has at runtime
-  31 properties have a docstring at runtime and none in their stub, so
-  `help()` describes them and a hover shows the type alone: 26 of
-  `marlin.envelope` in 7 classes, 3 of `marlin.field.FieldState` and 2
-  of `marlin.klv.St0601`. Measured 2026-12-17. Copy each from the doc
-  comment of its getter, as `DiscardedGroup` and
-  `marlin.ais.DiscardedPartial` have theirs. [py][ready]
+- [ ] Give every stub member the docstring it has at runtime
+  A property, method or function can have a docstring at runtime and
+  none in its stub, so `help()` describes it and a hover shows the
+  type alone. `test_stub_agreement.py` compares the words only where
+  the stub has a docstring, so nothing holds the gap. Counted
+  2026-12-31: 8 of 21 module functions (`parse` and `parse_line` of
+  `marlin.envelope`, six of `marlin.klv`) and about 18 methods,
+  beside the 31 properties measured 2026-12-17. First make the test
+  fail for a stub member that is short, then copy each docstring
+  from its doc comment. [py][ready]
 - [ ] Check the cause of a discarded group before raising its error
   `DiscardedGroup` reads its cause when `.cause` or `repr` is asked.
   So for a `GroupDiscardCause` the bindings do not know, `ais_err`
@@ -279,7 +376,10 @@ commit that closes them.
   latitude and longitude signs and the 27- and 28-bit signed edge cases. A
   Kystverket open-feed capture of 2026-10-02 is kept outside the repo (203 s,
   9 047 lines, 174 single-sentence Type 21, no Type 9; NLOD licence,
-  attribution required), and live captures of 2026-12-09 exist. [ais][ready]
+  attribution required), and live captures of 2026-12-09 exist. Pull request
+  #10 has two payloads of a production feed, a Type 18 of 162 bits and a
+  Type 27 of 168, without the sentences as their receiver wrote them.
+  [ais][ready]
 - [ ] Validate the PSXN decoder against a live capture
   The decoder matches the legacy Python semantics and has never been checked
   against a live Seapath or MRU feed. Candidates: `$PSXN,10` with known roll,
@@ -341,13 +441,12 @@ commit that closes them.
   remains is the `message.rs` routing builders, `build_with_repeat_indicator`
   (2026-12-10) included. Raised by a Standards review.
   [ais][ready]
-- [ ] Decode AIS Types 4 and 27, and binary Types 6 and 8
-  Still routed to `Other`. Types 4 and 27 did not appear in the 2026-09-22
-  Kystverket capture; Types 6 and 8 (78 messages there) have no consumer use yet.
-  Before adding the binding classes, read the archived card "Generate each
-  binding class from one field list".
-  The `BitReader` example in the guide of the bindings and its test read
-  a Type 4: move both to a message type that still arrives as `Other`.
+- [ ] Decode AIS binary Types 6 and 8
+  Still routed to `Other`. The 2026-09-22 Kystverket capture has 78 of
+  them, and they have no consumer use yet. Before adding the binding
+  classes, read the archived card "Generate each binding class from one
+  field list". Types 4, 11 and 27, once part of this card, have cards
+  of their own.
 - [ ] Decode radar sentences OSD, RSD, TTD, TLB in marlin-nmea-0183
   OSD would let an ARPA consumer take own-ship data from the radar instead of
   configuration. Follow-up to the HDG/TTM/TLL decoders.

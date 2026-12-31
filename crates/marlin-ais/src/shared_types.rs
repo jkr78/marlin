@@ -51,14 +51,18 @@ pub(crate) mod sentinel {
     /// Unit serial number "not available": the serial number's share of
     /// an all-`@` field.
     pub const UNIT_SERIAL_NUMBER_NOT_AVAILABLE: u32 = 0;
-    /// ETA month "not available".
-    pub const ETA_MONTH_NOT_AVAILABLE: u8 = 0;
-    /// ETA day "not available".
-    pub const ETA_DAY_NOT_AVAILABLE: u8 = 0;
-    /// ETA hour "not available".
-    pub const ETA_HOUR_NOT_AVAILABLE: u8 = 24;
-    /// ETA minute "not available".
-    pub const ETA_MINUTE_NOT_AVAILABLE: u8 = 60;
+    /// UTC year "not available" (Types 4 and 11).
+    pub const YEAR_NOT_AVAILABLE: u16 = 0;
+    /// Month "not available" (the ETA of Type 5, the UTC date of Types
+    /// 4 and 11).
+    pub const MONTH_NOT_AVAILABLE: u8 = 0;
+    /// Day "not available".
+    pub const DAY_NOT_AVAILABLE: u8 = 0;
+    /// Hour "not available".
+    pub const HOUR_NOT_AVAILABLE: u8 = 24;
+    /// Minute "not available", and the UTC second of Types 4 and 11.
+    /// The timestamp of a position report has its own codes.
+    pub const MINUTE_OR_SECOND_NOT_AVAILABLE: u8 = 60;
     /// Draught "not available", in 0.1 m.
     pub const DRAUGHT_NOT_AVAILABLE: u8 = 0;
     /// Draught "25.5 m or greater", in 0.1 m.
@@ -137,6 +141,42 @@ pub(crate) const SPEED_OVER_GROUND: Partition<f64> = Partition {
     over_range: Some(sentinel::SOG_OVER_RANGE as i64),
     defined: 0..=1021,
     scale: tenths,
+};
+
+/// Month of the year, 4 bits (the ETA of Type 5, the UTC date of Types
+/// 4 and 11): 0 not available, 1..=12 defined, 13..=15 invalid.
+pub(crate) const MONTH: Partition<u8> = Partition {
+    not_available: sentinel::MONTH_NOT_AVAILABLE as i64,
+    over_range: None,
+    defined: 1..=12,
+    scale: whole_u8,
+};
+
+/// Day of the month, 5 bits: 0 not available, 1..=31 defined.
+pub(crate) const DAY: Partition<u8> = Partition {
+    not_available: sentinel::DAY_NOT_AVAILABLE as i64,
+    over_range: None,
+    defined: 1..=31,
+    scale: whole_u8,
+};
+
+/// Hour of the day, 5 bits: 24 not available, 0..=23 defined, 25..=31
+/// invalid.
+pub(crate) const HOUR: Partition<u8> = Partition {
+    not_available: sentinel::HOUR_NOT_AVAILABLE as i64,
+    over_range: None,
+    defined: 0..=23,
+    scale: whole_u8,
+};
+
+/// Minute of the hour, 6 bits: 60 not available, 0..=59 defined,
+/// 61..=63 invalid. The UTC second of Types 4 and 11 has the same
+/// codes; the timestamp of a position report does not.
+pub(crate) const MINUTE_OR_SECOND: Partition<u8> = Partition {
+    not_available: sentinel::MINUTE_OR_SECOND_NOT_AVAILABLE as i64,
+    over_range: None,
+    defined: 0..=59,
+    scale: whole_u8,
 };
 
 /// Dimension to bow or stern, 9 bits: 0 not available, 511 at least
@@ -245,15 +285,15 @@ pub struct Dimensions {
     pub to_starboard_m: FieldState<u8>,
 }
 
-/// Electronic Position-Fixing Device type — 4-bit field in Types 5, 19,
-/// 21 and 24 Part B.
+/// Electronic Position-Fixing Device type — 4-bit field in Types 4, 5,
+/// 11, 19, 21 and 24 Part B.
 ///
 /// Read against edition 6 for every station (ITU-R M.1371-6 Table 50
-/// gives the codes). Code 0 is the not-available field state and the
-/// reserved codes 10 and 11 are the invalid field state with the raw
-/// code; neither is a variant. `#[non_exhaustive]` because a future
-/// edition may assign one of the reserved codes, as edition 6 assigned
-/// 9 and 12 to 14.
+/// gives the codes, and Table 49 the same ones for Types 4 and 11).
+/// Code 0 is the not-available field state and the reserved codes 10
+/// and 11 are the invalid field state with the raw code; neither is a
+/// variant. `#[non_exhaustive]` because a future edition may assign one
+/// of the reserved codes, as edition 6 assigned 9 and 12 to 14.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EpfdType {

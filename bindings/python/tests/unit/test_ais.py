@@ -19,6 +19,7 @@ from marlin.ais import (
     AisVersion,
     AltitudeSensor,
     AtonType,
+    BaseStationReport,
     BitReader,
     ClockMode,
     Dimensions,
@@ -45,10 +46,12 @@ from marlin.ais import (
     StaticDataB24A,
     StaticDataB24B,
     Timestamp,
+    TransmissionControl,
     TransmitPower,
     TurnDirection,
     Type24BExtent,
     TypeTag,
+    UtcDateTime,
     VdesCapabilities,
 )
 from marlin.dataclasses import AisMessage as AisMessageMirror
@@ -67,14 +70,18 @@ from .ais_vectors import (
     AIVDM_TYPE2_GPSD,
     AIVDM_TYPE3_GPSD,
     AIVDM_TYPE4_GPSD,
+    AIVDM_TYPE4_GPSD_INVALID_CODES,
     AIVDM_TYPE5_FRAG1,
     AIVDM_TYPE5_FRAG2,
     AIVDM_TYPE9_GPSD_T9_2,
+    AIVDM_TYPE11_GPSD,
+    AIVDM_TYPE11_REQUEST,
     AIVDM_TYPE18_LOW_POWER,
     AIVDM_TYPE19_GPSD,
     AIVDM_TYPE21_GPSD_T21_1_FRAG1,
     AIVDM_TYPE21_GPSD_T21_1_FRAG2,
     AIVDM_TYPE21_LABEL,
+    AIVDM_TYPE22_GPSD,
     AIVDM_TYPE24A_GPSD,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
     AIVDM_TYPE24B_EDITION_6,
@@ -144,6 +151,13 @@ def test_transmit_power_values() -> None:
     assert TransmitPower.HIGH != TransmitPower.LOW
 
 
+def test_transmission_control_values() -> None:
+    # Wire codes of the one-bit Table 49 field of Types 4 and 11.
+    assert int(TransmissionControl.STOP) == 0
+    assert int(TransmissionControl.REQUEST) == 1
+    assert TransmissionControl.STOP != TransmissionControl.REQUEST
+
+
 def test_vdes_capabilities_values() -> None:
     # Wire codes of the two-bit field edition 6 took from the spare bits
     # of Type 24 Part B: all four named.
@@ -182,6 +196,7 @@ def test_ais_enums_are_hashable() -> None:
         PositioningStatus.DEAD_RECKONING,
         AltitudeSensor.BAROMETRIC,
         TransmitPower.LOW,
+        TransmissionControl.REQUEST,
         VdesCapabilities.ASM,
         AtonType.LIGHT_VESSEL,
         EpfdType.GALILEO,
@@ -190,7 +205,7 @@ def test_ais_enums_are_hashable() -> None:
         HazardCategory.X,
         ShipSubtype.FERRY,
     }
-    assert len(members) == 13
+    assert len(members) == 14
     assert NavStatus.MOORED in members
     assert hash(NavStatus.MOORED) == hash(NavStatus.MOORED)
 
@@ -296,6 +311,41 @@ def test_eta_eq_hash() -> None:
     assert a == b
     assert hash(a) == hash(b)
     assert Eta(month=FieldState.Invalid(13)) != Eta()
+
+
+def test_utc_date_time_properties_are_field_states() -> None:
+    t = UtcDateTime(year=2026, month=12, day=31, hour=14, minute=31, second=59)
+    assert t.year == FieldState.Value(2026)
+    assert t.month == FieldState.Value(12)
+    assert t.day == FieldState.Value(31)
+    assert t.hour == FieldState.Value(14)
+    assert t.minute == FieldState.Value(31)
+    assert t.second == FieldState.Value(59)
+
+
+def test_utc_date_time_takes_its_arguments_in_position() -> None:
+    assert UtcDateTime(2026, 12, 31, 14, 31, 59) == UtcDateTime(
+        year=2026, month=12, day=31, hour=14, minute=31, second=59
+    )
+
+
+def test_utc_date_time_default_to_not_available() -> None:
+    t = UtcDateTime()
+    assert t.year == FieldState.NotAvailable()
+    assert t.month == FieldState.NotAvailable()
+    assert t.day == FieldState.NotAvailable()
+    assert t.hour == FieldState.NotAvailable()
+    assert t.minute == FieldState.NotAvailable()
+    assert t.second == FieldState.NotAvailable()
+
+
+def test_utc_date_time_eq_hash() -> None:
+    a = UtcDateTime(year=2026, month=12, day=31)
+    b = UtcDateTime(year=2026, month=12, day=31)
+    assert a == b
+    assert hash(a) == hash(b)
+    assert UtcDateTime(year=FieldState.Invalid(10196)) != UtcDateTime()
+    assert UtcDateTime(second=1) != UtcDateTime(minute=1)
 
 
 def test_manufacturer_id_fields_are_field_states() -> None:
@@ -731,6 +781,43 @@ def test_static_and_voyage_a_all_defaults() -> None:
     assert s.dte == FieldState.NotAvailable()
 
 
+def test_base_station_report_shape() -> None:
+    p = BaseStationReport(
+        mmsi=2_655_651,
+        utc_date_time=UtcDateTime(year=2026, month=12, day=31),
+        latitude_deg=57.66,
+        longitude_deg=11.83,
+        epfd=EpfdType.SURVEYED,
+        transmission_control=TransmissionControl.REQUEST,
+        raim=True,
+        radio_status=0x105DF,
+    )
+    assert p.mmsi == 2_655_651
+    assert p.utc_date_time.year == FieldState.Value(2026)
+    assert p.utc_date_time.hour == FieldState.NotAvailable()
+    assert p.latitude_deg.value == pytest.approx(57.66)
+    assert p.longitude_deg.value == pytest.approx(11.83)
+    assert p.epfd == FieldState.Value(EpfdType.SURVEYED)
+    assert p.transmission_control == TransmissionControl.REQUEST
+    assert p.raim is True
+    assert p.radio_status == 0x105DF
+    # Defaults fire for unset fields:
+    assert p.position_accuracy is False
+
+
+def test_base_station_report_all_defaults() -> None:
+    p = BaseStationReport()
+    assert p.mmsi == 0
+    assert p.utc_date_time == UtcDateTime()
+    assert p.position_accuracy is False
+    assert p.longitude_deg == FieldState.NotAvailable()
+    assert p.latitude_deg == FieldState.NotAvailable()
+    assert p.epfd == FieldState.NotAvailable()
+    assert p.transmission_control == TransmissionControl.STOP
+    assert p.raim is False
+    assert p.radio_status == 0
+
+
 def test_sar_aircraft_position_report_shape() -> None:
     p = SarAircraftPositionReport(
         mmsi=111222333,
@@ -960,8 +1047,10 @@ BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
     "type1": PositionReportA(mmsi=1),
     "type2": PositionReportA(mmsi=2),
     "type3": PositionReportA(mmsi=3),
+    "type4": BaseStationReport(mmsi=4),
     "type5": StaticAndVoyageA(mmsi=5),
     "type9": SarAircraftPositionReport(mmsi=9),
+    "type11": BaseStationReport(mmsi=11),
     "type18": PositionReportB(mmsi=18),
     "type19": ExtendedPositionReportB(mmsi=19),
     "type21": AidToNavigationReport(mmsi=21),
@@ -972,19 +1061,21 @@ BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
 
 
 # Each type tag with the sentences of one message a parser yields under
-# it. Type 4 is a message type that is not decoded, which yields `"other"`.
+# it. Type 22 is a message type that is not decoded, which yields `"other"`.
 SENTENCES_OF_TYPE_TAG: dict[TypeTag, bytes] = {
     "type1": AIVDM_TYPE1,
     "type2": AIVDM_TYPE2_GPSD,
     "type3": AIVDM_TYPE3_GPSD,
+    "type4": AIVDM_TYPE4_GPSD,
     "type5": AIVDM_TYPE5_FRAG1 + AIVDM_TYPE5_FRAG2,
     "type9": AIVDM_TYPE9_GPSD_T9_2,
+    "type11": AIVDM_TYPE11_GPSD,
     "type18": AIVDM_TYPE18_LOW_POWER,
     "type19": AIVDM_TYPE19_GPSD,
     "type21": AIVDM_TYPE21_LABEL,
     "type24a": AIVDM_TYPE24A_GPSD,
     "type24b": AIVDM_TYPE24B_MANUFACTURER_ID,
-    "other": AIVDM_TYPE4_GPSD,
+    "other": AIVDM_TYPE22_GPSD,
 }
 
 
@@ -1029,7 +1120,7 @@ def test_ais_message_takes_each_type_tag(type_tag: TypeTag) -> None:
     assert read_back == type_tag
 
 
-@pytest.mark.parametrize("type_tag", ["type4", "Type1", ""])
+@pytest.mark.parametrize("type_tag", ["type22", "Type1", ""])
 def test_ais_message_raises_for_a_string_that_is_no_type_tag(type_tag: str) -> None:
     """The message lists every type tag the bindings have: one list in
     their source declares the type tags a parser returns and the strings
@@ -1127,7 +1218,7 @@ def test_ais_message_raises_for_a_body_that_is_no_instance_of_a_body_class(
 
 def test_ais_message_checks_the_body_before_the_type_tag() -> None:
     with pytest.raises(TypeError, match="^body must be one of "):
-        AisMessage(is_own_ship=False, type_tag="type4", body="junk")  # type: ignore[arg-type]
+        AisMessage(is_own_ship=False, type_tag="type22", body="junk")  # type: ignore[arg-type]
 
 
 def test_ais_message_repr() -> None:
@@ -1297,54 +1388,55 @@ def test_bit_reader_reads_a_field_above_64_bits_in_parts() -> None:
 
 
 def test_bit_reader_reads_the_body_of_a_message_type_that_is_not_decoded() -> None:
-    # The reads of the `BitReader` example in GUIDE.md, on the Type 4
-    # sample of gpsd, whose decode gives 2007-05-14 19:57:39 at
-    # -76.3523617°, 36.8837667°. When Type 4 gets a body class, this
-    # test and that example move to a message type that still arrives
-    # as `Other`.
+    # The reads of the `BitReader` example in GUIDE.md, on the Type 22
+    # sample of gpsd, whose decode gives channels 2087 and 2088 and an
+    # area from -44100, 27330 to -48100, 25400 in 1/10 minute. When
+    # Type 22 gets a body class, this test and that example move to a
+    # message type that still arrives as `Other`.
     parser = AisParser.streaming()
-    parser.feed(AIVDM_TYPE4_GPSD)
+    parser.feed(AIVDM_TYPE22_GPSD)
     body = list(parser)[0].body
     assert isinstance(body, Other)
-    assert body.msg_type == 4
+    assert body.msg_type == 22
     assert body.total_bits == 168
 
     reader = BitReader(body.raw_payload, body.total_bits)
     reader.skip(6)  # message type: the payload starts with it
     reader.skip(2)  # repeat indicator
     assert reader.position() == 8
-    assert reader.u(30) == 3669702  # MMSI
-    assert reader.u(14) == 2007  # year
-    assert reader.u(4) == 5  # month
-    assert reader.u(5) == 14  # day
-    assert reader.u(5) == 19  # hour
-    assert reader.u(6) == 57  # minute
-    assert reader.u(6) == 39  # second
-    assert reader.b() is True  # position accuracy
-    assert reader.i(28) == -45_811_417  # longitude, 1/10 000 minute
-    assert reader.i(27) == 22_130_260  # latitude, 1/10 000 minute
-    assert reader.remaining() == 168 - 134
+    assert reader.u(30) == 3160048  # MMSI
+    reader.skip(2)  # spare
+    assert reader.u(12) == 2087  # channel A
+    assert reader.u(12) == 2088  # channel B
+    assert reader.u(4) == 0  # Tx/Rx mode
+    assert reader.b() is False  # low power
+    assert reader.i(18) == -44_100  # north-east longitude, 1/10 minute
+    assert reader.i(17) == 27_330  # north-east latitude, 1/10 minute
+    assert reader.i(18) == -48_100  # south-west longitude, 1/10 minute
+    assert reader.i(17) == 25_400  # south-west latitude, 1/10 minute
+    assert reader.b() is False  # addressed
+    assert reader.remaining() == 168 - 140
 
 
 def test_bit_reader_reads_zeros_past_the_end_of_a_short_other_body() -> None:
-    # The first seven characters of the Type 4 sample with four fill
+    # The first seven characters of the Type 22 sample with four fill
     # bits: 38 bits, which end after the MMSI. `total_bits` is neither
     # the 40 bits of the five bytes nor the 42 bits of the characters.
     parser = AisParser.streaming()
-    parser.feed(aivdm(1, 1, None, "A", b"403OviQ", 4))
+    parser.feed(aivdm(1, 1, None, "A", b"F030ot2", 4))
     body = list(parser)[0].body
     assert isinstance(body, Other)
-    assert body.msg_type == 4
+    assert body.msg_type == 22
     assert body.total_bits == 38
     assert len(body.raw_payload) == 5
 
     reader = BitReader(body.raw_payload, body.total_bits)
-    assert reader.u(6) == 4  # message type
+    assert reader.u(6) == 22  # message type
     assert reader.u(2) == 0  # repeat indicator
-    assert reader.u(30) == 3669702  # MMSI
+    assert reader.u(30) == 3160048  # MMSI
     assert reader.remaining() == 0
-    assert reader.u(14) == 0  # year: past the end
-    assert reader.i(28) == 0
+    assert reader.u(12) == 0  # channel A: past the end
+    assert reader.i(18) == 0
     assert reader.b() is False
 
 
@@ -1718,6 +1810,92 @@ def test_sar_aircraft_position_report_gpsd_t9_2() -> None:
     assert body.assigned_flag is False
     assert body.raim is False
     assert body.radio_status == 0x8270
+
+
+def test_base_station_report_gpsd_type_4() -> None:
+    # A Type 4 payload decodes to BaseStationReport with type_tag
+    # "type4" instead of landing in Other. Expected values are the gpsd
+    # .chk entry of the sample; lon/lat converted to degrees.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE4_GPSD)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == "type4"
+    body = msgs[0].body
+    assert isinstance(body, BaseStationReport)
+    assert body.mmsi == 3669702
+    assert body.utc_date_time == UtcDateTime(
+        year=2007, month=5, day=14, hour=19, minute=57, second=39
+    )
+    assert body.position_accuracy is True
+    assert body.longitude_deg.value == pytest.approx(-76.352362, abs=1e-6)
+    assert body.latitude_deg.value == pytest.approx(36.883767, abs=1e-6)
+    assert body.epfd == FieldState.Value(EpfdType.SURVEYED)
+    assert body.transmission_control == TransmissionControl.STOP
+    assert body.raim is False
+    assert body.radio_status == 0x105DF
+
+
+def test_base_station_report_gpsd_type_11() -> None:
+    # A Type 11 decodes to the body class of a Type 4, under its own
+    # type tag. Expected values are the gpsd .chk entry of the sample.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE11_GPSD)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == "type11"
+    body = msgs[0].body
+    assert isinstance(body, BaseStationReport)
+    assert body.mmsi == 304137000
+    assert body.utc_date_time == UtcDateTime(
+        year=2009, month=5, day=22, hour=2, minute=22, second=40
+    )
+    assert body.position_accuracy is True
+    assert body.longitude_deg.value == pytest.approx(-94.407683, abs=1e-6)
+    assert body.latitude_deg.value == pytest.approx(28.409117, abs=1e-6)
+    assert body.epfd == FieldState.Value(EpfdType.GPS)
+    assert body.transmission_control == TransmissionControl.STOP
+    assert body.raim is False
+    assert body.radio_status == 0
+
+
+def test_base_station_report_reads_a_set_transmission_control_bit() -> None:
+    # No sample of gpsd has the bit set, so the payload is built: the
+    # Rust test that pins its armored form says how.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE11_REQUEST)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == "type11"
+    body = msgs[0].body
+    assert isinstance(body, BaseStationReport)
+    assert body.mmsi == 123456789
+    assert body.utc_date_time == UtcDateTime(2026, 12, 31, 0, 0, 0)
+    assert body.transmission_control == TransmissionControl.REQUEST
+    assert body.raim is False
+
+
+def test_base_station_report_keeps_the_raw_code_of_an_invalid_field() -> None:
+    # The year and the position of this gpsd sample are outside their
+    # ranges; its month is not available beside a day that is a value.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE4_GPSD_INVALID_CODES)
+    body = list(p)[0].body
+    assert isinstance(body, BaseStationReport)
+    assert body.mmsi == 972158237
+    assert body.utc_date_time == UtcDateTime(
+        year=FieldState.Invalid(10196),
+        month=None,
+        day=24,
+        hour=9,
+        minute=57,
+        second=37,
+    )
+    assert body.longitude_deg == FieldState.Invalid(123070132)
+    assert body.latitude_deg == FieldState.Invalid(65599231)
+    assert body.epfd == FieldState.Value(EpfdType.TERRESTRIAL_RADIO_NAVIGATION)
+    assert body.raim is True
+    assert body.radio_status == 0x8C8
 
 
 def test_aid_to_navigation_report_gpsd_t21_1() -> None:

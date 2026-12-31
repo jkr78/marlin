@@ -29,6 +29,9 @@ was added. The source column names any other origin.
 | `02_type21_gpsd_extension.nmea` | gpsd `test/sample.aivdm` | Type 21 AtoN report T21-1 (MMSI 123456789), two fragments, 346 bits, 12-character name extension |
 | `03_type21_gpsd_overlong.nmea` | gpsd `test/sample.aivdm` | Type 21 AtoN report T21-2 (MMSI 4000003), two fragments, 368 bits (over the 360-bit maximum); the decoder keeps the embedded `@` in the name |
 | `04_type21_short.nmea` | nexus `ais_sample.nmea:8` | 246-bit Type 21, below the 272-bit minimum; rejected, so the golden is `[]` |
+| `05_type4_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 4 base station report (MMSI 3669702), 2007-05-14 19:57:39, a surveyed position |
+| `06_type11_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 11 UTC and date response (MMSI 304137000), 2009-05-22 02:22:40; the gpsd line has receiver fields after its checksum, which the file leaves out |
+| `07_type4_gpsd_invalid_codes.nmea` | gpsd `test/sample.aivdm` | Type 4 (MMSI 972158237) with a year and a position outside their ranges, a month that is not available, EPFD code 14 and spare bits that are not zero; gpsd's `.chk` gives the raw codes `10196-00-24T09:57:37Z`, 123070132 and 65599231 |
 
 The gpsd test data is distributed under the BSD-2-Clause licence. gpsd's
 `COPYING` states: "Compilation copyright is held by the GPSD project. All

@@ -1,0 +1,70 @@
+[
+  {
+    "__class__": "AisMessage",
+    "body": {
+      "__class__": "BaseStationReport",
+      "epfd": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": {
+          "__enum__": "EpfdType",
+          "value": 1
+        }
+      },
+      "latitude_deg": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": 28.409116666666666
+      },
+      "longitude_deg": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": -94.40768333333334
+      },
+      "mmsi": 304137000,
+      "position_accuracy": true,
+      "radio_status": 0,
+      "raim": false,
+      "transmission_control": {
+        "__enum__": "TransmissionControl",
+        "value": 0
+      },
+      "utc_date_time": {
+        "__class__": "UtcDateTime",
+        "day": {
+          "__class__": "Value",
+          "kind": "value",
+          "value": 22
+        },
+        "hour": {
+          "__class__": "Value",
+          "kind": "value",
+          "value": 2
+        },
+        "minute": {
+          "__class__": "Value",
+          "kind": "value",
+          "value": 22
+        },
+        "month": {
+          "__class__": "Value",
+          "kind": "value",
+          "value": 5
+        },
+        "second": {
+          "__class__": "Value",
+          "kind": "value",
+          "value": 40
+        },
+        "year": {
+          "__class__": "Value",
+          "kind": "value",
+          "value": 2009
+        }
+      }
+    },
+    "is_own_ship": false,
+    "repeat_indicator": 0,
+    "type_tag": "type11"
+  }
+]

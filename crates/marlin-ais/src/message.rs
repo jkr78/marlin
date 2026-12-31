@@ -24,11 +24,12 @@ use marlin_nmea_envelope::RawSentence;
 
 use crate::shared_types::MSG_TYPE_BITS;
 use crate::{
-    armor, decode_aid_to_navigation_report, decode_extended_position_report_b,
-    decode_position_report_a, decode_position_report_b, decode_sar_aircraft_position_report,
-    decode_static_and_voyage_a, decode_static_data_b, parse_aivdm_wrapper, AidToNavigationReport,
-    AisError, BitReader, ExtendedPositionReportB, PositionReportA, PositionReportB,
-    SarAircraftPositionReport, StaticAndVoyageA, StaticDataB, StaticDataB24A, StaticDataB24B,
+    armor, decode_aid_to_navigation_report, decode_base_station_report,
+    decode_extended_position_report_b, decode_position_report_a, decode_position_report_b,
+    decode_sar_aircraft_position_report, decode_static_and_voyage_a, decode_static_data_b,
+    parse_aivdm_wrapper, AidToNavigationReport, AisError, BaseStationReport, BitReader,
+    ExtendedPositionReportB, PositionReportA, PositionReportB, SarAircraftPositionReport,
+    StaticAndVoyageA, StaticDataB, StaticDataB24A, StaticDataB24B,
 };
 
 /// Width of the repeat indicator, which follows `msg_type`.
@@ -62,8 +63,8 @@ pub struct AisMessage {
 
 /// The decoded AIS payload, dispatched on the 6-bit `msg_type` field.
 ///
-/// `#[non_exhaustive]` so additional message types (Type 4, Type 27,
-/// ...) can be added as typed variants in minor versions
+/// `#[non_exhaustive]` so additional message types (Type 27, ...) can
+/// be added as typed variants in minor versions
 /// without a breaking change. Types this crate does not yet decode
 /// are surfaced as [`Self::Other`] with the raw bit buffer preserved.
 ///
@@ -78,10 +79,15 @@ pub enum AisMessageBody {
     Type2(PositionReportA),
     /// Type 3 — Class A special position report (interrogation response).
     Type3(PositionReportA),
+    /// Type 4 — base station report.
+    Type4(BaseStationReport),
     /// Type 5 — Class A static and voyage data.
     Type5(StaticAndVoyageA),
     /// Type 9 — standard SAR aircraft position report.
     Type9(SarAircraftPositionReport),
+    /// Type 11 — UTC and date response: a mobile station's answer to a
+    /// Type 10 inquiry, in the layout of a Type 4.
+    Type11(BaseStationReport),
     /// Type 18 — Class B CS position report.
     Type18(PositionReportB),
     /// Type 19 — Class B extended position report (Type 18 plus the
@@ -151,8 +157,10 @@ pub fn decode_message(
         1 => AisMessageBody::Type1(decode_position_report_a(bits, total_bits)?),
         2 => AisMessageBody::Type2(decode_position_report_a(bits, total_bits)?),
         3 => AisMessageBody::Type3(decode_position_report_a(bits, total_bits)?),
+        4 => AisMessageBody::Type4(decode_base_station_report(bits, total_bits)?),
         5 => AisMessageBody::Type5(decode_static_and_voyage_a(bits, total_bits)?),
         9 => AisMessageBody::Type9(decode_sar_aircraft_position_report(bits, total_bits)?),
+        11 => AisMessageBody::Type11(decode_base_station_report(bits, total_bits)?),
         18 => AisMessageBody::Type18(decode_position_report_b(bits, total_bits)?),
         19 => AisMessageBody::Type19(decode_extended_position_report_b(bits, total_bits)?),
         21 => AisMessageBody::Type21(decode_aid_to_navigation_report(bits, total_bits)?),
@@ -499,6 +507,53 @@ mod tests {
         match decode_message(&bits, total, false) {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Types 4 and 11 route to their typed variants, with one body
+    // -----------------------------------------------------------------
+
+    /// 168 bits with the message type and the MMSI set; everything else
+    /// zero.
+    fn base_station_report_payload(msg_type: u8, mmsi: u32) -> (Vec<u8>, usize) {
+        let mut w = BitWriter::new();
+        w.u(6, u64::from(msg_type));
+        w.u(2, 0);
+        w.u(30, u64::from(mmsi));
+        w.u(64, 0);
+        w.u(64, 0);
+        w.u(2, 0);
+        w.finish()
+    }
+
+    #[test]
+    fn routes_type_4_to_type4_variant() {
+        let (bits, total) = base_station_report_payload(4, 2_000_004);
+        match decode_message(&bits, total, false).unwrap().body {
+            AisMessageBody::Type4(report) => assert_eq!(report.mmsi, 2_000_004),
+            other => panic!("expected Type4, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn routes_type_11_to_type11_variant() {
+        let (bits, total) = base_station_report_payload(11, 211_000_011);
+        match decode_message(&bits, total, false).unwrap().body {
+            AisMessageBody::Type11(report) => assert_eq!(report.mmsi, 211_000_011),
+            other => panic!("expected Type11, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn types_4_and_11_below_the_floor_fail() {
+        for msg_type in [4, 11] {
+            let (bits, _) = base_station_report_payload(msg_type, 1);
+            assert_eq!(
+                decode_message(&bits, 167, false),
+                Err(AisError::PayloadTooShort),
+                "Type {msg_type}"
+            );
         }
     }
 

@@ -5,8 +5,9 @@ Every message property the wire can leave without a value is a
 constructor accepts `FieldState[T] | T | None` and coerces a bare value to
 `FieldState.Value` and `None` to `FieldState.NotAvailable()`, which is also
 the keyword default. The constructor of a body class and of `AisMessage`
-takes its arguments by keyword only; `Dimensions`, `Eta`, `ManufacturerId`,
-`ShipType` and the variant classes also take theirs in position.
+takes its arguments by keyword only; `Dimensions`, `Eta`, `UtcDateTime`,
+`ManufacturerId`, `ShipType` and the variant classes also take theirs in
+position.
 `RateOfTurn`, `Timestamp` and `Type24BExtent` are sum types with one nested
 variant class each per Rust variant (ADR-0009).
 """
@@ -178,6 +179,21 @@ class TransmitPower:
 
     HIGH: TransmitPower
     LOW: TransmitPower
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class TransmissionControl:
+    """Transmission control for the AIS satellite broadcast message: one bit
+    of Types 4 and 11 (ITU-R M.1371-6 Table 49), by which a base station
+    tells the Class A stations in its coverage area to transmit Type 27 or
+    to stop. The int values are the wire codes: `STOP = 0`, `REQUEST = 1`.
+    The bit was spare before the standard had Type 27: a station built to
+    such an edition sends 0 and reads as `STOP`."""
+
+    STOP: TransmissionControl
+    REQUEST: TransmissionControl
     def __int__(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -469,6 +485,46 @@ class Eta:
     def __hash__(self) -> int: ...
 
 @final
+class UtcDateTime:
+    """UTC date and time of a base station report (Types 4 and 11). Each of
+    the six properties is a `marlin.field.FieldState[int]` with its own
+    not-available code (year, month and day `0`, hour `24`, minute and
+    second `60`); a code the standard leaves undefined (year `10000` to
+    `16383`, month `13` to `15`, hour `25` to `31`, minute and second `61`
+    to `63`) is `FieldState.Invalid(code)`. The properties are not checked
+    against each other: a day the month does not have is a value.
+
+    The constructor accepts `FieldState[int] | int | None` per argument,
+    coerces a bare value to `FieldState.Value` and `None` to
+    `FieldState.NotAvailable()`, and defaults every argument to
+    `FieldState.NotAvailable()`.
+    """
+
+    def __new__(
+        cls,
+        year: FieldState[int] | int | None = None,
+        month: FieldState[int] | int | None = None,
+        day: FieldState[int] | int | None = None,
+        hour: FieldState[int] | int | None = None,
+        minute: FieldState[int] | int | None = None,
+        second: FieldState[int] | int | None = None,
+    ) -> UtcDateTime: ...
+    @property
+    def year(self) -> FieldState[int]: ...
+    @property
+    def month(self) -> FieldState[int]: ...
+    @property
+    def day(self) -> FieldState[int]: ...
+    @property
+    def hour(self) -> FieldState[int]: ...
+    @property
+    def minute(self) -> FieldState[int]: ...
+    @property
+    def second(self) -> FieldState[int]: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class ManufacturerId:
     """Manufacturer ID of a Type 24 Part B: the 42-bit identification field
     as edition 4 of ITU-R M.1371 and later define it. `mnemonic_code` is a
@@ -739,6 +795,57 @@ class StaticAndVoyageA:
     def destination(self) -> FieldState[str]: ...
     @property
     def dte(self) -> FieldState[bool]: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class BaseStationReport:
+    """Base station report (Type 4) and UTC and date response (Type 11): one
+    body for both.
+
+    A base station sends Type 4 on a schedule; a mobile station sends
+    Type 11 only in answer to an inquiry. The type tag of the message
+    tells them apart. Every property of `utc_date_time` is a field state,
+    as are `longitude_deg`, `latitude_deg` and `epfd`. `radio_status` is
+    19 bits, as on Types 1 to 3. The constructor accepts
+    `FieldState[T] | T | None` for the keyword of each field-state
+    property and defaults every such keyword to
+    `FieldState.NotAvailable()`; `utc_date_time` defaults to all
+    properties not available, and `transmission_control` to
+    `TransmissionControl.STOP`, the wire code 0.
+    """
+
+    def __new__(
+        cls,
+        *,
+        mmsi: int = 0,
+        utc_date_time: UtcDateTime | None = None,
+        position_accuracy: bool = False,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        epfd: FieldState[EpfdType] | EpfdType | None = None,
+        transmission_control: TransmissionControl = ...,
+        raim: bool = False,
+        radio_status: int = 0,
+    ) -> BaseStationReport: ...
+    @property
+    def mmsi(self) -> int: ...
+    @property
+    def utc_date_time(self) -> UtcDateTime: ...
+    @property
+    def position_accuracy(self) -> bool: ...
+    @property
+    def longitude_deg(self) -> FieldState[float]: ...
+    @property
+    def latitude_deg(self) -> FieldState[float]: ...
+    @property
+    def epfd(self) -> FieldState[EpfdType]: ...
+    @property
+    def transmission_control(self) -> TransmissionControl: ...
+    @property
+    def raim(self) -> bool: ...
+    @property
+    def radio_status(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -1096,6 +1203,7 @@ class Other:
 # A later version can add a class.
 AisMessageBody: TypeAlias = Union[
     PositionReportA,
+    BaseStationReport,
     StaticAndVoyageA,
     SarAircraftPositionReport,
     PositionReportB,
@@ -1114,8 +1222,10 @@ TypeTag: TypeAlias = Literal[
     "type1",
     "type2",
     "type3",
+    "type4",
     "type5",
     "type9",
+    "type11",
     "type18",
     "type19",
     "type21",
@@ -1369,6 +1479,7 @@ __all__ = [
     "AisVersion",
     "AltitudeSensor",
     "AtonType",
+    "BaseStationReport",
     "BitReader",
     "ClockMode",
     "Dimensions",
@@ -1397,9 +1508,11 @@ __all__ = [
     "StaticDataB24B",
     "TaggedAisMessage",
     "Timestamp",
+    "TransmissionControl",
     "TransmitPower",
     "TurnDirection",
     "Type24BExtent",
     "TypeTag",
+    "UtcDateTime",
     "VdesCapabilities",
 ]

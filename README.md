@@ -71,6 +71,8 @@ Typed decoders for these ITU-R M.1371 message types:
 
 - **Type 1, 2, 3** — Class A position reports (lat/lon, COG, SOG,
   heading, navigation status, manoeuvre indicator, ROT, transmit power)
+- **Type 4, 11** — base station report and UTC and date response (UTC
+  date and time, lat/lon, EPFD, transmission control)
 - **Type 5** — Class A static and voyage data (name, IMO, callsign,
   ship type, dimensions, ETA, draught, destination)
 - **Type 9** — SAR aircraft position report (altitude, SOG in whole

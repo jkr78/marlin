@@ -17,6 +17,7 @@ from .ais_vectors import (
     AIVDM_TYPE1,
     AIVDM_TYPE1_INVALID_AND_OVER_RANGE,
     AIVDM_TYPE1_ROT_PLUS_127,
+    AIVDM_TYPE4_GPSD,
     AIVDM_TYPE5_FRAG1,
     AIVDM_TYPE5_FRAG2,
     AIVDM_TYPE9_GPSD_T9_2,
@@ -445,6 +446,37 @@ def test_ais_sar_aircraft_position_report_round_trip() -> None:
     d = dataclasses.asdict(dc)
     json.dumps(d, default=_json_default)
     assert d["body"]["radio_status"] == 0x8270
+
+
+def test_ais_base_station_report_round_trip() -> None:
+    from marlin.ais import AisParser, BaseStationReport, EpfdType, TransmissionControl
+    from marlin.dataclasses import AisMessage as DCAisMessage
+    from marlin.dataclasses import BaseStationReport as DCBaseStationReport
+    from marlin.dataclasses import UtcDateTime as DCUtcDateTime
+    from marlin.dataclasses import to_dataclass
+
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE4_GPSD)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert isinstance(msgs[0].body, BaseStationReport)
+
+    dc = to_dataclass(msgs[0])
+    assert isinstance(dc, DCAisMessage)
+    assert isinstance(dc.body, DCBaseStationReport)
+    assert dc.type_tag == "type4"
+    assert dc.body.mmsi == 3669702
+    assert dc.body.utc_date_time == DCUtcDateTime(
+        Value(2007), Value(5), Value(14), Value(19), Value(57), Value(39)
+    )
+    # The mirror stores the enum wire codes as int.
+    assert dc.body.epfd == Value(int(EpfdType.SURVEYED))
+    assert dc.body.transmission_control == int(TransmissionControl.STOP)
+
+    d = dataclasses.asdict(dc)
+    json.dumps(d, default=_json_default)
+    assert d["body"]["utc_date_time"]["year"] == {"kind": "value", "value": 2007}
+    assert d["body"]["radio_status"] == 0x105DF
 
 
 def test_ais_aid_to_navigation_report_round_trip() -> None:
