@@ -1086,7 +1086,7 @@ mod tests {
             Err(AisError::WrongPartNumber { got: 0 })
         );
 
-        // Stations pad a Part A to 168 bits, which is the Part B floor.
+        // A Part A of 168 bits is at the Part B floor.
         let mut padded = bits;
         padded.push(0);
         assert_eq!(
