@@ -25,7 +25,7 @@ pub struct GgaData {
     /// match [`RawSentence::talker`]'s shape.
     pub talker: Option<[u8; 2]>,
     /// UTC time of the position fix.
-    pub utc: FieldState<UtcTime>,
+    pub utc_time: FieldState<UtcTime>,
     /// Latitude in signed decimal degrees (north positive). A paired
     /// field with the `N`/`S` hemisphere letter.
     pub latitude_deg: FieldState<f64>,
@@ -155,7 +155,7 @@ pub fn decode_gga(raw: &RawSentence<'_>) -> Result<GgaData, Nmea0183DecodeError>
 
     Ok(GgaData {
         talker: raw.talker,
-        utc: number(f[0]),
+        utc_time: number(f[0]),
         latitude_deg: latitude(f[1], f[2]),
         longitude_deg: longitude(f[3], f[4]),
         fix_quality: fix_quality(f[5]),
@@ -212,7 +212,7 @@ mod tests {
 
         assert_eq!(gga.talker, Some(*b"GP"));
         assert_eq!(
-            gga.utc,
+            gga.utc_time,
             FieldState::Value(UtcTime {
                 hour: 12,
                 minute: 35,
@@ -235,7 +235,7 @@ mod tests {
     fn decode_gga_all_empty_fields_are_not_available() {
         let gga = decode(b"GPGGA,,,,,,,,,,,,,,");
 
-        assert_eq!(gga.utc, FieldState::NotAvailable);
+        assert_eq!(gga.utc_time, FieldState::NotAvailable);
         assert_eq!(gga.latitude_deg, FieldState::NotAvailable);
         assert_eq!(gga.longitude_deg, FieldState::NotAvailable);
         assert_eq!(gga.fix_quality, FieldState::NotAvailable);
@@ -251,7 +251,7 @@ mod tests {
     fn decode_gga_every_unreadable_field_is_invalid() {
         let gga = decode(b"GPGGA,x,x,N,x,E,x,x,x,x,M,x,M,x,x");
 
-        assert_eq!(gga.utc, unparsable());
+        assert_eq!(gga.utc_time, unparsable());
         assert_eq!(gga.latitude_deg, unparsable());
         assert_eq!(gga.longitude_deg, unparsable());
         assert_eq!(gga.fix_quality, unparsable());
@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn decode_gga_unparsable_utc_is_invalid_and_the_rest_decodes() {
         let gga = decode(b"GPGGA,12351,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
-        assert_eq!(gga.utc, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(gga.utc_time, FieldState::Invalid(Invalid::Unparsable));
         assert!(gga.latitude_deg.value().is_some());
         assert_eq!(gga.satellites_used, FieldState::Value(8));
     }
@@ -420,7 +420,7 @@ mod tests {
     #[test]
     fn decode_gga_utc_hour_out_of_range_is_invalid() {
         let gga = decode(b"GPGGA,243519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
-        assert_eq!(gga.utc, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(gga.utc_time, FieldState::Invalid(Invalid::Unparsable));
     }
 
     #[test]
@@ -532,7 +532,7 @@ mod tests {
         let gga = decode_gga(&raw).expect("parse");
 
         assert_eq!(
-            gga.utc,
+            gga.utc_time,
             FieldState::Value(UtcTime {
                 hour: 13,
                 minute: 7,

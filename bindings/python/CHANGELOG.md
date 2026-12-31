@@ -837,6 +837,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   at 100. A wider field is read in parts, as in `reader.u(64)` and
   then `reader.u(36)`. A width that no machine word holds, as in
   `u(2**70)`, raises `OverflowError`, as it did.
+- The UTC time of `marlin.nmea.Gga`, `Gll` and `Rmc` is `utc_time`,
+  the name `Ttm` and `Tll` had already, where it was `utc`, and the
+  UTC date of `Rmc` is `utc_date`, where it was `date`. The property,
+  the keyword of the constructor, the field of the dataclass mirror
+  and the `repr()` take the new name: `Gga(utc=...)` raises `TypeError`
+  and `gga.utc` raises `AttributeError`. The values are unchanged.
 
 ### Changed
 
@@ -910,7 +916,8 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   shows one: `None`, `False`, `0` or the number of a limit, where they
   said `...`. An editor or a type checker now shows `mmsi: int = 0`,
   `strict: bool = False`, `max_line_len: int = 4096` and
-  `utc: FieldState[UtcTime] | UtcTime | None = None`, as `help()` does.
+  `utc_time: FieldState[UtcTime] | UtcTime | None = None`, as `help()`
+  does.
   The runtime signature shows the number of a limit too: 4096 for
   `max_line_len`, where the `max_size` of 0.3 showed `...`, and 16 for
   `max_open_groups`, `max_group_lines` and `max_lines`. A default that

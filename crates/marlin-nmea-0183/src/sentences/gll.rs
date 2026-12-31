@@ -32,8 +32,8 @@ pub struct GllData {
     /// Longitude in signed decimal degrees (east positive). A paired
     /// field with the `E`/`W` hemisphere letter.
     pub longitude_deg: FieldState<f64>,
-    /// UTC time-of-day of the position fix.
-    pub utc: FieldState<UtcTime>,
+    /// UTC time of the position fix.
+    pub utc_time: FieldState<UtcTime>,
     /// Validity status — `A` (active/valid) or `V` (void/invalid).
     pub status: FieldState<DataStatus>,
     /// Mode indicator (NMEA 2.3+). Not available if the sentence
@@ -77,7 +77,7 @@ pub fn decode_gll(raw: &RawSentence<'_>) -> Result<GllData, Nmea0183DecodeError>
         talker: raw.talker,
         latitude_deg: latitude(f[0], f[1]),
         longitude_deg: longitude(f[2], f[3]),
-        utc: number(f[4]),
+        utc_time: number(f[4]),
         status: code(f[5], DataStatus::from_byte),
         mode: code(optional(f, 6), VtgMode::from_byte),
     })
@@ -115,7 +115,7 @@ mod tests {
         assert!((gll.latitude_deg.value().unwrap() - 49.27417).abs() < 0.0001);
         assert!((gll.longitude_deg.value().unwrap() - (-123.18533)).abs() < 0.0001);
         assert_eq!(
-            gll.utc,
+            gll.utc_time,
             FieldState::Value(UtcTime {
                 hour: 22,
                 minute: 54,
@@ -132,7 +132,7 @@ mod tests {
         let gll = decode(b"GPGLL,,,,,,,");
         assert_eq!(gll.latitude_deg, FieldState::NotAvailable);
         assert_eq!(gll.longitude_deg, FieldState::NotAvailable);
-        assert_eq!(gll.utc, FieldState::NotAvailable);
+        assert_eq!(gll.utc_time, FieldState::NotAvailable);
         assert_eq!(gll.status, FieldState::NotAvailable);
         assert_eq!(gll.mode, FieldState::NotAvailable);
     }
@@ -142,7 +142,7 @@ mod tests {
         let gll = decode(b"GPGLL,x,N,x,W,x,AV,AD");
         assert_eq!(gll.latitude_deg, unparsable());
         assert_eq!(gll.longitude_deg, unparsable());
-        assert_eq!(gll.utc, unparsable());
+        assert_eq!(gll.utc_time, unparsable());
         assert_eq!(gll.status, unparsable());
         assert_eq!(gll.mode, unparsable());
     }
@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(gll.status, FieldState::Value(DataStatus::Void));
         assert_eq!(gll.latitude_deg, FieldState::NotAvailable);
         assert_eq!(gll.longitude_deg, FieldState::NotAvailable);
-        assert_eq!(gll.utc, FieldState::NotAvailable);
+        assert_eq!(gll.utc_time, FieldState::NotAvailable);
         assert_eq!(gll.mode, FieldState::Value(VtgMode::NotValid));
 
         let gll = decode(b"GPGLL,4916.45,N,12311.12,W,225444,V,N");
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn decode_gll_unparsable_utc_is_invalid() {
         let gll = decode(b"GPGLL,4807.038,S,01131.000,W,12:35:19,A,A");
-        assert_eq!(gll.utc, FieldState::Invalid(Invalid::Unparsable));
+        assert_eq!(gll.utc_time, FieldState::Invalid(Invalid::Unparsable));
     }
 
     // -----------------------------------------------------------------

@@ -466,7 +466,7 @@ impl From<RustUtcDate> for PyUtcDate {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyGga {
     talker: Option<[u8; 2]>,
-    utc: FieldState<PyUtcTime>,
+    utc_time: FieldState<PyUtcTime>,
     latitude_deg: FieldState<f64>,
     longitude_deg: FieldState<f64>,
     fix_quality: FieldState<PyGgaFixQuality>,
@@ -485,7 +485,7 @@ impl PyGga {
     #[pyo3(signature = (
         *,
         talker,
-        utc = None,
+        utc_time = None,
         latitude_deg = None,
         longitude_deg = None,
         fix_quality = None,
@@ -498,7 +498,7 @@ impl PyGga {
     ))]
     fn new(
         talker: Option<&[u8]>,
-        utc: Option<&Bound<'_, PyAny>>,
+        utc_time: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
         longitude_deg: Option<&Bound<'_, PyAny>>,
         fix_quality: Option<&Bound<'_, PyAny>>,
@@ -511,7 +511,7 @@ impl PyGga {
     ) -> PyResult<Self> {
         Ok(Self {
             talker: normalize_talker(talker)?,
-            utc: field_arg(utc)?,
+            utc_time: field_arg(utc_time)?,
             latitude_deg: field_arg(latitude_deg)?,
             longitude_deg: field_arg(longitude_deg)?,
             fix_quality: field_arg(fix_quality)?,
@@ -529,8 +529,8 @@ impl PyGga {
         self.talker.map(|t| PyBytes::new(py, &t))
     }
     #[getter]
-    fn utc(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.utc.clone())
+    fn utc_time(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.utc_time.clone())
     }
     #[getter]
     fn latitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -571,7 +571,7 @@ impl PyGga {
 
     const PROPERTIES: &'static [&'static str] = &[
         "talker",
-        "utc",
+        "utc_time",
         "latitude_deg",
         "longitude_deg",
         "fix_quality",
@@ -598,7 +598,7 @@ impl TryFrom<GgaData> for PyGga {
     fn try_from(d: GgaData) -> PyResult<Self> {
         Ok(Self {
             talker: d.talker,
-            utc: d.utc.map(PyUtcTime::from),
+            utc_time: d.utc_time.map(PyUtcTime::from),
             latitude_deg: d.latitude_deg,
             longitude_deg: d.longitude_deg,
             fix_quality: enum_state(d.fix_quality)?,
@@ -1108,13 +1108,13 @@ impl TryFrom<TllData> for PyTll {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyRmc {
     talker: Option<[u8; 2]>,
-    utc: FieldState<PyUtcTime>,
+    utc_time: FieldState<PyUtcTime>,
     status: FieldState<PyDataStatus>,
     latitude_deg: FieldState<f64>,
     longitude_deg: FieldState<f64>,
     speed_kn: FieldState<f64>,
     course_true_deg: FieldState<f64>,
-    date: FieldState<PyUtcDate>,
+    utc_date: FieldState<PyUtcDate>,
     magnetic_variation_deg: FieldState<f64>,
     mode: FieldState<PyVtgMode>,
     nav_status: FieldState<PyRmcNavStatus>,
@@ -1127,39 +1127,39 @@ impl PyRmc {
     #[pyo3(signature = (
         *,
         talker,
-        utc = None,
+        utc_time = None,
         status = None,
         latitude_deg = None,
         longitude_deg = None,
         speed_kn = None,
         course_true_deg = None,
-        date = None,
+        utc_date = None,
         magnetic_variation_deg = None,
         mode = None,
         nav_status = None,
     ))]
     fn new(
         talker: Option<&[u8]>,
-        utc: Option<&Bound<'_, PyAny>>,
+        utc_time: Option<&Bound<'_, PyAny>>,
         status: Option<&Bound<'_, PyAny>>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
         longitude_deg: Option<&Bound<'_, PyAny>>,
         speed_kn: Option<&Bound<'_, PyAny>>,
         course_true_deg: Option<&Bound<'_, PyAny>>,
-        date: Option<&Bound<'_, PyAny>>,
+        utc_date: Option<&Bound<'_, PyAny>>,
         magnetic_variation_deg: Option<&Bound<'_, PyAny>>,
         mode: Option<&Bound<'_, PyAny>>,
         nav_status: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
         Ok(Self {
             talker: normalize_talker(talker)?,
-            utc: field_arg(utc)?,
+            utc_time: field_arg(utc_time)?,
             status: field_arg(status)?,
             latitude_deg: field_arg(latitude_deg)?,
             longitude_deg: field_arg(longitude_deg)?,
             speed_kn: field_arg(speed_kn)?,
             course_true_deg: field_arg(course_true_deg)?,
-            date: field_arg(date)?,
+            utc_date: field_arg(utc_date)?,
             magnetic_variation_deg: field_arg(magnetic_variation_deg)?,
             mode: field_arg(mode)?,
             nav_status: field_arg(nav_status)?,
@@ -1171,8 +1171,8 @@ impl PyRmc {
         self.talker.map(|t| PyBytes::new(py, &t))
     }
     #[getter]
-    fn utc(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.utc.clone())
+    fn utc_time(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.utc_time.clone())
     }
     #[getter]
     fn status(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1195,8 +1195,8 @@ impl PyRmc {
         to_py(py, self.course_true_deg)
     }
     #[getter]
-    fn date(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.date.clone())
+    fn utc_date(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.utc_date.clone())
     }
     #[getter]
     fn magnetic_variation_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1213,13 +1213,13 @@ impl PyRmc {
 
     const PROPERTIES: &'static [&'static str] = &[
         "talker",
-        "utc",
+        "utc_time",
         "status",
         "latitude_deg",
         "longitude_deg",
         "speed_kn",
         "course_true_deg",
-        "date",
+        "utc_date",
         "magnetic_variation_deg",
         "mode",
         "nav_status",
@@ -1240,13 +1240,13 @@ impl TryFrom<RmcData> for PyRmc {
     fn try_from(d: RmcData) -> PyResult<Self> {
         Ok(Self {
             talker: d.talker,
-            utc: d.utc.map(PyUtcTime::from),
+            utc_time: d.utc_time.map(PyUtcTime::from),
             status: enum_state(d.status)?,
             latitude_deg: d.latitude_deg,
             longitude_deg: d.longitude_deg,
             speed_kn: d.speed_kn,
             course_true_deg: d.course_true_deg,
-            date: d.date.map(PyUtcDate::from),
+            utc_date: d.utc_date.map(PyUtcDate::from),
             magnetic_variation_deg: d.magnetic_variation_deg,
             mode: enum_state(d.mode)?,
             nav_status: enum_state(d.nav_status)?,
@@ -1269,7 +1269,7 @@ pub struct PyGll {
     talker: Option<[u8; 2]>,
     latitude_deg: FieldState<f64>,
     longitude_deg: FieldState<f64>,
-    utc: FieldState<PyUtcTime>,
+    utc_time: FieldState<PyUtcTime>,
     status: FieldState<PyDataStatus>,
     mode: FieldState<PyVtgMode>,
 }
@@ -1282,7 +1282,7 @@ impl PyGll {
         talker,
         latitude_deg = None,
         longitude_deg = None,
-        utc = None,
+        utc_time = None,
         status = None,
         mode = None,
     ))]
@@ -1290,7 +1290,7 @@ impl PyGll {
         talker: Option<&[u8]>,
         latitude_deg: Option<&Bound<'_, PyAny>>,
         longitude_deg: Option<&Bound<'_, PyAny>>,
-        utc: Option<&Bound<'_, PyAny>>,
+        utc_time: Option<&Bound<'_, PyAny>>,
         status: Option<&Bound<'_, PyAny>>,
         mode: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
@@ -1298,7 +1298,7 @@ impl PyGll {
             talker: normalize_talker(talker)?,
             latitude_deg: field_arg(latitude_deg)?,
             longitude_deg: field_arg(longitude_deg)?,
-            utc: field_arg(utc)?,
+            utc_time: field_arg(utc_time)?,
             status: field_arg(status)?,
             mode: field_arg(mode)?,
         })
@@ -1317,8 +1317,8 @@ impl PyGll {
         to_py(py, self.longitude_deg)
     }
     #[getter]
-    fn utc(&self, py: Python<'_>) -> PyResult<PyFieldState> {
-        to_py(py, self.utc.clone())
+    fn utc_time(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.utc_time.clone())
     }
     #[getter]
     fn status(&self, py: Python<'_>) -> PyResult<PyFieldState> {
@@ -1333,7 +1333,7 @@ impl PyGll {
         "talker",
         "latitude_deg",
         "longitude_deg",
-        "utc",
+        "utc_time",
         "status",
         "mode",
     ];
@@ -1355,7 +1355,7 @@ impl TryFrom<GllData> for PyGll {
             talker: d.talker,
             latitude_deg: d.latitude_deg,
             longitude_deg: d.longitude_deg,
-            utc: d.utc.map(PyUtcTime::from),
+            utc_time: d.utc_time.map(PyUtcTime::from),
             status: enum_state(d.status)?,
             mode: enum_state(d.mode)?,
         })
