@@ -7,6 +7,34 @@ commit that closes them.
 
 ## New tasks
 
+- [ ] Name the source of the recorded 0183 test sentences
+  Four tests of marlin-nmea-0183 decode a sentence that reads as
+  recorded and name no file and no licence. Three lines are in gpsd
+  (BSD-2-Clause, a copy read 2027-01-01): the RMC of
+  `decode_rmc_variation_of_999_9_is_invalid` in
+  `test/daemon/cat-ms352.log`, and the VTG of `vtg.rs` and the GGA
+  of `decode_gga_of_13_fields_has_no_station_id` in
+  `test/daemon/saab-r4.log`. The GLL of `decode_gll_full_with_mode`
+  is in no file of gpsd's `test` directory. Cite the three, and
+  find the GLL or say that it is synthetic.
+  Found 2027-01-01 at the review of the Type 1 sample. [nmea-0183][ready]
+- [ ] Check that the sample GGA is an example of NMEA 0183
+  `$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47`
+  is called an "NMEA 0183 specification example" in the catalogue
+  of the envelope fixtures and a "classic" one in `golden.rs`, in
+  the crate doc of marlin-nmea-0183 and in the test name
+  `decode_gga_classic_spec_example`. Nobody has checked that the
+  standard holds it. Find where it comes from and cite that, or
+  call it the workspace's sample GGA and drop "specification".
+  Found 2027-01-01 at the review of the Type 1 sample. [nmea-0183][draft]
+- [ ] Remove the Regenerating section of the envelope fixtures README
+  `crates/marlin-nmea-envelope/tests/fixtures/README.md` says a
+  Python snippet under `scripts/` writes the fixtures and that
+  hand-editing is discouraged. No such script is in the repository,
+  and the section has said so since the first commit. Delete the
+  section, or say that the files are edited by hand and that the
+  golden tests check each checksum.
+  Found 2027-01-01 with the source of the Type 1 sample. [envelope][ready]
 - [ ] Cite a public source for the short Type 21 sentence
   The 246-bit Type 21 of `04_type21_short.nmea` and of the T21-neg
   test of `aid_to_navigation_report.rs` names a line of a file in a
