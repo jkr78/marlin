@@ -70,7 +70,7 @@ PRDID_SENTENCE = _with_checksum(b"PRDID,1.2,3.4,5.6")
 def test_gga_fields_shape() -> None:
     g = Gga(
         talker=b"GP",
-        utc=UtcTime(12, 35, 19, 0),
+        utc_time=UtcTime(12, 35, 19, 0),
         latitude_deg=48.1173,
         longitude_deg=11.516666,
         fix_quality=GgaFixQuality.GPS_FIX,
@@ -82,7 +82,7 @@ def test_gga_fields_shape() -> None:
         dgps_station_id=FieldState.Invalid(None),
     )
     assert g.talker == b"GP"
-    assert g.utc == FieldState.Value(UtcTime(12, 35, 19, 0))
+    assert g.utc_time == FieldState.Value(UtcTime(12, 35, 19, 0))
     assert g.fix_quality == FieldState.Value(GgaFixQuality.GPS_FIX)
     assert g.latitude_deg.value == pytest.approx(48.1173)
     assert g.dgps_age_s == FieldState.NotAvailable()
@@ -91,7 +91,7 @@ def test_gga_fields_shape() -> None:
 
 def test_gga_field_state_kwargs_default_to_not_available() -> None:
     g = Gga(talker=b"GP")
-    assert g.utc == FieldState.NotAvailable()
+    assert g.utc_time == FieldState.NotAvailable()
     assert g.fix_quality == FieldState.NotAvailable()
     assert g.dgps_station_id == FieldState.NotAvailable()
 
@@ -588,12 +588,12 @@ def test_rmc_full_with_mode_decodes() -> None:
     assert m.talker == b"GP"
     assert m.status == FieldState.Value(DataStatus.ACTIVE)
     assert m.mode == FieldState.Value(VtgMode.AUTONOMOUS)
-    assert m.utc == FieldState.Value(UtcTime(12, 35, 19, 0))
+    assert m.utc_time == FieldState.Value(UtcTime(12, 35, 19, 0))
     assert m.latitude_deg.value == pytest.approx(48.1173, abs=1e-4)
     assert m.longitude_deg.value == pytest.approx(11.51667, abs=1e-4)
     assert m.speed_kn.value == pytest.approx(22.4, abs=1e-2)
     assert m.course_true_deg.value == pytest.approx(84.4, abs=1e-2)
-    assert m.date == FieldState.Value(UtcDate(day=23, month=3, year_yy=94))
+    assert m.utc_date == FieldState.Value(UtcDate(day=23, month=3, year_yy=94))
     assert m.magnetic_variation_deg.value == pytest.approx(-3.1, abs=1e-2)
     assert m.nav_status == FieldState.NotAvailable()
 
@@ -606,7 +606,7 @@ def test_rmc_void_status_propagates() -> None:
     assert isinstance(m, Rmc)
     assert m.status == FieldState.Value(DataStatus.VOID)
     assert m.mode == FieldState.Value(VtgMode.NOT_VALID)
-    assert m.utc == FieldState.NotAvailable()
+    assert m.utc_time == FieldState.NotAvailable()
     assert m.latitude_deg == FieldState.NotAvailable()
 
 
@@ -735,7 +735,7 @@ def test_gll_full_with_mode_decodes() -> None:
     assert m.mode == FieldState.Value(VtgMode.AUTONOMOUS)
     assert m.latitude_deg.value == pytest.approx(49.27417, abs=1e-4)
     assert m.longitude_deg.value == pytest.approx(-123.18533, abs=1e-4)
-    assert m.utc == FieldState.Value(UtcTime(22, 54, 44, 0))
+    assert m.utc_time == FieldState.Value(UtcTime(22, 54, 44, 0))
 
 
 def test_gll_pre_2_3_form_has_no_mode() -> None:

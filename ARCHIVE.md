@@ -3,6 +3,16 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Give the UTC time field of a 0183 sentence one name **DONE 2026-12-31**
+  GGA, GLL and RMC named the field `utc`; TTM and TLL named the same
+  kind of field `utc_time`. All five are a `FieldState<UtcTime>`, and
+  the Python properties and dataclass mirrors carried the same split.
+  Decided 2026-12-31: `utc_time` wins, so GGA, GLL and RMC are
+  renamed, and the `date` of RMC, a `FieldState<UtcDate>`, becomes
+  `utc_date` beside it. Landed in Rust and Python with no alias, a
+  section in the migration guide, and the glossary terms UTC time and
+  UTC date. Found 2026-12-31 while naming the date and time of AIS
+  Types 4 and 11. [nmea-0183]
 - [x] Decode AIS Types 4 and 11, the base station report **DONE 2026-12-31**
   Both arrive as `Other`. They share one layout of 168 bits (ITU-R
   M.1371-6 Table 49). Decided 2026-12-31: one `BaseStationReport`

@@ -191,14 +191,14 @@ def instances() -> list[object]:
         utc_time,
         utc_date,
         nmea.Gga(
-            talker=b"GP", utc=utc_time, latitude_deg=48.5, fix_quality=nmea.GgaFixQuality.GPS_FIX
+            talker=b"GP", utc_time=utc_time, latitude_deg=48.5, fix_quality=nmea.GgaFixQuality.GPS_FIX
         ),
         nmea.Vtg(talker=b"GP", speed_kn=5.5, mode=nmea.VtgMode.AUTONOMOUS),
         nmea.Hdt(talker=b"HE", heading_true_deg=12.5),
         nmea.Hdg(talker=b"HC", heading_magnetic_deg=98.5, variation_deg=-12.5),
         decode_0183(b"RATTM,12,1.5,45.5,T,7.5,90.5,R,2.5,-11.0,S,TGT1,T,R,123519.00,R"),
         decode_0183(b"RATLL,7,4807.038,N,01131.000,E,TGT7,123519,T,R"),
-        nmea.Rmc(talker=None, status=nmea.DataStatus.ACTIVE, speed_kn=5.5, date=utc_date),
+        nmea.Rmc(talker=None, status=nmea.DataStatus.ACTIVE, speed_kn=5.5, utc_date=utc_date),
         nmea.Gll(talker=b"GP", longitude_deg=-10.25, status=nmea.DataStatus.VOID),
         nmea.Unknown(talker=b"GP", sentence_type="XYZ"),
         nmea.Psxn(id=23, token=b"1.5", roll_deg=1.5, heave_m=-0.25),

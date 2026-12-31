@@ -314,7 +314,7 @@ class Gga:
     """
 
     talker: Optional[bytes]
-    utc: FieldState[UtcTime]
+    utc_time: FieldState[UtcTime]
     latitude_deg: FieldState[float]
     longitude_deg: FieldState[float]
     fix_quality: FieldState[int]
@@ -359,13 +359,13 @@ class Rmc:
     """
 
     talker: Optional[bytes]
-    utc: FieldState[UtcTime]
+    utc_time: FieldState[UtcTime]
     status: FieldState[int]
     latitude_deg: FieldState[float]
     longitude_deg: FieldState[float]
     speed_kn: FieldState[float]
     course_true_deg: FieldState[float]
-    date: FieldState[UtcDate]
+    utc_date: FieldState[UtcDate]
     magnetic_variation_deg: FieldState[float]
     mode: FieldState[int]
     nav_status: FieldState[int]
@@ -382,7 +382,7 @@ class Gll:
     talker: Optional[bytes]
     latitude_deg: FieldState[float]
     longitude_deg: FieldState[float]
-    utc: FieldState[UtcTime]
+    utc_time: FieldState[UtcTime]
     status: FieldState[int]
     mode: FieldState[int]
 

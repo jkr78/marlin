@@ -173,7 +173,7 @@ class Gga:
         cls,
         *,
         talker: bytes | None,
-        utc: FieldState[UtcTime] | UtcTime | None = None,
+        utc_time: FieldState[UtcTime] | UtcTime | None = None,
         latitude_deg: FieldState[float] | float | None = None,
         longitude_deg: FieldState[float] | float | None = None,
         fix_quality: FieldState[GgaFixQuality] | GgaFixQuality | None = None,
@@ -187,7 +187,7 @@ class Gga:
     @property
     def talker(self) -> bytes | None: ...
     @property
-    def utc(self) -> FieldState[UtcTime]: ...
+    def utc_time(self) -> FieldState[UtcTime]: ...
     @property
     def latitude_deg(self) -> FieldState[float]: ...
     @property
@@ -336,13 +336,13 @@ class Rmc:
         cls,
         *,
         talker: bytes | None,
-        utc: FieldState[UtcTime] | UtcTime | None = None,
+        utc_time: FieldState[UtcTime] | UtcTime | None = None,
         status: FieldState[DataStatus] | DataStatus | None = None,
         latitude_deg: FieldState[float] | float | None = None,
         longitude_deg: FieldState[float] | float | None = None,
         speed_kn: FieldState[float] | float | None = None,
         course_true_deg: FieldState[float] | float | None = None,
-        date: FieldState[UtcDate] | UtcDate | None = None,
+        utc_date: FieldState[UtcDate] | UtcDate | None = None,
         magnetic_variation_deg: FieldState[float] | float | None = None,
         mode: FieldState[VtgMode] | VtgMode | None = None,
         nav_status: FieldState[RmcNavStatus] | RmcNavStatus | None = None,
@@ -350,7 +350,7 @@ class Rmc:
     @property
     def talker(self) -> bytes | None: ...
     @property
-    def utc(self) -> FieldState[UtcTime]: ...
+    def utc_time(self) -> FieldState[UtcTime]: ...
     @property
     def status(self) -> FieldState[DataStatus]: ...
     @property
@@ -362,7 +362,7 @@ class Rmc:
     @property
     def course_true_deg(self) -> FieldState[float]: ...
     @property
-    def date(self) -> FieldState[UtcDate]: ...
+    def utc_date(self) -> FieldState[UtcDate]: ...
     @property
     def magnetic_variation_deg(self) -> FieldState[float]: ...
     @property
@@ -380,7 +380,7 @@ class Gll:
         talker: bytes | None,
         latitude_deg: FieldState[float] | float | None = None,
         longitude_deg: FieldState[float] | float | None = None,
-        utc: FieldState[UtcTime] | UtcTime | None = None,
+        utc_time: FieldState[UtcTime] | UtcTime | None = None,
         status: FieldState[DataStatus] | DataStatus | None = None,
         mode: FieldState[VtgMode] | VtgMode | None = None,
     ) -> Gll: ...
@@ -391,7 +391,7 @@ class Gll:
     @property
     def longitude_deg(self) -> FieldState[float]: ...
     @property
-    def utc(self) -> FieldState[UtcTime]: ...
+    def utc_time(self) -> FieldState[UtcTime]: ...
     @property
     def status(self) -> FieldState[DataStatus]: ...
     @property

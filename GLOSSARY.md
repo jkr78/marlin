@@ -445,7 +445,17 @@ The date and time of day a **base station report** carries: a year, month,
 day, hour, minute and second, each a **wire field** with its own **field
 state**. A **value type**.
 _Avoid_: timestamp (the second of a position fix), datetime, UTC time (a
-time of day in 0183)
+**UTC time** is a time of day in 0183)
+
+**UTC time**:
+The time of day a 0183 sentence carries: an hour, minute, second and
+millisecond. A **value type**.
+_Avoid_: timestamp (an AIS field), UTC (alone)
+
+**UTC date**:
+The calendar date an RMC sentence carries: a day, month and two-digit
+year. A **value type**.
+_Avoid_: datestamp
 
 **Radio status**:
 The communication-state tail of a position report or a **base station

@@ -6,16 +6,6 @@
       "kind": "value",
       "value": 84.4
     },
-    "date": {
-      "__class__": "Value",
-      "kind": "value",
-      "value": {
-        "__class__": "UtcDate",
-        "day": 23,
-        "month": 3,
-        "year_yy": 94
-      }
-    },
     "latitude_deg": {
       "__class__": "Value",
       "kind": "value",
@@ -55,7 +45,17 @@
     "talker": {
       "__bytes__": "4750"
     },
-    "utc": {
+    "utc_date": {
+      "__class__": "Value",
+      "kind": "value",
+      "value": {
+        "__class__": "UtcDate",
+        "day": 23,
+        "month": 3,
+        "year_yy": 94
+      }
+    },
+    "utc_time": {
       "__class__": "Value",
       "kind": "value",
       "value": {

@@ -98,6 +98,9 @@ A heading of HDT, a course or a speed of VTG, or an altitude or geoid
 separation of GGA that stands beside anything but its letter is an
 invalid field, where it was a value, with no compile error; see
 [A number is a value only beside its defined field](#a-number-is-a-value-only-beside-its-defined-field).
+The UTC time of a GGA, a GLL or an RMC and the UTC date of an RMC are
+renamed, which does not compile until the caller follows; see
+[The UTC time of a sentence is `utc_time`](#the-utc-time-of-a-sentence-is-utc_time).
 A `BitReader` string read past the end of the payload is shorter, where
 it was padded with `@`, with no compile error; see
 [A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload).
@@ -1597,6 +1600,34 @@ fewer than twelve. The floor of a GGA is thirteen fields, where it was
 fourteen in 0.3: one that ends before the ID of the differential
 reference station decodes in 0.4 with that field not available, and
 one of twelve fields fails as it did (ADR-0034).
+
+## The UTC time of a sentence is `utc_time`
+
+Five sentences carry a UTC time, and 0.3 named it two ways: `utc` on
+`GgaData`, `GllData` and `RmcData`, `utc_time` on `TtmData` and
+`TllData`. All five now have `utc_time`, and the UTC date of an RMC is
+`utc_date` beside it. The types, `FieldState<UtcTime>` and
+`FieldState<UtcDate>`, and the values are as in 0.3. The old name is
+gone; there is no alias.
+
+| 0.3 | 0.4 | On |
+|---|---|---|
+| `utc` | `utc_time` | `GgaData`, `GllData`, `RmcData` |
+| `date` | `utc_date` | `RmcData` |
+
+```rust
+// 0.3
+let (time, date) = (rmc.utc, rmc.date);
+// 0.4
+let (time, date) = (rmc.utc_time, rmc.utc_date);
+```
+
+In Python the properties of `marlin.nmea.Gga`, `Gll` and `Rmc`, the
+keywords of their constructors and the fields of their dataclass
+mirrors, which are the keys of `dataclasses.asdict()`, take the same
+names: `Gga(utc=...)` is `Gga(utc_time=...)`, and `Rmc(date=...)` is
+`Rmc(utc_date=...)`. The old keyword raises `TypeError` and the old
+property `AttributeError`. A `repr()` prints the new names.
 
 ## A body decoder takes its own message type
 

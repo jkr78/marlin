@@ -7,15 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Give the UTC time field of a 0183 sentence one name
-  GGA, GLL and RMC name the field `utc`; TTM and TLL name the same
-  kind of field `utc_time`. All five are a `FieldState<UtcTime>`, and
-  the Python properties and dataclass mirrors carry the same split.
-  Decide which name wins and rename the other in Rust and Python,
-  with a line in the migration guide. A breaking rename, so it
-  belongs before 0.4.0 is released.
-  Found 2026-12-31 while naming the date and time of AIS Types 4 and
-  11. [nmea-0183][draft]
 - [ ] Decode AIS Type 27, the AIS satellite message
   It arrives as `Other`. 96 bits (ITU-R M.1371-6 Table 83): a
   position in 1/10 min, a speed in whole knots where 62 is "62 knots

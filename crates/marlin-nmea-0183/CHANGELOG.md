@@ -232,6 +232,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   samples have neither, but for four lines of one log with spliced
   sentences. A sentence that ends before a defined field is
   `NotEnoughFields`, as before.
+- The UTC time of a sentence is `utc_time` on all five that carry one.
+  `utc` on `GgaData`, `GllData` and `RmcData` is renamed; `TtmData` and
+  `TllData` had the name already. `date` on `RmcData` is `utc_date`
+  beside it. The types and the values are unchanged, and there is no
+  alias.
 
 ### Changed
 
