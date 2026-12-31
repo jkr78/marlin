@@ -644,16 +644,18 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Multi-sentence reassembly: classic Type 5 captured pair.
-    // AIVDM payloads taken from the gpsd AIS test corpus (public domain).
+    // Multi-sentence reassembly: a Type 5 in two fragments.
     // -----------------------------------------------------------------
     //
-    // These are well-known public-sample fragments for a Type 5 static-
-    // and-voyage report. Reassembled they produce a single Type 5
-    // payload of 454 bits, 30 past its layout; we just need to confirm
-    // the reassembly path yields Type5 (not an error).
+    // The payloads of the multi-fragment example of gpsd
+    // `www/AIVDM.adoc` (BSD-2-Clause), a Type 5 static and voyage
+    // report. The tests build their own sentences around them, so the
+    // channel and the sequential id are those of each test. Reassembled
+    // they are one payload of 424 bits, the length of the layout; the
+    // tests confirm that the reassembly path yields Type5 (not an
+    // error).
     const TYPE5_FRAG_A: &[u8] = b"55P5TL01VIaAL@7WKO@mBplU@<PDhh000000001S;AJ::4A80?4i@E53";
-    const TYPE5_FRAG_B: &[u8] = b"1CQWBDhH888888888880";
+    const TYPE5_FRAG_B: &[u8] = b"1@0000000000000";
 
     #[test]
     fn streaming_reassembles_two_fragment_type5() {

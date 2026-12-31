@@ -1795,12 +1795,12 @@ def test_static_and_voyage_a_gpsd_vector() -> None:
     # The station's AIS version indicator is code 0.
     assert body.ais_version == AisVersion.ITU1371V1
     assert body.vessel_name == FieldState.Value("MT.MITCHELL")
-    assert body.destination == FieldState.Value("SEATTLENF]ISA")
+    assert body.destination == FieldState.Value("SEATTLE")
     assert isinstance(body.ship_type, FieldState.Value)
     assert body.ship_type.value.code == 99
     assert body.ship_type.value.category == ShipCategory.OTHER
-    # The 424-bit payload carries the DTE bit.
-    assert body.dte == FieldState.Value(True)
+    # The 424-bit payload carries the DTE bit, which is 0 here.
+    assert body.dte == FieldState.Value(False)
 
 
 def test_static_data_b24b_reads_the_identification_field_both_ways() -> None:

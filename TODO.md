@@ -7,15 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Find where the Type 5 fixture of the parser tests came from
-  `parser.rs` says `TYPE5_FRAG_A` and `TYPE5_FRAG_B` are "taken from
-  the gpsd AIS test corpus (public domain)". Neither fragment is in
-  gpsd's `test/sample.aivdm` (read 2027-01-01, the only gpsd file
-  checked), the payload is 454 bits where a Type 5 is 424, and the
-  other fixtures of the crate cite gpsd as BSD-2-Clause. Find the
-  source and cite it with its licence, or replace the fixture with
-  a recorded Type 5 that is cited.
-  Found 2027-01-01 at the review of the longer-payload tests. [ais][draft]
 - [ ] Test the floor check of the Type 24 dispatcher
   `decode_static_data_b` fails a payload below 160 bits before it
   reads the part number. With that check removed, all 398 unit

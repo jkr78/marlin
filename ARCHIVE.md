@@ -3,6 +3,24 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Find where the Type 5 fixture of the parser tests came from **DONE 2027-01-01**
+  `parser.rs` says `TYPE5_FRAG_A` and `TYPE5_FRAG_B` are "taken from
+  the gpsd AIS test corpus (public domain)". Neither fragment is in
+  gpsd's `test/sample.aivdm` (read 2027-01-01, the only gpsd file
+  checked), the payload is 454 bits where a Type 5 is 424, and the
+  other fixtures of the crate cite gpsd as BSD-2-Clause. Find the
+  source and cite it with its licence, or replace the fixture with
+  a recorded Type 5 that is cited.
+  Found 2027-01-01 at the review of the longer-payload tests. [ais][draft]
+  Landed: `TYPE5_FRAG_A` is the first payload of the multi-fragment
+  example of gpsd `www/AIVDM.adoc` (BSD-2-Clause), whose second
+  payload is `1@0000000000000`. `TYPE5_FRAG_B` was in no file of
+  gpsd and in no other public code that a search found, and gave a
+  destination of `SEATTLENF]ISA` where the pair of the document
+  gives `SEATTLE`. The second payload of the document replaces it
+  in the parser tests, the fuzz target and the Python vectors, each
+  cited, and the payload is 424 bits. The two Python tests that held
+  values of the old pair now hold `SEATTLE` and a DTE bit of 0.
 - [x] Test that every AIS body decoder ignores bits past its layout **DONE 2027-01-01**
   A layout takes more bits than it needs and ignores them, and no
   test holds that for five floor checks. With those of Types 1 to
