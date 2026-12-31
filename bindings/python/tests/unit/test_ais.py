@@ -1045,7 +1045,7 @@ def test_static_data_b24b_takes_manufacturer_id_beside_vendor_id() -> None:
 
 
 def test_static_data_b24b_defaults() -> None:
-    # The extent defaults to dimensions with every member not available,
+    # The extent defaults to dimensions with every property not available,
     # as a Rust message always carries one of the two variants.
     s = StaticDataB24B()
     assert s.extent == Type24BExtent.Dimensions(Dimensions())
@@ -1072,7 +1072,7 @@ def test_ais_message_construct_type1() -> None:
     msg = AisMessage(is_own_ship=False, type_tag="type1", body=body)
     assert msg.is_own_ship is False
     assert msg.type_tag == "type1"
-    # body getter returns a reference to the same body instance (Py<PyAny>
+    # The `body` property returns the same body instance (Py<PyAny>
     # clone_ref bumps refcount, does not deep-copy).
     assert msg.body is body
 
