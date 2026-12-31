@@ -27,6 +27,7 @@ from .ais_vectors import (
     AIVDM_TYPE21_GPSD_T21_2_FRAG2,
     AIVDM_TYPE24B_AUXILIARY_CRAFT,
     AIVDM_TYPE24B_SHIP_TYPE_100,
+    AIVDM_TYPE27_LATENCY_OVER_5_S,
 )
 
 GGA = b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n"
@@ -477,6 +478,36 @@ def test_ais_base_station_report_round_trip() -> None:
     json.dumps(d, default=_json_default)
     assert d["body"]["utc_date_time"]["year"] == {"kind": "value", "value": 2007}
     assert d["body"]["radio_status"] == 0x105DF
+
+
+def test_ais_satellite_message_round_trip() -> None:
+    from marlin.ais import AisParser, NavStatus, PositionLatency, SatelliteMessage
+    from marlin.dataclasses import AisMessage as DCAisMessage
+    from marlin.dataclasses import SatelliteMessage as DCSatelliteMessage
+    from marlin.dataclasses import to_dataclass
+
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE27_LATENCY_OVER_5_S)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert isinstance(msgs[0].body, SatelliteMessage)
+
+    dc = to_dataclass(msgs[0])
+    assert isinstance(dc, DCAisMessage)
+    assert isinstance(dc.body, DCSatelliteMessage)
+    assert dc.type_tag == "type27"
+    assert dc.body.mmsi == 577305000
+    assert dc.body.latitude_deg == Value(5.0)
+    assert dc.body.speed_over_ground_kn == Value(12)
+    assert dc.body.course_over_ground_deg == Value(223)
+    # The mirror stores the enum wire codes as int.
+    assert dc.body.navigation_status == Value(int(NavStatus.MOORED))
+    assert dc.body.position_latency == int(PositionLatency.GREATER_THAN_5_SECONDS)
+
+    d = dataclasses.asdict(dc)
+    json.dumps(d, default=_json_default)
+    assert d["body"]["course_over_ground_deg"] == {"kind": "value", "value": 223}
+    assert d["body"]["position_latency"] == 1
 
 
 def test_ais_aid_to_navigation_report_round_trip() -> None:

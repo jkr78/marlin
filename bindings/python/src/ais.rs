@@ -23,9 +23,10 @@ use marlin_ais::{
     ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
     HazardCategory as RustHazardCategory, ManoeuvreIndicator as RustManoeuvreIndicator,
     ManufacturerId as RustManufacturerId, NavStatus as RustNavStatus,
-    PositionReportA as RustPositionReportA, PositionReportB as RustPositionReportB,
-    PositioningStatus as RustPositioningStatus, RateOfTurn as RustRateOfTurn,
-    SarAircraftPositionReport as RustSarAircraftPositionReport, ShipCategory as RustShipCategory,
+    PositionLatency as RustPositionLatency, PositionReportA as RustPositionReportA,
+    PositionReportB as RustPositionReportB, PositioningStatus as RustPositioningStatus,
+    RateOfTurn as RustRateOfTurn, SarAircraftPositionReport as RustSarAircraftPositionReport,
+    SatelliteMessage as RustSatelliteMessage, ShipCategory as RustShipCategory,
     ShipSubtype as RustShipSubtype, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
@@ -47,8 +48,9 @@ use crate::field::{
 
 // ---------- NavStatus ----------
 
-/// Navigation status of a Class A position report. The int values are the
-/// 4-bit wire codes 0 to 8, 11, 12 and 14.
+/// Navigational status of a Class A position report and of an AIS
+/// satellite message. The int values are the 4-bit wire codes 0 to 8, 11,
+/// 12 and 14.
 ///
 /// Code 15 (not defined) decodes to `FieldState.NotAvailable()` and the
 /// reserved codes 9, 10 and 13 to `FieldState.Invalid(code)` on the
@@ -284,7 +286,7 @@ impl From<RustTransmitPower> for PyTransmitPower {
 
 // ---------- TransmissionControl ----------
 
-/// Transmission control for the AIS satellite broadcast message: one bit
+/// Transmission control for the AIS satellite message: one bit
 /// of Types 4 and 11 (ITU-R M.1371-6 Table 49), by which a base station
 /// tells the Class A stations in its coverage area to transmit Type 27 or
 /// to stop. The int values are the wire codes: `STOP = 0`, `REQUEST = 1`.
@@ -312,6 +314,40 @@ impl From<RustTransmissionControl> for PyTransmissionControl {
         match v {
             RustTransmissionControl::Stop => Self::Stop,
             RustTransmissionControl::Request => Self::Request,
+        }
+    }
+}
+
+// ---------- PositionLatency ----------
+
+/// Position latency: one bit of Type 27 (ITU-R M.1371-6 Table 83), which
+/// says whether the position an AIS satellite message reports is less or
+/// more than 5 seconds old. The int values are the wire codes:
+/// `LESS_THAN_5_SECONDS = 0`, `GREATER_THAN_5_SECONDS = 1`. The standard
+/// gives no code to a latency of exactly 5 seconds. gpsd and libais name
+/// the bit GNSS.
+#[pyclass(
+    name = "PositionLatency",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyPositionLatency {
+    #[pyo3(name = "LESS_THAN_5_SECONDS")]
+    LessThan5Seconds = 0,
+    #[pyo3(name = "GREATER_THAN_5_SECONDS")]
+    GreaterThan5Seconds = 1,
+}
+
+impl From<RustPositionLatency> for PyPositionLatency {
+    fn from(v: RustPositionLatency) -> Self {
+        match v {
+            RustPositionLatency::LessThan5Seconds => Self::LessThan5Seconds,
+            RustPositionLatency::GreaterThan5Seconds => Self::GreaterThan5Seconds,
         }
     }
 }
@@ -2917,6 +2953,153 @@ impl TryFrom<RustStaticDataB24B> for PyStaticDataB24B {
     }
 }
 
+// ---------- SatelliteMessage (Type 27) ----------
+
+/// AIS satellite message (Type 27): a position report in 96 bits, which a
+/// Class A or Class B "SO" station sends for detection at long range,
+/// typically by satellite. Before edition 6 of ITU-R M.1371 it was the
+/// long-range broadcast message.
+///
+/// `speed_over_ground_kn` and `course_over_ground_deg` are
+/// `FieldState[int]` in whole knots / whole degrees (not tenths as on the
+/// Class A position report): the speed code 63 is
+/// `FieldState.NotAvailable()` and the over-range code 62 is
+/// `FieldState.AtLeast(62)`; the course code 511 is
+/// `FieldState.NotAvailable()` and the codes 360 to 510 are
+/// `FieldState.Invalid(code)`. The position is sent in 1/10 minute and
+/// read in degrees; a station also sends the not-available code for a
+/// position older than 6 hours, and the raw code of an invalid position
+/// is in 1/10 minute. No timestamp, true heading or rate of turn exists
+/// on Type 27. A receiver also hands the message over at 168 bits, of
+/// which the first 96 are read.
+///
+/// The standard asks for a repeat indicator of 3 on every Type 27, and
+/// stations send others: `AisMessage.repeat_indicator` has what was sent.
+/// The constructor accepts `FieldState[T] | T | None` for the keyword of
+/// each field-state property and defaults every such keyword to
+/// `FieldState.NotAvailable()`; `position_latency` defaults to
+/// `PositionLatency.LESS_THAN_5_SECONDS`, the wire code 0.
+#[pyclass(name = "SatelliteMessage", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PySatelliteMessage {
+    #[pyo3(get)]
+    mmsi: u32,
+    #[pyo3(get)]
+    position_accuracy: bool,
+    #[pyo3(get)]
+    raim: bool,
+    navigation_status: FieldState<PyNavStatus>,
+    longitude_deg: FieldState<f64>,
+    latitude_deg: FieldState<f64>,
+    speed_over_ground_kn: FieldState<u8>,
+    course_over_ground_deg: FieldState<u16>,
+    #[pyo3(get)]
+    position_latency: PyPositionLatency,
+}
+
+#[pymethods]
+impl PySatelliteMessage {
+    #[new]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one keyword for each property of the class"
+    )]
+    #[pyo3(signature = (
+        *,
+        mmsi = 0,
+        position_accuracy = false,
+        raim = false,
+        navigation_status = None,
+        longitude_deg = None,
+        latitude_deg = None,
+        speed_over_ground_kn = None,
+        course_over_ground_deg = None,
+        position_latency = PyPositionLatency::LessThan5Seconds,
+    ))]
+    fn new(
+        mmsi: u32,
+        position_accuracy: bool,
+        raim: bool,
+        navigation_status: Option<&Bound<'_, PyAny>>,
+        longitude_deg: Option<&Bound<'_, PyAny>>,
+        latitude_deg: Option<&Bound<'_, PyAny>>,
+        speed_over_ground_kn: Option<&Bound<'_, PyAny>>,
+        course_over_ground_deg: Option<&Bound<'_, PyAny>>,
+        position_latency: PyPositionLatency,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            mmsi,
+            position_accuracy,
+            raim,
+            navigation_status: field_arg(navigation_status)?,
+            longitude_deg: field_arg(longitude_deg)?,
+            latitude_deg: field_arg(latitude_deg)?,
+            speed_over_ground_kn: field_arg(speed_over_ground_kn)?,
+            course_over_ground_deg: field_arg(course_over_ground_deg)?,
+            position_latency,
+        })
+    }
+
+    #[getter]
+    fn navigation_status(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.navigation_status)
+    }
+    #[getter]
+    fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.longitude_deg)
+    }
+    #[getter]
+    fn latitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.latitude_deg)
+    }
+    #[getter]
+    fn speed_over_ground_kn(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.speed_over_ground_kn)
+    }
+    #[getter]
+    fn course_over_ground_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.course_over_ground_deg)
+    }
+
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "position_accuracy",
+        "raim",
+        "navigation_status",
+        "longitude_deg",
+        "latitude_deg",
+        "speed_over_ground_kn",
+        "course_over_ground_deg",
+        "position_latency",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, Self::PROPERTIES)
+    }
+}
+
+impl TryFrom<RustSatelliteMessage> for PySatelliteMessage {
+    type Error = PyErr;
+
+    fn try_from(d: RustSatelliteMessage) -> PyResult<Self> {
+        Ok(Self {
+            mmsi: d.mmsi,
+            position_accuracy: d.position_accuracy,
+            raim: d.raim,
+            navigation_status: enum_state(d.navigation_status)?,
+            longitude_deg: d.longitude_deg,
+            latitude_deg: d.latitude_deg,
+            speed_over_ground_kn: d.speed_over_ground_kn,
+            course_over_ground_deg: d.course_over_ground_deg,
+            position_latency: d.position_latency.into(),
+        })
+    }
+}
+
 // ---------- Other (the body of a message that is not decoded) ----------
 
 /// Body of an AIS message that the bindings do not decode: a message
@@ -2986,6 +3169,7 @@ pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResu
         AisMessageBody::Type21(d) => Py::new(py, PyAidToNavigationReport::try_from(d)?)?.into_any(),
         AisMessageBody::Type24A(d) => Py::new(py, PyStaticDataB24A::from(d))?.into_any(),
         AisMessageBody::Type24B(d) => Py::new(py, PyStaticDataB24B::try_from(d)?)?.into_any(),
+        AisMessageBody::Type27(d) => Py::new(py, PySatelliteMessage::try_from(d)?)?.into_any(),
         AisMessageBody::Other {
             msg_type,
             raw_payload,
@@ -3044,6 +3228,7 @@ type_tags! {
     Type21 => "type21",
     Type24A => "type24a",
     Type24B => "type24b",
+    Type27 => "type27",
     Other => "other",
 }
 
@@ -3113,6 +3298,7 @@ body_classes! {
     PyAidToNavigationReport => [Type21],
     PyStaticDataB24A => [Type24A],
     PyStaticDataB24B => [Type24B],
+    PySatelliteMessage => [Type27],
     PyOther => [Other],
 }
 
@@ -3247,6 +3433,7 @@ impl PyAisMessage {
             AisMessageBody::Type21(_) => TypeTag::Type21,
             AisMessageBody::Type24A(_) => TypeTag::Type24A,
             AisMessageBody::Type24B(_) => TypeTag::Type24B,
+            AisMessageBody::Type27(_) => TypeTag::Type27,
             AisMessageBody::Other { .. } => TypeTag::Other,
             other => return Err(unsupported_variant("AisMessageBody", other)),
         })
@@ -3930,6 +4117,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyAltitudeSensor>()?;
     m.add_class::<PyTransmitPower>()?;
     m.add_class::<PyTransmissionControl>()?;
+    m.add_class::<PyPositionLatency>()?;
     m.add_class::<PyVdesCapabilities>()?;
     m.add_class::<PyAtonType>()?;
     m.add_class::<PyEpfdType>()?;
@@ -3963,6 +4151,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyAidToNavigationReport>()?;
     m.add_class::<PyStaticDataB24A>()?;
     m.add_class::<PyStaticDataB24B>()?;
+    m.add_class::<PySatelliteMessage>()?;
     m.add_class::<PyOther>()?;
     // Outer message wrapper:
     m.add_class::<PyAisMessage>()?;

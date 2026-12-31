@@ -70,7 +70,7 @@ so you can route it to your own decoder.
 Typed decoders for these ITU-R M.1371 message types:
 
 - **Type 1, 2, 3** — Class A position reports (lat/lon, COG, SOG,
-  heading, navigation status, manoeuvre indicator, ROT, transmit power)
+  heading, navigational status, manoeuvre indicator, ROT, transmit power)
 - **Type 4, 11** — base station report and UTC and date response (UTC
   date and time, lat/lon, EPFD, transmission control)
 - **Type 5** — Class A static and voyage data (name, IMO, callsign,
@@ -87,6 +87,8 @@ Typed decoders for these ITU-R M.1371 message types:
 - **Type 24 part B** — Class B static data: callsign, ship type,
   vendor ID and manufacturer ID (two readings of one field), dimensions
   (or mother-ship MMSI for an auxiliary craft), EPFD, VDES capabilities
+- **Type 27** — AIS satellite message (navigational status, lat/lon, SOG
+  in whole knots, COG in whole degrees, position latency)
 
 Multi-fragment messages reassemble across `!AIVDM` sentences. Other
 types surface as `Other` carrying the raw bit buffer for downstream

@@ -35,7 +35,7 @@ pub(crate) mod sentinel {
     pub const ROT_NO_INDICATOR_RIGHT: i8 = 127;
     /// Rate of turn "turning left at more than 5° per 30 s, no turn indicator".
     pub const ROT_NO_INDICATOR_LEFT: i8 = -127;
-    /// Navigation status "not defined".
+    /// Navigational status "not defined".
     pub const NAV_STATUS_NOT_AVAILABLE: u8 = 15;
     /// Special manoeuvre indicator "not available".
     pub const MANOEUVRE_NOT_AVAILABLE: u8 = 0;
@@ -75,6 +75,18 @@ pub(crate) mod sentinel {
     pub const AIRCRAFT_SOG_NOT_AVAILABLE: u16 = 1023;
     /// SAR aircraft speed over ground "1022 kn or higher", in whole knots.
     pub const AIRCRAFT_SOG_OVER_RANGE: u16 = 1022;
+    /// Longitude "not available" in 1/10 minute (Type 27): 181° (18-bit
+    /// two's complement).
+    pub const SATELLITE_LON_NOT_AVAILABLE: i64 = 181 * 600;
+    /// Latitude "not available" in 1/10 minute (Type 27): 91° (17-bit
+    /// two's complement).
+    pub const SATELLITE_LAT_NOT_AVAILABLE: i64 = 91 * 600;
+    /// Speed over ground "not available", in whole knots (Type 27).
+    pub const SATELLITE_SOG_NOT_AVAILABLE: u8 = 63;
+    /// Speed over ground "62 kn or faster", in whole knots (Type 27).
+    pub const SATELLITE_SOG_OVER_RANGE: u8 = 62;
+    /// Course over ground "not available", in whole degrees (Type 27).
+    pub const SATELLITE_COG_NOT_AVAILABLE: u16 = 511;
     /// Dimension "not available" (every 9- and 6-bit field).
     pub const DIMENSION_NOT_AVAILABLE: u16 = 0;
     /// Dimension to bow / stern "511 m or greater" (9-bit fields).

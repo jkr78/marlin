@@ -185,6 +185,12 @@ def instances() -> list[object]:
             call_sign="LAXY",
             extent=ais.Type24BExtent.MothershipMmsi(257000009),
         ),
+        ais.SatelliteMessage(
+            mmsi=257000010,
+            navigation_status=ais.NavStatus.MOORED,
+            speed_over_ground_kn=FieldState.AtLeast(62),
+            position_latency=ais.PositionLatency.GREATER_THAN_5_SECONDS,
+        ),
         ais.Other(msg_type=8, raw_payload=b"\x01\xfe", total_bits=16),
         ais.AisMessage(is_own_ship=True, type_tag="type24a", body=static_24a, repeat_indicator=3),
         tagged_ais_message(),

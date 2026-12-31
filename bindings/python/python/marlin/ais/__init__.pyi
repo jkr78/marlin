@@ -88,8 +88,9 @@ class GroupDiscardedError(AisError):
 
 @final
 class NavStatus:
-    """Navigation status of a Class A position report. The int values are
-    the 4-bit wire codes 0 to 8, 11, 12 and 14.
+    """Navigational status of a Class A position report and of an AIS
+    satellite message. The int values are the 4-bit wire codes 0 to 8, 11,
+    12 and 14.
 
     Code 15 (not defined) decodes to `FieldState.NotAvailable()` and the
     reserved codes 9, 10 and 13 to `FieldState.Invalid(code)` on the
@@ -185,7 +186,7 @@ class TransmitPower:
 
 @final
 class TransmissionControl:
-    """Transmission control for the AIS satellite broadcast message: one bit
+    """Transmission control for the AIS satellite message: one bit
     of Types 4 and 11 (ITU-R M.1371-6 Table 49), by which a base station
     tells the Class A stations in its coverage area to transmit Type 27 or
     to stop. The int values are the wire codes: `STOP = 0`, `REQUEST = 1`.
@@ -194,6 +195,21 @@ class TransmissionControl:
 
     STOP: TransmissionControl
     REQUEST: TransmissionControl
+    def __int__(self) -> int: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class PositionLatency:
+    """Position latency: one bit of Type 27 (ITU-R M.1371-6 Table 83), which
+    says whether the position an AIS satellite message reports is less or
+    more than 5 seconds old. The int values are the wire codes:
+    `LESS_THAN_5_SECONDS = 0`, `GREATER_THAN_5_SECONDS = 1`. The standard
+    gives no code to a latency of exactly 5 seconds. gpsd and libais name
+    the bit GNSS."""
+
+    LESS_THAN_5_SECONDS: PositionLatency
+    GREATER_THAN_5_SECONDS: PositionLatency
     def __int__(self) -> int: ...
     def __eq__(self, other: object, /) -> bool: ...
     def __hash__(self) -> int: ...
@@ -1183,6 +1199,68 @@ class StaticDataB24B:
     def __hash__(self) -> int: ...
 
 @final
+class SatelliteMessage:
+    """AIS satellite message (Type 27): a position report in 96 bits, which a
+    Class A or Class B "SO" station sends for detection at long range,
+    typically by satellite. Before edition 6 of ITU-R M.1371 it was the
+    long-range broadcast message.
+
+    `speed_over_ground_kn` and `course_over_ground_deg` are
+    `FieldState[int]` in whole knots / whole degrees (not tenths as on the
+    Class A position report): the speed code 63 is
+    `FieldState.NotAvailable()` and the over-range code 62 is
+    `FieldState.AtLeast(62)`; the course code 511 is
+    `FieldState.NotAvailable()` and the codes 360 to 510 are
+    `FieldState.Invalid(code)`. The position is sent in 1/10 minute and
+    read in degrees; a station also sends the not-available code for a
+    position older than 6 hours, and the raw code of an invalid position
+    is in 1/10 minute. No timestamp, true heading or rate of turn exists
+    on Type 27. A receiver also hands the message over at 168 bits, of
+    which the first 96 are read.
+
+    The standard asks for a repeat indicator of 3 on every Type 27, and
+    stations send others: `AisMessage.repeat_indicator` has what was sent.
+    The constructor accepts `FieldState[T] | T | None` for the keyword of
+    each field-state property and defaults every such keyword to
+    `FieldState.NotAvailable()`; `position_latency` defaults to
+    `PositionLatency.LESS_THAN_5_SECONDS`, the wire code 0.
+    """
+
+    def __new__(
+        cls,
+        *,
+        mmsi: int = 0,
+        position_accuracy: bool = False,
+        raim: bool = False,
+        navigation_status: FieldState[NavStatus] | NavStatus | None = None,
+        longitude_deg: FieldState[float] | float | None = None,
+        latitude_deg: FieldState[float] | float | None = None,
+        speed_over_ground_kn: FieldState[int] | int | None = None,
+        course_over_ground_deg: FieldState[int] | int | None = None,
+        position_latency: PositionLatency = ...,
+    ) -> SatelliteMessage: ...
+    @property
+    def mmsi(self) -> int: ...
+    @property
+    def position_accuracy(self) -> bool: ...
+    @property
+    def raim(self) -> bool: ...
+    @property
+    def navigation_status(self) -> FieldState[NavStatus]: ...
+    @property
+    def longitude_deg(self) -> FieldState[float]: ...
+    @property
+    def latitude_deg(self) -> FieldState[float]: ...
+    @property
+    def speed_over_ground_kn(self) -> FieldState[int]: ...
+    @property
+    def course_over_ground_deg(self) -> FieldState[int]: ...
+    @property
+    def position_latency(self) -> PositionLatency: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
 class Other:
     def __new__(
         cls,
@@ -1211,6 +1289,7 @@ AisMessageBody: TypeAlias = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    SatelliteMessage,
     Other,
 ]
 
@@ -1231,6 +1310,7 @@ TypeTag: TypeAlias = Literal[
     "type21",
     "type24a",
     "type24b",
+    "type27",
     "other",
 ]
 
@@ -1494,12 +1574,14 @@ __all__ = [
     "NavStatus",
     "Other",
     "PartialDiscardedError",
+    "PositionLatency",
     "PositionReportA",
     "PositionReportB",
     "PositioningStatus",
     "RateOfTurn",
     "ReassemblyError",
     "SarAircraftPositionReport",
+    "SatelliteMessage",
     "ShipCategory",
     "ShipSubtype",
     "ShipType",

@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decode AIS Type 27, the AIS satellite message **DONE 2026-12-31**
+  It arrives as `Other`. 96 bits (ITU-R M.1371-6 Table 83): a
+  position in 1/10 min, a speed in whole knots where 62 is "62 knots
+  or faster", a course in whole degrees, one bit of position
+  latency, and a repeat indicator that is always 3. Receivers also
+  hand it over at 168 bits, which gpsd calls the more common: in one
+  such payload the 16 bits after the body are its frame check
+  sequence. So the floor is 96, and a test holds a payload of 168.
+  Decided 2026-12-31: `SatelliteMessage` under `Type27`, and
+  `position_latency` for the bit gpsd and libais call GNSS.
+  Fixtures: two samples of gpsd and two payloads of pull requests #2
+  and #10. [ais][ready]
+  Landed: `decode_satellite_message` reads the message type into a
+  `SatelliteMessage`, under `AisMessageBody::Type27`, and in Python
+  under the type tag `"type27"`. The speed and the course are whole
+  numbers, a `FieldState<u8>` and a `FieldState<u16>`, and speed 62
+  is `AtLeast(62)`. The latency bit is a two-variant
+  `PositionLatency`. The floor is 96 and the tail of a longer payload
+  is not read, so a Type 27 of 96 bits and one of 168 decode alike;
+  one shorter than 96 bits, which was an `Other` of that length, is
+  now a message failure. The repeat indicator is not checked: three
+  of the four vectors carry 0 or 1. The two samples of gpsd decode to
+  its checked values and are the Python golden fixtures and the fuzz
+  seeds; the two payloads of the pull requests are Rust tests with a
+  computed checksum. Not done: a decoded message does not say how
+  long its payload was, which has its own card.
 - [x] Give the UTC time field of a 0183 sentence one name **DONE 2026-12-31**
   GGA, GLL and RMC named the field `utc`; TTM and TLL named the same
   kind of field `utc_time`. All five are a `FieldState<UtcTime>`, and

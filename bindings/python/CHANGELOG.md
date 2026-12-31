@@ -17,15 +17,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   in position too, as `Eta` does. `transmission_control` is a
   `marlin.ais.TransmissionControl`, `STOP` (0) or `REQUEST` (1).
   `marlin.dataclasses` has the mirrors `BaseStationReport` and
-  `UtcDateTime`. A payload of either message type shorter than 168
-  bits raises `AisError` from `next_message()` and from strict
-  iteration, and lenient iteration skips it. It gave an `Other`. See
-  the `marlin-ais` changelog.
-- `marlin.ais.TypeTag`, the `Literal` of the thirteen strings that
+  `UtcDateTime`. See the `marlin-ais` changelog.
+- `marlin.ais.SatelliteMessage`, the body class of a Type 27, the AIS
+  satellite message, with the type tag `"type27"`. The message type
+  arrived as `Other`. `speed_over_ground_kn` and
+  `course_over_ground_deg` are `FieldState[int]` in whole knots and
+  whole degrees, where `PositionReportA` has `FieldState[float]` under
+  the same names. `position_latency` is a `marlin.ais.PositionLatency`,
+  `LESS_THAN_5_SECONDS` (0) or `GREATER_THAN_5_SECONDS` (1), and the
+  constructor defaults it to `LESS_THAN_5_SECONDS`, the wire code 0.
+  `marlin.dataclasses` has the mirror `SatelliteMessage`. A payload
+  longer than 96 bits decodes to the body of its first 96: receivers
+  also hand the message over at 168 bits. See the `marlin-ais`
+  changelog.
+- `marlin.ais.TypeTag`, the `Literal` of the fourteen strings that
   `AisMessage.type_tag` returns and the constructor takes: `"type1"`,
   `"type2"`, `"type3"`, `"type4"`, `"type5"`, `"type9"`, `"type11"`,
-  `"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"` and
-  `"other"`. It is an alias to
+  `"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"`,
+  `"type27"` and `"other"`. It is an alias to
   annotate with, as `marlin.field.Kind` is. A later version can add a
   string, for a message whose type tag is `"other"` today.
 - `marlin.nmea.PrdidVariant`, the `Literal` of the three strings that
@@ -496,12 +505,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   before. See the `marlin-nmea-0183` changelog.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
-  the message lists the thirteen. The stub types the `type_tag` argument
+  the message lists the fourteen. The stub types the `type_tag` argument
   and property as `TypeTag`, and the `AisMessage` of
   `marlin.dataclasses` types its `type_tag` field with it, where all
   three said `str`. So a type checker reports a `str` passed as the
   `type_tag` of the constructor or of the dataclass mirror, and a
-  `match` on `type_tag` is exhaustive with the thirteen strings. In strict
+  `match` on `type_tag` is exhaustive with the fourteen strings. In strict
   mode it also reports a comparison of `type_tag` with a string outside
   the `Literal`. A message from a parser has the `type_tag` it had, and
   the dataclass mirror takes at runtime what it took; the annotation of
@@ -607,6 +616,15 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   `FieldState.Invalid(code)`, as the reserved codes 9, 10 and 13 still
   are. `NavStatus.UNDERWAY` replaces `UNDERWAY_USING_ENGINE` (0), which
   raises `AttributeError`.
+- A Type 4, a Type 11 and a Type 27 no longer arrive with the type tag
+  `"other"` and an `Other` body: they have the type tags `"type4"`,
+  `"type11"` and `"type27"` and the body classes `BaseStationReport`
+  and `SatelliteMessage` (see Added). A branch on `"other"` or on
+  `Other` that read one of them no longer sees it. A payload shorter
+  than the floor of its message type, 168 bits for Types 4 and 11 and
+  96 bits for Type 27, raises `AisError` from `next_message()` and from
+  strict iteration, and lenient iteration skips it. It gave an `Other`
+  of that length. See the `marlin-ais` changelog.
 - `AtonType.RACON_OR_MATON` replaces `RACON` (2) and
   `AtonType.FIXED_STRUCTURE` replaces `FIXED_STRUCTURE_OFFSHORE` (3);
   the old names raise `AttributeError`. The ints are unchanged.

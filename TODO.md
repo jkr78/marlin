@@ -7,17 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Decode AIS Type 27, the AIS satellite message
-  It arrives as `Other`. 96 bits (ITU-R M.1371-6 Table 83): a
-  position in 1/10 min, a speed in whole knots where 62 is "62 knots
-  or faster", a course in whole degrees, one bit of position
-  latency, and a repeat indicator that is always 3. Receivers also
-  hand it over at 168 bits, which gpsd calls the more common: in one
-  such payload the 16 bits after the body are its frame check
-  sequence. So the floor is 96, and a test holds a payload of 168.
-  Decide the names: gpsd, libais and pull request #2 call the
-  latency bit GNSS. Fixtures: two samples of gpsd and two payloads
-  of pull requests #2 and #10. [ais][draft]
 - [ ] Test that every AIS body decoder ignores bits past its layout
   A layout takes more bits than it needs and ignores them, and no
   test holds that for five floor checks. With those of Types 1 to
@@ -72,7 +61,7 @@ commit that closes them.
 - [ ] Give a decoded AIS message its message type number
   Only `AisMessageBody::Other` carries `msg_type`. A caller that
   publishes the type number of every message writes its own match
-  from variant to number (1, 2, 3, 4, 5, 9, 11, 18, 19, 21, 24). Add
+  from variant to number (1, 2, 3, 4, 5, 9, 11, 18, 19, 21, 24, 27). Add
   an accessor on `AisMessageBody` that gives the number for every
   variant, 24 for both parts of Type 24, with a test per variant.
   Found 2026-12-24 while ais-ingest moved to `main`. [ais][ready]

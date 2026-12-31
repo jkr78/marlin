@@ -64,7 +64,7 @@ AIVDM_TYPE1_ROT_MINUS_127 = b"!AIVDM,1,1,,A,11mg=5@P@0000000000000000000,0*44\r\
 AIVDM_TYPE1_REPEAT_INDICATOR_2 = b"!AIVDM,1,1,,A,1Qmg=5@000000000000000000000,0*34\r\n"
 
 # Synthetic Type 1 payload (MMSI 123456789) whose every partitioned field
-# carries an undefined or over-range code: navigation status 9, SOG 1022,
+# carries an undefined or over-range code: navigational status 9, SOG 1022,
 # longitude +181° + 1, latitude +91° + 1, COG 3601, heading 360, timestamp
 # 61, manoeuvre 3. Pinned by the Rust BitWriter test
 # `undefined_code_payload_armors_to_known_string` in
@@ -105,6 +105,31 @@ AIVDM_TYPE11_REQUEST = aivdm(1, 1, None, "A", b";1mg=5Avc?P000000000000P0000", 0
 # Its month is the not-available code beside day 24 and 09:57:37, its
 # EPFD type is 14, its spare bits are not zero and its RAIM flag is set.
 AIVDM_TYPE4_GPSD_INVALID_CODES = b"!AIVDM,1,1,,B,4>O7m7Iu@<9qUfbtm`vSnwvH20S8,0*46\r\n"
+
+# Type 27 AIS satellite messages: gpsd test/sample.aivdm (BSD-2-Clause),
+# its two sentences headed "Type 27". The first is 96 bits, and its decode
+# gives MMSI 236091959, navigational status 3, -92521 and 52239 in
+# 1/10 minute, speed 0 and course 0. The second was handed over at 168
+# bits, a full slot: MMSI 206914217, navigational status 2, 82214 and
+# 2904, speed 57 and course 167, with the spare bit set. Both carry
+# repeat indicator 1, where the standard asks for 3.
+AIVDM_TYPE27_GPSD = b"!AIVDM,1,1,,A,KCQ9r=hrFUnH7P00,0*41\r\n"
+AIVDM_TYPE27_GPSD_168_BITS = b"!AIVDM,1,1,,B,KC5E2b@U19PFdLbMuc5=ROv62<7m,0*16\r\n"
+
+# A Type 27 of 96 bits with the position latency bit set, which neither
+# sample of gpsd has: MMSI 577305000, moored, -4000 and 3000 in
+# 1/10 minute, 12 kn on course 223. The Rust test
+# `contributed_vector_96_bits_with_the_latency_bit_set` in
+# crates/marlin-ais/src/satellite_message.rs holds the same payload.
+AIVDM_TYPE27_LATENCY_OVER_5_S = aivdm(1, 1, None, "A", b"K8VSqb9OhH0GL6=v", 0)
+
+# Synthetic Type 27 payload (MMSI 123456789) whose every partitioned
+# field carries an undefined or over-range code: navigational status 9,
+# longitude +180° + 1/10 minute, latitude +90° + 1/10 minute, speed 62
+# and course 360. Pinned by the Rust BitWriter test
+# `undefined_code_payload_armors_to_known_string` in
+# crates/marlin-ais/src/satellite_message.rs.
+AIVDM_TYPE27_INVALID_AND_OVER_RANGE = aivdm(1, 1, None, "A", b"Kimg=5BFUpFUpwFP", 0)
 
 # Type 22 channel management message: gpsd test/sample.aivdm
 # (BSD-2-Clause), section "Type 22". Its decode gives MMSI 3160048,
