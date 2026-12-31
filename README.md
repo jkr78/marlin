@@ -70,7 +70,7 @@ so you can route it to your own decoder.
 Typed decoders for these ITU-R M.1371 message types:
 
 - **Type 1, 2, 3** — Class A position reports (lat/lon, COG, SOG,
-  heading, navigation status, manoeuvre indicator, ROT, transmit power)
+  heading, navigational status, manoeuvre indicator, ROT, transmit power)
 - **Type 4, 11** — base station report and UTC and date response (UTC
   date and time, lat/lon, EPFD, transmission control)
 - **Type 5** — Class A static and voyage data (name, IMO, callsign,

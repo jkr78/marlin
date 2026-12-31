@@ -22,7 +22,7 @@
 //!
 //! | Field | Not available | Over-range | Invalid (raw code kept) |
 //! | --- | --- | --- | --- |
-//! | Navigation status | `15` | | `9`, `10`, `13` |
+//! | Navigational status | `15` | | `9`, `10`, `13` |
 //! | Rate of turn | `-128` | | |
 //! | Speed over ground | `1023` | `1022` → `AtLeast(102.2)` | |
 //! | Longitude | `181°` | | any other code beyond ±180° |
@@ -56,7 +56,7 @@ use crate::{AisError, BitReader, Timestamp, TransmitPower};
 pub struct PositionReportA {
     /// Maritime Mobile Service Identity of the reporting vessel.
     pub mmsi: u32,
-    /// Navigation status. Code 15 (not defined) is not available; the
+    /// Navigational status. Code 15 (not defined) is not available; the
     /// reserved codes 9, 10 and 13 are invalid with the raw code.
     pub navigation_status: FieldState<NavStatus>,
     /// Rate of turn: a measured rate in degrees per minute, or the
@@ -127,7 +127,7 @@ pub enum TurnDirection {
     Left,
 }
 
-/// Navigation status field — 4 bits.
+/// Navigational status field — 4 bits.
 ///
 /// Code 15 (not defined) is the not-available field state and the
 /// reserved codes 9, 10 and 13 are the invalid field state with the
@@ -708,7 +708,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // Navigation status and manoeuvre indicator rows
+    // Navigational status and manoeuvre indicator rows
     // -----------------------------------------------------------------
 
     #[test]

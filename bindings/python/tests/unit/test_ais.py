@@ -1636,7 +1636,7 @@ def test_ais_streaming_single_fragment() -> None:
 def test_ais_classic_type1_decodes_field_states() -> None:
     # The sample Type 1 sentence: ROT -128 and heading 511 are not
     # available, the timestamp is second 40, the manoeuvre code 0 is not
-    # available, navigation status 0 is a value.
+    # available, navigational status 0 is a value.
     p = AisParser.streaming()
     p.feed(AIVDM_TYPE1)
     body = list(p)[0].body
@@ -1702,7 +1702,7 @@ def test_position_report_a_rate_of_turn_no_indicator(
 
 
 def test_position_report_a_invalid_and_over_range_states() -> None:
-    # Navigation status 9 and manoeuvre 3 are reserved, longitude +181°
+    # Navigational status 9 and manoeuvre 3 are reserved, longitude +181°
     # + 1 and latitude +91° + 1 lie beyond the defined range by a code
     # other than not available, COG 3601 and heading 360 are undefined:
     # each is FieldState.Invalid with the wire integer. SOG 1022 is the

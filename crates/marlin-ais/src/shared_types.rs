@@ -35,7 +35,7 @@ pub(crate) mod sentinel {
     pub const ROT_NO_INDICATOR_RIGHT: i8 = 127;
     /// Rate of turn "turning left at more than 5° per 30 s, no turn indicator".
     pub const ROT_NO_INDICATOR_LEFT: i8 = -127;
-    /// Navigation status "not defined".
+    /// Navigational status "not defined".
     pub const NAV_STATUS_NOT_AVAILABLE: u8 = 15;
     /// Special manoeuvre indicator "not available".
     pub const MANOEUVRE_NOT_AVAILABLE: u8 = 0;

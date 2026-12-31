@@ -463,6 +463,14 @@ report**: the SOTDMA/ITDMA
 slot-allocation bits, with the selector bit where the message has one.
 _Avoid_: communication state (ITU's wording), sync state
 
+**Navigational status**:
+What a vessel reports it is doing, as a Class A position report and an
+**AIS satellite message** carry it: under way, at anchor, moored and so
+on. NMEA 0183 gives the same name to the last field of an RMC, which
+grades the fix as safe, caution, unsafe or not valid; prose names that
+one with its sentence, "the navigational status of an RMC".
+_Avoid_: navigation status (fine in identifiers)
+
 ### Stations and reports
 
 **Class A / Class B**:

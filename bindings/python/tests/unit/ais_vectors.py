@@ -64,7 +64,7 @@ AIVDM_TYPE1_ROT_MINUS_127 = b"!AIVDM,1,1,,A,11mg=5@P@0000000000000000000,0*44\r\
 AIVDM_TYPE1_REPEAT_INDICATOR_2 = b"!AIVDM,1,1,,A,1Qmg=5@000000000000000000000,0*34\r\n"
 
 # Synthetic Type 1 payload (MMSI 123456789) whose every partitioned field
-# carries an undefined or over-range code: navigation status 9, SOG 1022,
+# carries an undefined or over-range code: navigational status 9, SOG 1022,
 # longitude +181° + 1, latitude +91° + 1, COG 3601, heading 360, timestamp
 # 61, manoeuvre 3. Pinned by the Rust BitWriter test
 # `undefined_code_payload_armors_to_known_string` in
