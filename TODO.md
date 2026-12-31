@@ -280,13 +280,16 @@ commit that closes them.
   them. The `marlin.ais` stub cites ADR-0009, which a reader of the
   wheel cannot open, and the runtime `marlin.envelope` says "any
   shape", a word the glossary avoids. Measured 2026-12-18. [py][draft]
-- [ ] Give each stub property the docstring it has at runtime
-  31 properties have a docstring at runtime and none in their stub, so
-  `help()` describes them and a hover shows the type alone: 26 of
-  `marlin.envelope` in 7 classes, 3 of `marlin.field.FieldState` and 2
-  of `marlin.klv.St0601`. Measured 2026-12-17. Copy each from the doc
-  comment of its getter, as `DiscardedGroup` and
-  `marlin.ais.DiscardedPartial` have theirs. [py][ready]
+- [ ] Give every stub member the docstring it has at runtime
+  A property, method or function can have a docstring at runtime and
+  none in its stub, so `help()` describes it and a hover shows the
+  type alone. `test_stub_agreement.py` compares the words only where
+  the stub has a docstring, so nothing holds the gap. Counted
+  2026-12-31: 8 of 21 module functions (`parse` and `parse_line` of
+  `marlin.envelope`, six of `marlin.klv`) and about 18 methods,
+  beside the 31 properties measured 2026-12-17. First make the test
+  fail for a stub member that is short, then copy each docstring
+  from its doc comment. [py][ready]
 - [ ] Check the cause of a discarded group before raising its error
   `DiscardedGroup` reads its cause when `.cause` or `repr` is asked.
   So for a `GroupDiscardCause` the bindings do not know, `ais_err`
