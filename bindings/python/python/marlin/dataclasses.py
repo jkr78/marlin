@@ -710,6 +710,27 @@ class StaticDataB24B:
 
 
 @dataclass(frozen=True, kw_only=True)
+class SatelliteMessage:
+    """Dataclass mirror of marlin.ais.SatelliteMessage (Type 27).
+
+    `speed_over_ground_kn` and `course_over_ground_deg` are whole knots /
+    whole degrees; the over-range speed code is the `AtLeast` mirror. The
+    `navigation_status` payload and `position_latency` are int (wire
+    codes: LESS_THAN_5_SECONDS = 0, GREATER_THAN_5_SECONDS = 1).
+    """
+
+    mmsi: int
+    position_accuracy: bool
+    raim: bool
+    navigation_status: FieldState[int]
+    longitude_deg: FieldState[float]
+    latitude_deg: FieldState[float]
+    speed_over_ground_kn: FieldState[int]
+    course_over_ground_deg: FieldState[int]
+    position_latency: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class Other:
     """Dataclass mirror of marlin.ais.Other (the body of a message that is not decoded)."""
 
@@ -729,6 +750,7 @@ AisMessageBody = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    SatelliteMessage,
     Other,
 ]
 
@@ -889,6 +911,7 @@ __all__ = [
     "RawSentence",
     "Rmc",
     "SarAircraftPositionReport",
+    "SatelliteMessage",
     "SenderError",
     "StaticAndVoyageA",
     "StaticDataB24A",

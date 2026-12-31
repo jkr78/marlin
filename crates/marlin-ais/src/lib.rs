@@ -20,8 +20,9 @@
 //!   ([`BaseStationReport`]), 5 ([`StaticAndVoyageA`]), 9
 //!   ([`SarAircraftPositionReport`]), 18 ([`PositionReportB`]), 19
 //!   ([`ExtendedPositionReportB`]), 21
-//!   ([`AidToNavigationReport`]), and 24 Parts A and B
-//!   ([`StaticDataB24A`], [`StaticDataB24B`]). Every other type
+//!   ([`AidToNavigationReport`]), 24 Parts A and B
+//!   ([`StaticDataB24A`], [`StaticDataB24B`]), and 27
+//!   ([`SatelliteMessage`]). Every other type
 //!   surfaces as [`AisMessageBody::Other`] with the raw bits. Every
 //!   field the wire can put in a non-value state is a [`FieldState`]:
 //!   a value, an over-range bound (`AtLeast`), not available, or
@@ -121,6 +122,7 @@ mod position_report_a;
 mod position_report_b;
 mod reassembly;
 mod sar_aircraft_position_report;
+mod satellite_message;
 mod shared_types;
 mod ship_type;
 mod static_data_b;
@@ -155,6 +157,9 @@ pub use reassembly::{
 pub use sar_aircraft_position_report::{
     decode_sar_aircraft_position_report, AltitudeSensor, SarAircraftPositionReport,
     SAR_AIRCRAFT_POSITION_REPORT_BITS,
+};
+pub use satellite_message::{
+    decode_satellite_message, PositionLatency, SatelliteMessage, SATELLITE_MESSAGE_BITS,
 };
 pub use shared_types::{
     is_auxiliary_craft_mmsi, Dimensions, EpfdType, PositioningStatus, Timestamp, TransmitPower,

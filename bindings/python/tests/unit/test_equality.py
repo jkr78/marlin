@@ -268,9 +268,13 @@ ROWS: dict[str, tuple[Callable[[], object], Callable[[], object]]] = {
             mmsi=338087471, extent=ais.Type24BExtent.MothershipMmsi(227006761)
         ),
     ),
+    "SatelliteMessage": (
+        lambda: ais.SatelliteMessage(mmsi=227006760, course_over_ground_deg=223),
+        lambda: ais.SatelliteMessage(mmsi=227006760, course_over_ground_deg=224),
+    ),
     "Other": (
-        lambda: ais.Other(msg_type=27, raw_payload=b"\x6c\x00", total_bits=12),
-        lambda: ais.Other(msg_type=27, raw_payload=b"\x6c\x00", total_bits=13),
+        lambda: ais.Other(msg_type=22, raw_payload=b"\x58\x00", total_bits=12),
+        lambda: ais.Other(msg_type=22, raw_payload=b"\x58\x00", total_bits=13),
     ),
     "AisMessage": (
         lambda: ais.AisMessage(

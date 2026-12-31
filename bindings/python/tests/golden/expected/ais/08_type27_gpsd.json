@@ -1,0 +1,46 @@
+[
+  {
+    "__class__": "AisMessage",
+    "body": {
+      "__class__": "SatelliteMessage",
+      "course_over_ground_deg": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": 0
+      },
+      "latitude_deg": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": 87.065
+      },
+      "longitude_deg": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": -154.20166666666665
+      },
+      "mmsi": 236091959,
+      "navigation_status": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": {
+          "__enum__": "NavStatus",
+          "value": 3
+        }
+      },
+      "position_accuracy": false,
+      "position_latency": {
+        "__enum__": "PositionLatency",
+        "value": 0
+      },
+      "raim": false,
+      "speed_over_ground_kn": {
+        "__class__": "Value",
+        "kind": "value",
+        "value": 0
+      }
+    },
+    "is_own_ship": false,
+    "repeat_indicator": 1,
+    "type_tag": "type27"
+  }
+]

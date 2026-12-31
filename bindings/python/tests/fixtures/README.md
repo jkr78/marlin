@@ -32,6 +32,8 @@ was added. The source column names any other origin.
 | `05_type4_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 4 base station report (MMSI 3669702), 2007-05-14 19:57:39, a surveyed position |
 | `06_type11_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 11 UTC and date response (MMSI 304137000), 2009-05-22 02:22:40; the gpsd line has receiver fields after its checksum, which the file leaves out |
 | `07_type4_gpsd_invalid_codes.nmea` | gpsd `test/sample.aivdm` | Type 4 (MMSI 972158237) with a year and a position outside their ranges, a month that is not available, EPFD code 14 and spare bits that are not zero; gpsd's `.chk` gives the raw codes `10196-00-24T09:57:37Z`, 123070132 and 65599231 |
+| `08_type27_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 27 AIS satellite message (MMSI 236091959) of 96 bits, which gpsd calls the only one of that length in more than 25 million messages; repeat indicator 1, where the standard asks for 3 |
+| `09_type27_gpsd_overlong.nmea` | gpsd `test/sample.aivdm` | Type 27 (MMSI 206914217) handed over at 168 bits, a full slot, which gpsd calls the more common; the decoder reads the first 96 bits, and the spare bit is set |
 
 The gpsd test data is distributed under the BSD-2-Clause licence. gpsd's
 `COPYING` states: "Compilation copyright is held by the GPSD project. All

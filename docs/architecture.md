@@ -531,6 +531,7 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 | `extended_position_report_b` | 19 | `ExtendedPositionReportB` | §A7-3.17, Table 69 |
 | `aid_to_navigation_report` | 21 | `AidToNavigationReport`, `AtonType` | §A7-3.19, Tables 71 and 72 |
 | `static_data_b` | 24 | `StaticDataB24A`, `StaticDataB24B`, `ManufacturerId`, `VdesCapabilities` | §A7-3.22, Tables 76 to 78 |
+| `satellite_message` | 27 | `SatelliteMessage`, `PositionLatency` | §A7-3.25, Table 83 |
 
 Any other message type becomes `AisMessageBody::Other { msg_type,
 raw_payload, total_bits, .. }`, so a caller can decode it with
@@ -543,10 +544,12 @@ Every field the wire can put in a non-value state is a `FieldState<T>`
 in this order: the not-available code is `NotAvailable`; the
 over-range code, where the field has one, is `AtLeast(bound)` with the
 bound in engineering units (SOG 1022 → 102.2 kn, Type 9 SOG 1022 kn
-and altitude 4094 m, dimensions 511 m and 63 m, draught 255 → 25.5 m);
+and altitude 4094 m, Type 27 SOG 62 kn, dimensions 511 m and 63 m,
+draught 255 → 25.5 m);
 a code inside the defined range is a `Value`; any other code inside
 the field's width is `Invalid(Undefined(RawCode))` with the wire
-integer as the raw code (latitude and longitude in 1/10 000 minute).
+integer as the raw code (latitude and longitude in 1/10 000 minute,
+and in 1/10 minute on a Type 27).
 `SenderError` and `Invalid::Unparsable` are unreachable in AIS. A raw
 code never appears outside the invalid state, and the wire codes are
 not public: the state a field is in is on the field.
@@ -589,7 +592,8 @@ is `RateOfTurn::NoIndicator`; only 60 and −128 are `NotAvailable`.
 Plain fields keep their bare types: every one-bit flag, `mmsi`,
 `radio_status`, `aton_status`, `AisVersion`, `AtonType`,
 `AltitudeSensor`, `TransmitPower`, `TransmissionControl`,
-`VdesCapabilities` and `Type24BExtent::MothershipMmsi`.
+`PositionLatency`, `VdesCapabilities` and
+`Type24BExtent::MothershipMmsi`.
 
 A field whose bits lie wholly or partly past `total_bits` is
 `NotAvailable`: a decoder checks the bit range before trusting an

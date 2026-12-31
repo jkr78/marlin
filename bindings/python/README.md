@@ -8,7 +8,7 @@ multi-sentence reassembly, and MISB ST 0601 (KLV) encode/decode.
 
 Wraps five Rust crates: `marlin-nmea-envelope` (framing + checksum),
 `marlin-nmea-0183` (GGA, GLL, HDG, HDT, RMC, TLL, TTM, VTG, PSXN, PRDID
-typed decoders), `marlin-ais` (Types 1/2/3/4/5/9/11/18/19/21/24A/24B +
+typed decoders), `marlin-ais` (Types 1/2/3/4/5/9/11/18/19/21/24A/24B/27 +
 reassembly), `marlin-klv` (MISB ST 0601 UAS Datalink Local Set
 encode/decode), and `marlin-field` (`FieldState`, the decoded-field
 state every decoded field reads, in `marlin.field`). `py.typed` marker

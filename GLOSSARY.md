@@ -468,6 +468,7 @@ _Avoid_: communication state (ITU's wording), sync state
 **Class A / Class B**:
 Shipborne AIS equipment classes. Class A reports with Types 1–3 and 5 and answers
 a Type 24 interrogation with Part B; Class B reports with Types 18, 19 and 24.
+Class A and Class B "SO" stations also send Type 27.
 
 **Part A / Part B**:
 The two halves of the Type 24 static data report, sent as separate messages,
@@ -563,11 +564,27 @@ _Avoid_: UTC and date response (for the body: it is ITU's name for a Type
 
 **Transmission control**:
 Whether a base station asks the Class A stations in its coverage area to
-send Type 27, the AIS satellite message, or to stop sending it, as a
+send the **AIS satellite message**, Type 27, or to stop sending it, as a
 **base station report** carries it. A **plain field**. A station built
 before the standard had Type 27 sends the code for stop.
 _Avoid_: long-range control (edition 5's wording), Message 27 flag,
 satellite flag
+
+**AIS satellite message**:
+The **message body** of Type 27: the position, speed, course and
+navigational status of a Class A or Class B "SO" station, with its
+**position latency**, in a payload short enough for a satellite to
+receive. It has no **timestamp**: the receiver supplies the time.
+_Avoid_: long-range broadcast message (its name before edition 6, and
+written only to say so), long-range position report, satellite position
+report (it is not the position of a satellite), satellite broadcast
+message
+
+**Position latency**:
+Whether the position in an **AIS satellite message** is less or more
+than 5 seconds old. A **plain field**.
+_Avoid_: GNSS flag (the name gpsd and libais give the bit, which libais
+inverts), position age, latency flag
 
 **SAR aircraft**:
 A search-and-rescue aircraft reporting via Type 9, MMSI `111MIDxxx`. Reports

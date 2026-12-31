@@ -26,10 +26,11 @@ use crate::shared_types::MSG_TYPE_BITS;
 use crate::{
     armor, decode_aid_to_navigation_report, decode_base_station_report,
     decode_extended_position_report_b, decode_position_report_a, decode_position_report_b,
-    decode_sar_aircraft_position_report, decode_static_and_voyage_a, decode_static_data_b,
-    parse_aivdm_wrapper, AidToNavigationReport, AisError, BaseStationReport, BitReader,
-    ExtendedPositionReportB, PositionReportA, PositionReportB, SarAircraftPositionReport,
-    StaticAndVoyageA, StaticDataB, StaticDataB24A, StaticDataB24B,
+    decode_sar_aircraft_position_report, decode_satellite_message, decode_static_and_voyage_a,
+    decode_static_data_b, parse_aivdm_wrapper, AidToNavigationReport, AisError, BaseStationReport,
+    BitReader, ExtendedPositionReportB, PositionReportA, PositionReportB,
+    SarAircraftPositionReport, SatelliteMessage, StaticAndVoyageA, StaticDataB, StaticDataB24A,
+    StaticDataB24B,
 };
 
 /// Width of the repeat indicator, which follows `msg_type`.
@@ -63,7 +64,7 @@ pub struct AisMessage {
 
 /// The decoded AIS payload, dispatched on the 6-bit `msg_type` field.
 ///
-/// `#[non_exhaustive]` so additional message types (Type 27, ...) can
+/// `#[non_exhaustive]` so additional message types (Type 8, ...) can
 /// be added as typed variants in minor versions
 /// without a breaking change. Types this crate does not yet decode
 /// are surfaced as [`Self::Other`] with the raw bit buffer preserved.
@@ -101,6 +102,10 @@ pub enum AisMessageBody {
     /// Type 24 Part B — Class B static, ship type + call sign + extent
     /// (dimensions or mother-ship MMSI) + EPFD type.
     Type24B(StaticDataB24B),
+    /// Type 27 — AIS satellite message: a position report in 96 bits
+    /// for detection at long range. Receivers also hand it over at 168
+    /// bits.
+    Type27(SatelliteMessage),
     /// Any message type this crate does not yet decode. The raw bit
     /// buffer is preserved so callers can plug in their own decoder or
     /// log the payload for later inspection.
@@ -169,6 +174,7 @@ pub fn decode_message(
             StaticDataB::PartB(b) => AisMessageBody::Type24B(b),
             StaticDataB::Reserved { .. } => other_payload(msg_type, bits, total_bits),
         },
+        27 => AisMessageBody::Type27(decode_satellite_message(bits, total_bits)?),
         _ => other_payload(msg_type, bits, total_bits),
     };
 
@@ -558,6 +564,53 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
+    // Type 27 routes to its typed variant, at 96 bits and at 168
+    // -----------------------------------------------------------------
+
+    #[test]
+    fn routes_type_27_to_type27_variant() {
+        for total_bits in [96, 168] {
+            let (bits, total) = build_min_payload(27, 227_000_027, total_bits);
+            match decode_message(&bits, total, false).unwrap().body {
+                AisMessageBody::Type27(message) => assert_eq!(message.mmsi, 227_000_027),
+                other => panic!("expected Type27 at {total_bits} bits, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn type_27_below_the_floor_fails() {
+        let (bits, _) = build_min_payload(27, 1, 96);
+        assert_eq!(
+            decode_message(&bits, 95, false),
+            Err(AisError::PayloadTooShort)
+        );
+    }
+
+    /// The standard asks for a repeat indicator of 3 on every Type 27.
+    /// The two samples of gpsd `test/sample.aivdm` (BSD-2-Clause) carry
+    /// 1, a payload of pull request #2 carries 0 and one of pull
+    /// request #10 carries 3. Each payload is put in a sentence here,
+    /// with a computed checksum.
+    #[test]
+    fn a_type_27_carries_the_repeat_indicator_it_was_sent_with() {
+        for (channel, payload, repeat_indicator, mmsi) in [
+            (b'A', &b"K8VSqb9OhH0GL6=v"[..], 0, 577_305_000),
+            (b'A', b"KCQ9r=hrFUnH7P00", 1, 236_091_959),
+            (b'B', b"KC5E2b@U19PFdLbMuc5=ROv62<7m", 1, 206_914_217),
+            (b'A', b"Kk473MSh6LSggPOtl4qvmEEEOP@h", 3, 205_636_470),
+        ] {
+            let sentence = build_aivdm(1, 1, None, Some(channel), payload, 0);
+            let msg = decode(&parse_raw(&sentence)).unwrap();
+            assert_eq!(msg.repeat_indicator, repeat_indicator, "MMSI {mmsi}");
+            match msg.body {
+                AisMessageBody::Type27(message) => assert_eq!(message.mmsi, mmsi),
+                other => panic!("expected Type27, got {other:?}"),
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------
     // Unknown message types route to Other
     // -----------------------------------------------------------------
 
@@ -857,7 +910,7 @@ mod tests {
         // payload to the wrong one.
         for msg_type in 0..64u8 {
             for part_number in 0..4u64 {
-                for total_bits in [8, 39, 40, 159, 160, 168, 272, 312, 420, 424] {
+                for total_bits in [8, 39, 40, 95, 96, 159, 160, 168, 272, 312, 420, 424] {
                     let mut w = BitWriter::new();
                     w.u(6, u64::from(msg_type));
                     w.u(32, 0);

@@ -107,6 +107,8 @@ it was padded with `@`, with no compile error; see
 A Type 4 or a Type 11 has a message body, where it arrived as
 `AisMessageBody::Other`, with no compile error; see
 [Types 4 and 11 are decoded](#types-4-and-11-are-decoded).
+So has a Type 27, at 96 bits and at 168; see
+[Type 27 is decoded](#type-27-is-decoded).
 The Python bindings follow each of these; see [Python](#python).
 A body decoder of `marlin-ais` such as `decode_position_report_b`, which
 the Python bindings do not have, no longer reads a payload of another
@@ -1797,6 +1799,50 @@ branch for one it does not name takes them there. A payload shorter
 than 168 bits raises `AisError` from `next_message()` and from strict
 iteration, and lenient iteration skips it.
 
+## Type 27 is decoded
+
+A Type 27, the AIS satellite message, decodes to
+`AisMessageBody::Type27(SatelliteMessage)`. Through 0.3 it arrived as
+`AisMessageBody::Other`. Before edition 6 of ITU-R M.1371 the standard
+named it the long-range broadcast message.
+
+Nothing here fails to compile: a `match` on `AisMessageBody` has a
+wildcard arm, and the message type now reaches that arm. Code that read
+it out of `Other` no longer sees it there:
+
+```rust
+match &message.body {
+    // 0.3: a Type 27 came here. 0.4: it does not.
+    AisMessageBody::Other { msg_type: 27, raw_payload, total_bits, .. } => {
+        let mut r = BitReader::new(raw_payload, *total_bits);
+        // ...
+    }
+    // 0.4: a Type 27 comes here.
+    AisMessageBody::Type27(message) => {
+        let course = message.course_over_ground_deg;
+        // ...
+    }
+    _ => {}
+}
+```
+
+The speed and the course are whole numbers, a `FieldState<u8>` and a
+`FieldState<u16>`, where a Class A position report has an `f64` under
+the same field names. Code that reads `course_over_ground_deg` of every
+position report converts this one.
+
+Receivers hand a Type 27 over at 96 bits and at 168. Both decode to the
+same body, and the body does not say how long the payload was, which
+`total_bits` of `Other` did. A payload shorter than 96 bits is now
+`AisError::PayloadTooShort`, where it was an `Other` of that length.
+
+In Python the message has the type tag `"type27"` and the body class
+`marlin.ais.SatelliteMessage`, where it had `"other"` and `Other`. A
+chain over the type tags or the body classes that ends with a branch
+for one it does not name takes it there. A payload shorter than 96 bits
+raises `AisError` from `next_message()` and from strict iteration, and
+lenient iteration skips it.
+
 ## Python
 
 A discarded partial raises `marlin.ais.PartialDiscardedError`, a
@@ -2105,13 +2151,14 @@ to 2**32 - 1 and returns `None` for one no typed tag has, where a number
 above 255 raised `OverflowError`; one above 2**32 - 1 still does.
 
 `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
-not one of the thirteen `marlin.ais.TypeTag` strings, where 0.3 took any
+not one of the fourteen `marlin.ais.TypeTag` strings, where 0.3 took any
 `str`: `"type1"`, `"type2"`, `"type3"`, `"type4"`, `"type5"`, `"type9"`,
-`"type11"`, `"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"`
-and `"other"`. A message from a parser has the `type_tag` it had. The stub
-types the argument and the property as `TypeTag`, and the dataclass
-mirror types its field with it, where each said `str`. So a variable
-passed as `type_tag` is annotated `TypeTag` to pass a type check.
+`"type11"`, `"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"`,
+`"type27"` and `"other"`. A message from a parser has the `type_tag` it
+had. The stub types the argument and the property as `TypeTag`, and the
+dataclass mirror types its field with it, where each said `str`. So a
+variable passed as `type_tag` is annotated `TypeTag` to pass a type
+check.
 
 The constructor holds the message body and the pair too. It raises
 `TypeError` for a `body` that is no instance of a body class, and

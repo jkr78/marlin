@@ -34,11 +34,13 @@ from marlin.ais import (
     Other,
     PartialDiscardedError,
     PositioningStatus,
+    PositionLatency,
     PositionReportA,
     PositionReportB,
     RateOfTurn,
     ReassemblyError,
     SarAircraftPositionReport,
+    SatelliteMessage,
     ShipCategory,
     ShipSubtype,
     ShipType,
@@ -87,6 +89,10 @@ from .ais_vectors import (
     AIVDM_TYPE24B_EDITION_6,
     AIVDM_TYPE24B_MANUFACTURER_ID,
     AIVDM_TYPE24B_SHIP_TYPE_100,
+    AIVDM_TYPE27_GPSD,
+    AIVDM_TYPE27_GPSD_168_BITS,
+    AIVDM_TYPE27_INVALID_AND_OVER_RANGE,
+    AIVDM_TYPE27_LATENCY_OVER_5_S,
     aivdm,
     tag_block,
 )
@@ -158,6 +164,13 @@ def test_transmission_control_values() -> None:
     assert TransmissionControl.STOP != TransmissionControl.REQUEST
 
 
+def test_position_latency_values() -> None:
+    # Wire codes of the one-bit Table 83 field of Type 27.
+    assert int(PositionLatency.LESS_THAN_5_SECONDS) == 0
+    assert int(PositionLatency.GREATER_THAN_5_SECONDS) == 1
+    assert PositionLatency.LESS_THAN_5_SECONDS != PositionLatency.GREATER_THAN_5_SECONDS
+
+
 def test_vdes_capabilities_values() -> None:
     # Wire codes of the two-bit field edition 6 took from the spare bits
     # of Type 24 Part B: all four named.
@@ -197,6 +210,7 @@ def test_ais_enums_are_hashable() -> None:
         AltitudeSensor.BAROMETRIC,
         TransmitPower.LOW,
         TransmissionControl.REQUEST,
+        PositionLatency.GREATER_THAN_5_SECONDS,
         VdesCapabilities.ASM,
         AtonType.LIGHT_VESSEL,
         EpfdType.GALILEO,
@@ -205,7 +219,7 @@ def test_ais_enums_are_hashable() -> None:
         HazardCategory.X,
         ShipSubtype.FERRY,
     }
-    assert len(members) == 14
+    assert len(members) == 15
     assert NavStatus.MOORED in members
     assert hash(NavStatus.MOORED) == hash(NavStatus.MOORED)
 
@@ -818,6 +832,44 @@ def test_base_station_report_all_defaults() -> None:
     assert p.radio_status == 0
 
 
+def test_satellite_message_shape() -> None:
+    p = SatelliteMessage(
+        mmsi=227_006_760,
+        position_accuracy=True,
+        navigation_status=NavStatus.MOORED,
+        longitude_deg=-6.5,
+        latitude_deg=5.0,
+        speed_over_ground_kn=FieldState.AtLeast(62),
+        course_over_ground_deg=223,
+        position_latency=PositionLatency.GREATER_THAN_5_SECONDS,
+    )
+    assert p.mmsi == 227_006_760
+    assert p.position_accuracy is True
+    assert p.navigation_status == FieldState.Value(NavStatus.MOORED)
+    assert p.longitude_deg == FieldState.Value(-6.5)
+    assert p.latitude_deg == FieldState.Value(5.0)
+    assert p.speed_over_ground_kn == FieldState.AtLeast(62)
+    assert p.course_over_ground_deg == FieldState.Value(223)
+    assert p.position_latency == PositionLatency.GREATER_THAN_5_SECONDS
+    # A keyword left out takes its default:
+    assert p.raim is False
+
+
+def test_satellite_message_all_defaults() -> None:
+    p = SatelliteMessage()
+    assert p.mmsi == 0
+    assert p.position_accuracy is False
+    assert p.raim is False
+    assert p.navigation_status == FieldState.NotAvailable()
+    assert p.longitude_deg == FieldState.NotAvailable()
+    assert p.latitude_deg == FieldState.NotAvailable()
+    assert p.speed_over_ground_kn == FieldState.NotAvailable()
+    assert p.course_over_ground_deg == FieldState.NotAvailable()
+    # A plain keyword defaults to its wire code 0, though the standard's
+    # own default for the bit is code 1.
+    assert p.position_latency == PositionLatency.LESS_THAN_5_SECONDS
+
+
 def test_sar_aircraft_position_report_shape() -> None:
     p = SarAircraftPositionReport(
         mmsi=111222333,
@@ -1056,6 +1108,7 @@ BODY_OF_TYPE_TAG: dict[TypeTag, AisMessageBody] = {
     "type21": AidToNavigationReport(mmsi=21),
     "type24a": StaticDataB24A(mmsi=24),
     "type24b": StaticDataB24B(mmsi=24),
+    "type27": SatelliteMessage(mmsi=27),
     "other": Other(msg_type=8, raw_payload=b"\x01\x02", total_bits=16),
 }
 
@@ -1075,6 +1128,7 @@ SENTENCES_OF_TYPE_TAG: dict[TypeTag, bytes] = {
     "type21": AIVDM_TYPE21_LABEL,
     "type24a": AIVDM_TYPE24A_GPSD,
     "type24b": AIVDM_TYPE24B_MANUFACTURER_ID,
+    "type27": AIVDM_TYPE27_GPSD,
     "other": AIVDM_TYPE22_GPSD,
 }
 
@@ -1873,6 +1927,106 @@ def test_base_station_report_reads_a_set_transmission_control_bit() -> None:
     assert body.utc_date_time == UtcDateTime(2026, 12, 31, 0, 0, 0)
     assert body.transmission_control == TransmissionControl.REQUEST
     assert body.raim is False
+
+
+def test_satellite_message_gpsd_96_bits() -> None:
+    # A Type 27 payload decodes to SatelliteMessage with type_tag
+    # "type27" instead of landing in Other. Expected values are the gpsd
+    # .chk entry of the sample; lon/lat converted to degrees. The speed
+    # and the course are whole numbers.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE27_GPSD)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == "type27"
+    # The standard asks for 3; the message has what was sent.
+    assert msgs[0].repeat_indicator == 1
+    body = msgs[0].body
+    assert isinstance(body, SatelliteMessage)
+    assert body.mmsi == 236091959
+    assert body.position_accuracy is False
+    assert body.raim is False
+    assert body.navigation_status == FieldState.Value(NavStatus.RESTRICTED_MANOEUVRABILITY)
+    assert body.longitude_deg.value == pytest.approx(-154.201667, abs=1e-6)
+    assert body.latitude_deg.value == pytest.approx(87.065, abs=1e-6)
+    assert body.speed_over_ground_kn == FieldState.Value(0)
+    assert body.course_over_ground_deg == FieldState.Value(0)
+    assert isinstance(body.course_over_ground_deg.value, int)
+    assert body.position_latency == PositionLatency.LESS_THAN_5_SECONDS
+
+
+def test_satellite_message_gpsd_168_bits() -> None:
+    # A receiver also hands a Type 27 over at 168 bits. It decodes to
+    # the body of its first 96 bits; the spare bit of this one is set.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE27_GPSD_168_BITS)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == "type27"
+    body = msgs[0].body
+    assert isinstance(body, SatelliteMessage)
+    assert body.mmsi == 206914217
+    assert body.navigation_status == FieldState.Value(NavStatus.NOT_UNDER_COMMAND)
+    assert body.longitude_deg.value == pytest.approx(137.023333, abs=1e-6)
+    assert body.latitude_deg.value == pytest.approx(4.84, abs=1e-6)
+    assert body.speed_over_ground_kn == FieldState.Value(57)
+    assert body.course_over_ground_deg == FieldState.Value(167)
+    assert body.position_latency == PositionLatency.LESS_THAN_5_SECONDS
+
+
+def test_satellite_message_reads_a_set_position_latency_bit() -> None:
+    # Neither sample of gpsd has the bit set.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE27_LATENCY_OVER_5_S)
+    msgs = list(p)
+    assert len(msgs) == 1
+    assert msgs[0].type_tag == "type27"
+    body = msgs[0].body
+    assert isinstance(body, SatelliteMessage)
+    assert body.mmsi == 577305000
+    assert body.position_accuracy is True
+    assert body.navigation_status == FieldState.Value(NavStatus.MOORED)
+    assert body.latitude_deg == FieldState.Value(5.0)
+    assert body.speed_over_ground_kn == FieldState.Value(12)
+    assert body.course_over_ground_deg == FieldState.Value(223)
+    assert body.position_latency == PositionLatency.GREATER_THAN_5_SECONDS
+
+
+def test_satellite_message_keeps_the_raw_code_of_an_invalid_field() -> None:
+    # No sample has an undefined code, so the payload is built: the Rust
+    # test that pins its armored form says how. The raw codes of the
+    # position are in 1/10 minute.
+    p = AisParser.streaming()
+    p.feed(AIVDM_TYPE27_INVALID_AND_OVER_RANGE)
+    body = list(p)[0].body
+    assert isinstance(body, SatelliteMessage)
+    assert body.mmsi == 123456789
+    assert body.navigation_status == FieldState.Invalid(9)
+    assert body.longitude_deg == FieldState.Invalid(108001)
+    assert body.latitude_deg == FieldState.Invalid(54001)
+    assert body.speed_over_ground_kn == FieldState.AtLeast(62)
+    assert body.course_over_ground_deg == FieldState.Invalid(360)
+
+
+def test_satellite_message_below_96_bits_is_a_message_failure() -> None:
+    # The 96-bit gpsd sample with its last armor character cut: 90 bits.
+    short = aivdm(1, 1, None, "A", b"KCQ9r=hrFUnH7P0", 0)
+
+    p = AisParser.streaming()
+    p.feed(short)
+    with pytest.raises(AisError, match="payload too short"):
+        p.next_message()
+
+    p = AisParser.streaming()
+    p.feed(short)
+    with pytest.raises(AisError, match="payload too short"):
+        list(p.iter(strict=True))
+
+    # Lenient iteration skips it and yields the message after it.
+    p = AisParser.streaming()
+    p.feed(short)
+    p.feed(AIVDM_TYPE27_GPSD)
+    assert [m.type_tag for m in p] == ["type27"]
 
 
 def test_base_station_report_keeps_the_raw_code_of_an_invalid_field() -> None:

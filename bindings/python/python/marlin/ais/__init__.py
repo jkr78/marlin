@@ -17,6 +17,7 @@ EpfdType = _core.ais.EpfdType
 HazardCategory = _core.ais.HazardCategory
 ManoeuvreIndicator = _core.ais.ManoeuvreIndicator
 NavStatus = _core.ais.NavStatus
+PositionLatency = _core.ais.PositionLatency
 PositioningStatus = _core.ais.PositioningStatus
 ShipCategory = _core.ais.ShipCategory
 ShipSubtype = _core.ais.ShipSubtype
@@ -51,6 +52,7 @@ Other = _core.ais.Other
 PositionReportA = _core.ais.PositionReportA
 PositionReportB = _core.ais.PositionReportB
 SarAircraftPositionReport = _core.ais.SarAircraftPositionReport
+SatelliteMessage = _core.ais.SatelliteMessage
 StaticAndVoyageA = _core.ais.StaticAndVoyageA
 StaticDataB24A = _core.ais.StaticDataB24A
 StaticDataB24B = _core.ais.StaticDataB24B
@@ -67,6 +69,7 @@ AisMessageBody = Union[
     AidToNavigationReport,
     StaticDataB24A,
     StaticDataB24B,
+    SatelliteMessage,
     Other,
 ]
 
@@ -87,6 +90,7 @@ TypeTag = Literal[
     "type21",
     "type24a",
     "type24b",
+    "type27",
     "other",
 ]
 
@@ -125,12 +129,14 @@ __all__ = [
     "NavStatus",
     "Other",
     "PartialDiscardedError",
+    "PositionLatency",
     "PositionReportA",
     "PositionReportB",
     "PositioningStatus",
     "RateOfTurn",
     "ReassemblyError",
     "SarAircraftPositionReport",
+    "SatelliteMessage",
     "ShipCategory",
     "ShipSubtype",
     "ShipType",

@@ -87,6 +87,8 @@ Typed decoders for these ITU-R M.1371 message types:
 - **Type 24 part B** — Class B static data: callsign, ship type,
   vendor ID and manufacturer ID (two readings of one field), dimensions
   (or mother-ship MMSI for an auxiliary craft), EPFD, VDES capabilities
+- **Type 27** — AIS satellite message (navigational status, lat/lon, SOG
+  in whole knots, COG in whole degrees, position latency)
 
 Multi-fragment messages reassemble across `!AIVDM` sentences. Other
 types surface as `Other` carrying the raw bit buffer for downstream

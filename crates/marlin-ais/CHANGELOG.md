@@ -32,6 +32,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `AisError::PayloadTooShort`. It gave `AisMessageBody::Other`. The
     9 spare bits are not read.
   See [Types 4 and 11 are decoded](../../docs/migration-0.4.md#types-4-and-11-are-decoded).
+- Type 27 decodes: `decode_satellite_message`, `SatelliteMessage`,
+  `PositionLatency` and `SATELLITE_MESSAGE_BITS` (96), with the variant
+  `AisMessageBody::Type27`. The message type arrived as
+  `AisMessageBody::Other`. A Type 27 is the AIS satellite message, which
+  a Class A or Class B "SO" station sends for detection at long range
+  (ITU-R M.1371-6 §A7-3.25, Table 83). Before edition 6 the standard
+  named it the long-range broadcast message.
+  - `speed_over_ground_kn` is a `FieldState<u8>` in whole knots and
+    `course_over_ground_deg` a `FieldState<u16>` in whole degrees,
+    where a Class A position report has an `f64` under the same names.
+    Speed 62 is `AtLeast(62)`, "62 knots or faster". A course from 360
+    to 510 is invalid with the raw code.
+  - `longitude_deg` and `latitude_deg` are sent in 1/10 minute and read
+    in degrees. 181° and 91° are not available, and a station also
+    sends them for a position older than 6 hours. The raw code of an
+    invalid position is in 1/10 minute.
+  - `position_latency` is the bit that says whether the position is
+    less or more than 5 seconds old:
+    `PositionLatency::LessThan5Seconds` (0) or `GreaterThan5Seconds`
+    (1), with `code()`. gpsd and libais name the bit GNSS.
+  - The floor is 96 bits and the bits past it are ignored: receivers
+    also hand the message over at 168 bits. A payload below the floor
+    is `AisError::PayloadTooShort`. It gave `AisMessageBody::Other`.
+    The spare bit is not read.
+  - The repeat indicator is not checked. The standard asks for 3 on
+    every Type 27, stations send others, and
+    `AisMessage::repeat_indicator` has what was sent.
+  See [Type 27 is decoded](../../docs/migration-0.4.md#type-27-is-decoded).
 - `ChecksumPolicy` is re-exported from the crate root, beside the
   sentence sources. A crate that depends on `marlin-ais` alone can
   build a source that yields a sentence with no checksum,
