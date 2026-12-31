@@ -151,14 +151,16 @@ AIVDM_TYPE19_GPSD = (
     b"!AIVDM,1,1,,B,C5N3SRgPEnJGEBT>NhWAwwo862PaLELTBJ:V00000000S0D:R220,0*0B\r\n"
 )
 
-# Type 5 (StaticAndVoyageA) two-fragment message from the gpsd AIS corpus,
-# same as the Rust crate's parser tests (crates/marlin-ais/src/parser.rs).
+# Type 5 (StaticAndVoyageA) in two fragments: the multi-fragment example
+# of gpsd www/AIVDM.adoc (BSD-2-Clause), sent here on channel A where
+# the document has B. 424 bits. The Rust crate's parser tests use the
+# same payloads (crates/marlin-ais/src/parser.rs).
 AIVDM_TYPE5_FRAG1 = (
     b"!AIVDM,2,1,3,A,"
     b"55P5TL01VIaAL@7WKO@mBplU@<PDhh000000001S;AJ::4A80?4i@E53,"
     b"0*3D\r\n"
 )
-AIVDM_TYPE5_FRAG2 = b"!AIVDM,2,2,3,A,1CQWBDhH888888888880,2*4D\r\n"
+AIVDM_TYPE5_FRAG2 = b"!AIVDM,2,2,3,A,1@0000000000000,2*56\r\n"
 
 # Type 9 SAR aircraft position report: gpsd test/sample.aivdm T9-2
 # (BSD-2-Clause). Its .chk file gives mmsi 111232511, altitude 303 m,

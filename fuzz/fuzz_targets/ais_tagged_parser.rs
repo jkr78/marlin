@@ -38,10 +38,11 @@ const MAX_LINES: u32 = 3;
 
 /// A Type 1 position report in one fragment.
 const SINGLE: &str = "13aGmP0P00PD;88MD5MTDww@2<0L";
-/// The two fragments of a Type 5 report; a message of three repeats
-/// the second.
+/// The two fragments of a Type 5 report, from the multi-fragment
+/// example of gpsd `www/AIVDM.adoc` (BSD-2-Clause); a message of three
+/// repeats the second.
 const FIRST_OF_SEVERAL: &str = "55P5TL01VIaAL@7WKO@mBplU@<PDhh000000001S;AJ::4A80?4i@E53";
-const LATER_OF_SEVERAL: &str = "1CQWBDhH888888888880";
+const LATER_OF_SEVERAL: &str = "1@0000000000000";
 
 fn checksum(bytes: &[u8]) -> u8 {
     bytes.iter().fold(0, |acc, &b| acc ^ b)

@@ -413,8 +413,8 @@ def test_ais_static_and_voyage_a_round_trip() -> None:
     # fields are field-state mirrors.
     assert d["body"]["eta"]["month"]["kind"] in {"value", "not_available"}
     assert d["body"]["dimensions"]["to_bow_m"]["kind"] in {"value", "not_available", "at_least"}
-    # The 424-bit gpsd payload carries the DTE bit, set to not ready.
-    assert d["body"]["dte"] == {"kind": "value", "value": True}
+    # The 424-bit gpsd payload carries the DTE bit, which is 0 (ready).
+    assert d["body"]["dte"] == {"kind": "value", "value": False}
     # The mirror holds the ship type as its Table 51 code.
     assert d["body"]["ship_type"] == {"kind": "value", "value": 99}
 
