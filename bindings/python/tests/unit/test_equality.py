@@ -224,6 +224,18 @@ ROWS: dict[str, tuple[Callable[[], object], Callable[[], object]]] = {
         lambda: ais.PositionReportA(mmsi=227006760, speed_over_ground_kn=12.3),
         lambda: ais.PositionReportA(mmsi=227006760, speed_over_ground_kn=12.4),
     ),
+    "UtcDateTime": (
+        lambda: ais.UtcDateTime(year=2026, month=12, day=31, hour=14, minute=31, second=59),
+        lambda: ais.UtcDateTime(year=2026, month=12, day=31, hour=14, minute=59, second=31),
+    ),
+    "BaseStationReport": (
+        lambda: ais.BaseStationReport(
+            mmsi=2570008, utc_date_time=ais.UtcDateTime(year=2026, second=39)
+        ),
+        lambda: ais.BaseStationReport(
+            mmsi=2570008, utc_date_time=ais.UtcDateTime(year=2026, second=40)
+        ),
+    ),
     "StaticAndVoyageA": (
         lambda: ais.StaticAndVoyageA(mmsi=227006760, vessel_name="MARLIN", draught_m=4.5),
         lambda: ais.StaticAndVoyageA(mmsi=227006760, vessel_name="MARLIN", draught_m=4.6),

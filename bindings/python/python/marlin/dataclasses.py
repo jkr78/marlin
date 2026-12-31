@@ -156,6 +156,18 @@ class Eta:
 
 
 @dataclass(frozen=True)
+class UtcDateTime:
+    """Dataclass mirror of marlin.ais.UtcDateTime. Each of its fields is a `FieldState[int]`."""
+
+    year: FieldState[int]
+    month: FieldState[int]
+    day: FieldState[int]
+    hour: FieldState[int]
+    minute: FieldState[int]
+    second: FieldState[int]
+
+
+@dataclass(frozen=True)
 class ManufacturerId:
     """Dataclass mirror of marlin.ais.ManufacturerId.
 
@@ -522,6 +534,26 @@ class PositionReportA:
 
 
 @dataclass(frozen=True, kw_only=True)
+class BaseStationReport:
+    """Dataclass mirror of marlin.ais.BaseStationReport (Types 4 and 11).
+
+    `utc_date_time` is always present (non-Optional) per the Rust type,
+    each of its fields a `FieldState`. The `epfd` payload and
+    `transmission_control` are int (wire codes: STOP = 0, REQUEST = 1).
+    """
+
+    mmsi: int
+    utc_date_time: UtcDateTime
+    position_accuracy: bool
+    longitude_deg: FieldState[float]
+    latitude_deg: FieldState[float]
+    epfd: FieldState[int]
+    transmission_control: int
+    raim: bool
+    radio_status: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class StaticAndVoyageA:
     """Dataclass mirror of marlin.ais.StaticAndVoyageA (Type 5).
 
@@ -689,6 +721,7 @@ class Other:
 # A later version can add a class.
 AisMessageBody = Union[
     PositionReportA,
+    BaseStationReport,
     StaticAndVoyageA,
     SarAircraftPositionReport,
     PositionReportB,
@@ -742,7 +775,7 @@ def to_dataclass(msg: object) -> object:
       ``Vtg``, ``Psxn``, ``Prdid``, ``Unknown``
     - AIS: ``AisMessage`` (the wrapper) or any message body directly
     - A value type nested in one of those, such as ``UtcTime``,
-      ``Dimensions``, ``Eta`` or ``ManufacturerId``
+      ``Dimensions``, ``Eta``, ``UtcDateTime`` or ``ManufacturerId``
     - A field state: any ``marlin.field.FieldState`` variant
 
     Raises ``TypeError`` for anything else, enum members and a ``ShipType``
@@ -831,6 +864,7 @@ __all__ = [
     "AisMessage",
     "AisMessageBody",
     "AtLeast",
+    "BaseStationReport",
     "Dimensions",
     "Eta",
     "ExtendedPositionReportB",
@@ -866,6 +900,7 @@ __all__ = [
     "Type24BExtent",
     "Unknown",
     "UtcDate",
+    "UtcDateTime",
     "UtcTime",
     "Value",
     "Vtg",

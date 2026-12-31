@@ -20,6 +20,7 @@ NavStatus = _core.ais.NavStatus
 PositioningStatus = _core.ais.PositioningStatus
 ShipCategory = _core.ais.ShipCategory
 ShipSubtype = _core.ais.ShipSubtype
+TransmissionControl = _core.ais.TransmissionControl
 TransmitPower = _core.ais.TransmitPower
 TurnDirection = _core.ais.TurnDirection
 VdesCapabilities = _core.ais.VdesCapabilities
@@ -29,6 +30,7 @@ Dimensions = _core.ais.Dimensions
 Eta = _core.ais.Eta
 ManufacturerId = _core.ais.ManufacturerId
 ShipType = _core.ais.ShipType
+UtcDateTime = _core.ais.UtcDateTime
 
 # Sum types in field position (ADR-0009), one variant class per Rust
 # variant: `RateOfTurn.DegPerMin` / `RateOfTurn.NoIndicator`,
@@ -43,6 +45,7 @@ BitReader = _core.ais.BitReader
 
 # Message variants
 AidToNavigationReport = _core.ais.AidToNavigationReport
+BaseStationReport = _core.ais.BaseStationReport
 ExtendedPositionReportB = _core.ais.ExtendedPositionReportB
 Other = _core.ais.Other
 PositionReportA = _core.ais.PositionReportA
@@ -56,6 +59,7 @@ StaticDataB24B = _core.ais.StaticDataB24B
 # version can add a class.
 AisMessageBody = Union[
     PositionReportA,
+    BaseStationReport,
     StaticAndVoyageA,
     SarAircraftPositionReport,
     PositionReportB,
@@ -74,8 +78,10 @@ TypeTag = Literal[
     "type1",
     "type2",
     "type3",
+    "type4",
     "type5",
     "type9",
+    "type11",
     "type18",
     "type19",
     "type21",
@@ -104,6 +110,7 @@ __all__ = [
     "AisVersion",
     "AltitudeSensor",
     "AtonType",
+    "BaseStationReport",
     "BitReader",
     "ClockMode",
     "Dimensions",
@@ -132,9 +139,11 @@ __all__ = [
     "StaticDataB24B",
     "TaggedAisMessage",
     "Timestamp",
+    "TransmissionControl",
     "TransmitPower",
     "TurnDirection",
     "Type24BExtent",
     "TypeTag",
+    "UtcDateTime",
     "VdesCapabilities",
 ]

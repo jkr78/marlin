@@ -1,7 +1,7 @@
 //! Python wrappers for `marlin-ais`.
 //!
 //! The data primitives (int-backed enums, the `ShipType` / `Dimensions` /
-//! `Eta` / `ManufacturerId` value types and the three sum types
+//! `Eta` / `UtcDateTime` / `ManufacturerId` value types and the three sum types
 //! `RateOfTurn`, `Timestamp` and `Type24BExtent`) come first, then the
 //! typed message classes, the `AisMessage` wrapper, the `BitReader`
 //! primitive and the parser. Every
@@ -17,9 +17,10 @@ use pyo3::{IntoPyObjectExt, PyClass};
 use marlin_ais::{
     AidToNavigationReport as RustAidToNavigationReport, AisFragmentParser, AisMessageBody,
     AisReassembler, AisVersion as RustAisVersion, AltitudeSensor as RustAltitudeSensor,
-    AtonType as RustAtonType, BitReader as RustBitReader, Dimensions as RustDimensions,
-    DiscardCause, DiscardedPartial as RustDiscardedPartial, EpfdType as RustEpfdType,
-    Eta as RustEta, ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
+    AtonType as RustAtonType, BaseStationReport as RustBaseStationReport,
+    BitReader as RustBitReader, Dimensions as RustDimensions, DiscardCause,
+    DiscardedPartial as RustDiscardedPartial, EpfdType as RustEpfdType, Eta as RustEta,
+    ExtendedPositionReportB as RustExtendedPositionReportB, FieldState,
     HazardCategory as RustHazardCategory, ManoeuvreIndicator as RustManoeuvreIndicator,
     ManufacturerId as RustManufacturerId, NavStatus as RustNavStatus,
     PositionReportA as RustPositionReportA, PositionReportB as RustPositionReportB,
@@ -28,9 +29,9 @@ use marlin_ais::{
     ShipSubtype as RustShipSubtype, ShipType as RustShipType,
     StaticAndVoyageA as RustStaticAndVoyageA, StaticDataB24A as RustStaticDataB24A,
     StaticDataB24B as RustStaticDataB24B, Timestamp as RustTimestamp,
-    TransmitPower as RustTransmitPower, TurnDirection as RustTurnDirection,
-    Type24BExtent as RustType24BExtent, VdesCapabilities as RustVdesCapabilities,
-    DEFAULT_MAX_PARTIALS,
+    TransmissionControl as RustTransmissionControl, TransmitPower as RustTransmitPower,
+    TurnDirection as RustTurnDirection, Type24BExtent as RustType24BExtent,
+    UtcDateTime as RustUtcDateTime, VdesCapabilities as RustVdesCapabilities, DEFAULT_MAX_PARTIALS,
 };
 use marlin_nmea_envelope::{
     Parser, Streaming, TagBlockGroupAssembler, DEFAULT_MAX_GROUP_LINES, DEFAULT_MAX_LINE_LEN,
@@ -277,6 +278,40 @@ impl From<RustTransmitPower> for PyTransmitPower {
         match v {
             RustTransmitPower::High => Self::High,
             RustTransmitPower::Low => Self::Low,
+        }
+    }
+}
+
+// ---------- TransmissionControl ----------
+
+/// Transmission control for the AIS satellite broadcast message: one bit
+/// of Types 4 and 11 (ITU-R M.1371-6 Table 49), by which a base station
+/// tells the Class A stations in its coverage area to transmit Type 27 or
+/// to stop. The int values are the wire codes: `STOP = 0`, `REQUEST = 1`.
+/// The bit was spare before the standard had Type 27: a station built to
+/// such an edition sends 0 and reads as `STOP`.
+#[pyclass(
+    name = "TransmissionControl",
+    frozen,
+    eq,
+    eq_int,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PyTransmissionControl {
+    #[pyo3(name = "STOP")]
+    Stop = 0,
+    #[pyo3(name = "REQUEST")]
+    Request = 1,
+}
+
+impl From<RustTransmissionControl> for PyTransmissionControl {
+    fn from(v: RustTransmissionControl) -> Self {
+        match v {
+            RustTransmissionControl::Stop => Self::Stop,
+            RustTransmissionControl::Request => Self::Request,
         }
     }
 }
@@ -1054,6 +1089,118 @@ impl From<RustEta> for PyEta {
     }
 }
 
+// ---------- UtcDateTime ----------
+
+/// UTC date and time of a base station report (Types 4 and 11). Each of
+/// the six properties is a `marlin.field.FieldState[int]` with its own
+/// not-available code (year, month and day `0`, hour `24`, minute and
+/// second `60`); a code the standard leaves undefined (year `10000` to
+/// `16383`, month `13` to `15`, hour `25` to `31`, minute and second `61`
+/// to `63`) is `FieldState.Invalid(code)`. The properties are not checked
+/// against each other: a day the month does not have is a value.
+///
+/// The constructor accepts `FieldState[int] | int | None` per argument,
+/// coerces a bare value to `FieldState.Value` and `None` to
+/// `FieldState.NotAvailable()`, and defaults every argument to
+/// `FieldState.NotAvailable()`.
+#[pyclass(
+    name = "UtcDateTime",
+    frozen,
+    eq,
+    hash,
+    from_py_object,
+    module = "marlin.ais"
+)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PyUtcDateTime {
+    year: FieldState<u16>,
+    month: FieldState<u8>,
+    day: FieldState<u8>,
+    hour: FieldState<u8>,
+    minute: FieldState<u8>,
+    second: FieldState<u8>,
+}
+
+#[pymethods]
+impl PyUtcDateTime {
+    #[new]
+    #[pyo3(signature = (year = None, month = None, day = None, hour = None, minute = None, second = None))]
+    fn new(
+        year: Option<&Bound<'_, PyAny>>,
+        month: Option<&Bound<'_, PyAny>>,
+        day: Option<&Bound<'_, PyAny>>,
+        hour: Option<&Bound<'_, PyAny>>,
+        minute: Option<&Bound<'_, PyAny>>,
+        second: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            year: field_arg(year)?,
+            month: field_arg(month)?,
+            day: field_arg(day)?,
+            hour: field_arg(hour)?,
+            minute: field_arg(minute)?,
+            second: field_arg(second)?,
+        })
+    }
+
+    #[getter]
+    fn year(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.year)
+    }
+    #[getter]
+    fn month(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.month)
+    }
+    #[getter]
+    fn day(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.day)
+    }
+    #[getter]
+    fn hour(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.hour)
+    }
+    #[getter]
+    fn minute(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.minute)
+    }
+    #[getter]
+    fn second(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.second)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, &["year", "month", "day", "hour", "minute", "second"])
+    }
+}
+
+impl PyUtcDateTime {
+    /// Every field not available: the Python default for a message built
+    /// without a date and time.
+    fn all_not_available() -> Self {
+        Self {
+            year: FieldState::NotAvailable,
+            month: FieldState::NotAvailable,
+            day: FieldState::NotAvailable,
+            hour: FieldState::NotAvailable,
+            minute: FieldState::NotAvailable,
+            second: FieldState::NotAvailable,
+        }
+    }
+}
+
+impl From<RustUtcDateTime> for PyUtcDateTime {
+    fn from(d: RustUtcDateTime) -> Self {
+        Self {
+            year: d.year,
+            month: d.month,
+            day: d.day,
+            hour: d.hour,
+            minute: d.minute,
+            second: d.second,
+        }
+    }
+}
+
 // ---------- ManufacturerId ----------
 
 /// Manufacturer ID of a Type 24 Part B: the 42-bit identification field as
@@ -1576,6 +1723,136 @@ impl TryFrom<RustPositionReportA> for PyPositionReportA {
             timestamp: d.timestamp.map(PyTimestamp::from),
             special_manoeuvre: enum_state(d.special_manoeuvre)?,
             transmit_power: d.transmit_power.into(),
+            raim: d.raim,
+            radio_status: d.radio_status,
+        })
+    }
+}
+
+// ---------- BaseStationReport (Types 4 and 11) ----------
+
+/// Base station report (Type 4) and UTC and date response (Type 11): one
+/// body for both.
+///
+/// A base station sends Type 4 on a schedule; a mobile station sends
+/// Type 11 only in answer to an inquiry. The type tag of the message
+/// tells them apart. Every property of `utc_date_time` is a field state,
+/// as are `longitude_deg`, `latitude_deg` and `epfd`. `radio_status` is
+/// 19 bits, as on Types 1 to 3. The constructor accepts
+/// `FieldState[T] | T | None` for the keyword of each field-state
+/// property and defaults every such keyword to
+/// `FieldState.NotAvailable()`; `utc_date_time` defaults to all
+/// properties not available, and `transmission_control` to
+/// `TransmissionControl.STOP`, the wire code 0.
+#[pyclass(name = "BaseStationReport", frozen, eq, module = "marlin.ais")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct PyBaseStationReport {
+    #[pyo3(get)]
+    mmsi: u32,
+    #[pyo3(get)]
+    utc_date_time: PyUtcDateTime,
+    #[pyo3(get)]
+    position_accuracy: bool,
+    longitude_deg: FieldState<f64>,
+    latitude_deg: FieldState<f64>,
+    epfd: FieldState<PyEpfdType>,
+    #[pyo3(get)]
+    transmission_control: PyTransmissionControl,
+    #[pyo3(get)]
+    raim: bool,
+    #[pyo3(get)]
+    radio_status: u32,
+}
+
+#[pymethods]
+impl PyBaseStationReport {
+    #[new]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one keyword for each property of the body"
+    )]
+    #[pyo3(signature = (
+        *,
+        mmsi = 0,
+        utc_date_time = None,
+        position_accuracy = false,
+        longitude_deg = None,
+        latitude_deg = None,
+        epfd = None,
+        transmission_control = PyTransmissionControl::Stop,
+        raim = false,
+        radio_status = 0,
+    ))]
+    fn new(
+        mmsi: u32,
+        utc_date_time: Option<PyUtcDateTime>,
+        position_accuracy: bool,
+        longitude_deg: Option<&Bound<'_, PyAny>>,
+        latitude_deg: Option<&Bound<'_, PyAny>>,
+        epfd: Option<&Bound<'_, PyAny>>,
+        transmission_control: PyTransmissionControl,
+        raim: bool,
+        radio_status: u32,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            mmsi,
+            utc_date_time: utc_date_time.unwrap_or_else(PyUtcDateTime::all_not_available),
+            position_accuracy,
+            longitude_deg: field_arg(longitude_deg)?,
+            latitude_deg: field_arg(latitude_deg)?,
+            epfd: field_arg(epfd)?,
+            transmission_control,
+            raim,
+            radio_status,
+        })
+    }
+
+    #[getter]
+    fn longitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.longitude_deg)
+    }
+    #[getter]
+    fn latitude_deg(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.latitude_deg)
+    }
+    #[getter]
+    fn epfd(&self, py: Python<'_>) -> PyResult<PyFieldState> {
+        to_py(py, self.epfd)
+    }
+
+    const PROPERTIES: &'static [&'static str] = &[
+        "mmsi",
+        "utc_date_time",
+        "position_accuracy",
+        "longitude_deg",
+        "latitude_deg",
+        "epfd",
+        "transmission_control",
+        "raim",
+        "radio_status",
+    ];
+
+    fn __hash__(slf: &Bound<'_, Self>) -> PyResult<isize> {
+        hash_properties(slf, Self::PROPERTIES)
+    }
+
+    fn __repr__(slf: &Bound<'_, Self>) -> PyResult<String> {
+        repr_properties(slf, Self::PROPERTIES)
+    }
+}
+
+impl TryFrom<RustBaseStationReport> for PyBaseStationReport {
+    type Error = PyErr;
+
+    fn try_from(d: RustBaseStationReport) -> PyResult<Self> {
+        Ok(Self {
+            mmsi: d.mmsi,
+            utc_date_time: d.utc_date_time.into(),
+            position_accuracy: d.position_accuracy,
+            longitude_deg: d.longitude_deg,
+            latitude_deg: d.latitude_deg,
+            epfd: enum_state(d.epfd)?,
+            transmission_control: d.transmission_control.into(),
             raim: d.raim,
             radio_status: d.radio_status,
         })
@@ -2687,15 +2964,18 @@ impl PyOther {
 
 /// Convert a `marlin_ais::AisMessageBody` into a typed Python object.
 ///
-/// Types 1/2/3 all produce `PyPositionReportA` — the variant
-/// distinction is preserved at the `AisMessage` wrapper level, not
-/// here. The upstream enum is `#[non_exhaustive]`: an unsupported
-/// variant is the `RuntimeError` of `unsupported_variant`, never a
-/// payload routed to the wrong class.
+/// Types 1/2/3 all produce `PyPositionReportA`, and Types 4 and 11
+/// `PyBaseStationReport` — the variant distinction is preserved at the
+/// `AisMessage` wrapper level, not here. The upstream enum is
+/// `#[non_exhaustive]`: an unsupported variant is the `RuntimeError` of
+/// `unsupported_variant`, never a payload routed to the wrong class.
 pub(crate) fn message_body_to_py(py: Python<'_>, body: AisMessageBody) -> PyResult<Py<PyAny>> {
     Ok(match body {
         AisMessageBody::Type1(d) | AisMessageBody::Type2(d) | AisMessageBody::Type3(d) => {
             Py::new(py, PyPositionReportA::try_from(d)?)?.into_any()
+        }
+        AisMessageBody::Type4(d) | AisMessageBody::Type11(d) => {
+            Py::new(py, PyBaseStationReport::try_from(d)?)?.into_any()
         }
         AisMessageBody::Type5(d) => Py::new(py, PyStaticAndVoyageA::try_from(d)?)?.into_any(),
         AisMessageBody::Type9(d) => Py::new(py, PySarAircraftPositionReport::from(d))?.into_any(),
@@ -2755,8 +3035,10 @@ type_tags! {
     Type1 => "type1",
     Type2 => "type2",
     Type3 => "type3",
+    Type4 => "type4",
     Type5 => "type5",
     Type9 => "type9",
+    Type11 => "type11",
     Type18 => "type18",
     Type19 => "type19",
     Type21 => "type21",
@@ -2823,6 +3105,7 @@ macro_rules! body_classes {
 
 body_classes! {
     PyPositionReportA => [Type1, Type2, Type3],
+    PyBaseStationReport => [Type4, Type11],
     PyStaticAndVoyageA => [Type5],
     PySarAircraftPositionReport => [Type9],
     PyPositionReportB => [Type18],
@@ -2838,7 +3121,8 @@ body_classes! {
 ///
 /// `type_tag` is one of the `TypeTag` strings. It names the kind of the
 /// body, and tells apart Types 1, 2 and 3, whose bodies are all a
-/// `PositionReportA`. A later version can add a string, for a message
+/// `PositionReportA`, and Types 4 and 11, whose bodies are both a
+/// `BaseStationReport`. A later version can add a string, for a message
 /// whose type tag is `"other"` today.
 ///
 /// The constructor raises `TypeError` for a `body` that is no instance
@@ -2954,8 +3238,10 @@ impl PyAisMessage {
             AisMessageBody::Type1(_) => TypeTag::Type1,
             AisMessageBody::Type2(_) => TypeTag::Type2,
             AisMessageBody::Type3(_) => TypeTag::Type3,
+            AisMessageBody::Type4(_) => TypeTag::Type4,
             AisMessageBody::Type5(_) => TypeTag::Type5,
             AisMessageBody::Type9(_) => TypeTag::Type9,
+            AisMessageBody::Type11(_) => TypeTag::Type11,
             AisMessageBody::Type18(_) => TypeTag::Type18,
             AisMessageBody::Type19(_) => TypeTag::Type19,
             AisMessageBody::Type21(_) => TypeTag::Type21,
@@ -3643,6 +3929,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyPositioningStatus>()?;
     m.add_class::<PyAltitudeSensor>()?;
     m.add_class::<PyTransmitPower>()?;
+    m.add_class::<PyTransmissionControl>()?;
     m.add_class::<PyVdesCapabilities>()?;
     m.add_class::<PyAtonType>()?;
     m.add_class::<PyEpfdType>()?;
@@ -3653,6 +3940,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     m.add_class::<PyShipType>()?;
     m.add_class::<PyDimensions>()?;
     m.add_class::<PyEta>()?;
+    m.add_class::<PyUtcDateTime>()?;
     m.add_class::<PyManufacturerId>()?;
     // Sum types in field position, their variant classes named after
     // their variants:
@@ -3667,6 +3955,7 @@ pub(crate) fn register(py: Python<'_>, parent: &Bound<'_, PyModule>) -> PyResult
     )?;
     // Message variants:
     m.add_class::<PyPositionReportA>()?;
+    m.add_class::<PyBaseStationReport>()?;
     m.add_class::<PyStaticAndVoyageA>()?;
     m.add_class::<PySarAircraftPositionReport>()?;
     m.add_class::<PyPositionReportB>()?;

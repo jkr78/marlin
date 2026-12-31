@@ -12,8 +12,8 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    check_message_type, read_dimensions, read_epfd, sentinel, tenths, trim_ais_string, whole_u8,
-    Partition,
+    check_message_type, read_dimensions, read_epfd, sentinel, tenths, trim_ais_string, Partition,
+    DAY, HOUR, MINUTE_OR_SECOND, MONTH,
 };
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, Dimensions, EpfdType, ShipType};
@@ -41,39 +41,6 @@ const IMO_NUMBER: Partition<u32> = Partition {
     over_range: None,
     defined: 1..=(1 << 30) - 1,
     scale: imo,
-};
-
-/// ETA month, 4 bits: 0 not available, 1..=12 defined, 13..=15 invalid.
-const ETA_MONTH: Partition<u8> = Partition {
-    not_available: sentinel::ETA_MONTH_NOT_AVAILABLE as i64,
-    over_range: None,
-    defined: 1..=12,
-    scale: whole_u8,
-};
-
-/// ETA day, 5 bits: 0 not available, 1..=31 defined.
-const ETA_DAY: Partition<u8> = Partition {
-    not_available: sentinel::ETA_DAY_NOT_AVAILABLE as i64,
-    over_range: None,
-    defined: 1..=31,
-    scale: whole_u8,
-};
-
-/// ETA hour, 5 bits: 24 not available, 0..=23 defined, 25..=31 invalid.
-const ETA_HOUR: Partition<u8> = Partition {
-    not_available: sentinel::ETA_HOUR_NOT_AVAILABLE as i64,
-    over_range: None,
-    defined: 0..=23,
-    scale: whole_u8,
-};
-
-/// ETA minute, 6 bits: 60 not available, 0..=59 defined, 61..=63
-/// invalid.
-const ETA_MINUTE: Partition<u8> = Partition {
-    not_available: sentinel::ETA_MINUTE_NOT_AVAILABLE as i64,
-    over_range: None,
-    defined: 0..=59,
-    scale: whole_u8,
 };
 
 /// Draught in 0.1 m, 8 bits: 0 not available, 1..=254 defined, 255 at
@@ -212,10 +179,10 @@ pub fn decode_static_and_voyage_a(
     let dimensions = read_dimensions(&mut r);
     let epfd = read_epfd(&mut r);
     let eta = Eta {
-        month: ETA_MONTH.read(r.u(4)),
-        day: ETA_DAY.read(r.u(5)),
-        hour: ETA_HOUR.read(r.u(5)),
-        minute: ETA_MINUTE.read(r.u(6)),
+        month: MONTH.read(r.u(4)),
+        day: DAY.read(r.u(5)),
+        hour: HOUR.read(r.u(5)),
+        minute: MINUTE_OR_SECOND.read(r.u(6)),
     };
     let draught_m = DRAUGHT.read(r.u(8));
 
@@ -318,8 +285,8 @@ mod tests {
                 epfd: 0,
                 eta_month: 0,
                 eta_day: 0,
-                eta_hour: sentinel::ETA_HOUR_NOT_AVAILABLE,
-                eta_minute: sentinel::ETA_MINUTE_NOT_AVAILABLE,
+                eta_hour: sentinel::HOUR_NOT_AVAILABLE,
+                eta_minute: sentinel::MINUTE_OR_SECOND_NOT_AVAILABLE,
                 draught: 0,
                 destination: b"",
                 destination_chars: DESTINATION_CHARS,

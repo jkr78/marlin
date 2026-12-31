@@ -741,8 +741,8 @@ Coverage:
   `tag_blocks`, which the mirror holds as a tuple
 - typed NMEA: `Gga`, `Gll`, `Hdg`, `Hdt`, `Rmc`, `Tll`, `Ttm`, `Vtg`,
   `Psxn`, `Prdid`, `Unknown`
-- typed AIS bodies: `PositionReportA`, `StaticAndVoyageA`,
-  `SarAircraftPositionReport`, `PositionReportB`,
+- typed AIS bodies: `PositionReportA`, `BaseStationReport`,
+  `StaticAndVoyageA`, `SarAircraftPositionReport`, `PositionReportB`,
   `ExtendedPositionReportB`, `AidToNavigationReport`, `StaticDataB24A`,
   `StaticDataB24B`, `Other`
 - AIS wrapper: `AisMessage`

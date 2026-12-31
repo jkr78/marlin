@@ -78,13 +78,33 @@ AIVDM_TYPE1_INVALID_AND_OVER_RANGE = aivdm(1, 1, None, "A", b"11mg=5I0?v<tSF2l4Q
 # crates/marlin-ais/src/position_report_a.rs.
 AIVDM_TYPE1_EDITION_6 = aivdm(1, 1, None, "A", b"11mg=5K000000000000000004000", 0)
 
-# Type 2 and Type 3 position reports and a Type 4 base station report:
-# gpsd test/sample.aivdm (BSD-2-Clause), one sentence each, from the
-# sections "Type 2", "Type 3" and "Type 4". Its decodes give MMSI
-# 356302000, 563808000 and 3669702.
+# Type 2 and Type 3 position reports: gpsd test/sample.aivdm
+# (BSD-2-Clause), one sentence each, from the sections "Type 2" and
+# "Type 3". Its decodes give MMSI 356302000 and 563808000.
 AIVDM_TYPE2_GPSD = b"!AIVDM,1,1,,B,25Cjtd0Oj;Jp7ilG7=UkKBoB0<06,0*60\r\n"
 AIVDM_TYPE3_GPSD = b"!AIVDM,1,1,,A,38Id705000rRVJhE7cl9n;160000,0*40\r\n"
+
+# Type 4 and Type 11 base station reports: gpsd test/sample.aivdm
+# (BSD-2-Clause), sections "Type 4" and "Type 11". Its decodes give
+# MMSI 3669702 at 2007-05-14 19:57:39, -45811417 and 22130260 in
+# 1/10 000 minute, a surveyed position, radio status 0x105DF; and MMSI
+# 304137000 at 2009-05-22 02:22:40, -56644610 and 17045470, GPS, radio
+# status 0. The gpsd line of the Type 11 has receiver fields after its
+# checksum, which are left out here.
 AIVDM_TYPE4_GPSD = b"!AIVDM,1,1,,A,403OviQuMGCqWrRO9>E6fE700@GO,0*4D\r\n"
+AIVDM_TYPE11_GPSD = b"!AIVDM,1,1,,B,;4R33:1uUK2F`q?mOt@@GoQ00000,0*5D\r\n"
+
+# Synthetic Type 11 payload (MMSI 123456789, 2026-12-31 00:00:00) with
+# the transmission control bit set, which no sample of gpsd has. Pinned
+# by the Rust BitWriter test `request_payload_armors_to_known_string` in
+# crates/marlin-ais/src/base_station_report.rs.
+AIVDM_TYPE11_REQUEST = aivdm(1, 1, None, "A", b";1mg=5Avc?P000000000000P0000", 0)
+
+# A Type 4 of the same file whose codes are outside their ranges: year
+# 10196, longitude 123070132 and latitude 65599231 in 1/10 000 minute.
+# Its month is the not-available code beside day 24 and 09:57:37, its
+# EPFD type is 14, its spare bits are not zero and its RAIM flag is set.
+AIVDM_TYPE4_GPSD_INVALID_CODES = b"!AIVDM,1,1,,B,4>O7m7Iu@<9qUfbtm`vSnwvH20S8,0*46\r\n"
 
 # Type 22 channel management message: gpsd test/sample.aivdm
 # (BSD-2-Clause), section "Type 22". Its decode gives MMSI 3160048,

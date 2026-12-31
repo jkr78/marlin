@@ -511,8 +511,9 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 - `shared_types` — `Dimensions`, `EpfdType`, `Timestamp`,
   `PositioningStatus`, `TransmitPower`, `is_auxiliary_craft_mmsi`, and
   the crate-private code-space partitions the decoders share: a `Partition<T>` table per
-  numeric field (longitude, latitude, COG, heading, SOG, dimensions)
-  and `coded` for the coded fields and the timestamp. The not-available
+  numeric field (longitude, latitude, COG, heading, SOG, dimensions,
+  and the month, day, hour and minute of an ETA and of a UTC date and
+  time) and `coded` for the coded fields and the timestamp. The not-available
   and over-range codes are crate-private constants.
 - `ship_type` — `ShipType`, `ShipCategory`, `HazardCategory` and
   `ShipSubtype`: the ship type of ITU-R M.1371-6 Table 51.
@@ -523,6 +524,7 @@ bytes → marlin-nmea-envelope → RawSentence → parse_aivdm_wrapper
 | Module | Types | Struct | ITU-R M.1371-6 Annex 7 |
 | --- | --- | --- | --- |
 | `position_report_a` | 1, 2, 3 | `PositionReportA` | §A7-3.1, Table 46 |
+| `base_station_report` | 4, 11 | `BaseStationReport`, `UtcDateTime`, `TransmissionControl` | §A7-3.2, Table 49 |
 | `static_voyage_a` | 5 | `StaticAndVoyageA` | §A7-3.3, Table 50 |
 | `sar_aircraft_position_report` | 9 | `SarAircraftPositionReport` | §A7-3.7, Table 57 |
 | `position_report_b` | 18 | `PositionReportB` | §A7-3.16, Table 68 |
@@ -586,8 +588,8 @@ is `RateOfTurn::NoIndicator`; only 60 and −128 are `NotAvailable`.
 
 Plain fields keep their bare types: every one-bit flag, `mmsi`,
 `radio_status`, `aton_status`, `AisVersion`, `AtonType`,
-`AltitudeSensor`, `TransmitPower`, `VdesCapabilities` and
-`Type24BExtent::MothershipMmsi`.
+`AltitudeSensor`, `TransmitPower`, `TransmissionControl`,
+`VdesCapabilities` and `Type24BExtent::MothershipMmsi`.
 
 A field whose bits lie wholly or partly past `total_bits` is
 `NotAvailable`: a decoder checks the bit range before trusting an
@@ -668,7 +670,8 @@ touches no state.
 ### Python binding class policy
 
 `marlin.ais` exposes one binding class per message struct (Types 1, 2,
-and 3 share `PositionReportA`) plus a `type_tag` string on `AisMessage`
+and 3 share `PositionReportA`, and Types 4 and 11 `BaseStationReport`)
+plus a `type_tag` string on `AisMessage`
 that names the variant. Coded enums (`NavStatus`, `EpfdType`, `AtonType`,
 `PositioningStatus`) are int-backed binding classes, and the dataclass
 mirrors in `marlin.dataclasses` store them as `int`. `ShipType` is a

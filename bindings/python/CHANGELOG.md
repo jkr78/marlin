@@ -9,10 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `marlin.ais.TypeTag`, the `Literal` of the eleven strings that
+- `marlin.ais.BaseStationReport`, the body class of a Type 4 and of a
+  Type 11, with the type tags `"type4"` and `"type11"`. Both message
+  types arrived as `Other`. `utc_date_time` is a
+  `marlin.ais.UtcDateTime`, a value type of six field states (`year`,
+  `month`, `day`, `hour`, `minute`, `second`) that takes its arguments
+  in position too, as `Eta` does. `transmission_control` is a
+  `marlin.ais.TransmissionControl`, `STOP` (0) or `REQUEST` (1).
+  `marlin.dataclasses` has the mirrors `BaseStationReport` and
+  `UtcDateTime`. A payload of either message type shorter than 168
+  bits raises `AisError` from `next_message()` and from strict
+  iteration, and lenient iteration skips it. It gave an `Other`. See
+  the `marlin-ais` changelog.
+- `marlin.ais.TypeTag`, the `Literal` of the thirteen strings that
   `AisMessage.type_tag` returns and the constructor takes: `"type1"`,
-  `"type2"`, `"type3"`, `"type5"`, `"type9"`, `"type18"`, `"type19"`,
-  `"type21"`, `"type24a"`, `"type24b"` and `"other"`. It is an alias to
+  `"type2"`, `"type3"`, `"type4"`, `"type5"`, `"type9"`, `"type11"`,
+  `"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"` and
+  `"other"`. It is an alias to
   annotate with, as `marlin.field.Kind` is. A later version can add a
   string, for a message whose type tag is `"other"` today.
 - `marlin.nmea.PrdidVariant`, the `Literal` of the three strings that
@@ -483,12 +496,12 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   before. See the `marlin-nmea-0183` changelog.
 - `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
   not one of the `marlin.ais.TypeTag` strings, where it took any `str`;
-  the message lists the eleven. The stub types the `type_tag` argument
+  the message lists the thirteen. The stub types the `type_tag` argument
   and property as `TypeTag`, and the `AisMessage` of
   `marlin.dataclasses` types its `type_tag` field with it, where all
   three said `str`. So a type checker reports a `str` passed as the
   `type_tag` of the constructor or of the dataclass mirror, and a
-  `match` on `type_tag` is exhaustive with the eleven strings. In strict
+  `match` on `type_tag` is exhaustive with the thirteen strings. In strict
   mode it also reports a comparison of `type_tag` with a string outside
   the `Literal`. A message from a parser has the `type_tag` it had, and
   the dataclass mirror takes at runtime what it took; the annotation of

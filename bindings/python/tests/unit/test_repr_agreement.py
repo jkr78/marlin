@@ -140,6 +140,7 @@ def instances() -> list[object]:
     return [
         dimensions,
         ais.Eta(month=2, day=1, hour=9, minute=27),
+        ais.UtcDateTime(year=2026, month=2, day=1, hour=9, minute=27, second=50),
         ais.ManufacturerId(mnemonic_code="SMT", unit_model_code=1),
         ais.PositionReportA(
             mmsi=257000002,
@@ -157,6 +158,13 @@ def instances() -> list[object]:
             dimensions=dimensions,
             eta=ais.Eta(month=2, day=1),
             draught_m=12.5,
+        ),
+        ais.BaseStationReport(
+            mmsi=2570008,
+            utc_date_time=ais.UtcDateTime(year=2026, month=2, day=1),
+            longitude_deg=10.25,
+            epfd=ais.EpfdType.SURVEYED,
+            transmission_control=ais.TransmissionControl.REQUEST,
         ),
         ais.SarAircraftPositionReport(
             mmsi=111257004, altitude_m=300, altitude_sensor=ais.AltitudeSensor.BAROMETRIC

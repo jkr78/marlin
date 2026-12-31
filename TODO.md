@@ -16,17 +16,6 @@ commit that closes them.
   belongs before 0.4.0 is released.
   Found 2026-12-31 while naming the date and time of AIS Types 4 and
   11. [nmea-0183][draft]
-- [ ] Decode AIS Types 4 and 11, the base station report
-  Both arrive as `Other`. They share one layout of 168 bits (ITU-R
-  M.1371-6 Table 49). Decided 2026-12-31: one `BaseStationReport`
-  under `Type4` and `Type11`; the date and time as one value type,
-  `UtcDateTime`, of six field states, as `Eta` is; the transmission
-  control bit, which gpsd skips as spare, read into a two-variant
-  `TransmissionControl`; a floor of 168. Vectors: the five samples
-  of gpsd. In a commit of its own before the decoder, the `BitReader`
-  example of the guide and the tests that use Type 4 as a type that
-  is not decoded move to Type 22. Binding classes are written by
-  hand. [ais][ready]
 - [ ] Decode AIS Type 27, the AIS satellite message
   It arrives as `Other`. 96 bits (ITU-R M.1371-6 Table 83): a
   position in 1/10 min, a speed in whole knots where 62 is "62 knots
@@ -92,8 +81,8 @@ commit that closes them.
 - [ ] Give a decoded AIS message its message type number
   Only `AisMessageBody::Other` carries `msg_type`. A caller that
   publishes the type number of every message writes its own match
-  from variant to number (1, 2, 3, 5, 9, 18, 19, 21, 24). Add an
-  accessor on `AisMessageBody` that gives the number for every
+  from variant to number (1, 2, 3, 4, 5, 9, 11, 18, 19, 21, 24). Add
+  an accessor on `AisMessageBody` that gives the number for every
   variant, 24 for both parts of Type 24, with a test per variant.
   Found 2026-12-24 while ais-ingest moved to `main`. [ais][ready]
 - [ ] Give every coded enum of marlin-ais a code()

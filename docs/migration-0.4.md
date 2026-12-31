@@ -101,6 +101,9 @@ invalid field, where it was a value, with no compile error; see
 A `BitReader` string read past the end of the payload is shorter, where
 it was padded with `@`, with no compile error; see
 [A `BitReader` string stops at the end of the payload](#a-bitreader-string-stops-at-the-end-of-the-payload).
+A Type 4 or a Type 11 has a message body, where it arrived as
+`AisMessageBody::Other`, with no compile error; see
+[Types 4 and 11 are decoded](#types-4-and-11-are-decoded).
 The Python bindings follow each of these; see [Python](#python).
 A body decoder of `marlin-ais` such as `decode_position_report_b`, which
 the Python bindings do not have, no longer reads a payload of another
@@ -1724,6 +1727,45 @@ size, so with the zeros the count decided how much memory a read took:
 could meet aborted the process. The end is `total_bits` or the end of
 the buffer, whichever comes first.
 
+## Types 4 and 11 are decoded
+
+A Type 4, the base station report, and a Type 11, the UTC and date
+response of a mobile station, decode to
+`AisMessageBody::Type4(BaseStationReport)` and
+`AisMessageBody::Type11(BaseStationReport)`. Through 0.3 both arrived as
+`AisMessageBody::Other`.
+
+Nothing here fails to compile: `AisMessageBody` is `#[non_exhaustive]`,
+so a `match` on it has a wildcard arm, and the two message types now
+reach that arm. Code that read them out of `Other` no longer sees them
+there:
+
+```rust
+match &message.body {
+    // 0.3: a Type 4 came here. 0.4: it does not.
+    AisMessageBody::Other { msg_type: 4, raw_payload, total_bits, .. } => {
+        let mut r = BitReader::new(raw_payload, *total_bits);
+        // ...
+    }
+    // 0.4: a Type 4 comes here.
+    AisMessageBody::Type4(report) => {
+        let year = report.utc_date_time.year;
+        // ...
+    }
+    _ => {}
+}
+```
+
+A payload of either message type that is shorter than 168 bits is now
+`AisError::PayloadTooShort`, where it was an `Other` of that length.
+
+In Python the two have the type tags `"type4"` and `"type11"` and the
+body class `marlin.ais.BaseStationReport`, where they had `"other"` and
+`Other`. A chain over the type tags or the body classes that ends with a
+branch for one it does not name takes them there. A payload shorter
+than 168 bits raises `AisError` from `next_message()` and from strict
+iteration, and lenient iteration skips it.
+
 ## Python
 
 A discarded partial raises `marlin.ais.PartialDiscardedError`, a
@@ -2032,10 +2074,10 @@ to 2**32 - 1 and returns `None` for one no typed tag has, where a number
 above 255 raised `OverflowError`; one above 2**32 - 1 still does.
 
 `marlin.ais.AisMessage()` raises `ValueError` for a `type_tag` that is
-not one of the eleven `marlin.ais.TypeTag` strings, where 0.3 took any
-`str`: `"type1"`, `"type2"`, `"type3"`, `"type5"`, `"type9"`,
-`"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"` and
-`"other"`. A message from a parser has the `type_tag` it had. The stub
+not one of the thirteen `marlin.ais.TypeTag` strings, where 0.3 took any
+`str`: `"type1"`, `"type2"`, `"type3"`, `"type4"`, `"type5"`, `"type9"`,
+`"type11"`, `"type18"`, `"type19"`, `"type21"`, `"type24a"`, `"type24b"`
+and `"other"`. A message from a parser has the `type_tag` it had. The stub
 types the argument and the property as `TypeTag`, and the dataclass
 mirror types its field with it, where each said `str`. So a variable
 passed as `type_tag` is annotated `TypeTag` to pass a type check.
@@ -2043,8 +2085,9 @@ passed as `type_tag` is annotated `TypeTag` to pass a type check.
 The constructor holds the message body and the pair too. It raises
 `TypeError` for a `body` that is no instance of a body class, and
 `ValueError` for a `type_tag` that the class of the body does not take:
-a `PositionReportA` takes `"type1"`, `"type2"` or `"type3"`, and every
-other body class takes one type tag. Code that builds a message from
+a `PositionReportA` takes `"type1"`, `"type2"` or `"type3"`, a
+`BaseStationReport` takes `"type4"` or `"type11"`, and every other body
+class takes one type tag. Code that builds a message from
 another passes its type tag through:
 
 ```python

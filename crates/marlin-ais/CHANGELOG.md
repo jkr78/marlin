@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Types 4 and 11 decode: `decode_base_station_report`,
+  `BaseStationReport`, `UtcDateTime`, `TransmissionControl` and
+  `BASE_STATION_REPORT_BITS` (168), with the variants
+  `AisMessageBody::Type4` and `AisMessageBody::Type11`. Both message
+  types arrived as `AisMessageBody::Other`. A Type 4 is a base station
+  report and a Type 11 the UTC and date response of a mobile station;
+  they share one layout (ITU-R M.1371-6 §A7-3.2, Table 49) and one body
+  struct, and the variant says which was sent.
+  - `utc_date_time` is a `UtcDateTime` of six members, each a field
+    state with its own not-available code, as `Eta` has four: a report
+    can carry a date without a time of day. A year from 10000 to 16383
+    is invalid with the raw code. The members are not checked against
+    each other.
+  - `transmission_control` is the bit by which a base station tells
+    the Class A stations in its coverage area to transmit Type 27 or
+    to stop: `TransmissionControl::Stop` (0) or `Request` (1), with
+    `code()`. gpsd reads the bit as spare. A station built before the
+    standard had Type 27 sends 0 and reads as `Stop`.
+  - The floor is 168 bits and the bits past it are ignored. A payload
+    of either message type below the floor is
+    `AisError::PayloadTooShort`. It gave `AisMessageBody::Other`. The
+    9 spare bits are not read.
+  See [Types 4 and 11 are decoded](../../docs/migration-0.4.md#types-4-and-11-are-decoded).
 - `ChecksumPolicy` is re-exported from the crate root, beside the
   sentence sources. A crate that depends on `marlin-ais` alone can
   build a source that yields a sentence with no checksum,
