@@ -30,8 +30,15 @@ well.
 
 ## Checksum verification
 
-Every fixture's declared checksum (the two hex digits after `*`) equals
+Every sentence's declared checksum (the two hex digits after `*`) equals
 the XOR of the body bytes between the start delimiter and `*`, exclusive
-of both. The golden tests re-verify this for every fixture — if any byte
-in a fixture is accidentally changed, the corresponding test fails with
-`ChecksumMismatch`.
+of both. The golden tests parse each fixture with the checksum required,
+so a byte changed in a body, or a checksum changed in value, fails the
+test of its fixture. The tests of fixture 06 assert the checksum of its
+TAG block as well.
+
+No checksum tells `$` from `!`, or an upper-case checksum letter from a
+lower-case one, and none covers a terminator or the garbage bytes of
+fixture 07. The tests pass with such a change, unless one of them
+asserts the byte or the byte now starts an attempt (see the note on
+fixture 07).
