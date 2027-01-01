@@ -7,17 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Name the source of the recorded 0183 test sentences
-  Four tests of marlin-nmea-0183 decode a sentence that reads as
-  recorded and name no file and no licence. Three lines are in gpsd
-  (BSD-2-Clause, a copy read 2027-01-01): the RMC of
-  `decode_rmc_variation_of_999_9_is_invalid` in
-  `test/daemon/cat-ms352.log`, and the VTG of `vtg.rs` and the GGA
-  of `decode_gga_of_13_fields_has_no_station_id` in
-  `test/daemon/saab-r4.log`. The GLL of `decode_gll_full_with_mode`
-  is in no file of gpsd's `test` directory. Cite the three, and
-  find the GLL or say that it is synthetic.
-  Found 2027-01-01 at the review of the Type 1 sample. [nmea-0183][ready]
 - [ ] Check that the sample GGA is an example of NMEA 0183
   `$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47`
   is called an "NMEA 0183 specification example" in the catalogue

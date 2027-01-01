@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn parser_propagates_envelope_checksum_error() {
         let mut parser = Nmea0183Parser::new(OneShot::new());
-        // Intentionally wrong checksum (bytes match GPGGA,1,2 body but cksum is bogus).
+        // Synthetic: the checksum is wrong on purpose.
         parser.feed(b"$GPGGA,1,2,3*FF");
         let err = parser.next_message().unwrap().unwrap_err();
         assert!(

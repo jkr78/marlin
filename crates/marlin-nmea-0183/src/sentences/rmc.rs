@@ -334,11 +334,13 @@ mod tests {
 
     #[test]
     fn decode_rmc_variation_of_999_9_is_invalid() {
-        // A line of a Caterpillar MS352. Every RMC of the capture has
+        // A line of gpsd `test/daemon/cat-ms352.log` (BSD-2-Clause), the
+        // capture of a Caterpillar MS352. Every RMC of the capture has
         // this variation, which reads as its mark for none.
-        let rmc = decode(
-            b"GPRMC,113938.50,A,3842.86006889,N,11705.43645510,W,0.011,46.405,231122,999.9000,E,D",
+        let raw = parse_raw(
+            b"$GPRMC,113938.50,A,3842.86006889,N,11705.43645510,W,0.011,46.405,231122,999.9000,E,D*2E",
         );
+        let rmc = decode_rmc(&raw).expect("parse");
         assert_eq!(rmc.magnetic_variation_deg, unparsable());
         assert_eq!(rmc.course_true_deg, FieldState::Value(46.405));
         assert_eq!(rmc.mode, FieldState::Value(VtgMode::Differential));

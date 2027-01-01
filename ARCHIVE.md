@@ -3,6 +3,39 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Name the source of the recorded 0183 test sentences **DONE 2027-01-01**
+  Four tests of marlin-nmea-0183 decode a sentence that reads as
+  recorded and name no file and no licence. Three lines are in gpsd
+  (BSD-2-Clause, a copy read 2027-01-01): the RMC of
+  `decode_rmc_variation_of_999_9_is_invalid` in
+  `test/daemon/cat-ms352.log`, and the VTG of `vtg.rs` and the GGA
+  of `decode_gga_of_13_fields_has_no_station_id` in
+  `test/daemon/saab-r4.log`. The GLL of `decode_gll_full_with_mode`
+  is in no file of gpsd's `test` directory. Cite the three, and
+  find the GLL or say that it is synthetic.
+  Found 2027-01-01 at the review of the Type 1 sample. [nmea-0183][ready]
+  Landed: nine tests named no file, not four: eight named a sender
+  or a document and one nothing. The GLL is in gpsd: it is the
+  example in the comment of `processGLL` in
+  `drivers/driver_nmea0183.c`, which the first search missed
+  because it read the `test` directory alone. Each of the nine now
+  names its file and its licence and says whether the sentence is a
+  line of a capture or an example that an author wrote. Six are
+  lines of gpsd captures in `test/daemon` (BSD-2-Clause, commit
+  8a6f165): the three of the card, a GGA of `rst39.log`, a GGA of
+  `hemi.log` and a VTG of `ublox-lea-5q.log`. One is a VTG of the
+  NOAA Ship Okeanos Explorer, cruise EX1705, in
+  `DGPS-VTG_20170428-000000.Raw` of NCEI Accession 0163984 (version
+  3.3, read 2027-01-01), where the logger's date and time stand
+  before it on the line. The NCEI record of the cruise,
+  `gov.noaa.ncei.oer:EX1705_COLLECTION`, gives CC0-1.0 and names
+  the accession; the record of the accession gives no licence. Two
+  are examples of gpsd: the GLL, and the 12-field GGA of
+  `www/NMEA.adoc`, which is a line of `test/daemon/ublox-8.log`
+  with its last two commas cut. Six of the tests gave a body to a
+  helper that computed the checksum; they now give the sentence
+  with the checksum of its source, so a changed character fails the
+  test. No sentence changed.
 - [x] Find where the Type 1 sample of the workspace came from **DONE 2027-01-01**
   The sentence `!AIVDM,1,1,,A,13aGmP0P00PD;88MD5MTDww@2<0L,0*23` is
   the Type 1 of the rustdoc examples, the parser tests, an envelope
