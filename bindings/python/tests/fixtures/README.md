@@ -31,7 +31,7 @@ was added. The source column names any other origin.
 | `01_type9_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 9 SAR aircraft position reports T9-1 (MMSI 111265591) and T9-2 (MMSI 111232511) |
 | `02_type21_gpsd_extension.nmea` | gpsd `test/sample.aivdm` | Type 21 AtoN report T21-1 (MMSI 123456789), two fragments, 346 bits, 12-character name extension |
 | `03_type21_gpsd_overlong.nmea` | gpsd `test/sample.aivdm` | Type 21 AtoN report T21-2 (MMSI 4000003), two fragments, 368 bits (over the 360-bit maximum); the decoder keeps the embedded `@` in the name |
-| `04_type21_short.nmea` | nexus `ais_sample.nmea:8` | 246-bit Type 21, below the 272-bit minimum; rejected, so the golden is `[]` |
+| `04_type21_short.nmea` | pyais `tests/test_decode.py` (MIT), test `test_issue_46_b`; its issue 46 quotes the sentence from a reporter's records | 268-bit Type 21 (MMSI 995036013, `STDB CUT 2`), four bits below the 272-bit floor: the RAIM, virtual-AtoN and assigned-mode flags and the spare bit are missing; the message fails, so the golden is `[]` |
 | `05_type4_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 4 base station report (MMSI 3669702), 2007-05-14 19:57:39, a surveyed position |
 | `06_type11_gpsd.nmea` | gpsd `test/sample.aivdm` | Type 11 UTC and date response (MMSI 304137000), 2009-05-22 02:22:40; the gpsd line has receiver fields after its checksum, which the file leaves out |
 | `07_type4_gpsd_invalid_codes.nmea` | gpsd `test/sample.aivdm` | Type 4 (MMSI 972158237) with a year and a position outside their ranges, a month that is not available, EPFD code 14 and spare bits that are not zero; gpsd's `.chk` gives the raw codes `10196-00-24T09:57:37Z`, 123070132 and 65599231 |
@@ -65,6 +65,9 @@ per-contributor copyright lines are in that file. The licence text:
 > LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 > NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 > SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+pyais, the source of the one sentence of `04_type21_short.nmea`, is
+distributed under the MIT licence: "Copyright (c) 2019 M0r13n".
 
 Regenerate every golden with `just py-golden-regenerate` (sets
 `MARLIN_REGENERATE_GOLDENS=1`) and review the diff before committing.
