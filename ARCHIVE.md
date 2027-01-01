@@ -3,6 +3,40 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Decide whether a Type 21 of 268 bits decodes **CANCELLED 2027-01-01** one reporter's records show them, two captures show none and gpsd does not decode them either; reopen when a consumer's feed shows a Type 21 below 272 bits
+  `decode_aid_to_navigation_report` fails a payload below 272 bits.
+  The reporter of pyais issue 46 tested 6 million records, and
+  pyais failed on about 40% of their Type 21 reports for missing
+  bits; the count does not separate a short sentence from a lone
+  fragment. The sentence of `04_type21_short.nmea` is one of the
+  short ones: 268 bits, without the RAIM, virtual-AtoN and
+  assigned-mode flags and the spare bit. pyais reads it and gives
+  no value for the three flags. All 372 single-sentence Type 21 of
+  pyais `tests/nmea-sample` and all 174 of the Kystverket capture
+  of 2026-10-02 have 272 bits or more. Type 5 has a floor of 420
+  bits for a layout of 424, for transmitters that send fewer. A
+  guess, not checked: 272 is 45 times 6 plus 2, so an encoder that
+  writes `bits / 6` characters and `bits % 6` as the fill bits
+  makes this sentence of a whole Type 21, and the fault would be
+  in a relay, not in the station.
+  Found 2027-01-01 with the source of the short Type 21. [ais]
+- [x] Cite a public source for the short Type 21 sentence **DONE 2027-01-01**
+  The 246-bit Type 21 of `04_type21_short.nmea` and of the T21-neg
+  test of `aid_to_navigation_report.rs` names a line of a file in a
+  private repository as its source, and that line now holds another
+  sentence. The sentence is in `squidpickles/ais`
+  (`src/messages/aid_to_navigation_report.rs`) and in
+  `sarfata/kbox-firmware` (`tools/nmea-tester/nmea-sample.log`).
+  Check the licence of each, pick one and cite it at both sites.
+  Found 2027-01-01 with the source of the Type 1 sample. [ais][ready]
+  Landed: the sentence had no public source. Those two repositories
+  hold other sentences of the same MMSI (993692005); a search on a
+  fragment that the payloads share had matched them. It is replaced
+  at both sites by a recorded Type 21 of 268 bits: pyais
+  `tests/test_decode.py` (MIT) has it in `test_issue_46_b`, and its
+  issue 46 quotes it from a reporter's records. The golden file
+  stays `[]`. The Rust test is one of its own and reads the whole
+  sentence, so the checksum holds it.
 - [x] Fail the AIS golden test when one of its directories is empty **CANCELLED 2027-01-01** `ais/` is tracked and inside the package, so its loss shows in a diff; reopen when AIS fixtures are read from a second place outside the bindings, or when `ais/` is found missing in a packaged tree
   `tests/golden/test_ais_fixtures.py` of the Python bindings takes
   its cases from two directories: the envelope fixtures of the

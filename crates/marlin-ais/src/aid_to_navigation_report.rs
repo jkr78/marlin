@@ -334,8 +334,8 @@ mod tests {
     use super::*;
     use crate::shared_types::sentinel;
     use crate::testing::{
-        armor_encode, build_aivdm, dimensions_not_available, payload_of_type, text, undefined,
-        write_ais_str, BitWriter,
+        armor_encode, build_aivdm, dimensions_not_available, parse_raw, payload_of_type, text,
+        undefined, write_ais_str, BitWriter,
     };
     use crate::{AisFragmentParser, AisMessageBody, PositioningStatus, Streaming};
 
@@ -829,13 +829,23 @@ mod tests {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }
+    }
 
-        // T21-neg (nexus `ais_sample.nmea:8`): a 246-bit Type 21 whose
-        // latitude would decode to 105.8°. Rejecting it is correct.
-        let (bits, total) =
-            crate::armor::decode(b"E>kb9II9S@0h:2ab@0b?ah00000Vc<4ONAEWCn@KP", 0).unwrap();
-        assert_eq!(total, 246);
-        match decode_aid_to_navigation_report(&bits, total) {
+    /// A recorded sentence: pyais `tests/test_decode.py` (MIT) has it
+    /// in `test_issue_46_b`, and its issue 46 quotes it from a
+    /// reporter's records. A Type 21 of 268 bits (MMSI 995036013,
+    /// `STDB CUT 2`) that ends with the AtoN status: the RAIM,
+    /// virtual-AtoN and assigned-mode flags and the spare bit are
+    /// missing.
+    #[test]
+    fn a_recorded_type_21_of_268_bits_is_below_the_floor() {
+        let raw = parse_raw(b"!AIVDM,1,1,,B,E>lt;KLab21@1bb@I@@@@@@@@@@D8k2tnmvs000003v0@,2*52");
+        let header = crate::parse_aivdm_wrapper(&raw).unwrap();
+        assert_eq!(
+            header.payload.len() * 6 - usize::from(header.fill_bits),
+            268
+        );
+        match crate::decode(&raw) {
             Err(AisError::PayloadTooShort) => {}
             other => panic!("expected PayloadTooShort, got {other:?}"),
         }

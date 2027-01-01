@@ -15,8 +15,8 @@ BINDINGS = Path(__file__).parent.parent.parent
 REPO_ROOT = BINDINGS.parent.parent
 # Two fixture directories, each under the label its test ids carry: the
 # envelope fixtures of the Rust crate, read in place as the other golden
-# tests read them, and AIS-only vectors (gpsd-sourced; see
-# fixtures/README.md).
+# tests read them, and AIS-only vectors (fixtures/README.md names the
+# source of each).
 FIXTURE_DIRS = {
     "envelope": (
         REPO_ROOT / "crates" / "marlin-nmea-envelope" / "tests" / "fixtures"
