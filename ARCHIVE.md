@@ -3,6 +3,21 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Test the floor check of the Type 24 dispatcher **DONE 2027-01-01**
+  `decode_static_data_b` fails a payload below 160 bits before it
+  reads the part number. With that check removed, all 398 unit
+  tests of marlin-ais pass (run 2027-01-01 on a copy): a Part A or
+  a Part B below 160 bits still fails at the floor of its own
+  decoder. A reserved part number of 40 to 159 bits would decode to
+  `Reserved`, where the rustdoc says `PayloadTooShort`. Add a test
+  that a reserved part number at 159 bits fails.
+  Found 2027-01-01 at the review of the longer-payload tests. [ais][ready]
+  Landed: `dispatcher_fails_a_reserved_part_number_below_its_floor`
+  reads a payload of each reserved part number, 2 and 3, at 159
+  bits, where it fails, and at 160 bits, where it decodes to
+  `Reserved`. The floor of a Type 24 stays 160 bits whatever its
+  part: the standard defines no shorter one. The rule is held once,
+  beside the check; `decode_message` passes the failure on.
 - [x] Write the recorded AIS test sentences with their own checksum **DONE 2027-01-01**
   A recorded sentence is written whole, so that its checksum holds
   it unchanged: the tests of marlin-nmea-0183 do so since
