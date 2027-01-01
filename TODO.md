@@ -7,15 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Check that the sample GGA is an example of NMEA 0183
-  `$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47`
-  is called an "NMEA 0183 specification example" in the catalogue
-  of the envelope fixtures and a "classic" one in `golden.rs`, in
-  the crate doc of marlin-nmea-0183 and in the test name
-  `decode_gga_classic_spec_example`. Nobody has checked that the
-  standard holds it. Find where it comes from and cite that, or
-  call it the workspace's sample GGA and drop "specification".
-  Found 2027-01-01 at the review of the Type 1 sample. [nmea-0183][draft]
 - [ ] Remove the Regenerating section of the envelope fixtures README
   `crates/marlin-nmea-envelope/tests/fixtures/README.md` says a
   Python snippet under `scripts/` writes the fixtures and that

@@ -3,6 +3,33 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Check that the sample GGA is an example of NMEA 0183 **DONE 2027-01-01**
+  `$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47`
+  is called an "NMEA 0183 specification example" in the catalogue
+  of the envelope fixtures and a "classic" one in `golden.rs`, in
+  the crate doc of marlin-nmea-0183 and in the test name
+  `decode_gga_classic_spec_example`. Nobody has checked that the
+  standard holds it. Find where it comes from and cite that, or
+  call it the workspace's sample GGA and drop "specification".
+  Found 2027-01-01 at the review of the Type 1 sample. [nmea-0183][draft]
+  Landed: the one edition read does not hold it. IEC 61162-1:2007,
+  which is aligned with NMEA 0183 version 3.01, gives GGA as a
+  template of field names and prints no such sentence (its 140
+  pages searched 2027-01-01). No edition of NMEA 0183 itself was
+  read: not version 2, 4.00, 4.10 or 4.11. The sentence is the
+  example of a GGA on Dale DePriest's page "NMEA data" of
+  gpsinformation.org, which holds it with `*47` in the capture of
+  the Wayback Machine of 2002-10-28, the earliest capture of that
+  address. The page reserves all rights, and its capture of
+  2020-10-20 says that none of its information comes from the
+  standard. The sentence stays at every site. Row 01 of the
+  catalogue of the envelope fixtures calls it the workspace's
+  sample GGA and cites the page; row 04 says that its RMC is the RMC
+  example of the same page with the checksum in lower case. "Classic"
+  is gone from `golden.rs`, from the crate doc of marlin-nmea-0183
+  and from a comment of `position_report_a.rs` that called the
+  position of the sentence a classic one, and the test is
+  `decode_gga_reads_the_sample`.
 - [x] Name the source of the recorded 0183 test sentences **DONE 2027-01-01**
   Four tests of marlin-nmea-0183 decode a sentence that reads as
   recorded and name no file and no licence. Three lines are in gpsd

@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn northern_eastern_coordinates_are_positive() {
-        // 48.1173° N, 11.5167° E (classic Munich demo position).
+        // 48.1173° N, 11.5167° E: the position of the workspace's sample GGA.
         let pra = decode(&Fields {
             lat_raw: (48.1173_f64 * MINUTES_FRAC_PER_DEGREE) as i32,
             lon_raw: (11.5167_f64 * MINUTES_FRAC_PER_DEGREE) as i32,

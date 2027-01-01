@@ -12,10 +12,10 @@ well.
 
 | File | Purpose | Source |
 | --- | --- | --- |
-| `01_gga_basic.nmea` | Classic `$GPGGA` with CRLF terminator and 14 fields (two trailing empty) | NMEA 0183 specification example (widely cited; checksum `*47`) |
+| `01_gga_basic.nmea` | The workspace's sample GGA: `$GPGGA` with CRLF terminator and 14 fields (two trailing empty) | The example of a GGA in Dale DePriest, "NMEA data", as [archived on 2002-10-28](https://web.archive.org/web/20021028013430/http://www.gpsinformation.org:80/dale/nmea.htm). All rights reserved by its author; the sentence is quoted as printed. |
 | `02_hdt_no_terminator.nmea` | `$INHDT` with **no** terminator — the UDP-datagram case | Synthetic |
 | `03_aivdm_encapsulation.nmea` | `!AIVDM` encapsulation sentence with CRLF: the workspace's sample Type 1 sentence | Synthetic: no source is known. A Type 1 position report (MMSI 244708736). Its position, course over ground and timestamp are those of the widely copied `!AIVDM,1,1,,A,133m@ogP00PD;88MD5MTDww@2D7k,0*46`; the MMSI, navigational status and radio status differ. |
-| `04_rmc_lowercase_checksum.nmea` | `$GPRMC` with the checksum rendered in **lowercase** hex | Synthetic |
+| `04_rmc_lowercase_checksum.nmea` | `$GPRMC` with the checksum rendered in **lowercase** hex | Synthetic: the RMC example of DePriest's page (row 01), with its checksum in lower case |
 | `05_stream_mixed_terminators.nmea` | Three back-to-back sentences terminated by CRLF / LF / CR respectively | Synthetic |
 | `06_tagged_sentence.nmea` | `\c:1577836800*XX\$GPGGA...` — NMEA 4.10 TAG block with valid checksum | Synthetic (timestamp tag format per IEC 61162-450) |
 | `07_streaming_with_garbage.nmea` | Garbage bytes → `$GPGGA` → more garbage → `$INHDT` (streaming-recovery test) | Synthetic |
