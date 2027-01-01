@@ -15,8 +15,8 @@
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    check_message_type, sentinel, timestamp, whole_u16, Partition, COURSE_OVER_GROUND, LATITUDE,
-    LONGITUDE,
+    check_floor, check_message_type, sentinel, timestamp, whole_u16, Partition, COURSE_OVER_GROUND,
+    LATITUDE, LONGITUDE,
 };
 use crate::{AisError, BitReader, Timestamp};
 
@@ -107,16 +107,15 @@ pub struct SarAircraftPositionReport {
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 9.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 168`.
 pub fn decode_sar_aircraft_position_report(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<SarAircraftPositionReport, AisError> {
-    check_message_type(bits, total_bits, &[9])?;
-    if total_bits < SAR_AIRCRAFT_POSITION_REPORT_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    let msg_type = check_message_type(bits, total_bits, &[9])?;
+    check_floor(msg_type, total_bits, SAR_AIRCRAFT_POSITION_REPORT_BITS)?;
     let mut r = BitReader::new(bits, total_bits);
     r.skip(6); // message type, checked above
     r.skip(2); // repeat indicator
@@ -403,12 +402,16 @@ mod tests {
     }
 
     #[test]
-    fn too_short_payload_is_rejected() {
+    fn payload_below_the_floor_fails() {
         let (bits, _) = build_type9(&Fields::default());
-        match decode_sar_aircraft_position_report(&bits, SAR_AIRCRAFT_POSITION_REPORT_BITS - 1) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
-        }
+        assert_eq!(
+            decode_sar_aircraft_position_report(&bits, SAR_AIRCRAFT_POSITION_REPORT_BITS - 1),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 9,
+                floor_bits: 168,
+                total_bits: 167,
+            })
+        );
     }
 
     #[test]
@@ -475,7 +478,7 @@ mod tests {
     #[test]
     fn payload_of_another_message_type_fails() {
         // A Type 1 has the 168 bits of a Type 9. At the floor, and at 8
-        // bits where the payload is too short as well.
+        // bits where the payload is below the floor as well.
         for got in [1u8, 18] {
             for total_bits in [SAR_AIRCRAFT_POSITION_REPORT_BITS, 8] {
                 let (bits, total) = payload_of_type(got, total_bits);

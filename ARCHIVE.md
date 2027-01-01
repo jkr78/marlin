@@ -3,6 +3,27 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Report the message type and both lengths in an AIS floor failure **DONE 2027-01-01**
+  `AisError::PayloadTooShort` is a unit variant, and its text is
+  "payload too short for the chosen decoder" for every message type
+  and length. `NotEnoughFields` of marlin-nmea-0183 carries
+  `expected` and `got`. A caller that counts failures by message
+  type reads the payload again. Decide: a variant beside it with the
+  message type, the floor and the bit count (ADR-0013), or a change
+  to the unit variant before 0.4.0 is released. A body decoder
+  knows its message type, so it can raise the failure itself.
+  Found 2026-12-24 in pull request #10. [ais][draft]
+  Landed: a variant beside it, `AisError::PayloadBelowFloor` with
+  `msg_type`, `floor_bits` and `total_bits`, which every body
+  decoder returns for a payload below its floor. The message type
+  is the payload's own, so a decoder that takes several names the
+  one sent. `PayloadTooShort` stays a unit variant for a payload
+  too short to hold the message type and the repeat indicator,
+  and its text says so. A Type 24 part decoder given under 40 bits
+  returns the new variant with its own floor. `AisError` is 24
+  bytes, where the size test held it at 16. In Python the payload
+  raises `PayloadBelowFloorError`, a subclass of `AisError` with
+  the three numbers as attributes.
 - [x] Test the floor check of the Type 24 dispatcher **DONE 2027-01-01**
   `decode_static_data_b` fails a payload below 160 bits before it
   reads the part number. With that check removed, all 398 unit
@@ -52,6 +73,10 @@ newest on top.
   takes the glossary's word, as
   `a_recorded_type_21_of_268_bits_is_below_the_floor` does.
   Found 2027-01-01 at the review of the short Type 21. [ais]
+  Renamed 2027-01-01: the eleven of marlin-ais, in the change that
+  gave a payload below its floor a variant of its own and touched
+  each of them. The eight of the other crates stay as they are, on
+  the same trigger.
 - [x] Decide whether a Type 21 of 268 bits decodes **CANCELLED 2027-01-01** one reporter's records show them, two captures show none and gpsd does not decode them either; reopen when a consumer's feed shows a Type 21 below 272 bits
   `decode_aid_to_navigation_report` fails a payload below 272 bits.
   The reporter of pyais issue 46 tested 6 million records, and

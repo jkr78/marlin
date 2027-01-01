@@ -280,6 +280,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and no station ID. A GGA of 12 fields or fewer raises as it did,
   with "expected at least 13 fields" in its message. See the
   `marlin-nmea-0183` changelog (ADR-0034).
+- `marlin.ais.PayloadBelowFloorError`, a subclass of `AisError`, for a
+  payload below the floor of its message type. `msg_type`,
+  `floor_bits` and `total_bits` are the message type of the payload,
+  the floor and the number of bits in the payload, so a caller counts
+  such payloads by message type. An `AisParser` raised a plain
+  `AisError` for one, and `except AisError` catches it as before. It
+  pickles with its attributes. See the `marlin-ais` changelog.
 
 ### Fixed
 
@@ -622,8 +629,9 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   and `SatelliteMessage` (see Added). A branch on `"other"` or on
   `Other` that read one of them no longer sees it. A payload shorter
   than the floor of its message type, 168 bits for Types 4 and 11 and
-  96 bits for Type 27, raises `AisError` from `next_message()` and from
-  strict iteration, and lenient iteration skips it. It gave an `Other`
+  96 bits for Type 27, raises `PayloadBelowFloorError`, an `AisError`,
+  from `next_message()` and from strict iteration, and lenient
+  iteration skips it. It gave an `Other`
   of that length. See the `marlin-ais` changelog.
 - `AtonType.RACON_OR_MATON` replaces `RACON` (2) and
   `AtonType.FIXED_STRUCTURE` replaces `FIXED_STRUCTURE_OFFSHORE` (3);
@@ -861,6 +869,13 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   the keyword of the constructor, the field of the dataclass mirror
   and the `repr()` take the new name: `Gga(utc=...)` raises `TypeError`
   and `gga.utc` raises `AttributeError`. The values are unchanged.
+- The message of the `AisError` for a short payload changed. A payload
+  below the floor of its message type says "payload of message type 27
+  has 90 bits, below its floor of 96", and one too short to hold the
+  message type and the repeat indicator says "payload too short to
+  hold the message type and repeat indicator". Both said "payload too
+  short for the chosen decoder". Code that matched that text catches
+  `PayloadBelowFloorError` instead (see Added).
 
 ### Changed
 

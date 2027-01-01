@@ -18,7 +18,8 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    check_message_type, read_dimensions, read_epfd, timestamp, trim_ais_string, LATITUDE, LONGITUDE,
+    check_floor, check_message_type, read_dimensions, read_epfd, timestamp, trim_ais_string,
+    LATITUDE, LONGITUDE,
 };
 use crate::{AisError, BitReader, Dimensions, EpfdType, Timestamp};
 
@@ -254,16 +255,15 @@ pub struct AidToNavigationReport {
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 21.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 272`.
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 272`.
 pub fn decode_aid_to_navigation_report(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<AidToNavigationReport, AisError> {
-    check_message_type(bits, total_bits, &[21])?;
-    if total_bits < AID_TO_NAVIGATION_REPORT_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    let msg_type = check_message_type(bits, total_bits, &[21])?;
+    check_floor(msg_type, total_bits, AID_TO_NAVIGATION_REPORT_BITS)?;
     let mut r = BitReader::new(bits, total_bits);
     r.skip(6); // message type, checked above
     r.skip(2); // repeat indicator
@@ -823,12 +823,16 @@ mod tests {
     }
 
     #[test]
-    fn too_short_payload_is_rejected() {
+    fn payload_below_the_floor_fails() {
         let (bits, _) = build_type21(&Fields::default());
-        match decode_aid_to_navigation_report(&bits, AID_TO_NAVIGATION_REPORT_BITS - 1) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
-        }
+        assert_eq!(
+            decode_aid_to_navigation_report(&bits, AID_TO_NAVIGATION_REPORT_BITS - 1),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 21,
+                floor_bits: 272,
+                total_bits: 271,
+            })
+        );
     }
 
     /// A recorded sentence: pyais `tests/test_decode.py` (MIT) has it
@@ -845,10 +849,14 @@ mod tests {
             header.payload.len() * 6 - usize::from(header.fill_bits),
             268
         );
-        match crate::decode(&raw) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
-        }
+        assert_eq!(
+            crate::decode(&raw),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 21,
+                floor_bits: 272,
+                total_bits: 268,
+            })
+        );
     }
 
     /// Two recorded sentences of gpsd `test/sample.aivdm`
@@ -939,7 +947,7 @@ mod tests {
 
     #[test]
     fn payload_of_another_message_type_fails() {
-        // At the floor, and at 8 bits where the payload is too short as well.
+        // At the floor, and at 8 bits where the payload is below the floor as well.
         for got in [5u8, 19] {
             for total_bits in [AID_TO_NAVIGATION_REPORT_BITS, 8] {
                 let (bits, total) = payload_of_type(got, total_bits);

@@ -421,24 +421,41 @@ pub const fn is_auxiliary_craft_mmsi(mmsi: u32) -> bool {
     mmsi / 10_000_000 == 98
 }
 
-/// Fail a payload whose message type is not one of `takes`. Every body
-/// decoder calls this with the numbers
-/// [`decode_message`](crate::decode_message) matches to pick it. A
-/// payload too short to hold the message type is too short: read past
-/// its end, the bits would give a message type nobody sent.
+/// Give the message type of a payload, or fail one whose message type
+/// is not one of `takes`. Every body decoder calls this with the
+/// numbers [`decode_message`](crate::decode_message) matches to pick
+/// it. A payload too short to hold the message type is too short: read
+/// past its end, the bits would give a message type nobody sent.
 pub(crate) fn check_message_type(
     bits: &[u8],
     total_bits: usize,
     takes: &[u8],
-) -> Result<(), AisError> {
+) -> Result<u8, AisError> {
     if total_bits < MSG_TYPE_BITS {
         return Err(AisError::PayloadTooShort);
     }
     let got = (BitReader::new(bits, total_bits).u(MSG_TYPE_BITS) & 0x3F) as u8;
     if takes.contains(&got) {
-        return Ok(());
+        return Ok(got);
     }
     Err(AisError::WrongMessageType { got })
+}
+
+/// Fail a payload of `msg_type` that has fewer bits than `floor_bits`,
+/// the floor of the body decoder that calls this.
+pub(crate) const fn check_floor(
+    msg_type: u8,
+    total_bits: usize,
+    floor_bits: usize,
+) -> Result<(), AisError> {
+    if total_bits < floor_bits {
+        return Err(AisError::PayloadBelowFloor {
+            msg_type,
+            floor_bits,
+            total_bits,
+        });
+    }
+    Ok(())
 }
 
 /// Decode a coded field: `not_available` is the one

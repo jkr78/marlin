@@ -12,8 +12,8 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    check_message_type, read_dimensions, read_epfd, timestamp, trim_ais_string, COURSE_OVER_GROUND,
-    LATITUDE, LONGITUDE, SPEED_OVER_GROUND, TRUE_HEADING,
+    check_floor, check_message_type, read_dimensions, read_epfd, timestamp, trim_ais_string,
+    COURSE_OVER_GROUND, LATITUDE, LONGITUDE, SPEED_OVER_GROUND, TRUE_HEADING,
 };
 use crate::ship_type::read_ship_type;
 use crate::{AisError, BitReader, Dimensions, EpfdType, ShipType, Timestamp};
@@ -81,16 +81,15 @@ pub struct ExtendedPositionReportB {
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 19.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 312`.
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 312`.
 pub fn decode_extended_position_report_b(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<ExtendedPositionReportB, AisError> {
-    check_message_type(bits, total_bits, &[19])?;
-    if total_bits < EXTENDED_POSITION_REPORT_B_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    let msg_type = check_message_type(bits, total_bits, &[19])?;
+    check_floor(msg_type, total_bits, EXTENDED_POSITION_REPORT_B_BITS)?;
     let mut r = BitReader::new(bits, total_bits);
     r.skip(6); // message type, checked above
     r.skip(2); // repeat indicator
@@ -473,11 +472,19 @@ mod tests {
     }
 
     #[test]
-    fn too_short_payload_is_rejected() {
-        let (bits, total) = payload_of_type(19, 80);
-        match decode_extended_position_report_b(&bits, total) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
+    fn payload_below_the_floor_fails() {
+        // Well below the floor, and one bit below it.
+        for total_bits in [80, 311] {
+            let (bits, total) = payload_of_type(19, total_bits);
+            assert_eq!(
+                decode_extended_position_report_b(&bits, total),
+                Err(AisError::PayloadBelowFloor {
+                    msg_type: 19,
+                    floor_bits: 312,
+                    total_bits,
+                }),
+                "{total_bits} bits"
+            );
         }
     }
 
@@ -501,7 +508,7 @@ mod tests {
 
     #[test]
     fn payload_of_another_message_type_fails() {
-        // At the floor, and at 8 bits where the payload is too short as well.
+        // At the floor, and at 8 bits where the payload is below the floor as well.
         for got in [18u8, 5] {
             for total_bits in [EXTENDED_POSITION_REPORT_B_BITS, 8] {
                 let (bits, total) = payload_of_type(got, total_bits);

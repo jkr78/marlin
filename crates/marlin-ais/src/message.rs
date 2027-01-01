@@ -14,8 +14,8 @@
 //!   Runs the full `parse_aivdm_wrapper → armor::decode → decode_message`
 //!   pipeline in one call. Intended for callers that know their input
 //!   is single-fragment (`fragment_count == 1`); multi-fragment inputs
-//!   will typically produce [`AisError::PayloadTooShort`] because the
-//!   partial payload is too short for its declared type. Multi-sentence
+//!   will typically produce [`AisError::PayloadBelowFloor`] because the
+//!   partial payload is below the floor of its message type. Multi-sentence
 //!   reassembly is the job of [`AisFragmentParser`](crate::AisFragmentParser).
 
 use alloc::vec::Vec;
@@ -140,9 +140,10 @@ pub enum AisMessageBody {
 ///
 /// # Errors
 ///
-/// [`AisError::PayloadTooShort`] if `total_bits < 8` (can't read
-/// `msg_type` and the repeat indicator) or if the payload is below the
-/// floor of its body decoder.
+/// - [`AisError::PayloadTooShort`] if `total_bits < 8` (can't read
+///   `msg_type` and the repeat indicator).
+/// - [`AisError::PayloadBelowFloor`] if the payload is below the floor
+///   of its body decoder.
 pub fn decode_message(
     bits: &[u8],
     total_bits: usize,
@@ -190,7 +191,7 @@ pub fn decode_message(
 /// Runs the full pipeline: envelope wrapper parse → armor decode →
 /// [`decode_message`]. Intended for `fragment_count == 1` inputs.
 /// Multi-fragment inputs are not rejected explicitly — their partial
-/// payload usually decodes to [`AisError::PayloadTooShort`] because
+/// payload usually decodes to [`AisError::PayloadBelowFloor`] because
 /// each body decoder has a floor. Use
 /// [`AisFragmentParser`](crate::AisFragmentParser) to handle
 /// multi-fragment messages correctly.
@@ -452,12 +453,16 @@ mod tests {
     }
 
     #[test]
-    fn type_9_short_payload_is_rejected() {
+    fn type_9_below_the_floor_fails() {
         let (bits, _) = build_unknown(9);
-        match decode_message(&bits, 167, false) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
-        }
+        assert_eq!(
+            decode_message(&bits, 167, false),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 9,
+                floor_bits: 168,
+                total_bits: 167,
+            })
+        );
     }
 
     // -----------------------------------------------------------------
@@ -484,13 +489,17 @@ mod tests {
     }
 
     #[test]
-    fn type_19_short_payload_is_rejected() {
+    fn type_19_below_the_floor_fails() {
         // 168 bits is enough for Type 18 but not Type 19 (needs 312).
         let (bits, total) = build_unknown(19);
-        match decode_message(&bits, total, false) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
-        }
+        assert_eq!(
+            decode_message(&bits, total, false),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 19,
+                floor_bits: 312,
+                total_bits: 168,
+            })
+        );
     }
 
     // -----------------------------------------------------------------
@@ -507,13 +516,17 @@ mod tests {
     }
 
     #[test]
-    fn type_21_short_payload_is_rejected() {
+    fn type_21_below_the_floor_fails() {
         // 271 bits is one short of the 272-bit fixed part.
         let (bits, total) = build_min_payload(21, 992_000_021, 271);
-        match decode_message(&bits, total, false) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
-        }
+        assert_eq!(
+            decode_message(&bits, total, false),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 21,
+                floor_bits: 272,
+                total_bits: 271,
+            })
+        );
     }
 
     // -----------------------------------------------------------------
@@ -557,7 +570,11 @@ mod tests {
             let (bits, _) = base_station_report_payload(msg_type, 1);
             assert_eq!(
                 decode_message(&bits, 167, false),
-                Err(AisError::PayloadTooShort),
+                Err(AisError::PayloadBelowFloor {
+                    msg_type,
+                    floor_bits: 168,
+                    total_bits: 167,
+                }),
                 "Type {msg_type}"
             );
         }
@@ -583,7 +600,11 @@ mod tests {
         let (bits, _) = build_min_payload(27, 1, 96);
         assert_eq!(
             decode_message(&bits, 95, false),
-            Err(AisError::PayloadTooShort)
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 27,
+                floor_bits: 96,
+                total_bits: 95,
+            })
         );
     }
 
@@ -721,10 +742,14 @@ mod tests {
         w.u(6, 5);
         w.u(2, 0);
         let (bits, total) = w.finish();
-        match decode_message(&bits, total, false) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort from type-5 decoder, got {other:?}"),
-        }
+        assert_eq!(
+            decode_message(&bits, total, false),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 5,
+                floor_bits: 420,
+                total_bits: 8,
+            })
+        );
     }
 
     #[test]
