@@ -8,6 +8,13 @@ Envelope fixtures may be synthetic. The higher-layer crates
 (`marlin-nmea-0183`, `marlin-ais`) test against recorded sentences as
 well.
 
+In the repository the golden tests of the Python bindings read every
+`.nmea` file here as well, and hold what each layer decodes from it in
+golden files of their own under `bindings/python/tests/golden/`. A file
+added here, or changed so that a layer decodes something else, fails
+those tests until `just py-golden-regenerate` writes the golden files
+again.
+
 ## Catalogue
 
 | File | Purpose | Source |

@@ -3,6 +3,26 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Hold the Python copy of the envelope fixtures to the crate's **DONE 2027-01-01**
+  `bindings/python/tests/fixtures/envelope/` is a copy of the seven
+  `.nmea` files of `crates/marlin-nmea-envelope/tests/fixtures/`,
+  made by hand with `cp`. No test or recipe compares the two, so a
+  fixture changed in the crate leaves the Python golden tests
+  reading the old bytes. Decide: have the Python tests read the
+  crate's files (the copy may be there so that the tests of the
+  bindings run without the workspace), or add a check that the two
+  are equal. They are byte-identical as of 2027-01-01.
+  Found 2027-01-01 with the Regenerating section. [py][draft]
+  Landed: the copy is deleted. The three golden tests and the tests
+  of the examples read the crate's directory in place, so there is
+  one set of bytes. The copy was not needed to run the tests without
+  the workspace: the bindings build from the crates by path, and the
+  source distribution carries the crate's fixtures at the same path
+  as a checkout does. A fixture added in the crate, or changed so
+  that a layer decodes something else, now fails `just py-ci` until
+  the golden files are written again. An empty parameter set is an
+  error at collection, so the run fails where it was a skip when the
+  crate's fixture directory is lost.
 - [x] Remove the Regenerating section of the envelope fixtures README **DONE 2027-01-01**
   `crates/marlin-nmea-envelope/tests/fixtures/README.md` says a
   Python snippet under `scripts/` writes the fixtures and that

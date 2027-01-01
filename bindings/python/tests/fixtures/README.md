@@ -1,19 +1,22 @@
 # Test fixtures
 
-Raw NMEA byte streams read by the golden tests in `tests/golden/`. Two
-directories, two provenances.
+Raw NMEA byte streams read by the golden tests in `tests/golden/`. They
+come from two places: the envelope fixtures of the Rust crate, and the
+`ais/` directory here.
 
-## `envelope/`
+## The envelope fixtures
 
-Copied verbatim from `crates/marlin-nmea-envelope/tests/fixtures/` at the
-commit the binding was built from. If you need to sync changes:
+The bindings keep no copy of them. Three golden-test files
+(`tests/golden/test_{envelope,nmea,ais}_fixtures.py`) read every `.nmea`
+file of `crates/marlin-nmea-envelope/tests/fixtures/` in place, each
+verifying a different layer of the parsing stack against the same input.
+The catalogue of that directory's README names each file and its source.
+The tests of the examples (`tests/unit/test_examples.py`) read two of
+the files by name.
 
-    cp crates/marlin-nmea-envelope/tests/fixtures/*.nmea \
-       bindings/python/tests/fixtures/envelope/
-
-These streams are reused by three golden-test files
-(`tests/golden/test_{envelope,nmea,ais}_fixtures.py`), each verifying a
-different layer of the parsing stack against the same input.
+A file changed there changes what these tests read, and a file added
+there needs a golden JSON from each of the three: see the last paragraph
+of this page.
 
 ## `ais/`
 

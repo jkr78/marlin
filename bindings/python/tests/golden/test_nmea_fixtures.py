@@ -11,7 +11,12 @@ import pytest
 from marlin.field import FieldState
 from marlin.nmea import Nmea0183Parser
 
-FIXTURES_DIR = Path(__file__).parent.parent / "fixtures" / "envelope"
+BINDINGS = Path(__file__).parent.parent.parent
+REPO_ROOT = BINDINGS.parent.parent
+# The envelope fixtures of the Rust crate, read in place.
+FIXTURES_DIR = (
+    REPO_ROOT / "crates" / "marlin-nmea-envelope" / "tests" / "fixtures"
+)
 EXPECTED_DIR = Path(__file__).parent / "expected" / "nmea"
 EXPECTED_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -83,7 +88,8 @@ def test_nmea_fixture_matches_golden(
 
     assert expected_path.exists(), (
         f"Missing golden file {expected_path}. "
-        f"Run MARLIN_REGENERATE_GOLDENS=1 to create it."
+        f"Run `just py-golden-regenerate` "
+        f"(MARLIN_REGENERATE_GOLDENS=1) to create it."
     )
     expected = json.loads(expected_path.read_text())
     assert actual == expected, f"Golden mismatch for {fixture.name}"

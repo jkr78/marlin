@@ -11,10 +11,18 @@ import pytest
 from marlin.ais import AisParser, RateOfTurn, Timestamp, Type24BExtent
 from marlin.field import FieldState
 
-# Two fixture directories: the envelope streams shared with the other
-# golden tests, and AIS-only vectors (gpsd-sourced; see fixtures/README.md).
-FIXTURES_ROOT = Path(__file__).parent.parent / "fixtures"
-FIXTURE_DIRS = (FIXTURES_ROOT / "envelope", FIXTURES_ROOT / "ais")
+BINDINGS = Path(__file__).parent.parent.parent
+REPO_ROOT = BINDINGS.parent.parent
+# Two fixture directories, each under the label its test ids carry: the
+# envelope fixtures of the Rust crate, read in place as the other golden
+# tests read them, and AIS-only vectors (gpsd-sourced; see
+# fixtures/README.md).
+FIXTURE_DIRS = {
+    "envelope": (
+        REPO_ROOT / "crates" / "marlin-nmea-envelope" / "tests" / "fixtures"
+    ),
+    "ais": BINDINGS / "tests" / "fixtures" / "ais",
+}
 EXPECTED_DIR = Path(__file__).parent / "expected" / "ais"
 EXPECTED_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -71,8 +79,11 @@ def _to_json_safe(obj: Any) -> Any:
 
 @pytest.mark.parametrize(
     "fixture",
-    sorted(p for d in FIXTURE_DIRS for p in d.glob("*.nmea")),
-    ids=lambda p: f"{p.parent.name}/{p.name}",
+    [
+        pytest.param(path, id=f"{label}/{path.name}")
+        for label, directory in FIXTURE_DIRS.items()
+        for path in sorted(directory.glob("*.nmea"))
+    ],
 )
 def test_ais_fixture_matches_golden(
     fixture: Path, regenerate_goldens: bool
@@ -93,7 +104,8 @@ def test_ais_fixture_matches_golden(
 
     assert expected_path.exists(), (
         f"Missing golden file {expected_path}. "
-        f"Run MARLIN_REGENERATE_GOLDENS=1 to create it."
+        f"Run `just py-golden-regenerate` "
+        f"(MARLIN_REGENERATE_GOLDENS=1) to create it."
     )
     expected = json.loads(expected_path.read_text())
     assert actual == expected, f"Golden mismatch for {fixture.name}"

@@ -5,8 +5,13 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-EXAMPLES = Path(__file__).parent.parent.parent / "examples"
-FIXTURES = Path(__file__).parent.parent / "fixtures"
+BINDINGS = Path(__file__).parent.parent.parent
+REPO_ROOT = BINDINGS.parent.parent
+EXAMPLES = BINDINGS / "examples"
+# The envelope fixtures of the Rust crate, read in place.
+ENVELOPE_FIXTURES = (
+    REPO_ROOT / "crates" / "marlin-nmea-envelope" / "tests" / "fixtures"
+)
 
 
 def _run_example(
@@ -27,7 +32,7 @@ def test_one_shot_no_crlf_runs() -> None:
 
 
 def test_parse_log_file_runs() -> None:
-    fixture = FIXTURES / "envelope" / "01_gga_basic.nmea"
+    fixture = ENVELOPE_FIXTURES / "01_gga_basic.nmea"
     result = _run_example("parse_log_file.py", str(fixture))
     assert b"GGA" in result.stdout
 
@@ -46,14 +51,14 @@ def test_decode_aivdm_log_runs() -> None:
 
 
 def test_parse_stdin_runs() -> None:
-    fixture = FIXTURES / "envelope" / "01_gga_basic.nmea"
+    fixture = ENVELOPE_FIXTURES / "01_gga_basic.nmea"
     stdin_bytes = fixture.read_bytes()
     result = _run_example("parse_stdin.py", stdin_bytes=stdin_bytes)
     assert b"GGA" in result.stdout
 
 
 def test_live_ais_dashboard_runs() -> None:
-    fixture = FIXTURES / "envelope" / "03_aivdm_encapsulation.nmea"
+    fixture = ENVELOPE_FIXTURES / "03_aivdm_encapsulation.nmea"
     stdin_bytes = fixture.read_bytes()
     result = _run_example("live_ais_dashboard.py", stdin_bytes=stdin_bytes)
     assert b"marlin live AIS dashboard" in result.stdout

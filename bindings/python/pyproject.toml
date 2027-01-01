@@ -84,3 +84,9 @@ disallow_incomplete_defs = false
 disallow_untyped_decorators = false
 check_untyped_defs = false
 warn_return_any = false
+
+[tool.pytest.ini_options]
+# The golden tests take their cases from the files of fixture
+# directories. A test left with no case at all is a skip by pytest's
+# default, and the run passes; this makes it an error at collection.
+empty_parameter_set_mark = "fail_at_collect"
