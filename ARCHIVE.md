@@ -3,6 +3,32 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Write the recorded AIS test sentences with their own checksum **DONE 2027-01-01**
+  A recorded sentence is written whole, so that its checksum holds
+  it unchanged: the tests of marlin-nmea-0183 do so since
+  2027-01-01. A dozen or so tests of marlin-ais cite gpsd or a
+  pull request and hand the payload alone to `armor::decode`;
+  others cite gpsd and let `build_aivdm` compute the checksums. A
+  character changed in bits that no assertion reads passes there.
+  Decide: each moves to a whole sentence, or "the payload of" a
+  recorded sentence stays an allowed citation in a test of a body
+  decoder, which takes bits.
+  Found 2027-01-01 with the source of the short Type 21. [ais][draft]
+  Landed: both, by what the source has. A sentence that its source
+  has whole, and that the test feeds as sent, is written whole.
+  Eleven tests of body decoders read their bits out of the sentence
+  through `sentence_bits`, the two Type 21 tests of gpsd feed its
+  four sentences, and the Type 27 test of the repeat indicator
+  writes three of its four whole. Ten of those tests cite gpsd.
+  The eleventh cites pull request #2, which held its sentence
+  whole as a seed of its fuzz corpus. "The payload of" stays where
+  the source gives a payload and no sentence (pull request #10) and
+  where a test builds its own sentences around the payload (the
+  Type 5 pair of gpsd `www/AIVDM.adoc`); nothing holds those to
+  their source. Three Type 4 sentences are of the error and corner
+  case tests of gpsd, which names no provider for them: their
+  comments say "its origin not stated" and do not call them
+  recorded.
 - [x] Rename the tests that say a message is rejected **CANCELLED 2027-01-01** a rename with no behaviour behind it; reopen at the next change that touches one of those tests, for the tests of its file
   GLOSSARY.md lists "rejection" as a word to avoid under Message
   failure: a message fails. Eleven test names of marlin-ais say

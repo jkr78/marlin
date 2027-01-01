@@ -7,17 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Write the recorded AIS test sentences with their own checksum
-  A recorded sentence is written whole, so that its checksum holds
-  it unchanged: the tests of marlin-nmea-0183 do so since
-  2027-01-01. A dozen or so tests of marlin-ais cite gpsd or a
-  pull request and hand the payload alone to `armor::decode`;
-  others cite gpsd and let `build_aivdm` compute the checksums. A
-  character changed in bits that no assertion reads passes there.
-  Decide: each moves to a whole sentence, or "the payload of" a
-  recorded sentence stays an allowed citation in a test of a body
-  decoder, which takes bits.
-  Found 2027-01-01 with the source of the short Type 21. [ais][draft]
 - [ ] Test the floor check of the Type 24 dispatcher
   `decode_static_data_b` fails a payload below 160 bits before it
   reads the part number. With that check removed, all 398 unit

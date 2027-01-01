@@ -171,7 +171,7 @@ pub fn decode_sar_aircraft_position_report(
 )]
 mod tests {
     use super::*;
-    use crate::testing::{payload_of_type, undefined, BitWriter};
+    use crate::testing::{payload_of_type, sentence_bits, undefined, BitWriter};
     use crate::PositioningStatus;
 
     /// Every Table 57 field a test may want to vary. Spares are zero.
@@ -426,12 +426,13 @@ mod tests {
         assert_eq!(longer.radio_status, 0xA_AAAA);
     }
 
-    /// gpsd `test/sample.aivdm` T9-1 (BSD-2-Clause), values from its
-    /// `.chk` file: altitude 15 m, SOG 0 kn, 11.8816°E 57.778455°N, COG 0,
-    /// second 28, DTE ready, radio 0xC02A.
+    /// A recorded sentence of gpsd `test/sample.aivdm` (BSD-2-Clause),
+    /// T9-1; values from its `.chk` file: altitude 15 m, SOG 0 kn,
+    /// 11.8816°E 57.778455°N, COG 0, second 28, DTE ready, radio
+    /// 0xC02A.
     #[test]
     fn gpsd_vector_t9_1() {
-        let (bits, total) = crate::armor::decode(b"91b77=h3h00nHt0Q3r@@07000<0b", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,A,91b77=h3h00nHt0Q3r@@07000<0b,0*69");
         let msg = decode_sar_aircraft_position_report(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 111_265_591);
         assert_eq!(msg.altitude_m, FieldState::Value(15));
@@ -448,12 +449,13 @@ mod tests {
         assert_eq!(msg.radio_status, 0xC02A);
     }
 
-    /// gpsd `test/sample.aivdm` T9-2 (BSD-2-Clause), values from its
-    /// `.chk` file: altitude 303 m, SOG 42 kn, 6.27884°W 58.144°N,
-    /// COG 154.5°, second 15, DTE not ready, radio 0x8270.
+    /// A recorded sentence of gpsd `test/sample.aivdm` (BSD-2-Clause),
+    /// T9-2; values from its `.chk` file: altitude 303 m, SOG 42 kn,
+    /// 6.27884°W 58.144°N, COG 154.5°, second 15, DTE not ready, radio
+    /// 0x8270.
     #[test]
     fn gpsd_vector_t9_2() {
-        let (bits, total) = crate::armor::decode(b"91b55wi;hbOS@OdQAC062Ch2089h", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,B,91b55wi;hbOS@OdQAC062Ch2089h,0*30");
         let msg = decode_sar_aircraft_position_report(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 111_232_511);
         assert_eq!(msg.altitude_m, FieldState::Value(303));
