@@ -492,10 +492,13 @@ mod tests {
 
     #[test]
     fn decode_gga_empty_geoid_separation_with_its_letter_empty_is_not_available() {
-        // A line of a sender made by Oxford Technical Solutions: an
+        // A line of gpsd `test/daemon/rst39.log` (BSD-2-Clause), the
+        // capture of a sender made by Oxford Technical Solutions: an
         // altitude, and no geoid separation with its letter empty too.
-        let gga =
-            decode(b"GPGGA,204132.10,4205.733715,N,08802.040978,W,2,08,1.0,221.921,M,,,3,0138");
+        let raw = parse_raw(
+            b"$GPGGA,204132.10,4205.733715,N,08802.040978,W,2,08,1.0,221.921,M,,,3,0138*15",
+        );
+        let gga = decode_gga(&raw).expect("parse");
         assert_eq!(gga.altitude_m, FieldState::Value(221.921));
         assert_eq!(gga.geoid_separation_m, FieldState::NotAvailable);
         assert_eq!(gga.dgps_station_id, FieldState::Value(138));
@@ -503,9 +506,11 @@ mod tests {
 
     #[test]
     fn decode_gga_empty_numbers_beside_their_letters_are_not_available() {
-        // What a Hemisphere sender writes with no fix: the letters
-        // stay.
-        let gga = decode(b"GPGGA,,,,,,0,,,,M,,M,,");
+        // A line of gpsd `test/daemon/hemi.log` (BSD-2-Clause), the
+        // capture of a Hemisphere sender: what it writes with no fix.
+        // The letters stay.
+        let raw = parse_raw(b"$GPGGA,,,,,,0,,,,M,,M,,*66");
+        let gga = decode_gga(&raw).expect("parse");
         assert_eq!(gga.altitude_m, FieldState::NotAvailable);
         assert_eq!(gga.geoid_separation_m, FieldState::NotAvailable);
         assert_eq!(gga.fix_quality, FieldState::Value(GgaFixQuality::NoFix));
@@ -524,8 +529,9 @@ mod tests {
 
     #[test]
     fn decode_gga_of_13_fields_has_no_station_id() {
-        // Every GGA of gpsd's capture of a Saab R4 AIS transponder has
-        // 13 fields, the seven after the quality empty.
+        // A line of gpsd `test/daemon/saab-r4.log` (BSD-2-Clause), the
+        // capture of a Saab R4 AIS transponder. Every GGA of the capture
+        // has 13 fields, the seven after the quality empty.
         let raw = parse_raw(b"$GPGGA,130711,5012.790800,N,00806.879600,W,2,,,,,,,*6A");
         assert_eq!(raw.fields.len(), 13, "fixture sanity: one field short");
 
@@ -569,10 +575,10 @@ mod tests {
 
     #[test]
     fn decode_gga_of_12_fields_fails() {
-        // The GGA that gpsd's document on NMEA gives as its example.
-        // Its checksum is the one of the same sentence with `,,` after
-        // the last `M`, so it does not show a sender that wrote 12
-        // fields.
+        // The example of a GGA in gpsd `www/NMEA.adoc` (BSD-2-Clause).
+        // It is a line of gpsd `test/daemon/ublox-8.log` with its last
+        // two commas cut and its checksum kept, so it does not show a
+        // sender that wrote 12 fields.
         let raw =
             parse_raw(b"$GNGGA,001043.00,4404.14036,N,12118.85961,W,1,12,0.98,1113.0,M,-21.3,M*47");
         assert_eq!(

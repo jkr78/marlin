@@ -26,6 +26,9 @@ extend-ignore-re = [
     "International Maritime Organization",
     "(?i)frame[ _]center",
     "CARGO_TERM_COLOR",
+    # The record that a test comment names for the licence of a
+    # capture.
+    "gov\\.noaa\\.ncei\\.oer",
     # The spelling a renamed item had, kept so a search finds it.
     "#\\[doc\\(alias[^\\]]*\\)\\]",
 ]

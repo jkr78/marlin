@@ -108,6 +108,8 @@ mod tests {
 
     #[test]
     fn decode_gll_full_with_mode() {
+        // The example in the comment of `processGLL` in gpsd
+        // `drivers/driver_nmea0183.c` (BSD-2-Clause).
         let raw = parse_raw(b"$GPGLL,4916.45,N,12311.12,W,225444,A,A*5C");
         let gll = decode_gll(&raw).expect("parse");
 

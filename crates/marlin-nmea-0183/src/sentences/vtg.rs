@@ -191,9 +191,14 @@ mod tests {
 
     #[test]
     fn decode_vtg_course_of_360_is_a_value() {
-        // A line of the survey ship Okeanos Explorer, whose log has
+        // A line of `DGPS-VTG_20170428-000000.Raw` in NCEI Accession
+        // 0163984, a capture of the NOAA Ship Okeanos Explorer on cruise
+        // EX1705. The sentence follows the date and time that the ship's
+        // logger writes on each line. CC0-1.0, by the NCEI record of the
+        // cruise, `gov.noaa.ncei.oer:EX1705_COLLECTION`. The capture has
         // 360.0 beside 359.9 and 0.0.
-        let vtg = decode(b"GPVTG,360.0,T,348.2,M,10.2,N,18.9,K,D");
+        let raw = parse_raw(b"$GPVTG,360.0,T,348.2,M,10.2,N,18.9,K,D*2D");
+        let vtg = decode_vtg(&raw).expect("parse");
         assert_eq!(vtg.course_true_deg, FieldState::Value(360.0));
     }
 
@@ -344,9 +349,11 @@ mod tests {
 
     #[test]
     fn decode_vtg_with_every_field_empty_is_not_available() {
-        // What a u-blox LEA-5Q writes with no fix: the letters are empty
-        // with the numbers.
-        let vtg = decode(b"GPVTG,,,,,,,,,N");
+        // A line of gpsd `test/daemon/ublox-lea-5q.log` (BSD-2-Clause),
+        // the capture of a u-blox LEA-5Q: what it writes with no fix. The
+        // letters are empty with the numbers.
+        let raw = parse_raw(b"$GPVTG,,,,,,,,,N*30");
+        let vtg = decode_vtg(&raw).expect("parse");
         assert_eq!(vtg.course_true_deg, FieldState::NotAvailable);
         assert_eq!(vtg.course_magnetic_deg, FieldState::NotAvailable);
         assert_eq!(vtg.speed_kn, FieldState::NotAvailable);
@@ -356,9 +363,11 @@ mod tests {
 
     #[test]
     fn decode_vtg_empty_number_with_its_letter_empty_leaves_the_rest_values() {
-        // A line of a Saab R4 AIS transponder: no magnetic course and no
+        // A line of gpsd `test/daemon/saab-r4.log` (BSD-2-Clause), the
+        // capture of a Saab R4 AIS transponder: no magnetic course and no
         // speed in km/h, each with its letter empty too.
-        let vtg = decode(b"GPVTG,3.0,T,,,0.50,N,,,D");
+        let raw = parse_raw(b"$GPVTG,3.0,T,,,0.50,N,,,D*16");
+        let vtg = decode_vtg(&raw).expect("parse");
         assert_eq!(vtg.course_true_deg, FieldState::Value(3.0));
         assert_eq!(vtg.course_magnetic_deg, FieldState::NotAvailable);
         assert_eq!(vtg.speed_kn, FieldState::Value(0.5));
