@@ -3,6 +3,14 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Rename the tests that say a message is rejected **CANCELLED 2027-01-01** a rename with no behaviour behind it; reopen at the next change that touches one of those tests, for the tests of its file
+  GLOSSARY.md lists "rejection" as a word to avoid under Message
+  failure: a message fails. Eleven test names of marlin-ais say
+  `rejected` (eight files, `too_short_payload_is_rejected` among
+  them), and eight test names of the other crates do. A new test
+  takes the glossary's word, as
+  `a_recorded_type_21_of_268_bits_is_below_the_floor` does.
+  Found 2027-01-01 at the review of the short Type 21. [ais]
 - [x] Decide whether a Type 21 of 268 bits decodes **CANCELLED 2027-01-01** one reporter's records show them, two captures show none and gpsd does not decode them either; reopen when a consumer's feed shows a Type 21 below 272 bits
   `decode_aid_to_navigation_report` fails a payload below 272 bits.
   The reporter of pyais issue 46 tested 6 million records, and
