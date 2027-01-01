@@ -16,7 +16,9 @@
 
 use marlin_field::FieldState;
 
-use crate::shared_types::{check_message_type, coded, sentinel, whole_u16, whole_u8, Partition};
+use crate::shared_types::{
+    check_floor, check_message_type, coded, sentinel, whole_u16, whole_u8, Partition,
+};
 use crate::{AisError, BitReader, NavStatus};
 
 /// The floor of Type 27, which is the length of its layout (ITU-R
@@ -138,16 +140,15 @@ pub struct SatelliteMessage {
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 27.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 96`.
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 96`.
 pub fn decode_satellite_message(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<SatelliteMessage, AisError> {
-    check_message_type(bits, total_bits, &[27])?;
-    if total_bits < SATELLITE_MESSAGE_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    let msg_type = check_message_type(bits, total_bits, &[27])?;
+    check_floor(msg_type, total_bits, SATELLITE_MESSAGE_BITS)?;
     let mut r = BitReader::new(bits, total_bits);
     r.skip(6); // message type, checked above
     r.skip(2); // repeat indicator
@@ -538,7 +539,11 @@ mod tests {
         let (bits, _) = build(&Fields::default());
         assert_eq!(
             decode_satellite_message(&bits, SATELLITE_MESSAGE_BITS - 1),
-            Err(AisError::PayloadTooShort)
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 27,
+                floor_bits: 96,
+                total_bits: 95,
+            })
         );
     }
 
@@ -566,7 +571,7 @@ mod tests {
     #[test]
     fn payload_of_another_message_type_fails() {
         // A Type 1 has more than the 96 bits of a Type 27. At the
-        // floor, and at 8 bits where the payload is too short as well.
+        // floor, and at 8 bits where the payload is below the floor as well.
         for got in [1u8, 26] {
             for total_bits in [SATELLITE_MESSAGE_BITS, 8] {
                 let (bits, total) = payload_of_type(got, total_bits);

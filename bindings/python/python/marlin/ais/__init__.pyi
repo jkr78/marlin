@@ -30,14 +30,16 @@ class AisError(MarlinError):
     with `!`, or its sentence type is not `VDM` or `VDO`), the fields
     around its payload are malformed, the payload has a character outside
     the armor alphabet, the fill-bits count is above 5, or the payload is
-    too short for its message type.
+    too short: as this class when it cannot hold the message type and
+    the repeat indicator, and as a `PayloadBelowFloorError`, its
+    subclass, when it is below the floor of its message type.
 
     An envelope failure is an `AisError` too, with the `EnvelopeError` as
     its `__cause__`; read `variant` there.
 
     It has no `variant` of its own: the message names the fault.
-    `ReassemblyError` and `GroupDiscardedError` are its subclasses, so
-    catching it catches them."""
+    `ReassemblyError`, `GroupDiscardedError` and `PayloadBelowFloorError`
+    are its subclasses, so catching it catches them."""
 
 class ReassemblyError(AisError):
     """Reassembly could not place a fragment, or discarded a partial before
@@ -85,6 +87,22 @@ class GroupDiscardedError(AisError):
     `marlin.envelope.DiscardedGroup`, and no binding class pickles."""
 
     group: DiscardedGroup
+
+class PayloadBelowFloorError(AisError):
+    """The payload has fewer bits than the floor of its message type, the
+    shortest length at which a payload of that type is decoded. Raised
+    by an `AisParser`.
+
+    `msg_type` is the message type of the payload, `floor_bits` is the
+    floor and `total_bits` is the number of bits in the payload. The
+    text of the error names all three.
+
+    A payload too short to hold the message type and the repeat
+    indicator is a plain `AisError`."""
+
+    msg_type: int
+    floor_bits: int
+    total_bits: int
 
 @final
 class NavStatus:
@@ -1574,6 +1592,7 @@ __all__ = [
     "NavStatus",
     "Other",
     "PartialDiscardedError",
+    "PayloadBelowFloorError",
     "PositionLatency",
     "PositionReportA",
     "PositionReportB",

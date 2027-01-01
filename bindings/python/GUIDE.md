@@ -486,6 +486,17 @@ while chunk := source.read(4096):
 A `for` loop over `iter(strict=True)` ends at the error it raises;
 `next()` on the iterator again, or a new loop, goes on after it.
 
+A payload below the floor of its message type raises a
+`PayloadBelowFloorError`, an `AisError` that carries the message type,
+the floor and the number of bits in the payload. To count such payloads
+by message type, import the class from `marlin.ais` and add a branch
+to the loop above, before the one for `AisError`:
+
+```python
+        except PayloadBelowFloorError as error:
+            log(error.msg_type, error.floor_bits, error.total_bits)
+```
+
 A feed that puts a TAG block before its sentences says there which
 receiver heard a message (`s:`) and when (`c:`). `for msg in parser`
 and `next_message()` yield the message alone. `tagged()` and

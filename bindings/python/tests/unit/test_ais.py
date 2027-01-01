@@ -33,6 +33,7 @@ from marlin.ais import (
     NavStatus,
     Other,
     PartialDiscardedError,
+    PayloadBelowFloorError,
     PositioningStatus,
     PositionLatency,
     PositionReportA,
@@ -2008,18 +2009,34 @@ def test_satellite_message_keeps_the_raw_code_of_an_invalid_field() -> None:
     assert body.course_over_ground_deg == FieldState.Invalid(360)
 
 
+def test_a_payload_too_short_to_hold_the_repeat_indicator_is_a_plain_ais_error() -> None:
+    # One armor character is six bits: a message type, 1, and no repeat
+    # indicator. The error has no message type to name, so it is no
+    # `PayloadBelowFloorError`.
+    p = AisParser.streaming()
+    p.feed(aivdm(1, 1, None, "A", b"1", 0))
+    text = "payload too short to hold the message type and repeat indicator"
+    with pytest.raises(AisError, match=text) as raised:
+        p.next_message()
+    assert type(raised.value) is AisError
+
+
 def test_satellite_message_below_96_bits_is_a_message_failure() -> None:
     # The 96-bit gpsd sample with its last armor character cut: 90 bits.
     short = aivdm(1, 1, None, "A", b"KCQ9r=hrFUnH7P0", 0)
+    text = "payload of message type 27 has 90 bits, below its floor of 96"
 
     p = AisParser.streaming()
     p.feed(short)
-    with pytest.raises(AisError, match="payload too short"):
+    with pytest.raises(PayloadBelowFloorError, match=text) as raised:
         p.next_message()
+    assert raised.value.msg_type == 27
+    assert raised.value.floor_bits == 96
+    assert raised.value.total_bits == 90
 
     p = AisParser.streaming()
     p.feed(short)
-    with pytest.raises(AisError, match="payload too short"):
+    with pytest.raises(PayloadBelowFloorError, match=text):
         list(p.iter(strict=True))
 
     # Lenient iteration skips it and yields the message after it.
@@ -2053,28 +2070,33 @@ def test_base_station_report_keeps_the_raw_code_of_an_invalid_field() -> None:
 
 
 @pytest.mark.parametrize(
-    ("payload", "whole", "type_tag"),
+    ("payload", "whole", "msg_type", "type_tag"),
     [
-        (b"403OviQuMGCqWrRO9>E6fE700@GO", AIVDM_TYPE4_GPSD, "type4"),
-        (b";4R33:1uUK2F`q?mOt@@GoQ00000", AIVDM_TYPE11_GPSD, "type11"),
+        (b"403OviQuMGCqWrRO9>E6fE700@GO", AIVDM_TYPE4_GPSD, 4, "type4"),
+        (b";4R33:1uUK2F`q?mOt@@GoQ00000", AIVDM_TYPE11_GPSD, 11, "type11"),
     ],
     ids=["type4", "type11"],
 )
 def test_base_station_report_below_168_bits_is_a_message_failure(
-    payload: bytes, whole: bytes, type_tag: TypeTag
+    payload: bytes, whole: bytes, msg_type: int, type_tag: TypeTag
 ) -> None:
     # The payload of the gpsd sample of each message type, in a sentence
-    # that declares one fill bit: 167 bits, one below the floor.
+    # that declares one fill bit: 167 bits, one below the floor. The
+    # error names the message type that was sent.
     short = aivdm(1, 1, None, "A", payload, 1)
+    text = f"payload of message type {msg_type} has 167 bits, below its floor of 168"
 
     p = AisParser.streaming()
     p.feed(short)
-    with pytest.raises(AisError, match="payload too short"):
+    with pytest.raises(PayloadBelowFloorError, match=text) as raised:
         p.next_message()
+    assert raised.value.msg_type == msg_type
+    assert raised.value.floor_bits == 168
+    assert raised.value.total_bits == 167
 
     p = AisParser.streaming()
     p.feed(short)
-    with pytest.raises(AisError, match="payload too short"):
+    with pytest.raises(PayloadBelowFloorError, match=text):
         list(p.iter(strict=True))
 
     # Lenient iteration skips it and yields the message after it.

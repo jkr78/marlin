@@ -42,7 +42,10 @@ carried it. What it does is decided here:
 - The record of a discarded group is boxed in `AisError`: it owns its
   lines. The error is 16 bytes where the test that ADR-0011 names held
   it to 8; the error of a line alone takes it to 12, and unboxed the
-  record would take it to 56.
+  record would take it to 56. A payload below its floor has since
+  taken it to 24: that error names a message type and two bit counts,
+  each a `usize` as every bit count of the crate is, so that a caller
+  compares one with a `*_BITS` constant as it is.
 - A TAG block checksum stays advisory in a group that is used
   (ADR-0006). `TaggedAisMessage::tag_blocks` gives the run, and its
   `checksums_ok` is the strict rule of the standard as one test for the

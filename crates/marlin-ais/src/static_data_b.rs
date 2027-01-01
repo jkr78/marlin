@@ -18,7 +18,7 @@ use alloc::string::String;
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    check_message_type, is_auxiliary_craft_mmsi, read_dimensions, read_epfd, sentinel,
+    check_floor, check_message_type, is_auxiliary_craft_mmsi, read_dimensions, read_epfd, sentinel,
     trim_ais_string, whole_u8, Dimensions, EpfdType, Partition,
 };
 use crate::ship_type::read_ship_type;
@@ -246,21 +246,22 @@ pub enum StaticDataB {
 /// field (bits 38–39) to the appropriate part-specific decoder.
 ///
 /// The dispatcher uses the Part A floor (160 bits) as its own; the
-/// part decoder it dispatches to has its own (168 for Part B). It takes
+/// part decoder it dispatches to has its own (168 for Part B). A
+/// payload below 160 bits fails against 160 whatever its part, and a
+/// Part B of 160 to 167 bits against 168. It takes
 /// every part number, so it never returns
 /// [`AisError::WrongPartNumber`]. Bits past 160 of a Part A and past
 /// 168 of a Part B are ignored.
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 160`, or if the
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 160`, or if the
 ///   payload is a Part B and `total_bits < 168`.
 pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticDataB, AisError> {
-    check_message_type(bits, total_bits, &[24])?;
-    if total_bits < STATIC_DATA_B_24A_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    let msg_type = check_message_type(bits, total_bits, &[24])?;
+    check_floor(msg_type, total_bits, STATIC_DATA_B_24A_BITS)?;
     let mut peek = BitReader::new(bits, total_bits);
     peek.skip(6); // message type, checked above
     peek.skip(2); // repeat indicator
@@ -284,18 +285,17 @@ pub fn decode_static_data_b(bits: &[u8], total_bits: usize) -> Result<StaticData
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
 /// - [`AisError::WrongPartNumber`] if its part number is not 0.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 160`.
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 160`.
 pub fn decode_static_data_b_24a(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<StaticDataB24A, AisError> {
-    check_message_type(bits, total_bits, &[24])?;
+    let msg_type = check_message_type(bits, total_bits, &[24])?;
     check_part_number(bits, total_bits, PART_A)?;
-    if total_bits < STATIC_DATA_B_24A_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    check_floor(msg_type, total_bits, STATIC_DATA_B_24A_BITS)?;
     let mut r = BitReader::new(bits, total_bits);
     r.skip(6); // message type, checked above
     r.skip(2); // repeat indicator
@@ -312,18 +312,17 @@ pub fn decode_static_data_b_24a(
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is not a Type 24.
 /// - [`AisError::WrongPartNumber`] if its part number is not 1.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 168`.
 pub fn decode_static_data_b_24b(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<StaticDataB24B, AisError> {
-    check_message_type(bits, total_bits, &[24])?;
+    let msg_type = check_message_type(bits, total_bits, &[24])?;
     check_part_number(bits, total_bits, PART_B)?;
-    if total_bits < STATIC_DATA_B_24B_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    check_floor(msg_type, total_bits, STATIC_DATA_B_24B_BITS)?;
     let mut r = BitReader::new(bits, total_bits);
     r.skip(6); // message type, checked above
     r.skip(2); // repeat indicator
@@ -360,11 +359,13 @@ pub fn decode_static_data_b_24b(
 }
 
 /// Fail a Type 24 payload whose part number is not `takes`. A payload
-/// too short to hold the part number is too short: read past its end,
-/// the bits would give a part number nobody sent.
+/// too short to hold the part number has none to compare and passes:
+/// read past its end, the bits would give a part number nobody sent.
+/// It is below the floor of either part, which the part decoder checks
+/// next.
 fn check_part_number(bits: &[u8], total_bits: usize, takes: u64) -> Result<(), AisError> {
     if total_bits < PART_NUMBER_OFFSET_BITS + PART_NUMBER_BITS {
-        return Err(AisError::PayloadTooShort);
+        return Ok(());
     }
     let mut r = BitReader::new(bits, total_bits);
     r.skip(PART_NUMBER_OFFSET_BITS); // message type, repeat indicator, MMSI
@@ -934,13 +935,17 @@ mod tests {
     }
 
     #[test]
-    fn too_short_payload_rejected() {
+    fn payload_below_the_dispatcher_floor_fails() {
         // 100 bits is below the spec-canonical Part A floor of 160.
         let (bits, total) = payload_of_type(24, 100);
-        match decode_static_data_b(&bits, total) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort, got {other:?}"),
-        }
+        assert_eq!(
+            decode_static_data_b(&bits, total),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 24,
+                floor_bits: 160,
+                total_bits: 100,
+            })
+        );
     }
 
     /// Regression: real-world Type 24 Part A sentences are 27 chars × 6
@@ -977,9 +982,11 @@ mod tests {
 
     /// 160-bit input declaring part-number = 1 (Part B). The dispatcher
     /// passes its own 160-bit floor, peeks part=1, dispatches to the
-    /// Part B decoder, which rejects on its stricter 168-bit floor.
+    /// Part B decoder, which fails it on its higher 168-bit floor. One
+    /// bit shorter, the dispatcher fails it on its own floor before it
+    /// reads the part number, so the failure names 160.
     #[test]
-    fn part_b_below_168_bits_rejected_by_part_b_decoder() {
+    fn part_b_below_168_bits_fails_in_the_part_b_decoder() {
         let mut w = BitWriter::new();
         w.u(6, 24);
         w.u(2, 0);
@@ -989,10 +996,22 @@ mod tests {
         w.u(56, 0); // +56 = 120 bits of zero name field
         let (bits, total) = w.finish();
         assert_eq!(total, 160);
-        match decode_static_data_b(&bits, total) {
-            Err(AisError::PayloadTooShort) => {}
-            other => panic!("expected PayloadTooShort from Part B decoder, got {other:?}"),
-        }
+        assert_eq!(
+            decode_static_data_b(&bits, total),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 24,
+                floor_bits: 168,
+                total_bits: 160,
+            })
+        );
+        assert_eq!(
+            decode_static_data_b(&bits, total - 1),
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 24,
+                floor_bits: 160,
+                total_bits: 159,
+            })
+        );
     }
 
     #[test]
@@ -1041,8 +1060,8 @@ mod tests {
 
     #[test]
     fn payload_of_another_message_type_fails_in_all_three_decoders() {
-        // At the Part B floor, and at 8 bits where the payload is too
-        // short as well. The part number of these payloads is 0, which
+        // At the Part B floor, and at 8 bits where the payload is below
+        // the floor as well. The part number of these payloads is 0, which
         // the Part B decoder does not take either.
         for got in [18u8, 5] {
             for total_bits in [STATIC_DATA_B_24B_BITS, 8] {
@@ -1065,15 +1084,19 @@ mod tests {
         let (bits, _) = build_part_a(1, b"PART A NAME");
         assert_eq!(
             decode_static_data_b_24a(&bits, STATIC_DATA_B_24A_BITS - 1),
-            Err(AisError::PayloadTooShort)
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 24,
+                floor_bits: 160,
+                total_bits: 159,
+            })
         );
     }
 
     #[test]
     fn dispatcher_fails_a_reserved_part_number_below_its_floor() {
-        // Only a reserved part number shows the dispatcher's own floor:
-        // a Part A or a Part B below 160 bits fails in a part decoder
-        // as well.
+        // Only a reserved part number decodes without the dispatcher's
+        // own floor: a Part A or a Part B below 160 bits fails in a
+        // part decoder as well, a Part B against 168.
         for part_number in [2u8, 3] {
             let mut w = BitWriter::new();
             w.u(6, 24);
@@ -1087,7 +1110,11 @@ mod tests {
 
             assert_eq!(
                 decode_static_data_b(&bits, total - 1),
-                Err(AisError::PayloadTooShort)
+                Err(AisError::PayloadBelowFloor {
+                    msg_type: 24,
+                    floor_bits: 160,
+                    total_bits: 159,
+                })
             );
             assert_eq!(
                 decode_static_data_b(&bits, total),
@@ -1150,10 +1177,11 @@ mod tests {
     }
 
     #[test]
-    fn payload_too_short_to_hold_the_part_number_is_too_short() {
+    fn payload_too_short_to_hold_the_part_number_is_below_the_floor() {
         // A Type 24 that declares Part B, cut one bit into its part
         // number and then just after it. Read past the end, the part
-        // number would come out as one nobody sent.
+        // number would come out as one nobody sent, so the payload
+        // fails on its length, against the floor of the decoder called.
         let mut w = BitWriter::new();
         w.u(6, 24);
         w.u(2, 0);
@@ -1162,12 +1190,35 @@ mod tests {
         let (bits, total) = w.finish();
         assert_eq!(total, 40);
 
+        // From the 6 bits that hold the message type to the 39 that
+        // end inside the part number.
+        for total_bits in [6, 39] {
+            assert_eq!(
+                decode_static_data_b_24a(&bits, total_bits),
+                Err(AisError::PayloadBelowFloor {
+                    msg_type: 24,
+                    floor_bits: 160,
+                    total_bits,
+                }),
+                "{total_bits} bits"
+            );
+            assert_eq!(
+                decode_static_data_b_24b(&bits, total_bits),
+                Err(AisError::PayloadBelowFloor {
+                    msg_type: 24,
+                    floor_bits: 168,
+                    total_bits,
+                }),
+                "{total_bits} bits"
+            );
+        }
+        // Five bits do not hold the message type either.
         assert_eq!(
-            decode_static_data_b_24a(&bits, 39),
+            decode_static_data_b_24a(&bits, 5),
             Err(AisError::PayloadTooShort)
         );
         assert_eq!(
-            decode_static_data_b_24b(&bits, 39),
+            decode_static_data_b_24b(&bits, 5),
             Err(AisError::PayloadTooShort)
         );
         assert_eq!(
@@ -1177,7 +1228,11 @@ mod tests {
         // The part is the decoder's own, so the floor is what fails.
         assert_eq!(
             decode_static_data_b_24b(&bits, 40),
-            Err(AisError::PayloadTooShort)
+            Err(AisError::PayloadBelowFloor {
+                msg_type: 24,
+                floor_bits: 168,
+                total_bits: 40,
+            })
         );
     }
 }

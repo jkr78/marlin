@@ -1667,7 +1667,8 @@ every part number, as it did: it picks the part decoder, and returns
 
 A payload with several faults reports the message type, then the part
 number, then its length. One too short to hold the message type (under
-6 bits) or the part number (under 40) is `AisError::PayloadTooShort`.
+6 bits) is `AisError::PayloadTooShort`, and one too short to hold the
+part number (under 40) is below its floor.
 
 `decode_message` picks the body decoder by the same six bits, so it,
 `decode` and `AisFragmentParser` never return either variant, and code
@@ -1790,14 +1791,15 @@ match &message.body {
 ```
 
 A payload of either message type that is shorter than 168 bits is now
-`AisError::PayloadTooShort`, where it was an `Other` of that length.
+`AisError::PayloadBelowFloor`, where it was an `Other` of that length.
 
 In Python the two have the type tags `"type4"` and `"type11"` and the
 body class `marlin.ais.BaseStationReport`, where they had `"other"` and
 `Other`. A chain over the type tags or the body classes that ends with a
 branch for one it does not name takes them there. A payload shorter
-than 168 bits raises `AisError` from `next_message()` and from strict
-iteration, and lenient iteration skips it.
+than 168 bits raises `PayloadBelowFloorError`, an `AisError`, from
+`next_message()` and from strict iteration, and lenient iteration skips
+it.
 
 ## Type 27 is decoded
 
@@ -1834,14 +1836,58 @@ position report converts this one.
 Receivers hand a Type 27 over at 96 bits and at 168. Both decode to the
 same body, and the body does not say how long the payload was, which
 `total_bits` of `Other` did. A payload shorter than 96 bits is now
-`AisError::PayloadTooShort`, where it was an `Other` of that length.
+`AisError::PayloadBelowFloor`, where it was an `Other` of that length.
 
 In Python the message has the type tag `"type27"` and the body class
 `marlin.ais.SatelliteMessage`, where it had `"other"` and `Other`. A
 chain over the type tags or the body classes that ends with a branch
 for one it does not name takes it there. A payload shorter than 96 bits
-raises `AisError` from `next_message()` and from strict iteration, and
-lenient iteration skips it.
+raises `PayloadBelowFloorError`, an `AisError`, from `next_message()`
+and from strict iteration, and lenient iteration skips it.
+
+## A payload below its floor names its message type
+
+Through 0.3 a payload below the floor of its message type was
+`AisError::PayloadTooShort`, a unit variant whose message was the same
+for every message type and length. A caller that counted such failures
+by message type read the payload again.
+
+From 0.4 it is `AisError::PayloadBelowFloor`:
+
+```rust
+// 0.3
+Err(AisError::PayloadTooShort) => metrics.short += 1,
+
+// 0.4
+Err(AisError::PayloadBelowFloor { msg_type, floor_bits, total_bits, .. }) => {
+    metrics.short[usize::from(msg_type)] += 1;
+}
+Err(AisError::PayloadTooShort) => metrics.no_message_type += 1,
+```
+
+`msg_type` is the message type of the payload: `decode_position_report_a`
+names the one of Types 1, 2 and 3 that was sent. `floor_bits` is the
+floor of the body decoder and `total_bits` the number of bits in the
+payload.
+
+An arm on `PayloadTooShort` still compiles and no longer sees these
+payloads. The variant is left for a payload too short to hold the
+message type and the repeat indicator, which has no message type to
+name: under 6 bits at a body decoder, under 8 at `decode_message`, and
+an empty payload that declares fill bits at `armor::decode`. Its
+message is "payload too short to hold the message type and repeat
+indicator".
+
+`decode_static_data_b_24a` and `decode_static_data_b_24b` return
+`PayloadBelowFloor` for a payload too short to hold the part number,
+under 40 bits, with the floor of the decoder called: 160 or 168.
+
+`AisError` is 24 bytes on a 64-bit target, where it was 3.
+
+In Python such a payload raises `marlin.ais.PayloadBelowFloorError`, a
+subclass of `AisError`, with the attributes `msg_type`, `floor_bits`
+and `total_bits`. `except AisError` catches it as before. Code that
+matched "payload too short" in the message catches the class instead.
 
 ## Python
 

@@ -95,7 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     of `next_message`, in the same order.
 - `AisError::Group` and `AisError::GroupDiscarded`, which only
   `next_tagged_message` yields. The record of a discarded group is
-  boxed, and `AisError` is 16 bytes where it was 8.
+  boxed.
 - `AisFragmentParser::with_group_assembler(inner, reassembler,
   group_assembler)` takes a configured `TagBlockGroupAssembler`, for
   the limits and the age limit of the groups; `new` and
@@ -204,6 +204,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `AisError::WrongPartNumber { got }`, which a body decoder returns for
   a payload that is not its own. Each is `#[non_exhaustive]` on the
   variant, so a pattern on one ends in `..`. See Changed.
+- `AisError::PayloadBelowFloor { msg_type, floor_bits, total_bits }`,
+  which a body decoder returns for a payload below the floor of its
+  message type. `msg_type` is the message type of the payload, so a
+  caller counts such failures by message type without reading the
+  payload again. It is `#[non_exhaustive]` on the variant, so a pattern
+  on it ends in `..`. See Changed.
 - `BitReader::skip` and `BitReader::position`. `skip(n)` moves the
   cursor `n` bits on and reads none of them, with no limit of 64 bits;
   for an `n` of 64 or less it leaves the reader where a `u(n)` leaves
@@ -286,7 +292,7 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   An arm that read one of them out of `Other` no longer sees it, and
   the compiler does not say so: a wildcard arm now takes it. A payload
   below the floor of its message type, 168 bits for Types 4 and 11 and
-  96 bits for Type 27, is `AisError::PayloadTooShort`. It gave an
+  96 bits for Type 27, is `AisError::PayloadBelowFloor`. It gave an
   `Other` of that length. See
   [Types 4 and 11 are decoded](../../docs/migration-0.4.md#types-4-and-11-are-decoded)
   and [Type 27 is decoded](../../docs/migration-0.4.md#type-27-is-decoded).
@@ -390,10 +396,11 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   part or of a reserved one; `decode_static_data_b` takes every part
   number.
   A payload with several faults reports the message type, then the part
-  number, then its length, and one too short to hold the message type
-  or the part number is `PayloadTooShort`. `decode_message`, `decode`
-  and `AisFragmentParser` pick the decoder by the message type and
-  never return either variant.
+  number, then its length. One too short to hold the message type is
+  `PayloadTooShort`, and one too short to hold the part number is
+  below its floor. `decode_message`, `decode` and `AisFragmentParser`
+  pick the decoder by the message type and never return either
+  variant.
 - `StaticDataB::Reserved { part_code }` is `{ part_number }`: the field
   has the name ITU-R M.1371 gives it, which the new
   `AisError::WrongPartNumber` also uses. Its value is unchanged, 2 or 3.
@@ -424,6 +431,19 @@ Migration guide: [`docs/migration-0.4.md`](../../docs/migration-0.4.md).
   message changes: a body decoder asks for no character past
   `total_bits`, and one given a buffer shorter than `total_bits`
   decodes what it did.
+- A payload below the floor of its message type is
+  `AisError::PayloadBelowFloor`, where it was `PayloadTooShort`. A
+  pattern on `PayloadTooShort` no longer matches it, and the compiler
+  does not say so. `PayloadTooShort` is left for a payload too short
+  to hold the message type and the repeat indicator: under 6 bits at a
+  body decoder, under 8 at `decode_message`, and an empty payload that
+  declares fill bits at `armor::decode`. Its message is "payload too
+  short to hold the message type and repeat indicator", where it was
+  "payload too short for the chosen decoder". A Type 24 part decoder
+  given a payload too short to hold the part number, under 40 bits,
+  returns `PayloadBelowFloor` with its own floor. `AisError` is 24
+  bytes on a 64-bit target, where it was 3 in 0.3.0. See
+  [A payload below its floor names its message type](../../docs/migration-0.4.md#a-payload-below-its-floor-names-its-message-type).
 
 ## [0.3.0] - 2026-10-09
 

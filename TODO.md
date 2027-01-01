@@ -7,22 +7,12 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Report the message type and both lengths in an AIS floor failure
-  `AisError::PayloadTooShort` is a unit variant, and its text is
-  "payload too short for the chosen decoder" for every message type
-  and length. `NotEnoughFields` of marlin-nmea-0183 carries
-  `expected` and `got`. A caller that counts failures by message
-  type reads the payload again. Decide: a variant beside it with the
-  message type, the floor and the bit count (ADR-0013), or a change
-  to the unit variant before 0.4.0 is released. A body decoder
-  knows its message type, so it can raise the failure itself.
-  Found 2026-12-24 in pull request #10. [ais][draft]
 - [ ] Settle whether the Python AisError gets a variant
   `EnvelopeError`, `EnvelopeGroupError`, `Nmea0183DecodeError` and
   the three KLV errors carry `variant`, the name of the Rust variant
   in snake case. `AisError` has none, and its docstring says so:
   "the message names the fault". A caller tells a bad armor
-  character from a short payload by the text of the message. If it
+  character from a bad fill-bits count by the text of the message. If it
   gets one: set it on `AisError` and its subclasses, type it as a
   `Literal` in the stub, and list the tags in the docstring and the
   guide.

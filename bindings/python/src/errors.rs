@@ -57,7 +57,7 @@ create_exception!(
     marlin.ais,
     AisError,
     MarlinError,
-    "A sentence could not be decoded as an AIS message. Raised by an `AisParser`: the sentence is not an AIS sentence (it does not begin with `!`, or its sentence type is not `VDM` or `VDO`), the fields around its payload are malformed, the payload has a character outside the armor alphabet, the fill-bits count is above 5, or the payload is too short for its message type.\n\nAn envelope failure is an `AisError` too, with the `EnvelopeError` as its `__cause__`; read `variant` there.\n\nIt has no `variant` of its own: the message names the fault. `ReassemblyError` and `GroupDiscardedError` are its subclasses, so catching it catches them."
+    "A sentence could not be decoded as an AIS message. Raised by an `AisParser`: the sentence is not an AIS sentence (it does not begin with `!`, or its sentence type is not `VDM` or `VDO`), the fields around its payload are malformed, the payload has a character outside the armor alphabet, the fill-bits count is above 5, or the payload is too short: as this class when it cannot hold the message type and the repeat indicator, and as a `PayloadBelowFloorError`, its subclass, when it is below the floor of its message type.\n\nAn envelope failure is an `AisError` too, with the `EnvelopeError` as its `__cause__`; read `variant` there.\n\nIt has no `variant` of its own: the message names the fault. `ReassemblyError`, `GroupDiscardedError` and `PayloadBelowFloorError` are its subclasses, so catching it catches them."
 );
 create_exception!(
     marlin.ais,
@@ -76,6 +76,12 @@ create_exception!(
     GroupDiscardedError,
     AisError,
     "An open TAG block group was discarded before it completed, and none of its lines was decoded. Raised by `AisParser.next_tagged_message` and `AisParser.tagged(strict=True)`, once for each group the parser discards.\n\n`group` is the discard record, a `marlin.envelope.DiscardedGroup`: its `cause`, its group code and the lines the group held.\n\nIt is no `ReassemblyError`: reassembly joins the fragments of a message, and a TAG block group links lines.\n\nOne that the bindings raise cannot be pickled: its `group` is a `marlin.envelope.DiscardedGroup`, and no binding class pickles."
+);
+create_exception!(
+    marlin.ais,
+    PayloadBelowFloorError,
+    AisError,
+    "The payload has fewer bits than the floor of its message type, the shortest length at which a payload of that type is decoded. Raised by an `AisParser`.\n\n`msg_type` is the message type of the payload, `floor_bits` is the floor and `total_bits` is the number of bits in the payload. The text of the error names all three.\n\nA payload too short to hold the message type and the repeat indicator is a plain `AisError`."
 );
 create_exception!(
     marlin.klv,
@@ -115,6 +121,10 @@ pub(crate) fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> 
         py.get_type::<PartialDiscardedError>(),
     )?;
     m.add("GroupDiscardedError", py.get_type::<GroupDiscardedError>())?;
+    m.add(
+        "PayloadBelowFloorError",
+        py.get_type::<PayloadBelowFloorError>(),
+    )?;
     m.add("KlvError", py.get_type::<KlvError>())?;
     m.add("KlvDecodeError", py.get_type::<KlvDecodeError>())?;
     m.add("KlvEncodeError", py.get_type::<KlvEncodeError>())?;
@@ -191,9 +201,11 @@ pub(crate) fn nmea0183_decode_err(py: Python<'_>, err: RustNmea0183DecodeError) 
 }
 
 /// Convert a marlin-ais `AisError` into the appropriate Py exception.
-/// A fragment out of order maps to `ReassemblyError` and a discarded
-/// partial to its subclass `PartialDiscardedError`, whose `partial` is
-/// the record; the other known variants map to `AisError`.
+/// A payload below the floor of its message type maps to
+/// `PayloadBelowFloorError`, whose attributes are the three numbers of
+/// the variant. A fragment out of order maps to `ReassemblyError` and
+/// a discarded partial to its subclass `PartialDiscardedError`, whose
+/// `partial` is the record; the other known variants map to `AisError`.
 /// Envelope-wrapped failures preserve `__cause__`.
 ///
 /// A discarded partial whose cause these bindings do not know is an
@@ -207,7 +219,7 @@ pub(crate) fn nmea0183_decode_err(py: Python<'_>, err: RustNmea0183DecodeError) 
 pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
     use marlin_ais::AisError::{
         Envelope, Group, GroupDiscarded, InvalidArmorChar, InvalidFillBits, MalformedWrapper,
-        NotAnAisSentence, PayloadTooLong, PayloadTooShort, ReassemblyDiscarded,
+        NotAnAisSentence, PayloadBelowFloor, PayloadTooLong, PayloadTooShort, ReassemblyDiscarded,
         ReassemblyOutOfOrder, WrongMessageType, WrongPartNumber,
     };
     let msg = err.to_string();
@@ -235,6 +247,20 @@ pub(crate) fn ais_err(py: Python<'_>, err: RustAisError) -> PyErr {
             let pyerr = GroupDiscardedError::new_err(msg);
             // Same setattr-infallibility rationale as envelope_err above.
             let _ = pyerr.value(py).setattr("group", group);
+            pyerr
+        }
+        PayloadBelowFloor {
+            msg_type,
+            floor_bits,
+            total_bits,
+            ..
+        } => {
+            let pyerr = PayloadBelowFloorError::new_err(msg);
+            let value = pyerr.value(py);
+            // Same setattr-infallibility rationale as envelope_err above.
+            let _ = value.setattr("msg_type", msg_type);
+            let _ = value.setattr("floor_bits", floor_bits);
+            let _ = value.setattr("total_bits", total_bits);
             pyerr
         }
         Envelope(inner) => {

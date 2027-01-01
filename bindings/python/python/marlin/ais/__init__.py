@@ -8,6 +8,7 @@ AisError: type[Exception] = _core.AisError
 ReassemblyError: type[Exception] = _core.ReassemblyError
 PartialDiscardedError: type[Exception] = _core.PartialDiscardedError
 GroupDiscardedError: type[Exception] = _core.GroupDiscardedError
+PayloadBelowFloorError: type[Exception] = _core.PayloadBelowFloorError
 
 # Data enums
 AisVersion = _core.ais.AisVersion
@@ -129,6 +130,7 @@ __all__ = [
     "NavStatus",
     "Other",
     "PartialDiscardedError",
+    "PayloadBelowFloorError",
     "PositionLatency",
     "PositionReportA",
     "PositionReportB",

@@ -17,8 +17,9 @@
 ///
 /// A payload given to a body decoder reports the first of three
 /// faults: its message type, its part number, its length. One too short
-/// to hold the message type or the part number is
-/// [`PayloadTooShort`](Self::PayloadTooShort).
+/// to hold the message type is
+/// [`PayloadTooShort`](Self::PayloadTooShort), and one too short to
+/// hold the part number is below its floor.
 ///
 /// `#[non_exhaustive]` so new variants can be added in minor versions
 /// without a breaking change. Consumers must include a wildcard arm.
@@ -52,13 +53,44 @@ pub enum AisError {
     #[error("invalid fill-bits count {0} (must be 0..=5)")]
     InvalidFillBits(u8),
 
-    /// The payload has fewer bits than the operation needs. Surfaces
-    /// from `armor::decode` when the declared fill-bits count exceeds
-    /// the payload's gross bit count, and from body decoders when
-    /// `total_bits` is below the chosen message type's floor (e.g. 160
-    /// bits for Type 24 Part A, 168 for Part B, 420 for Type 5).
-    #[error("payload too short for the chosen decoder")]
+    /// The payload is too short to hold the message type and the
+    /// repeat indicator, so the failure has no message type to name.
+    /// Surfaces from `armor::decode` when the fill-bits count exceeds
+    /// the bits of the payload, which only an empty payload does, from
+    /// a body decoder under 6 bits, and from
+    /// [`decode_message`](crate::decode_message) under 8.
+    ///
+    /// A payload whose message type was read and that is below the
+    /// floor of that message type is
+    /// [`PayloadBelowFloor`](Self::PayloadBelowFloor).
+    #[error("payload too short to hold the message type and repeat indicator")]
     PayloadTooShort,
+
+    /// The payload has fewer bits than the floor of its message type.
+    ///
+    /// Every body decoder has a floor, a constant such as
+    /// [`POSITION_REPORT_A_BITS`](crate::POSITION_REPORT_A_BITS) or
+    /// [`STATIC_VOYAGE_A_BITS`](crate::STATIC_VOYAGE_A_BITS). The
+    /// Type 24 decoders have two:
+    /// [`STATIC_DATA_B_24A_BITS`](crate::STATIC_DATA_B_24A_BITS) for
+    /// [`decode_static_data_b`](crate::decode_static_data_b) and for a
+    /// Part A, [`STATIC_DATA_B_24B_BITS`](crate::STATIC_DATA_B_24B_BITS)
+    /// for a Part B.
+    #[error(
+        "payload of message type {msg_type} has {total_bits} bits, below its floor of {floor_bits}"
+    )]
+    #[non_exhaustive]
+    PayloadBelowFloor {
+        /// The message type of the payload. A decoder that takes
+        /// several, as
+        /// [`decode_position_report_a`](crate::decode_position_report_a)
+        /// does, names the one that was sent.
+        msg_type: u8,
+        /// The floor of the body decoder, in bits.
+        floor_bits: usize,
+        /// The number of bits in the payload.
+        total_bits: usize,
+    },
 
     /// The payload length × 6 would overflow `usize`.
     #[error("payload length overflows bit-count arithmetic")]
@@ -146,7 +178,7 @@ pub enum AisError {
     /// surfaces on a later poll.
     ///
     /// The record is boxed: it owns the lines, and unboxed it would
-    /// make the error 56 bytes where boxed it is 16.
+    /// make the error 56 bytes, where boxed it is a pointer.
     #[error(
         "TAG block group {} discarded ({}), lines held: {}",
         .0.code(),
@@ -169,8 +201,30 @@ mod tests {
         // the errors of a TAG block group joined it: the error of a
         // line is 12 with the discriminant, and the record of a
         // discarded group, which owns its lines, is boxed to stay a
-        // pointer.
-        assert!(core::mem::size_of::<AisError>() <= 16);
+        // pointer. A payload below its floor names the message type
+        // and two bit counts, which is 24 on a 64-bit target.
+        assert!(core::mem::size_of::<AisError>() <= 24);
+    }
+
+    #[test]
+    fn payload_too_short_says_what_the_payload_cannot_hold() {
+        assert_eq!(
+            AisError::PayloadTooShort.to_string(),
+            "payload too short to hold the message type and repeat indicator"
+        );
+    }
+
+    #[test]
+    fn payload_below_floor_names_the_message_type_and_both_bit_counts() {
+        assert_eq!(
+            AisError::PayloadBelowFloor {
+                msg_type: 5,
+                floor_bits: 420,
+                total_bits: 414,
+            }
+            .to_string(),
+            "payload of message type 5 has 414 bits, below its floor of 420"
+        );
     }
 
     #[test]

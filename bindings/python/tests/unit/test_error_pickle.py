@@ -7,7 +7,8 @@ attributes of the original.
 
 Nothing here raises a `PartialDiscardedError` or a `GroupDiscardedError`.
 One that the bindings raise carries a binding class, `partial` or
-`group`, and no binding class pickles.
+`group`, and no binding class pickles. A `PayloadBelowFloorError` has no
+`variant` and carries three numbers, so it has a test of its own.
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ from collections.abc import Callable
 import pytest
 
 from marlin import MarlinError
+from marlin.ais import AisParser, PayloadBelowFloorError
 
+from .ais_vectors import aivdm
 from .test_error_variants import ROWS, VariantError
 from .test_iterator_names import exported_errors
 
@@ -52,3 +55,18 @@ def test_a_raised_error_pickles_with_its_attributes(
     assert str(copy) == str(raised.value)
     assert vars(copy) == vars(raised.value)
     assert copy.variant == variant
+
+
+def test_a_raised_payload_below_floor_error_pickles_with_its_attributes() -> None:
+    # A Type 27 of 90 bits: the 96-bit gpsd sample with its last armor
+    # character cut.
+    parser = AisParser.streaming()
+    parser.feed(aivdm(1, 1, None, "A", b"KCQ9r=hrFUnH7P0", 0))
+    with pytest.raises(PayloadBelowFloorError) as raised:
+        parser.next_message()
+
+    copy = pickle.loads(pickle.dumps(raised.value))
+
+    assert type(copy) is PayloadBelowFloorError
+    assert str(copy) == str(raised.value)
+    assert vars(copy) == {"msg_type": 27, "floor_bits": 96, "total_bits": 90}

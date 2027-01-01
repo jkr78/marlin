@@ -11,8 +11,8 @@
 use marlin_field::FieldState;
 
 use crate::shared_types::{
-    check_message_type, read_epfd, sentinel, whole_u16, Partition, DAY, HOUR, LATITUDE, LONGITUDE,
-    MINUTE_OR_SECOND, MONTH,
+    check_floor, check_message_type, read_epfd, sentinel, whole_u16, Partition, DAY, HOUR,
+    LATITUDE, LONGITUDE, MINUTE_OR_SECOND, MONTH,
 };
 use crate::{AisError, BitReader, EpfdType};
 
@@ -127,17 +127,16 @@ pub struct UtcDateTime {
 ///
 /// # Errors
 ///
+/// - [`AisError::PayloadTooShort`] if `total_bits < 6`.
 /// - [`AisError::WrongMessageType`] if the payload is neither a Type 4
 ///   nor a Type 11.
-/// - [`AisError::PayloadTooShort`] if `total_bits < 168`.
+/// - [`AisError::PayloadBelowFloor`] if `total_bits < 168`.
 pub fn decode_base_station_report(
     bits: &[u8],
     total_bits: usize,
 ) -> Result<BaseStationReport, AisError> {
-    check_message_type(bits, total_bits, &[4, 11])?;
-    if total_bits < BASE_STATION_REPORT_BITS {
-        return Err(AisError::PayloadTooShort);
-    }
+    let msg_type = check_message_type(bits, total_bits, &[4, 11])?;
+    check_floor(msg_type, total_bits, BASE_STATION_REPORT_BITS)?;
     let mut r = BitReader::new(bits, total_bits);
     r.skip(6); // message type, checked above
     r.skip(2); // repeat indicator
@@ -492,11 +491,23 @@ mod tests {
 
     #[test]
     fn payload_below_the_floor_fails() {
-        let (bits, _) = build(&Fields::default());
-        assert_eq!(
-            decode_base_station_report(&bits, BASE_STATION_REPORT_BITS - 1),
-            Err(AisError::PayloadTooShort)
-        );
+        // The failure names the message type that was sent, not the
+        // first of the two the decoder takes.
+        for msg_type in [4u8, 11] {
+            let (bits, _) = build(&Fields {
+                msg_type,
+                ..Fields::default()
+            });
+            assert_eq!(
+                decode_base_station_report(&bits, BASE_STATION_REPORT_BITS - 1),
+                Err(AisError::PayloadBelowFloor {
+                    msg_type,
+                    floor_bits: 168,
+                    total_bits: 167,
+                }),
+                "Type {msg_type}"
+            );
+        }
     }
 
     #[test]
@@ -517,7 +528,7 @@ mod tests {
     #[test]
     fn payload_of_another_message_type_fails() {
         // A Type 1 has the 168 bits of a Type 4. At the floor, and at 8
-        // bits where the payload is too short as well.
+        // bits where the payload is below the floor as well.
         for got in [1u8, 10] {
             for total_bits in [BASE_STATION_REPORT_BITS, 8] {
                 let (bits, total) = payload_of_type(got, total_bits);

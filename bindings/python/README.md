@@ -222,8 +222,8 @@ The exceptions marlin defines are `MarlinError` subclasses.
 `MarlinError` is importable from `marlin`, and each of the others from
 the submodule of its name: `marlin.envelope`, `marlin.nmea`
 (`Nmea0183DecodeError`), `marlin.ais` (`ReassemblyError`,
-`PartialDiscardedError` and `GroupDiscardedError` too) and
-`marlin.klv`:
+`PartialDiscardedError`, `GroupDiscardedError` and
+`PayloadBelowFloorError` too) and `marlin.klv`:
 
 - `EnvelopeError` — framing or checksum failure
 - `EnvelopeGroupError` — a line that cannot join the TAG block group
@@ -236,8 +236,12 @@ the submodule of its name: `marlin.envelope`, `marlin.nmea`
   never an error
 - `AisError` — a sentence that is not an AIS sentence, malformed fields
   around its payload, a bad armor character or fill-bits count, or a
-  payload too short for its message type; an envelope failure too, with
-  the `EnvelopeError` as its cause
+  payload too short to hold the message type and the repeat
+  indicator; an envelope failure too, with the `EnvelopeError` as its
+  cause
+- `PayloadBelowFloorError` (an `AisError`) — a payload below the floor
+  of its message type; `msg_type`, `floor_bits` and `total_bits` are
+  the message type, the floor and the number of bits in the payload
 - `ReassemblyError` — a fragment out of order; the base class of
   `PartialDiscardedError` too, so catching it catches both
 - `PartialDiscardedError` (a `ReassemblyError`) — a partial the

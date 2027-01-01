@@ -26,6 +26,11 @@ class PartialDiscardedError(ReassemblyError):
 class GroupDiscardedError(AisError):
     group: Any
 
+class PayloadBelowFloorError(AisError):
+    msg_type: int
+    floor_bits: int
+    total_bits: int
+
 class KlvError(MarlinError):
     variant: str
 
