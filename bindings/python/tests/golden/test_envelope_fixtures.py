@@ -1,8 +1,9 @@
 """Golden round-trip tests for the envelope parser.
 
-Fixtures come from the Rust crate (crates/marlin-nmea-envelope/tests/
-fixtures/). Set MARLIN_REGENERATE_GOLDENS=1 to rewrite expected JSONs
-after an intentional API change.
+The fixtures are the files of the Rust crate, read in place
+(crates/marlin-nmea-envelope/tests/fixtures/). Set
+MARLIN_REGENERATE_GOLDENS=1 to rewrite expected JSONs after an
+intentional API change or a change to a fixture.
 """
 
 from __future__ import annotations
@@ -15,7 +16,11 @@ import pytest
 
 from marlin.envelope import StreamingParser
 
-FIXTURES_DIR = Path(__file__).parent.parent / "fixtures" / "envelope"
+BINDINGS = Path(__file__).parent.parent.parent
+REPO_ROOT = BINDINGS.parent.parent
+FIXTURES_DIR = (
+    REPO_ROOT / "crates" / "marlin-nmea-envelope" / "tests" / "fixtures"
+)
 EXPECTED_DIR = Path(__file__).parent / "expected" / "envelope"
 EXPECTED_DIR.mkdir(parents=True, exist_ok=True)
 

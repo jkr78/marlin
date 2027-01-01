@@ -2,7 +2,8 @@
 
 One copy of every pinned AIVDM sentence the unit tests feed to a parser,
 plus the ``aivdm`` builder for ad hoc wrappers. The golden tests read
-their vectors from ``tests/fixtures`` instead and do not import this.
+their vectors from ``.nmea`` fixture files instead and do not import
+this.
 """
 
 from __future__ import annotations
