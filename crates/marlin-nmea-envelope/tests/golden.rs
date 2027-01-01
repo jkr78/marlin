@@ -14,7 +14,7 @@
 use marlin_nmea_envelope::{OneShot, Streaming};
 
 // ---------------------------------------------------------------------------
-// 01: Classic $GPGGA with CRLF terminator
+// 01: the workspace's sample $GPGGA with CRLF terminator
 // ---------------------------------------------------------------------------
 const GGA_BASIC: &[u8] = include_bytes!("fixtures/01_gga_basic.nmea");
 

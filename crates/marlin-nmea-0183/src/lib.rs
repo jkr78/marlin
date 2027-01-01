@@ -39,7 +39,7 @@
 //! ```
 //! use marlin_nmea_0183::{FieldState, Nmea0183Message, Nmea0183Parser, Streaming};
 //!
-//! // Classic NMEA 0183 GGA example (checksum 0x47 = XOR of body bytes).
+//! // A sample GGA (checksum 0x47 = XOR of body bytes).
 //! let mut parser = Nmea0183Parser::new(Streaming::new());
 //! parser.feed(b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n");
 //!
