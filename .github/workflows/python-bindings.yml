@@ -116,7 +116,7 @@ jobs:
           workspaces: bindings/python
           key: ${{ matrix.python-version }}
       - name: Install just
-        uses: taiki-e/install-action@v2.91.0
+        uses: taiki-e/install-action@v2.91.8
         with:
           tool: just
       # The same recipes as a local run, so the two cannot diverge: `py-setup`
@@ -146,7 +146,7 @@ jobs:
         with:
           workspaces: bindings/python
       - name: Install just
-        uses: taiki-e/install-action@v2.91.0
+        uses: taiki-e/install-action@v2.91.8
         with:
           tool: just
       - name: just py-msrv
