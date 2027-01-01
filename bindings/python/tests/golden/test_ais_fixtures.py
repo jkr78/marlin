@@ -104,7 +104,8 @@ def test_ais_fixture_matches_golden(
 
     assert expected_path.exists(), (
         f"Missing golden file {expected_path}. "
-        f"Run MARLIN_REGENERATE_GOLDENS=1 to create it."
+        f"Run `just py-golden-regenerate` "
+        f"(MARLIN_REGENERATE_GOLDENS=1) to create it."
     )
     expected = json.loads(expected_path.read_text())
     assert actual == expected, f"Golden mismatch for {fixture.name}"
