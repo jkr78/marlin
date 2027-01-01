@@ -7,14 +7,6 @@ commit that closes them.
 
 ## New tasks
 
-- [ ] Remove the Regenerating section of the envelope fixtures README
-  `crates/marlin-nmea-envelope/tests/fixtures/README.md` says a
-  Python snippet under `scripts/` writes the fixtures and that
-  hand-editing is discouraged. No such script is in the repository,
-  and the section has said so since the first commit. Delete the
-  section, or say that the files are edited by hand and that the
-  golden tests check each checksum.
-  Found 2027-01-01 with the source of the Type 1 sample. [envelope][ready]
 - [ ] Cite a public source for the short Type 21 sentence
   The 246-bit Type 21 of `04_type21_short.nmea` and of the T21-neg
   test of `aid_to_navigation_report.rs` names a line of a file in a

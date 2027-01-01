@@ -3,6 +3,20 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Remove the Regenerating section of the envelope fixtures README **DONE 2027-01-01**
+  `crates/marlin-nmea-envelope/tests/fixtures/README.md` says a
+  Python snippet under `scripts/` writes the fixtures and that
+  hand-editing is discouraged. No such script is in the repository,
+  and the section has said so since the first commit. Delete the
+  section, or say that the files are edited by hand and that the
+  golden tests check each checksum.
+  Found 2027-01-01 with the source of the Type 1 sample. [envelope][ready]
+  Landed: the section is deleted, with nothing in its place. No
+  snippet that writes the fixtures was ever committed: the first
+  commit adds no file under `scripts/` and holds no such snippet
+  elsewhere, and none of the five scripts there now writes a
+  fixture. A fixture can only be edited by hand, and the README
+  does not say so.
 - [x] Check that the sample GGA is an example of NMEA 0183 **DONE 2027-01-01**
   `$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47`
   is called an "NMEA 0183 specification example" in the catalogue

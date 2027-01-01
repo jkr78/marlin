@@ -35,9 +35,3 @@ the XOR of the body bytes between the start delimiter and `*`, exclusive
 of both. The golden tests re-verify this for every fixture — if any byte
 in a fixture is accidentally changed, the corresponding test fails with
 `ChecksumMismatch`.
-
-## Regenerating
-
-The Python snippet under `scripts/` (or inline in the commit that
-introduced this directory) computes checksums and writes these files.
-Hand-editing is discouraged — edit the generator and re-run.
