@@ -17,7 +17,7 @@ well.
 | `03_aivdm_encapsulation.nmea` | `!AIVDM` encapsulation sentence with CRLF: the workspace's sample Type 1 sentence | Synthetic: no source is known. A Type 1 position report (MMSI 244708736). Its position, course over ground and timestamp are those of the widely copied `!AIVDM,1,1,,A,133m@ogP00PD;88MD5MTDww@2D7k,0*46`; the MMSI, navigational status and radio status differ. |
 | `04_rmc_lowercase_checksum.nmea` | `$GPRMC` with the checksum rendered in **lowercase** hex | Synthetic: the RMC example of DePriest's page (row 01), with its checksum in lower case |
 | `05_stream_mixed_terminators.nmea` | Three back-to-back sentences terminated by CRLF / LF / CR respectively | Synthetic |
-| `06_tagged_sentence.nmea` | `\c:1577836800*XX\$GPGGA...` — NMEA 4.10 TAG block with valid checksum | Synthetic (timestamp tag format per IEC 61162-450) |
+| `06_tagged_sentence.nmea` | `\c:1577836800*58\$GPGGA...` — NMEA 4.10 TAG block with valid checksum | Synthetic (timestamp tag format per IEC 61162-450) |
 | `07_streaming_with_garbage.nmea` | Garbage bytes → `$GPGGA` → more garbage → `$INHDT` (streaming-recovery test) | Synthetic |
 
 > **Note on fixture 07:** the "garbage" bytes deliberately avoid `$`, `!`
@@ -30,14 +30,15 @@ well.
 
 ## Checksum verification
 
-Every fixture's declared checksum (the two hex digits after `*`) equals
+Every sentence's declared checksum (the two hex digits after `*`) equals
 the XOR of the body bytes between the start delimiter and `*`, exclusive
-of both. The golden tests re-verify this for every fixture — if any byte
-in a fixture is accidentally changed, the corresponding test fails with
-`ChecksumMismatch`.
+of both. The golden tests parse each fixture with the checksum required,
+so a byte changed in a body, or a checksum changed in value, fails the
+test of its fixture. The tests of fixture 06 assert the checksum of its
+TAG block as well.
 
-## Regenerating
-
-The Python snippet under `scripts/` (or inline in the commit that
-introduced this directory) computes checksums and writes these files.
-Hand-editing is discouraged — edit the generator and re-run.
+No checksum tells `$` from `!`, or an upper-case checksum letter from a
+lower-case one, and none covers a terminator or the garbage bytes of
+fixture 07. The tests pass with such a change, unless one of them
+asserts the byte or the byte now starts an attempt (see the note on
+fixture 07).
