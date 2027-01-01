@@ -588,19 +588,34 @@ mod tests {
     }
 
     /// The standard asks for a repeat indicator of 3 on every Type 27.
-    /// The two samples of gpsd `test/sample.aivdm` (BSD-2-Clause) carry
-    /// 1, a payload of pull request #2 carries 0 and one of pull
-    /// request #10 carries 3. Each payload is put in a sentence here,
+    /// The two recorded sentences of gpsd `test/sample.aivdm`
+    /// (BSD-2-Clause) carry 1, a sentence of pull request #2 (a seed
+    /// of its fuzz corpus) carries 0 and a payload of pull request #10
+    /// carries 3. Those three are written whole. Pull request #10 gave
+    /// a payload and no sentence, so it is put in a sentence here,
     /// with a computed checksum.
     #[test]
     fn a_type_27_carries_the_repeat_indicator_it_was_sent_with() {
-        for (channel, payload, repeat_indicator, mmsi) in [
-            (b'A', &b"K8VSqb9OhH0GL6=v"[..], 0, 577_305_000),
-            (b'A', b"KCQ9r=hrFUnH7P00", 1, 236_091_959),
-            (b'B', b"KC5E2b@U19PFdLbMuc5=ROv62<7m", 1, 206_914_217),
-            (b'A', b"Kk473MSh6LSggPOtl4qvmEEEOP@h", 3, 205_636_470),
+        let from_pull_request_10 =
+            build_aivdm(1, 1, None, Some(b'A'), b"Kk473MSh6LSggPOtl4qvmEEEOP@h", 0);
+        for (sentence, repeat_indicator, mmsi) in [
+            (
+                b"!AIVDM,1,1,,A,K8VSqb9OhH0GL6=v,0*53".to_vec(),
+                0,
+                577_305_000,
+            ),
+            (
+                b"!AIVDM,1,1,,A,KCQ9r=hrFUnH7P00,0*41".to_vec(),
+                1,
+                236_091_959,
+            ),
+            (
+                b"!AIVDM,1,1,,B,KC5E2b@U19PFdLbMuc5=ROv62<7m,0*16".to_vec(),
+                1,
+                206_914_217,
+            ),
+            (from_pull_request_10, 3, 205_636_470),
         ] {
-            let sentence = build_aivdm(1, 1, None, Some(channel), payload, 0);
             let msg = decode(&parse_raw(&sentence)).unwrap();
             assert_eq!(msg.repeat_indicator, repeat_indicator, "MMSI {mmsi}");
             match msg.body {
@@ -884,9 +899,10 @@ mod tests {
     /// decoder previously enforced a 168-bit floor on both parts and
     /// rejected every Part A frame. Reported by a python-bindings
     /// consumer with a batch of 161 sentences. This test pulls one
-    /// exemplar through the full envelope → armor → decode pipeline;
-    /// it is the first sentence of the Type 24 pair of gpsd
-    /// `test/sample.aivdm` (BSD-2-Clause).
+    /// such sentence through the full envelope → armor → decode
+    /// pipeline. It is not of that batch: it is a recorded sentence of
+    /// gpsd `test/sample.aivdm` (BSD-2-Clause), the first of its
+    /// Type 24 pair.
     #[test]
     fn decode_real_world_type_24_part_a_at_160_bits() {
         let bytes = b"!AIVDM,1,1,,A,H42O55i18tMET00000000000000,2*6D";

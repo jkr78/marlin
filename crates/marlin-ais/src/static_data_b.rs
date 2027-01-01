@@ -397,8 +397,8 @@ fn serial_number(raw: i64) -> u32 {
 mod tests {
     use super::*;
     use crate::testing::{
-        armor_encode, parse_raw, payload_of_type, ship_type, text, undefined, write_ais_str,
-        BitWriter,
+        armor_encode, parse_raw, payload_of_type, sentence_bits, ship_type, text, undefined,
+        write_ais_str, BitWriter,
     };
     use crate::AisMessageBody;
 
@@ -949,12 +949,12 @@ mod tests {
     /// 120-bit name). v0.1.0 enforced 168 as the floor for both parts and
     /// rejected every Part A frame with `PayloadTooShort`. Reported by
     /// a Python-bindings consumer with a batch of 161 sentences. The
-    /// payload is that of the first sentence of the Type 24 pair of
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause).
+    /// sentence here is not of that batch: it is a recorded sentence
+    /// of gpsd `test/sample.aivdm` (BSD-2-Clause), the first of its
+    /// Type 24 pair.
     #[test]
     fn part_a_at_spec_canonical_160_bits_decodes() {
-        let payload = b"H42O55i18tMET00000000000000";
-        let (bits, total_bits) = crate::armor::decode(payload, 2).unwrap();
+        let (bits, total_bits) = sentence_bits(b"!AIVDM,1,1,,A,H42O55i18tMET00000000000000,2*6D");
         assert_eq!(total_bits, 160, "real-world Part A is 160 bits exactly");
         // Direct decoder works.
         let direct = decode_static_data_b_24a(&bits, total_bits)

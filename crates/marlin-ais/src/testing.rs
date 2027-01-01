@@ -47,6 +47,17 @@ pub(crate) fn parse_raw(bytes: &[u8]) -> RawSentence<'_> {
     marlin_nmea_envelope::parse(bytes).expect("test fixture should be envelope-valid")
 }
 
+/// The payload bits of a whole sentence that carries a message in one
+/// fragment, through the envelope (which checks the checksum), the
+/// wrapper and the armor. Panics on a sentence that one of them fails.
+pub(crate) fn sentence_bits(sentence: &[u8]) -> (Vec<u8>, usize) {
+    let raw = parse_raw(sentence);
+    let header = crate::parse_aivdm_wrapper(&raw).expect("test fixture should be an AIVDM wrapper");
+    assert_eq!(header.fragment_count, 1, "a message in one fragment");
+    crate::armor::decode(header.payload, header.fill_bits)
+        .expect("test fixture should hold an armored payload")
+}
+
 /// Build an AIVDM sentence with the given wrapper fields and XOR
 /// checksum computed over the body. Used for wrapper-parsing tests.
 pub(crate) fn build_aivdm(

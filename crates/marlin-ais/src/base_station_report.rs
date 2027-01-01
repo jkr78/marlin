@@ -185,7 +185,7 @@ pub fn decode_base_station_report(
 )]
 mod tests {
     use super::*;
-    use crate::testing::{armor_encode, payload_of_type, undefined, BitWriter};
+    use crate::testing::{armor_encode, payload_of_type, sentence_bits, undefined, BitWriter};
 
     /// Every Table 49 field a test may want to vary.
     struct Fields {
@@ -530,11 +530,13 @@ mod tests {
         }
     }
 
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause): a Type 4 whose date,
-    /// time, position and EPFD type are all the not-available codes.
+    /// A sentence of the error and corner case tests of gpsd
+    /// `test/sample.aivdm` (BSD-2-Clause), its origin not stated: a
+    /// Type 4 whose date, time, position and EPFD type are all the
+    /// not-available codes.
     #[test]
     fn gpsd_vector_every_field_not_available() {
-        let (bits, total) = crate::armor::decode(b"402Fha0000Htt<tSF0l4Q@000d20", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,A,402Fha0000Htt<tSF0l4Q@000d20,0*65");
         let msg = decode_base_station_report(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 2_470_052);
         assert_eq!(
@@ -557,13 +559,13 @@ mod tests {
         assert_eq!(msg.radio_status, 0x2_C080);
     }
 
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause), the Type 4 of its
-    /// section "Type 4"; values from its `.chk` file: 2007-05-14
-    /// 19:57:39, 76.352362°W 36.883767°N, surveyed position, radio
-    /// 0x105DF.
+    /// A recorded sentence of gpsd `test/sample.aivdm` (BSD-2-Clause),
+    /// the Type 4 of its section "Type 4"; values from its `.chk`
+    /// file: 2007-05-14 19:57:39, 76.352362°W 36.883767°N, surveyed
+    /// position, radio 0x105DF.
     #[test]
     fn gpsd_vector_type_4() {
-        let (bits, total) = crate::armor::decode(b"403OviQuMGCqWrRO9>E6fE700@GO", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,A,403OviQuMGCqWrRO9>E6fE700@GO,0*4D");
         let msg = decode_base_station_report(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 3_669_702);
         assert_eq!(
@@ -586,12 +588,14 @@ mod tests {
         assert_eq!(msg.radio_status, 0x1_05DF);
     }
 
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause), the Type 11 of its
-    /// section "Type 11"; values from its `.chk` file: 2009-05-22
-    /// 02:22:40, 94.407683°W 28.409117°N, GPS, radio 0.
+    /// A recorded sentence of gpsd `test/sample.aivdm` (BSD-2-Clause),
+    /// the Type 11 of its section "Type 11"; values from its `.chk`
+    /// file: 2009-05-22 02:22:40, 94.407683°W 28.409117°N, GPS, radio
+    /// 0. The line of gpsd has receiver fields after its checksum,
+    /// which are left out here.
     #[test]
     fn gpsd_vector_type_11() {
-        let (bits, total) = crate::armor::decode(b";4R33:1uUK2F`q?mOt@@GoQ00000", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,B,;4R33:1uUK2F`q?mOt@@GoQ00000,0*5D");
         let msg = decode_base_station_report(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 304_137_000);
         assert_eq!(
@@ -614,11 +618,13 @@ mod tests {
         assert_eq!(msg.radio_status, 0);
     }
 
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause): a Type 4 with a date
-    /// and no time of day, 2012-06-01 at 8.385217°W 43.369013°N.
+    /// A sentence of the error and corner case tests of gpsd
+    /// `test/sample.aivdm` (BSD-2-Clause), its origin not stated: a
+    /// Type 4 with a date and no time of day, 2012-06-01 at
+    /// 8.385217°W 43.369013°N.
     #[test]
     fn gpsd_vector_date_without_a_time() {
-        let (bits, total) = crate::armor::decode(b"4028n@iuiPpttwIWI<Hl>8700PS:", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,B,4028n@iuiPpttwIWI<Hl>8700PS:,0*60");
         let msg = decode_base_station_report(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 2_242_115);
         assert_eq!(
@@ -641,13 +647,14 @@ mod tests {
         assert_eq!(msg.radio_status, 0x2_08CA);
     }
 
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause): a Type 4 with a year
-    /// and a position outside their ranges, a month that is not
-    /// available beside a day that is a value, and spare bits that are
-    /// not zero (raw code 384).
+    /// A sentence of the error and corner case tests of gpsd
+    /// `test/sample.aivdm` (BSD-2-Clause), its origin not stated: a
+    /// Type 4 with a year and a position outside their ranges, a month
+    /// that is not available beside a day that is a value, and spare
+    /// bits that are not zero (raw code 384).
     #[test]
     fn gpsd_vector_invalid_year_and_position() {
-        let (bits, total) = crate::armor::decode(b"4>O7m7Iu@<9qUfbtm`vSnwvH20S8", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,B,4>O7m7Iu@<9qUfbtm`vSnwvH20S8,0*46");
         let msg = decode_base_station_report(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 972_158_237);
         assert_eq!(

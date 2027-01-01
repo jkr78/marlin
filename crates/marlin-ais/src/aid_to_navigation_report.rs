@@ -334,8 +334,8 @@ mod tests {
     use super::*;
     use crate::shared_types::sentinel;
     use crate::testing::{
-        armor_encode, build_aivdm, dimensions_not_available, parse_raw, payload_of_type, text,
-        undefined, write_ais_str, BitWriter,
+        armor_encode, dimensions_not_available, parse_raw, payload_of_type, text, undefined,
+        write_ais_str, BitWriter,
     };
     use crate::{AisFragmentParser, AisMessageBody, PositioningStatus, Streaming};
 
@@ -851,8 +851,9 @@ mod tests {
         }
     }
 
-    /// gpsd `test/sample.aivdm` T21-1 (BSD-2-Clause) through a typed
-    /// parser over a streaming source: two fragments, 346 bits (fill 2
+    /// Two recorded sentences of gpsd `test/sample.aivdm`
+    /// (BSD-2-Clause), T21-1, through a typed parser over a streaming
+    /// source: one message in two fragments, 346 bits (fill 2
     /// where 4 would byte-align). Values from its `.chk` file: aid 20, name
     /// `CHINA ROSE MURPHY EXPRESS ALERT` (20 + 12 characters, the
     /// extension ending in `@`), 122.698592°W 47.920618°N, dims
@@ -860,19 +861,8 @@ mod tests {
     #[test]
     fn gpsd_vector_t21_1_two_fragments() {
         let mut p = AisFragmentParser::new(Streaming::new());
-        let frag1 = build_aivdm(
-            2,
-            1,
-            Some(5),
-            Some(b'B'),
-            b"E1mg=5J1T4W0h97aRh6ba84<h2d;W:Te=eLvH50```q",
-            0,
-        );
-        let frag2 = build_aivdm(2, 2, Some(5), Some(b'B'), b":D44QDlp0C1DU00", 2);
-        p.feed(&frag1);
-        p.feed(b"\r\n");
-        p.feed(&frag2);
-        p.feed(b"\r\n");
+        p.feed(b"!AIVDM,2,1,5,B,E1mg=5J1T4W0h97aRh6ba84<h2d;W:Te=eLvH50```q,0*46\r\n");
+        p.feed(b"!AIVDM,2,2,5,B,:D44QDlp0C1DU00,2*36\r\n");
 
         let msg = p.next_message().unwrap().unwrap();
         let AisMessageBody::Type21(aton) = msg.body else {
@@ -904,8 +894,11 @@ mod tests {
         assert!(p.next_message().is_none());
     }
 
-    /// gpsd `test/sample.aivdm` T21-2 (BSD-2-Clause): 368 bits, over
-    /// the 360-bit maximum, with a 16-character all-`@` extension.
+    /// Two recorded sentences of gpsd `test/sample.aivdm`
+    /// (BSD-2-Clause), T21-2: one message of 368 bits, over the
+    /// 360-bit maximum, with a 16-character all-`@` extension. Each
+    /// line of gpsd ends in the text `\x0d\x0a` after its checksum,
+    /// which is a line ending here.
     ///
     /// Trailing-trim policy: the crate trims only the tail of the
     /// joined name, so the embedded `@` in the raw 20-character field
@@ -915,19 +908,10 @@ mod tests {
     #[test]
     fn gpsd_vector_t21_2_overlong() {
         let mut p = AisFragmentParser::new(Streaming::new());
-        let frag1 = build_aivdm(
-            2,
-            1,
-            Some(8),
-            Some(b'B'),
-            b"E03l90w4Q1h3h1:WdPOwwwwwwwwlQdn`:e55020@@@gP0000000000000000",
-            0,
+        p.feed(
+            b"!AIVDM,2,1,8,B,E03l90w4Q1h3h1:WdPOwwwwwwwwlQdn`:e55020@@@gP0000000000000000,0*47\r\n",
         );
-        let frag2 = build_aivdm(2, 2, Some(8), Some(b'B'), b"00", 4);
-        p.feed(&frag1);
-        p.feed(b"\r\n");
-        p.feed(&frag2);
-        p.feed(b"\r\n");
+        p.feed(b"!AIVDM,2,2,8,B,00,4*19\r\n");
 
         let msg = p.next_message().unwrap().unwrap();
         let AisMessageBody::Type21(aton) = msg.body else {

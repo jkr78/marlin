@@ -198,7 +198,7 @@ fn degrees_from_tenth_minutes(raw: i64) -> f64 {
 )]
 mod tests {
     use super::*;
-    use crate::testing::{armor_encode, payload_of_type, undefined, BitWriter};
+    use crate::testing::{armor_encode, payload_of_type, sentence_bits, undefined, BitWriter};
 
     /// Every Table 83 field a test may want to vary.
     struct Fields {
@@ -256,18 +256,14 @@ mod tests {
         decode_satellite_message(&bits, total).unwrap()
     }
 
-    fn decode_armored(payload: &[u8]) -> SatelliteMessage {
-        let (bits, total) = crate::armor::decode(payload, 0).unwrap();
-        decode_satellite_message(&bits, total).unwrap()
-    }
-
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause), which calls it the only
-    /// Type 27 of 96 bits in more than 25 million messages; values from
-    /// its `.chk` file: 154.201667°W 87.065°N, restricted
-    /// manoeuvrability, stopped.
+    /// A recorded sentence of gpsd `test/sample.aivdm` (BSD-2-Clause),
+    /// which calls it the only Type 27 of 96 bits in more than 25
+    /// million messages; values from its `.chk` file: 154.201667°W
+    /// 87.065°N, restricted manoeuvrability, stopped.
     #[test]
     fn gpsd_vector_96_bits() {
-        let msg = decode_armored(b"KCQ9r=hrFUnH7P00");
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,A,KCQ9r=hrFUnH7P00,0*41");
+        let msg = decode_satellite_message(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 236_091_959);
         assert!(!msg.position_accuracy);
         assert!(!msg.raim);
@@ -282,13 +278,14 @@ mod tests {
         assert_eq!(msg.position_latency, PositionLatency::LessThan5Seconds);
     }
 
-    /// gpsd `test/sample.aivdm` (BSD-2-Clause): a Type 27 handed over
-    /// at 168 bits, with the spare bit set. 137.023333°E 4.84°N, not
-    /// under command, 57 kn on course 167°. The 72 bits past the layout
-    /// hold no frame check sequence of the first 96.
+    /// A recorded sentence of gpsd `test/sample.aivdm` (BSD-2-Clause):
+    /// a Type 27 handed over at 168 bits, with the spare bit set.
+    /// 137.023333°E 4.84°N, not under command, 57 kn on course 167°.
+    /// The 72 bits past the layout hold no frame check sequence of the
+    /// first 96.
     #[test]
     fn gpsd_vector_168_bits() {
-        let (bits, total) = crate::armor::decode(b"KC5E2b@U19PFdLbMuc5=ROv62<7m", 0).unwrap();
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,B,KC5E2b@U19PFdLbMuc5=ROv62<7m,0*16");
         assert_eq!(total, 168);
         let msg = decode_satellite_message(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 206_914_217);
@@ -305,13 +302,14 @@ mod tests {
         assert_eq!(msg.position_latency, PositionLatency::LessThan5Seconds);
     }
 
-    /// A payload of pull request #2, its origin not stated: 96 bits
-    /// with round raw codes (longitude -4000, latitude 3000), the
-    /// position accuracy flag and the position latency bit set. Moored,
-    /// 12 kn on course 223°.
+    /// A sentence of pull request #2, a seed of its fuzz corpus, its
+    /// origin not stated: 96 bits with round raw codes (longitude
+    /// -4000, latitude 3000), the position accuracy flag and the
+    /// position latency bit set. Moored, 12 kn on course 223°.
     #[test]
     fn contributed_vector_96_bits_with_the_latency_bit_set() {
-        let msg = decode_armored(b"K8VSqb9OhH0GL6=v");
+        let (bits, total) = sentence_bits(b"!AIVDM,1,1,,A,K8VSqb9OhH0GL6=v,0*53");
+        let msg = decode_satellite_message(&bits, total).unwrap();
         assert_eq!(msg.mmsi, 577_305_000);
         assert!(msg.position_accuracy);
         assert!(!msg.raim);
