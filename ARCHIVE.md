@@ -3,6 +3,15 @@
 Cards closed in `TODO.md` move here in the commit that closes them,
 newest on top.
 
+- [x] Fail the AIS golden test when one of its directories is empty **CANCELLED 2027-01-01** `ais/` is tracked and inside the package, so its loss shows in a diff; reopen when AIS fixtures are read from a second place outside the bindings, or when `ais/` is found missing in a packaged tree
+  `tests/golden/test_ais_fixtures.py` of the Python bindings takes
+  its cases from two directories: the envelope fixtures of the
+  crate and `bindings/python/tests/fixtures/ais/`. An empty
+  parameter set is an error at collection, but with `ais/` gone the
+  seven envelope cases keep the set non-empty: the run passes with
+  nine cases fewer (1553 passed). The fix would be a check that
+  each directory gives at least one case.
+  Found 2027-01-01 at the review of the envelope fixtures. [py]
 - [x] Hold the Python copy of the envelope fixtures to the crate's **DONE 2027-01-01**
   `bindings/python/tests/fixtures/envelope/` is a copy of the seven
   `.nmea` files of `crates/marlin-nmea-envelope/tests/fixtures/`,
