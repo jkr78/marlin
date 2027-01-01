@@ -1070,6 +1070,36 @@ mod tests {
     }
 
     #[test]
+    fn dispatcher_fails_a_reserved_part_number_below_its_floor() {
+        // Only a reserved part number shows the dispatcher's own floor:
+        // a Part A or a Part B below 160 bits fails in a part decoder
+        // as well.
+        for part_number in [2u8, 3] {
+            let mut w = BitWriter::new();
+            w.u(6, 24);
+            w.u(2, 0);
+            w.u(30, 42);
+            w.u(2, u64::from(part_number));
+            w.u(64, 0);
+            w.u(56, 0);
+            let (bits, total) = w.finish();
+            assert_eq!(total, STATIC_DATA_B_24A_BITS);
+
+            assert_eq!(
+                decode_static_data_b(&bits, total - 1),
+                Err(AisError::PayloadTooShort)
+            );
+            assert_eq!(
+                decode_static_data_b(&bits, total),
+                Ok(StaticDataB::Reserved {
+                    mmsi: 42,
+                    part_number
+                })
+            );
+        }
+    }
+
+    #[test]
     fn part_a_decoder_fails_a_part_b_payload() {
         let (bits, total) = build_part_b(&Fields::default());
         assert_eq!(
